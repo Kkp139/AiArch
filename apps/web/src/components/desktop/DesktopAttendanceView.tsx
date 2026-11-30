@@ -1783,26 +1783,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
         </div>
       </div>
 
-      {/* Attendance Status Card + 4 Summary Metrics */}
-      <div className="desktop-geofence-banner" data-testid="attendance-geofence-card">
-        <div className="desktop-geofence-icon">
-          <ShieldCheck size={24} color="#12B76A" />
-        </div>
-        <div className="desktop-geofence-text">
-          <h3 className="desktop-geofence-title">
-            Ahmedabad Studio HQ (23.0225° N, 72.5714° E) — {internalClockedIn ? `Clocked In (${clockInTime})` : 'Not Clocked In'}
-          </h3>
-          <p className="desktop-geofence-sub">
-            {internalClockedIn && pendingSlots.length > 0
-              ? `Pending work updates before Clock Out: ${pendingSlots.join(', ')}`
-              : 'Precision 100m radial geofence boundary is active. Automatic punch verification logged via GPS & IP coordinates.'}
-          </p>
-        </div>
-        <span className="desktop-pill-confirmed">
-          {internalClockedIn ? 'Session Active' : 'Geofence Active'}
-        </span>
-      </div>
-
+      {/* 4 Summary Metrics */}
       <div className="desktop-metrics-grid">
         <div className="desktop-metric-card" data-testid="attendance-metric-total">
           <div className="desktop-metric-top">

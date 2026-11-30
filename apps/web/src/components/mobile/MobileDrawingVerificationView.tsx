@@ -11,6 +11,7 @@ import {
   ShieldX,
   Loader2,
   FileText,
+  Search,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
@@ -73,6 +74,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
   const [localItems, setLocalItems] = useState<VerificationItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REVISION'>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Revision modal state
@@ -183,12 +185,13 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
     );
   }
 
+  const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
   const allItems =
     propItems && propItems.length > 0
       ? propItems
       : localItems.length > 0
         ? localItems
-        : (process.env.NODE_ENV === 'test' ? DEFAULT_TEST_VERIFICATIONS : []);
+        : (isTestEnv ? DEFAULT_TEST_VERIFICATIONS : []);
 
   const isPendingStatus = (status: string) =>
     status === 'PENDING_APPROVAL' || status === 'PENDING_REVIEW';
@@ -199,9 +202,21 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
     if (projectCode && projectCode !== 'ALL' && item.projectCode && item.projectCode !== projectCode) {
       return false;
     }
-    if (activeTab === 'PENDING') return isPendingStatus(item.status);
-    if (activeTab === 'APPROVED') return item.status === 'APPROVED';
-    if (activeTab === 'REVISION') return isRevisionStatus(item.status);
+    if (activeTab === 'PENDING' && !isPendingStatus(item.status)) return false;
+    if (activeTab === 'APPROVED' && item.status !== 'APPROVED') return false;
+    if (activeTab === 'REVISION' && !isRevisionStatus(item.status)) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      const cat = item.category || (item as any).folderName || '';
+      const submitter = item.submittedBy || (item as any).submittedByName || '';
+      return (
+        item.drawingTitle.toLowerCase().includes(q) ||
+        (item.projectCode || '').toLowerCase().includes(q) ||
+        (item.projectName || '').toLowerCase().includes(q) ||
+        cat.toLowerCase().includes(q) ||
+        submitter.toLowerCase().includes(q)
+      );
+    }
     return true;
   });
 
@@ -363,7 +378,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
   };
 
   return (
-    <div style={{ flex: 1, paddingBottom: '120px' }}>
+    <div style={{ flex: 1, paddingBottom: '120px', boxSizing: 'border-box', overflowX: 'hidden' }}>
       <div className="figma-subpage-header">
         <div className="figma-breadcrumbs">
           <span className="figma-breadcrumb-link" onClick={onBack}>
@@ -378,14 +393,16 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '8px',
             marginBottom: '14px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
             <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back">
               <ChevronLeft size={24} />
             </button>
-            <div>
+            <div style={{ minWidth: 0 }}>
               <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0, color: '#0C0C0D' }}>
                 Design Verification
               </h2>
@@ -411,6 +428,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
                 fontSize: '12px',
                 fontWeight: 700,
                 cursor: 'pointer',
+                flexShrink: 0,
               }}
             >
               <Upload size={14} />
@@ -419,7 +437,20 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
           )}
         </div>
 
-        <div style={{ display: 'flex', gap: '6px', background: '#F5F5F7', padding: '4px', borderRadius: '12px' }}>
+        <div className="figma-search-row" style={{ marginBottom: '12px' }}>
+          <div className="figma-search-input-wrap">
+            <Search size={18} />
+            <input
+              type="text"
+              className="figma-search-input"
+              placeholder="Search drawing title, project or submitter..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', background: '#F5F5F7', padding: '4px', borderRadius: '12px' }}>
           {[
             { id: 'ALL', label: 'All' },
             { id: 'PENDING', label: 'Pending' },
@@ -433,14 +464,16 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
                 type="button"
                 onClick={() => setActiveTab(tab.id as any)}
                 style={{
-                  flex: 1,
-                  padding: '7px 4px',
+                  flex: '1 1 auto',
+                  minWidth: 0,
+                  padding: '7px 6px',
                   borderRadius: '9px',
                   border: 'none',
                   background: active ? '#352618' : 'transparent',
                   color: active ? '#FFFFFF' : '#4A4A4C',
                   fontSize: '12px',
                   fontWeight: 700,
+                  whiteSpace: 'nowrap',
                   cursor: 'pointer',
                 }}
               >
@@ -510,6 +543,8 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
             const revision = isRevisionStatus(item.status);
             const pending = isPendingStatus(item.status);
             const feedback = item.feedbackNote || item.adminNotes;
+            const categoryLabel = item.category || (item as any).folderName || 'General';
+            const submittedByLabel = item.submittedBy || (item as any).submittedByName;
 
             return (
               <div
@@ -520,6 +555,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
                   padding: '16px',
                   border: '1px solid rgba(0,0,0,0.04)',
                   boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
+                  boxSizing: 'border-box',
                 }}
               >
                 <div
@@ -527,15 +563,16 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
                     display: 'flex',
                     alignItems: 'flex-start',
                     justifyContent: 'space-between',
-                    gap: '10px',
+                    flexWrap: 'wrap',
+                    gap: '8px',
                     marginBottom: '8px',
                   }}
                 >
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: '11px', fontWeight: 700, color: '#BF935A', marginBottom: '2px' }}>
-                      {item.projectCode || item.projectName || 'Project'} • {item.category}
+                  <div style={{ minWidth: 0, flex: '1 1 180px' }}>
+                    <div style={{ fontSize: '11px', fontWeight: 700, color: '#BF935A', marginBottom: '2px', wordBreak: 'break-word' }}>
+                      {item.projectCode || item.projectName || 'Project'} • {categoryLabel}
                     </div>
-                    <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0C0C0D' }}>
+                    <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
                       {item.drawingTitle}
                     </h4>
                   </div>
@@ -549,6 +586,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
                       background: approved ? '#ECFDF3' : revision ? '#FEF3F2' : '#FFFAEB',
                       color: approved ? '#027A48' : revision ? '#B42318' : '#B54708',
                       whiteSpace: 'nowrap',
+                      flexShrink: 0,
                     }}
                   >
                     {approved ? 'Approved' : revision ? 'Revision Required' : 'Pending Review'}
@@ -571,7 +609,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
                   <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                     <Clock size={13} /> {formatShortDate(item.submittedAt)}
                   </span>
-                  {item.submittedBy && <span>By {item.submittedBy}</span>}
+                  {submittedByLabel && <span>By {submittedByLabel}</span>}
                 </div>
 
                 {feedback && (
@@ -583,6 +621,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
                       color: revision ? '#B42318' : '#4A4A4C',
                       fontSize: '12px',
                       marginBottom: '10px',
+                      wordBreak: 'break-word',
                     }}
                   >
                     <strong>Note:</strong> {feedback}
@@ -593,6 +632,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
                   <div
                     style={{
                       display: 'flex',
+                      flexWrap: 'wrap',
                       gap: '8px',
                       paddingTop: '10px',
                       borderTop: '1px solid #F0F0F2',
@@ -671,6 +711,9 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
             style={{
               width: '100%',
               maxWidth: '480px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              boxSizing: 'border-box',
               background: '#FFFFFF',
               borderTopLeftRadius: '24px',
               borderTopRightRadius: '24px',
@@ -755,6 +798,9 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
             style={{
               width: '100%',
               maxWidth: '480px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              boxSizing: 'border-box',
               background: '#FFFFFF',
               borderTopLeftRadius: '24px',
               borderTopRightRadius: '24px',
@@ -859,7 +905,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
                 type="file"
                 accept=".pdf,.dwg,.dxf,.jpg,.png"
                 onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-                style={{ fontSize: '12px' }}
+                style={{ fontSize: '12px', maxWidth: '100%' }}
               />
             </div>
 

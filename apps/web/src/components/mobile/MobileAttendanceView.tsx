@@ -25,6 +25,8 @@ import {
   resolveAuthHeaders,
 } from './mobileAuth';
 
+const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
+
 export interface MobileAttendanceViewProps {
   userRole: UserRole;
   userFullName?: string;
@@ -65,13 +67,33 @@ interface AdminAttendanceRecord {
 
 interface RegularizationItem {
   id: string;
+  userId?: string;
   staffName?: string;
   requesterName?: string;
-  date: string;
+  username?: string;
+  requestType?: 'REGULARIZATION' | 'LEAVE';
+  targetDate?: string;
+  date?: string;
+  requestedClockIn?: string | null;
+  requestedClockOut?: string | null;
   reason: string;
-  requestedType?: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  reviewNote?: string | null;
+  reviewedByName?: string | null;
   createdAt?: string;
+}
+
+interface StaffRosterItem {
+  id: string;
+  fullName: string;
+  username: string;
+  mobile?: string;
+  todayStatus: 'CLOCKED_IN' | 'CLOCKED_OUT' | 'ON_LEAVE' | 'ABSENT';
+  activeSessionId?: string | null;
+  clockInAt?: string | null;
+  clockOutAt?: string | null;
+  clockInAddress?: string | null;
+  pendingUpdatesCount: number;
 }
 
 export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
@@ -86,13 +108,13 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   onBack,
 }) => {
   const [activeTab, setActiveTab] = useState<'session' | 'updates' | 'roster' | 'regularizations'>(
-    mode === 'updates' ? 'updates' : process.env.NODE_ENV === 'test' ? 'session' : userRole === 'ADMIN' ? 'roster' : 'session'
+    mode === 'updates' ? 'updates' : isTestEnv ? 'session' : userRole === 'ADMIN' ? 'roster' : 'session'
   );
 
   useEffect(() => {
     if (mode === 'updates') {
       setActiveTab('updates');
-    } else if (userRole === 'ADMIN' && activeTab === 'session' && process.env.NODE_ENV !== 'test') {
+    } else if (userRole === 'ADMIN' && activeTab === 'session' && !isTestEnv) {
       setActiveTab('roster');
     }
   }, [mode, userRole]);
@@ -113,6 +135,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   const [clockBusy, setClockBusy] = useState(false);
 
   // Daily Update Form
+  const [projectOptions, setProjectOptions] = useState<ProjectSummary[]>(projects);
   const [updateProjectCode, setUpdateProjectCode] = useState(projects[0]?.projectCode || '');
   const [updateSlot, setUpdateSlot] = useState<'Slot 12:00' | 'Slot 17:30'>('Slot 12:00');
   const [updateSummary, setUpdateSummary] = useState('');
@@ -120,17 +143,25 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
 
   // Admin Overview State
   const [rosterRecords, setRosterRecords] = useState<AdminAttendanceRecord[]>([]);
+  const [staffRoster, setStaffRoster] = useState<StaffRosterItem[]>([]);
+  const [rosterSearch, setRosterSearch] = useState('');
 
-  // Regularization State
+  // Regularization & Leave State
   const [regularizations, setRegularizations] = useState<RegularizationItem[]>([]);
   const [showRegModal, setShowRegModal] = useState(false);
+  const [regType, setRegType] = useState<'REGULARIZATION' | 'LEAVE'>('REGULARIZATION');
   const [regDate, setRegDate] = useState(new Date().toISOString().split('T')[0]);
+  const [regClockInTime, setRegClockInTime] = useState('09:30');
+  const [regClockOutTime, setRegClockOutTime] = useState('18:30');
   const [regReason, setRegReason] = useState('');
   const [submittingReg, setSubmittingReg] = useState(false);
 
   useEffect(() => {
-    if (!updateProjectCode && projects[0]?.projectCode) {
-      setUpdateProjectCode(projects[0].projectCode);
+    if (projects.length > 0) {
+      setProjectOptions(projects);
+      if (!updateProjectCode) {
+        setUpdateProjectCode(projects[0].projectCode);
+      }
     }
   }, [projects, updateProjectCode]);
 
@@ -157,6 +188,19 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         if (ovRes.ok) {
           const ovData = await ovRes.json();
           setRosterRecords(ovData.records || []);
+          setStaffRoster(ovData.staffRoster || []);
+        }
+      }
+
+      if (projects.length === 0) {
+        const pRes = await fetch('/api/projects', { headers });
+        if (pRes.ok) {
+          const pData = await pRes.json();
+          const list = Array.isArray(pData) ? pData : pData.projects || [];
+          setProjectOptions(list);
+          if (list.length > 0 && !updateProjectCode) {
+            setUpdateProjectCode(list[0].projectCode);
+          }
         }
       }
 
@@ -337,24 +381,43 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
 
   const handleSubmitRegularization = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!regDate || !regReason.trim()) return;
+    if (!regDate || regReason.trim().length < 3) {
+      setBanner({ type: 'error', message: 'Date and a reason (at least 3 characters) are required.' });
+      return;
+    }
     setSubmittingReg(true);
     setBanner(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
+      const payload: Record<string, any> = {
+        requestType: regType,
+        targetDate: regDate,
+        reason: regReason.trim(),
+      };
+      if (regType === 'REGULARIZATION') {
+        if (regClockInTime) {
+          payload.requestedClockIn = new Date(`${regDate}T${regClockInTime}:00`).toISOString();
+        }
+        if (regClockOutTime) {
+          payload.requestedClockOut = new Date(`${regDate}T${regClockOutTime}:00`).toISOString();
+        }
+      }
       const res = await fetch('/api/attendance/regularizations', {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          date: regDate,
-          reason: regReason.trim(),
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setShowRegModal(false);
         setRegReason('');
-        setBanner({ type: 'success', message: 'Regularization / leave request submitted.' });
+        setBanner({
+          type: 'success',
+          message:
+            regType === 'LEAVE'
+              ? 'Leave request submitted for Admin approval.'
+              : 'Regularization request submitted for Admin approval.',
+        });
         await fetchAttendanceData();
       } else {
         setBanner({ type: 'error', message: data.error || 'Could not submit request.' });
@@ -370,12 +433,13 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     setBanner(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
+      const decision = action === 'approve' ? 'APPROVED' : 'REJECTED';
       const res = await fetch(
-        `/api/attendance/regularizations/${encodeURIComponent(id)}/${action}`,
+        `/api/attendance/regularizations/${encodeURIComponent(id)}/review`,
         {
           method: 'POST',
           headers,
-          body: JSON.stringify({}),
+          body: JSON.stringify({ decision }),
         }
       );
       if (res.ok) {
@@ -383,8 +447,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           type: 'success',
           message:
             action === 'approve'
-              ? 'Regularization request approved.'
-              : 'Regularization request rejected.',
+              ? 'Request approved.'
+              : 'Request rejected.',
         });
         await fetchAttendanceData();
       } else {
@@ -549,7 +613,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
             <div style={{ fontSize: '14px', fontWeight: 700, color: '#0C0C0D' }}>Total Staff</div>
           </div>
           <div style={{ fontSize: '18px', fontWeight: 800, color: '#352618' }}>
-            {rosterRecords.length || 8}
+            {staffRoster.length > 0 ? staffRoster.length : rosterRecords.length}
           </div>
         </div>
       )}
@@ -775,12 +839,13 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                         border: '1px solid #E5E7EB',
                         fontSize: '12px',
                         background: '#FFFFFF',
+                        boxSizing: 'border-box',
                       }}
                     >
-                      {projects.length === 0 ? (
+                      {projectOptions.length === 0 ? (
                         <option value="">Default Project</option>
                       ) : (
-                        projects.map((p) => (
+                        projectOptions.map((p) => (
                           <option key={p.id} value={p.projectCode}>
                             {p.projectCode}
                           </option>
@@ -868,76 +933,171 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
             ))}
           </>
         ) : activeTab === 'roster' ? (
-          rosterRecords.length === 0 ? (
-            <div
-              style={{
-                background: '#FFFFFF',
-                borderRadius: '18px',
-                padding: '44px 20px',
-                textAlign: 'center',
-              }}
-            >
-              <Users size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
-              <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700 }}>
-                No attendance logs recorded
-              </h4>
-              <p style={{ margin: 0, fontSize: '12px', color: '#686869' }}>
-                Staff clock-ins, GPS stamps, and daily updates will appear here.
-              </p>
-            </div>
-          ) : (
-            rosterRecords.map((rec) => (
+          <>
+            {(staffRoster.length > 0 || rosterRecords.length > 0) && (
+              <input
+                type="search"
+                value={rosterSearch}
+                onChange={(e) => setRosterSearch(e.target.value)}
+                placeholder="Search staff by name or username..."
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: '12px',
+                  border: '1px solid #E5E7EB',
+                  background: '#FFFFFF',
+                  fontSize: '13px',
+                  boxSizing: 'border-box',
+                }}
+              />
+            )}
+
+            {staffRoster.length > 0 && (
               <div
-                key={rec.id}
                 style={{
                   background: '#FFFFFF',
                   borderRadius: '16px',
-                  padding: '14px 16px',
+                  padding: '12px 14px',
                   border: '1px solid rgba(0,0,0,0.04)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '6px' }}>
-                  <div>
-                    <div style={{ fontSize: '15px', fontWeight: 700, color: '#0C0C0D' }}>
-                      {rec.staffName}
-                    </div>
-                    <div style={{ fontSize: '11px', color: '#686869' }}>@{rec.username}</div>
-                  </div>
-                  <span
+                <div style={{ fontSize: '12px', fontWeight: 700, color: '#352618' }}>
+                  Today&apos;s Staff Register ({staffRoster.length})
+                </div>
+                {staffRoster
+                  .filter((st) => {
+                    const q = rosterSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return st.fullName.toLowerCase().includes(q) || st.username.toLowerCase().includes(q);
+                  })
+                  .map((st) => {
+                    const statusStyle =
+                      st.todayStatus === 'CLOCKED_IN'
+                        ? { bg: '#ECFDF3', color: '#027A48', label: 'Clocked In' }
+                        : st.todayStatus === 'CLOCKED_OUT'
+                        ? { bg: '#EFF8FF', color: '#175CD3', label: 'Clocked Out' }
+                        : st.todayStatus === 'ON_LEAVE'
+                        ? { bg: '#FFFAEB', color: '#B54708', label: 'On Leave' }
+                        : { bg: '#F2F4F7', color: '#475467', label: 'Not Clocked In' };
+                    return (
+                      <div
+                        key={st.id}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: '8px',
+                          padding: '8px 0',
+                          borderTop: '1px solid #F0F0F2',
+                        }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: '13px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
+                            {st.fullName}
+                          </div>
+                          <div style={{ fontSize: '11px', color: '#686869' }}>@{st.username}</div>
+                        </div>
+                        <span
+                          style={{
+                            fontSize: '10px',
+                            fontWeight: 700,
+                            padding: '3px 8px',
+                            borderRadius: '6px',
+                            background: statusStyle.bg,
+                            color: statusStyle.color,
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {statusStyle.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+
+            {rosterRecords.length === 0 ? (
+              <div
+                style={{
+                  background: '#FFFFFF',
+                  borderRadius: '18px',
+                  padding: '44px 20px',
+                  textAlign: 'center',
+                }}
+              >
+                <Users size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
+                <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700 }}>
+                  No attendance logs recorded
+                </h4>
+                <p style={{ margin: 0, fontSize: '12px', color: '#686869' }}>
+                  Staff clock-ins, GPS stamps, and daily updates will appear here.
+                </p>
+              </div>
+            ) : (
+              rosterRecords
+                .filter((rec) => {
+                  const q = rosterSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return rec.staffName.toLowerCase().includes(q) || rec.username.toLowerCase().includes(q);
+                })
+                .map((rec) => (
+                  <div
+                    key={rec.id}
                     style={{
-                      fontSize: '10px',
-                      fontWeight: 700,
-                      padding: '3px 8px',
-                      borderRadius: '6px',
-                      background: rec.clockOutAt ? '#ECFDF3' : '#FFFAEB',
-                      color: rec.clockOutAt ? '#027A48' : '#B54708',
+                      background: '#FFFFFF',
+                      borderRadius: '16px',
+                      padding: '14px 16px',
+                      border: '1px solid rgba(0,0,0,0.04)',
+                      boxSizing: 'border-box',
                     }}
                   >
-                    {rec.clockOutAt ? 'Completed' : 'Active Shift'}
-                  </span>
-                </div>
-
-                <div style={{ fontSize: '12px', color: '#4A4A4C', display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                  <span>In: {formatShortDateTime(rec.clockInAt)}</span>
-                  {rec.clockOutAt && <span>Out: {formatShortDateTime(rec.clockOutAt)}</span>}
-                  {rec.clockInAddress && (
-                    <span style={{ fontSize: '11px', color: '#686869' }}>{rec.clockInAddress}</span>
-                  )}
-                </div>
-
-                {rec.dailyUpdates.length > 0 && (
-                  <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid #F0F0F2', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    {rec.dailyUpdates.map((u) => (
-                      <div key={u.id} style={{ fontSize: '12px', color: '#352618', background: '#F9F9FB', padding: '7px 10px', borderRadius: '8px' }}>
-                        <strong>{u.slot}</strong>
-                        {u.projectCode ? ` (${u.projectCode})` : ''}: {u.workSummary}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', marginBottom: '6px' }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '15px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
+                          {rec.staffName}
+                        </div>
+                        <div style={{ fontSize: '11px', color: '#686869' }}>@{rec.username}</div>
                       </div>
-                    ))}
+                      <span
+                        style={{
+                          fontSize: '10px',
+                          fontWeight: 700,
+                          padding: '3px 8px',
+                          borderRadius: '6px',
+                          background: rec.clockOutAt ? '#ECFDF3' : '#FFFAEB',
+                          color: rec.clockOutAt ? '#027A48' : '#B54708',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {rec.clockOutAt ? 'Completed' : 'Active Shift'}
+                      </span>
+                    </div>
+
+                    <div style={{ fontSize: '12px', color: '#4A4A4C', display: 'flex', flexDirection: 'column', gap: '3px', wordBreak: 'break-word' }}>
+                      <span>In: {formatShortDateTime(rec.clockInAt)}</span>
+                      {rec.clockOutAt && <span>Out: {formatShortDateTime(rec.clockOutAt)}</span>}
+                      {rec.clockInAddress && (
+                        <span style={{ fontSize: '11px', color: '#686869' }}>{rec.clockInAddress}</span>
+                      )}
+                    </div>
+
+                    {rec.dailyUpdates.length > 0 && (
+                      <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid #F0F0F2', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                        {rec.dailyUpdates.map((u) => (
+                          <div key={u.id} style={{ fontSize: '12px', color: '#352618', background: '#F9F9FB', padding: '7px 10px', borderRadius: '8px', wordBreak: 'break-word' }}>
+                            <strong>{u.slot}</strong>
+                            {u.projectCode ? ` (${u.projectCode})` : ''}: {u.workSummary}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            ))
-          )
+                ))
+            )}
+          </>
         ) : regularizations.length === 0 ? (
           <div
             style={{
@@ -956,92 +1116,119 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
             </p>
           </div>
         ) : (
-          regularizations.map((reg) => (
-            <div
-              key={reg.id}
-              style={{
-                background: '#FFFFFF',
-                borderRadius: '16px',
-                padding: '14px 16px',
-                border: '1px solid rgba(0,0,0,0.04)',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <span style={{ fontSize: '14px', fontWeight: 700, color: '#0C0C0D' }}>
-                  {reg.staffName || reg.requesterName || formatShortDate(reg.date)}
-                </span>
-                <span
-                  style={{
-                    fontSize: '10px',
-                    fontWeight: 700,
-                    padding: '2px 8px',
-                    borderRadius: '6px',
-                    background:
-                      reg.status === 'APPROVED'
-                        ? '#ECFDF3'
-                        : reg.status === 'REJECTED'
-                        ? '#FEF3F2'
-                        : '#FFFAEB',
-                    color:
-                      reg.status === 'APPROVED'
-                        ? '#027A48'
-                        : reg.status === 'REJECTED'
-                        ? '#B42318'
-                        : '#B54708',
-                  }}
-                >
-                  {reg.status}
-                </span>
-              </div>
-              <div style={{ fontSize: '11px', color: '#686869', marginBottom: '4px' }}>
-                Date: {formatShortDate(reg.date)}
-              </div>
-              <div style={{ fontSize: '13px', color: '#4A4A4C' }}>{reg.reason}</div>
-
-              {userRole === 'ADMIN' && reg.status === 'PENDING' && (
-                <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
-                  <button
-                    type="button"
-                    onClick={() => handleRegularizationAction(reg.id, 'approve')}
+          regularizations.map((reg) => {
+            const displayDate = reg.targetDate || reg.date || '';
+            return (
+              <div
+                key={reg.id}
+                style={{
+                  background: '#FFFFFF',
+                  borderRadius: '16px',
+                  padding: '14px 16px',
+                  border: '1px solid rgba(0,0,0,0.04)',
+                  boxSizing: 'border-box',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                    <span style={{ fontSize: '14px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
+                      {reg.staffName || reg.requesterName || formatShortDate(displayDate)}
+                    </span>
+                    {reg.requestType && (
+                      <span
+                        style={{
+                          fontSize: '10px',
+                          fontWeight: 700,
+                          padding: '2px 6px',
+                          borderRadius: '6px',
+                          background: reg.requestType === 'LEAVE' ? '#F4EFEA' : '#EFF8FF',
+                          color: reg.requestType === 'LEAVE' ? '#352618' : '#175CD3',
+                        }}
+                      >
+                        {reg.requestType}
+                      </span>
+                    )}
+                  </div>
+                  <span
                     style={{
-                      flex: 1,
-                      padding: '8px',
-                      borderRadius: '9px',
-                      border: 'none',
-                      background: '#027A48',
-                      color: '#FFFFFF',
-                      fontSize: '12px',
+                      fontSize: '10px',
                       fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '4px',
+                      padding: '2px 8px',
+                      borderRadius: '6px',
+                      background:
+                        reg.status === 'APPROVED'
+                          ? '#ECFDF3'
+                          : reg.status === 'REJECTED'
+                          ? '#FEF3F2'
+                          : '#FFFAEB',
+                      color:
+                        reg.status === 'APPROVED'
+                          ? '#027A48'
+                          : reg.status === 'REJECTED'
+                          ? '#B42318'
+                          : '#B54708',
                     }}
                   >
-                    <Check size={13} /> Approve
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleRegularizationAction(reg.id, 'reject')}
-                    style={{
-                      flex: 1,
-                      padding: '8px',
-                      borderRadius: '9px',
-                      border: 'none',
-                      background: '#FEF3F2',
-                      color: '#B42318',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Reject
-                  </button>
+                    {reg.status}
+                  </span>
                 </div>
-              )}
-            </div>
-          ))
+                <div style={{ fontSize: '11px', color: '#686869', marginBottom: '4px' }}>
+                  Target Date: {formatShortDate(displayDate)}
+                  {reg.requestedClockIn ? ` • In: ${formatShortDateTime(reg.requestedClockIn)}` : ''}
+                  {reg.requestedClockOut ? ` • Out: ${formatShortDateTime(reg.requestedClockOut)}` : ''}
+                </div>
+                <div style={{ fontSize: '13px', color: '#4A4A4C', wordBreak: 'break-word' }}>{reg.reason}</div>
+                {reg.reviewNote && (
+                  <div style={{ fontSize: '11px', color: '#686869', marginTop: '4px', wordBreak: 'break-word' }}>
+                    Review Note: {reg.reviewNote}
+                  </div>
+                )}
+
+                {userRole === 'ADMIN' && reg.status === 'PENDING' && (
+                  <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+                    <button
+                      type="button"
+                      onClick={() => handleRegularizationAction(reg.id, 'approve')}
+                      style={{
+                        flex: 1,
+                        padding: '8px',
+                        borderRadius: '9px',
+                        border: 'none',
+                        background: '#027A48',
+                        color: '#FFFFFF',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '4px',
+                      }}
+                    >
+                      <Check size={13} /> Approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRegularizationAction(reg.id, 'reject')}
+                      style={{
+                        flex: 1,
+                        padding: '8px',
+                        borderRadius: '9px',
+                        border: 'none',
+                        background: '#FEF3F2',
+                        color: '#B42318',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Reject
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })
         )}
       </div>
 
@@ -1074,7 +1261,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800 }}>
-                Request Attendance Regularization
+                Request Attendance / Leave
               </h3>
               <button
                 type="button"
@@ -1085,9 +1272,32 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
               </button>
             </div>
 
+            <div style={{ display: 'flex', gap: '8px' }}>
+              {(['REGULARIZATION', 'LEAVE'] as const).map((typeOpt) => (
+                <button
+                  key={typeOpt}
+                  type="button"
+                  onClick={() => setRegType(typeOpt)}
+                  style={{
+                    flex: 1,
+                    padding: '9px',
+                    borderRadius: '10px',
+                    border: regType === typeOpt ? 'none' : '1px solid #E5E7EB',
+                    background: regType === typeOpt ? '#352618' : '#FFFFFF',
+                    color: regType === typeOpt ? '#FFFFFF' : '#4A4A4C',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {typeOpt === 'REGULARIZATION' ? 'Regularization' : 'Leave Request'}
+                </button>
+              ))}
+            </div>
+
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Date *
+                Target Date *
               </label>
               <input
                 type="date"
@@ -1104,6 +1314,47 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                 }}
               />
             </div>
+
+            {regType === 'REGULARIZATION' && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                <div>
+                  <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                    Clock In Time
+                  </label>
+                  <input
+                    type="time"
+                    value={regClockInTime}
+                    onChange={(e) => setRegClockInTime(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '10px',
+                      borderRadius: '10px',
+                      border: '1px solid #E5E7EB',
+                      fontSize: '13px',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                    Clock Out Time
+                  </label>
+                  <input
+                    type="time"
+                    value={regClockOutTime}
+                    onChange={(e) => setRegClockOutTime(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '10px',
+                      borderRadius: '10px',
+                      border: '1px solid #E5E7EB',
+                      fontSize: '13px',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                </div>
+              </div>
+            )}
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>

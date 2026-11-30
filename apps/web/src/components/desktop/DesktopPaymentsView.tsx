@@ -1242,7 +1242,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
                   data-testid={`receipt-preview-btn-${p.id}`}
                   onClick={() => {
                     setReceiptTarget(p);
-                    onDownloadReceipt?.(p);
+                    onDownloadReceipt?.(p.id);
                   }}
                 >
                   <Receipt size={13} />

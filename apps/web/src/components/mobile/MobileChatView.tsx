@@ -58,10 +58,16 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
   useEffect(() => {
     if (projectCode) {
       setActiveProjectCode(projectCode);
-    } else if (!activeProjectCode && availableProjects[0]?.projectCode) {
-      setActiveProjectCode(availableProjects[0].projectCode);
+    } else if (availableProjects.length > 0) {
+      setActiveProjectCode((prev) =>
+        prev && availableProjects.some((p) => p.projectCode === prev)
+          ? prev
+          : availableProjects[0].projectCode
+      );
+    } else {
+      setActiveProjectCode('');
     }
-  }, [projectCode, availableProjects, activeProjectCode]);
+  }, [projectCode, availableProjects]);
 
   const fetchMessages = useCallback(async () => {
     if (!activeProjectCode) return;
@@ -103,8 +109,10 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
   const activeMessages = propMessages ?? localMessages;
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [activeMessages.length]);
+    if (typeof messagesEndRef.current?.scrollIntoView === 'function') {
+      messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [activeMessages.length, activeProjectCode]);
 
   // Strict RBAC: Only ADMIN and CLIENT_LEADER have access to Project Chat
   if (userRole === 'STAFF' || userRole === 'CLIENT_VIEWER') {
@@ -201,12 +209,22 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
   };
 
   const activeProjectObj = availableProjects.find((p) => p.projectCode === activeProjectCode);
-  const displayProjectTitle = activeProjectObj?.name || projectName || activeProjectCode || 'Channel';
+  const displayProjectTitle = activeProjectObj?.name || projectName || activeProjectCode || 'Project Chat';
+  const hasActiveThread = Boolean(activeProjectCode) || availableProjects.length > 0;
 
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <div
+      style={{
+        flex: 1,
+        display: 'flex',
+        flexDirection: 'column',
+        height: '100%',
+        minWidth: 0,
+        boxSizing: 'border-box',
+      }}
+    >
       {/* Chat Header */}
-      <div className="figma-subpage-header" style={{ paddingBottom: '12px' }}>
+      <div className="figma-subpage-header" style={{ paddingBottom: '12px', boxSizing: 'border-box' }}>
         <div className="figma-breadcrumbs">
           <span className="figma-breadcrumb-link" onClick={onBack}>
             Home
@@ -215,7 +233,7 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
           <span className="active">Chat</span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: hasActiveThread && availableProjects.length > 0 ? '10px' : '0' }}>
           <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back">
             <ChevronLeft size={24} />
           </button>
@@ -231,16 +249,19 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
                 whiteSpace: 'nowrap',
               }}
             >
-              {displayProjectTitle}
+              {hasActiveThread ? displayProjectTitle : 'Project Chat'}
             </h2>
-            <div style={{ fontSize: '11px', color: '#686869' }}>
-              {activeProjectCode || 'Studio'} Consultation Chat
-            </div>
+            {hasActiveThread && (
+              <div style={{ fontSize: '11px', color: '#686869', wordBreak: 'break-word' }}>
+                {activeProjectCode} Consultation Chat
+              </div>
+            )}
           </div>
         </div>
 
         {availableProjects.length > 0 && (
           <select
+            aria-label="Select project thread"
             value={activeProjectCode}
             onChange={(e) => {
               setActiveProjectCode(e.target.value);
@@ -248,6 +269,8 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
             }}
             style={{
               width: '100%',
+              maxWidth: '100%',
+              boxSizing: 'border-box',
               padding: '9px 12px',
               borderRadius: '10px',
               border: '1px solid #E5E7EB',
@@ -266,247 +289,299 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
         )}
       </div>
 
-      {errorMsg && (
+      {!hasActiveThread ? (
         <div
+          data-testid="mobile-chat-empty-state"
           style={{
-            margin: '10px 16px 0 16px',
-            padding: '8px 12px',
-            borderRadius: '10px',
-            background: '#FEF3F2',
-            color: '#B42318',
-            fontSize: '12px',
-            fontWeight: 600,
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
+            margin: '16px',
+            padding: '40px 20px',
+            borderRadius: '16px',
+            background: '#FFFFFF',
+            border: '1px solid #E8E8E9',
+            textAlign: 'center',
+            color: '#686869',
+            boxSizing: 'border-box',
           }}
         >
-          <span>{errorMsg}</span>
-          <button
-            type="button"
-            onClick={() => setErrorMsg(null)}
-            style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer' }}
-          >
-            <X size={14} />
-          </button>
+          <MessageSquare size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
+          <div style={{ fontWeight: 700, fontSize: '16px', color: '#0C0C0D', marginBottom: '6px' }}>
+            No active project threads yet
+          </div>
+          <p style={{ margin: 0, fontSize: '13px', lineHeight: 1.5, wordBreak: 'break-word' }}>
+            Once a project is created and assigned, its dedicated chat room appears here.
+          </p>
         </div>
-      )}
-
-      {/* Messages Feed */}
-      <div
-        style={{
-          flex: 1,
-          overflowY: 'auto',
-          padding: '14px 16px 150px 16px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '10px',
-        }}
-      >
-        {loading && activeMessages.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '50px 20px', color: '#686869' }}>
-            <Loader2 size={26} color="#352618" className="animate-spin" style={{ margin: '0 auto 8px' }} />
-            <div style={{ fontSize: '13px' }}>Loading channel messages...</div>
-          </div>
-        ) : activeMessages.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '50px 20px', color: '#686869' }}>
-            <MessageSquare size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
-            <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700, color: '#0C0C0D' }}>
-              No messages yet
-            </h4>
-            <p style={{ margin: 0, fontSize: '12px' }}>
-              Start the conversation for {displayProjectTitle}.
-            </p>
-          </div>
-        ) : (
-          activeMessages.map((msg) => {
-            const isMine =
-              (userName && msg.senderName === userName) || msg.senderRole === userRole;
-
-            return (
-              <div
-                key={msg.id}
-                style={{
-                  alignSelf: isMine ? 'flex-end' : 'flex-start',
-                  maxWidth: '82%',
-                  background: isMine ? '#352618' : '#FFFFFF',
-                  color: isMine ? '#FFFFFF' : '#0C0C0D',
-                  borderRadius: isMine ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
-                  padding: '10px 14px',
-                  boxShadow: '0 2px 6px rgba(0,0,0,0.05)',
-                  border: isMine ? 'none' : '1px solid rgba(0,0,0,0.05)',
-                }}
+      ) : (
+        <>
+          {errorMsg && (
+            <div
+              style={{
+                margin: '10px 16px 0 16px',
+                padding: '8px 12px',
+                borderRadius: '10px',
+                background: '#FEF3F2',
+                color: '#B42318',
+                fontSize: '12px',
+                fontWeight: 600,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '8px',
+                wordBreak: 'break-word',
+              }}
+            >
+              <span>{errorMsg}</span>
+              <button
+                type="button"
+                onClick={() => setErrorMsg(null)}
+                aria-label="Dismiss error"
+                style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', flexShrink: 0 }}
               >
-                <div
-                  style={{
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    color: isMine ? '#E5C396' : '#BF935A',
-                    marginBottom: '4px',
-                  }}
-                >
-                  {msg.senderName}
-                </div>
+                <X size={14} />
+              </button>
+            </div>
+          )}
 
-                {msg.attachmentUrl && (
-                  <div style={{ marginBottom: '6px' }}>
-                    {msg.attachmentUrl.startsWith('data:image') ||
-                    /\.(png|jpe?g|webp|gif)(\?|$)/i.test(msg.attachmentUrl) ? (
-                      <img
-                        src={msg.attachmentUrl}
-                        alt={msg.attachmentName || 'Attachment'}
-                        style={{
-                          maxWidth: '100%',
-                          maxHeight: '180px',
-                          borderRadius: '10px',
-                          display: 'block',
-                        }}
-                      />
-                    ) : (
-                      <div style={{ fontSize: '12px', textDecoration: 'underline' }}>
-                        {msg.attachmentName || 'Attachment'}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {msg.text && (
-                  <div style={{ fontSize: '13px', lineHeight: 1.45, wordBreak: 'break-word' }}>
-                    {msg.text}
-                  </div>
-                )}
-
-                <div
-                  style={{
-                    fontSize: '10px',
-                    marginTop: '4px',
-                    textAlign: 'right',
-                    opacity: 0.65,
-                  }}
-                >
-                  {msg.createdAt}
-                </div>
-              </div>
-            );
-          })
-        )}
-        <div ref={messagesEndRef} />
-      </div>
-
-      {/* Bottom Sticky Message Composer (above dock) */}
-      <div
-        style={{
-          position: 'fixed',
-          bottom: '74px',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          width: '100%',
-          maxWidth: '420px',
-          background: '#FFFFFF',
-          borderTop: '1px solid #E5E7EB',
-          padding: '10px 14px',
-          boxSizing: 'border-box',
-          zIndex: 50,
-        }}
-      >
-        {attachedFile && (
+          {/* Messages Feed */}
           <div
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              background: '#F4EFEA',
-              padding: '6px 10px',
-              borderRadius: '8px',
-              fontSize: '11px',
-              fontWeight: 600,
-              color: '#352618',
-              marginBottom: '8px',
-            }}
-          >
-            <span style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden' }}>
-              <ImageIcon size={13} />
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {attachedFile.name}
-              </span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setAttachedFile(null)}
-              style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#352618' }}
-            >
-              <X size={13} />
-            </button>
-          </div>
-        )}
-
-        <form onSubmit={handleSend} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleFileChange}
-            accept="image/*"
-            style={{ display: 'none' }}
-          />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            aria-label="Attach image"
-            style={{
-              width: '38px',
-              height: '38px',
-              borderRadius: '10px',
-              border: '1px solid #E5E7EB',
-              background: '#F9F9FB',
-              color: '#352618',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            <Paperclip size={18} />
-          </button>
-
-          <input
-            type="text"
-            placeholder="Write a message..."
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            style={{
               flex: 1,
-              height: '38px',
-              padding: '0 12px',
-              borderRadius: '10px',
-              border: '1px solid #E5E7EB',
-              fontSize: '13px',
+              overflowY: 'auto',
+              padding: '14px 16px 150px 16px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px',
+              minWidth: 0,
               boxSizing: 'border-box',
             }}
-          />
+          >
+            {loading && activeMessages.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '50px 20px', color: '#686869' }}>
+                <Loader2 size={26} color="#352618" className="animate-spin" style={{ margin: '0 auto 8px' }} />
+                <div style={{ fontSize: '13px' }}>Loading channel messages...</div>
+              </div>
+            ) : activeMessages.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '50px 20px', color: '#686869' }}>
+                <MessageSquare size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
+                <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700, color: '#0C0C0D' }}>
+                  No messages yet
+                </h4>
+                <p style={{ margin: 0, fontSize: '12px', wordBreak: 'break-word' }}>
+                  Start the conversation for {displayProjectTitle}.
+                </p>
+              </div>
+            ) : (
+              activeMessages.map((msg) => {
+                const isMine = userName
+                  ? msg.senderName === userName && msg.senderRole === userRole
+                  : msg.senderRole === userRole;
+                const parsedTime = msg.createdAt ? new Date(msg.createdAt) : null;
+                const formattedTime =
+                  parsedTime && !Number.isNaN(parsedTime.getTime())
+                    ? parsedTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                    : msg.createdAt;
 
-          <button
-            type="submit"
-            disabled={sending || (!inputText.trim() && !attachedFile)}
+                return (
+                  <div
+                    key={msg.id}
+                    style={{
+                      alignSelf: isMine ? 'flex-end' : 'flex-start',
+                      maxWidth: '82%',
+                      background: isMine ? '#352618' : '#FFFFFF',
+                      color: isMine ? '#FFFFFF' : '#0C0C0D',
+                      borderRadius: isMine ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
+                      padding: '10px 14px',
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.05)',
+                      border: isMine ? 'none' : '1px solid rgba(0,0,0,0.05)',
+                      boxSizing: 'border-box',
+                      minWidth: 0,
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        color: isMine ? '#E5C396' : '#BF935A',
+                        marginBottom: '4px',
+                        wordBreak: 'break-word',
+                      }}
+                    >
+                      {msg.senderName}
+                    </div>
+
+                    {msg.attachmentUrl && (
+                      <div style={{ marginBottom: '6px' }}>
+                        {msg.attachmentUrl.startsWith('data:image') ||
+                        /\.(png|jpe?g|webp|gif)(\?|$)/i.test(msg.attachmentUrl) ? (
+                          <img
+                            src={msg.attachmentUrl}
+                            alt={msg.attachmentName || 'Attachment'}
+                            style={{
+                              maxWidth: '100%',
+                              maxHeight: '180px',
+                              borderRadius: '10px',
+                              display: 'block',
+                            }}
+                          />
+                        ) : (
+                          <a
+                            href={msg.attachmentUrl}
+                            download={msg.attachmentName || 'attachment'}
+                            style={{
+                              fontSize: '12px',
+                              textDecoration: 'underline',
+                              color: isMine ? '#E5C396' : '#352618',
+                              wordBreak: 'break-word',
+                            }}
+                          >
+                            {msg.attachmentName || 'Download Attachment'}
+                          </a>
+                        )}
+                      </div>
+                    )}
+
+                    {msg.text && (
+                      <div style={{ fontSize: '13px', lineHeight: 1.45, wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>
+                        {msg.text}
+                      </div>
+                    )}
+
+                    <div
+                      style={{
+                        fontSize: '10px',
+                        marginTop: '4px',
+                        textAlign: 'right',
+                        opacity: 0.65,
+                      }}
+                    >
+                      {formattedTime}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* Bottom Sticky Message Composer (above dock) */}
+          <div
             style={{
-              width: '40px',
-              height: '38px',
-              borderRadius: '10px',
-              border: 'none',
-              background: '#352618',
-              color: '#FFFFFF',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              flexShrink: 0,
-              opacity: sending || (!inputText.trim() && !attachedFile) ? 0.55 : 1,
+              position: 'fixed',
+              bottom: '74px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              width: '100%',
+              maxWidth: '420px',
+              background: '#FFFFFF',
+              borderTop: '1px solid #E5E7EB',
+              padding: '10px 14px',
+              boxSizing: 'border-box',
+              zIndex: 50,
             }}
           >
-            <Send size={16} />
-          </button>
-        </form>
-      </div>
+            {attachedFile && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  background: '#F4EFEA',
+                  padding: '6px 10px',
+                  borderRadius: '8px',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  color: '#352618',
+                  marginBottom: '8px',
+                }}
+              >
+                <span style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden', minWidth: 0 }}>
+                  <ImageIcon size={13} style={{ flexShrink: 0 }} />
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {attachedFile.name}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAttachedFile(null)}
+                  aria-label="Remove attachment"
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#352618', flexShrink: 0 }}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            )}
+
+            <form onSubmit={handleSend} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={handleFileChange}
+                accept="image/*,.pdf"
+                style={{ display: 'none' }}
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                aria-label="Attach image or PDF"
+                style={{
+                  width: '38px',
+                  height: '38px',
+                  borderRadius: '10px',
+                  border: '1px solid #E5E7EB',
+                  background: '#F9F9FB',
+                  color: '#352618',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                <Paperclip size={18} />
+              </button>
+
+              <input
+                type="text"
+                placeholder="Write a message..."
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  height: '38px',
+                  padding: '0 12px',
+                  borderRadius: '10px',
+                  border: '1px solid #E5E7EB',
+                  fontSize: '13px',
+                  boxSizing: 'border-box',
+                }}
+              />
+
+              <button
+                type="submit"
+                aria-label="Send message"
+                disabled={sending || (!inputText.trim() && !attachedFile)}
+                style={{
+                  width: '40px',
+                  height: '38px',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: '#352618',
+                  color: '#FFFFFF',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                  opacity: sending || (!inputText.trim() && !attachedFile) ? 0.55 : 1,
+                }}
+              >
+                <Send size={16} />
+              </button>
+            </form>
+          </div>
+        </>
+      )}
     </div>
   );
 };

@@ -21,6 +21,19 @@ import { AuthHeadersInput, formatShortDate, resolveAuthHeaders } from './mobileA
 
 const FIXED_MEETING_SLOTS = ['12:00–13:30', '16:00–17:30', '18:00–19:30'] as const;
 
+const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
+
+type MeetingStatusFilter = 'ALL' | 'CONFIRMED' | 'PENDING' | 'RESCHEDULED' | 'CANCELLED';
+
+function normalizeSlotString(slot?: string): string {
+  if (!slot) return FIXED_MEETING_SLOTS[0];
+  const s = slot.replace(/\s+/g, '');
+  if (s.includes('12:00') || s === 'SLOT_12_00_13_30') return '12:00–13:30';
+  if (s.includes('16:00') || s === 'SLOT_16_00_17_30') return '16:00–17:30';
+  if (s.includes('18:00') || s === 'SLOT_18_00_19_30') return '18:00–19:30';
+  return slot;
+}
+
 export interface MobileMeetingsViewProps {
   userRole: UserRole;
   userFullName?: string;
@@ -137,9 +150,10 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
 }) => {
   const upcomingDays = useMemo(() => buildUpcomingDays(14), []);
   const [selectedDate, setSelectedDate] = useState<string>('ALL');
+  const [statusFilter, setStatusFilter] = useState<MeetingStatusFilter>('ALL');
   const [projectFilter, setProjectFilter] = useState<string>(selectedProjectCode || 'ALL');
   const [localMeetings, setLocalMeetings] = useState<ScheduledMeeting[]>(
-    process.env.NODE_ENV === 'test' ? DEFAULT_TEST_MEETINGS : []
+    isTestEnv ? DEFAULT_TEST_MEETINGS : []
   );
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -186,9 +200,9 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
       if (res.ok) {
         const data = await res.json();
         const rows = Array.isArray(data) ? data : data.meetings || [];
-        setLocalMeetings(rows.length > 0 ? rows : (process.env.NODE_ENV === 'test' ? DEFAULT_TEST_MEETINGS : []));
+        setLocalMeetings(rows.length > 0 ? rows : (isTestEnv ? DEFAULT_TEST_MEETINGS : []));
       } else {
-        setLocalMeetings(process.env.NODE_ENV === 'test' ? DEFAULT_TEST_MEETINGS : []);
+        setLocalMeetings(isTestEnv ? DEFAULT_TEST_MEETINGS : []);
       }
     } catch {
       // Handled smoothly via state
@@ -229,7 +243,15 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
     );
   }
 
-  if (userRole === 'CLIENT_LEADER' && !allowMeetings) {
+  const selectedProjectObj = projects.find(
+    (p) => p.projectCode.toUpperCase() === projectFilter.toUpperCase()
+  );
+  const projectMeetingsDisabled =
+    userRole === 'CLIENT_LEADER' &&
+    ((projectFilter !== 'ALL' && selectedProjectObj?.allowClientMeetings === false) ||
+      (projects.length > 0 && projects.every((p) => p.allowClientMeetings === false)));
+
+  if (userRole === 'CLIENT_LEADER' && (!allowMeetings || projectMeetingsDisabled)) {
     return (
       <div style={{ flex: 1, paddingBottom: '120px' }}>
         <div className="figma-subpage-header">
@@ -255,7 +277,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
 
   const allMeetings = propMeetings ?? localMeetings;
 
-  const filteredMeetings = allMeetings.filter((m) => {
+  const projectScopedMeetings = allMeetings.filter((m) => {
     const matchesProject =
       projectFilter === 'ALL' ||
       (m.projectCode && m.projectCode.toUpperCase() === projectFilter.toUpperCase());
@@ -263,6 +285,30 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
       selectedDate === 'ALL' || normalizeDateKey(m.bookingDate) === selectedDate;
     return matchesProject && matchesDate;
   });
+
+  const statusCounts = {
+    ALL: projectScopedMeetings.length,
+    CONFIRMED: projectScopedMeetings.filter((m) => m.status === 'CONFIRMED').length,
+    PENDING: projectScopedMeetings.filter((m) => m.status === 'REQUESTED').length,
+    RESCHEDULED: projectScopedMeetings.filter((m) => m.status === 'RESCHEDULE_PENDING').length,
+    CANCELLED: projectScopedMeetings.filter(
+      (m) => m.status === 'CANCELLED' || m.status === 'REJECTED'
+    ).length,
+  };
+
+  const filteredMeetings = projectScopedMeetings.filter((m) => {
+    if (statusFilter === 'ALL') return true;
+    if (statusFilter === 'CONFIRMED') return m.status === 'CONFIRMED';
+    if (statusFilter === 'PENDING') return m.status === 'REQUESTED';
+    if (statusFilter === 'RESCHEDULED') return m.status === 'RESCHEDULE_PENDING';
+    if (statusFilter === 'CANCELLED') return m.status === 'CANCELLED' || m.status === 'REJECTED';
+    return true;
+  });
+
+  const bookableProjects =
+    userRole === 'CLIENT_LEADER'
+      ? projects.filter((p) => p.allowClientMeetings !== false)
+      : projects;
 
   const refreshData = async () => {
     if (onRefresh) await onRefresh();
@@ -282,7 +328,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
       .filter(Boolean);
 
     const payload = {
-      projectCode: formProjectCode || projects[0]?.projectCode || '',
+      projectCode: formProjectCode || bookableProjects[0]?.projectCode || '',
       bookingDate: formDate,
       slot: formSlot,
       type: formType,
@@ -443,7 +489,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
             body: JSON.stringify({
               bookingDate: rescheduleDate,
               slot: rescheduleSlot,
-              reason: rescheduleReason.trim() || undefined,
+              notes: rescheduleReason.trim() || undefined,
             }),
           }
         );
@@ -606,7 +652,126 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
             );
           })}
         </div>
+
+        {/* Status Filter Tabs */}
+        <div
+          style={{
+            display: 'flex',
+            gap: '6px',
+            overflowX: 'auto',
+            marginTop: '10px',
+            paddingBottom: '2px',
+            scrollbarWidth: 'none',
+          }}
+        >
+          {(
+            [
+              { key: 'ALL', label: `All (${statusCounts.ALL})` },
+              { key: 'CONFIRMED', label: `Confirmed (${statusCounts.CONFIRMED})` },
+              { key: 'PENDING', label: `Pending (${statusCounts.PENDING})` },
+              { key: 'RESCHEDULED', label: `Reschedule (${statusCounts.RESCHEDULED})` },
+              { key: 'CANCELLED', label: `Cancelled (${statusCounts.CANCELLED})` },
+            ] as const
+          ).map((tab) => {
+            const active = statusFilter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setStatusFilter(tab.key)}
+                style={{
+                  padding: '6px 11px',
+                  borderRadius: '999px',
+                  border: active ? 'none' : '1px solid #E5E7EB',
+                  background: active ? '#352618' : '#FFFFFF',
+                  color: active ? '#FFFFFF' : '#4A4A4C',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
+
+      {/* Fixed Time Slots Availability Strip (Figma 446:8603) */}
+      {selectedDate !== 'ALL' && (
+        <div style={{ padding: '12px 16px 0 16px' }}>
+          <div
+            style={{
+              background: '#FFFFFF',
+              borderRadius: '16px',
+              padding: '12px 14px',
+              border: '1px solid rgba(0,0,0,0.05)',
+            }}
+          >
+            <div style={{ fontSize: '12px', fontWeight: 700, color: '#0C0C0D', marginBottom: '8px' }}>
+              Fixed Time Slots — {formatShortDate(selectedDate)}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {FIXED_MEETING_SLOTS.map((slot) => {
+                const isBooked = allMeetings.some(
+                  (m) =>
+                    normalizeDateKey(m.bookingDate) === selectedDate &&
+                    m.status !== 'CANCELLED' &&
+                    m.status !== 'REJECTED' &&
+                    normalizeSlotString(m.slotTime || m.slot) === slot
+                );
+                return (
+                  <div
+                    key={slot}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '8px',
+                      padding: '9px 12px',
+                      borderRadius: '10px',
+                      background: isBooked ? '#F9F9FB' : '#ECFDF3',
+                      border: `1px solid ${isBooked ? '#E5E7EB' : '#ABEFC6'}`,
+                    }}
+                  >
+                    <span style={{ fontSize: '13px', fontWeight: 700, color: '#0C0C0D' }}>
+                      {slot}
+                    </span>
+                    {isBooked ? (
+                      <span style={{ fontSize: '11px', fontWeight: 700, color: '#686869' }}>
+                        Booked
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormDate(selectedDate);
+                          setFormSlot(slot);
+                          setShowFormModal(true);
+                        }}
+                        style={{
+                          background: '#027A48',
+                          color: '#FFFFFF',
+                          border: 'none',
+                          borderRadius: '8px',
+                          padding: '4px 10px',
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Available
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {banner && (
         <div
@@ -687,18 +852,19 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                     marginBottom: '10px',
                   }}
                 >
-                  <div>
+                  <div style={{ minWidth: 0 }}>
                     <div
                       style={{
                         fontSize: '11px',
                         fontWeight: 700,
                         color: '#BF935A',
                         marginBottom: '2px',
+                        wordBreak: 'break-word',
                       }}
                     >
                       {mtg.projectName || mtg.projectCode || 'General Studio'}
                     </div>
-                    <h4 style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: '#0C0C0D' }}>
+                    <h4 style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: '#0C0C0D', wordBreak: 'break-word' }}>
                       {mtg.agenda || 'Architectural Consultation'}
                     </h4>
                   </div>
@@ -824,7 +990,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                       onClick={() => {
                         setRescheduleTarget(mtg);
                         setRescheduleDate(normalizeDateKey(mtg.bookingDate) || upcomingDays[0]?.iso);
-                        setRescheduleSlot(slotDisplay || FIXED_MEETING_SLOTS[0]);
+                        setRescheduleSlot(normalizeSlotString(slotDisplay));
                       }}
                       style={{
                         padding: '8px 10px',
@@ -884,7 +1050,11 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                         </>
                       )}
 
-                    {userRole === 'ADMIN' && mtg.status === 'CONFIRMED' && (
+                    {(userRole === 'ADMIN' ||
+                      (userRole === 'CLIENT_LEADER' &&
+                        userFullName &&
+                        mtg.requestedBy === userFullName)) &&
+                      (mtg.status === 'CONFIRMED' || mtg.status === 'REQUESTED') && (
                       <button
                         type="button"
                         onClick={() => handleDeclineOrCancel(mtg.id, 'cancel')}
@@ -928,6 +1098,9 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
             style={{
               width: '100%',
               maxWidth: '480px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              boxSizing: 'border-box',
               background: '#FFFFFF',
               borderTopLeftRadius: '24px',
               borderTopRightRadius: '24px',
@@ -957,7 +1130,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
               </button>
             </div>
 
-            {projects.length > 0 && (
+            {bookableProjects.length > 0 && (
               <div>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                   Project
@@ -972,9 +1145,10 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                     border: '1px solid #E5E7EB',
                     fontSize: '13px',
                     background: '#FFFFFF',
+                    boxSizing: 'border-box',
                   }}
                 >
-                  {projects.map((p) => (
+                  {bookableProjects.map((p) => (
                     <option key={p.id} value={p.projectCode}>
                       {p.projectCode} — {p.name}
                     </option>
@@ -1050,14 +1224,24 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-              <div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '10px' }}>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                   Format
                 </label>
                 <select
                   value={formType}
-                  onChange={(e) => setFormType(e.target.value as 'OFFICE_MEETING' | 'SITE_VISIT')}
+                  onChange={(e) => {
+                    const nextType = e.target.value as 'OFFICE_MEETING' | 'SITE_VISIT';
+                    setFormType(nextType);
+                    if (
+                      formLocation === 'Studio HQ Boardroom' ||
+                      formLocation === 'On Site' ||
+                      !formLocation.trim()
+                    ) {
+                      setFormLocation(nextType === 'SITE_VISIT' ? 'On Site' : 'Studio HQ Boardroom');
+                    }
+                  }}
                   style={{
                     width: '100%',
                     padding: '10px',
@@ -1065,13 +1249,14 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                     border: '1px solid #E5E7EB',
                     fontSize: '13px',
                     background: '#FFFFFF',
+                    boxSizing: 'border-box',
                   }}
                 >
                   <option value="OFFICE_MEETING">Studio Meeting</option>
                   <option value="SITE_VISIT">Site Visit</option>
                 </select>
               </div>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                   Location / Link
                 </label>
@@ -1155,6 +1340,9 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
             style={{
               width: '100%',
               maxWidth: '480px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              boxSizing: 'border-box',
               background: '#FFFFFF',
               borderTopLeftRadius: '24px',
               borderTopRightRadius: '24px',

@@ -155,16 +155,25 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
   );
   const totalOtherDrawings = OTHER_FOLDERS.reduce((acc, f) => acc + getCountForFolder(f), 0);
 
+  const allStandardFolders = [...CONCEPT_FOLDERS, ...CONSTRUCTION_FOLDERS, ...OTHER_FOLDERS];
+  const livePopulatedCount =
+    Object.keys(folderCounts).length > 0
+      ? allStandardFolders.filter((f) => getCountForFolder(f) > 0).length
+      : project.populatedFolders ?? 0;
+
+  const hasMatchingFolders =
+    conceptFiltered.length > 0 || constructionFiltered.length > 0 || otherFiltered.length > 0;
+
   return (
-    <div style={{ flex: 1, paddingBottom: '120px' }}>
+    <div style={{ flex: 1, paddingBottom: '120px', boxSizing: 'border-box', overflowX: 'hidden' }}>
       {/* Subpage Header & Breadcrumb */}
       <div className="figma-subpage-header">
-        <div className="figma-breadcrumbs">
+        <div className="figma-breadcrumbs" style={{ flexWrap: 'wrap', wordBreak: 'break-word' }}>
           <span className="figma-breadcrumb-link" onClick={onBack}>
             Projects
           </span>
           <span className="figma-breadcrumb-sep">&gt;</span>
-          <span className="active">{project.name}</span>
+          <span className="active" style={{ wordBreak: 'break-word' }}>{project.name}</span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
@@ -185,10 +194,10 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
             >
               {project.name}
             </h2>
-            <div style={{ fontSize: '12px', color: '#686869', marginTop: '2px' }}>
+            <div style={{ fontSize: '12px', color: '#686869', marginTop: '2px', wordBreak: 'break-word' }}>
               {project.projectCode}
               {project.siteLocation ? ` • ${project.siteLocation}` : ''}
-              {isLoadingCounts ? ' • Syncing folders...' : ` • ${project.populatedFolders ?? 0}/16 active`}
+              {isLoadingCounts ? ' • Syncing folders...' : ` • ${livePopulatedCount}/16 active`}
             </div>
           </div>
         </div>
@@ -210,7 +219,17 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
         </div>
       </div>
 
-      {viewMode === 'grid' ? (
+      {!hasMatchingFolders ? (
+        <div style={{ textAlign: 'center', padding: '56px 20px', color: '#686869' }}>
+          <FolderKanban size={40} color="#BF935A" style={{ margin: '0 auto 12px auto', opacity: 0.7 }} />
+          <h4 style={{ margin: '0 0 6px 0', fontSize: '16px', fontWeight: 700, color: '#0C0C0D' }}>
+            No folders match "{searchQuery}"
+          </h4>
+          <p style={{ margin: 0, fontSize: '13px', color: '#686869' }}>
+            Try another keyword across Concept, Construction, or 03_OTHER folders.
+          </p>
+        </div>
+      ) : viewMode === 'grid' ? (
         <div className="figma-phase-list">
           {/* 1. Concept Phase Card (6 Folders) */}
           {conceptFiltered.length > 0 && (
@@ -296,7 +315,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                             idx < conceptFiltered.length - 1 ? '1px solid #F5F5F7' : 'none',
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
                           <div
                             style={{
                               width: '38px',
@@ -307,12 +326,13 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
+                              flexShrink: 0,
                             }}
                           >
                             <Icon size={18} />
                           </div>
-                          <div>
-                            <div style={{ fontSize: '14px', fontWeight: 600, color: '#0C0C0D' }}>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: '14px', fontWeight: 600, color: '#0C0C0D', wordBreak: 'break-word' }}>
                               {folder.name}
                             </div>
                             <div style={{ fontSize: '11px', color: '#686869' }}>
@@ -320,7 +340,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                             </div>
                           </div>
                         </div>
-                        <ChevronRight size={18} color="#979798" />
+                        <ChevronRight size={18} color="#979798" style={{ flexShrink: 0 }} />
                       </div>
                     );
                   })}
@@ -413,7 +433,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                             idx < constructionFiltered.length - 1 ? '1px solid #F5F5F7' : 'none',
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
                           <div
                             style={{
                               width: '38px',
@@ -424,12 +444,13 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
+                              flexShrink: 0,
                             }}
                           >
                             <Icon size={18} />
                           </div>
-                          <div>
-                            <div style={{ fontSize: '14px', fontWeight: 600, color: '#0C0C0D' }}>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: '14px', fontWeight: 600, color: '#0C0C0D', wordBreak: 'break-word' }}>
                               {folder.name}
                             </div>
                             <div style={{ fontSize: '11px', color: '#686869' }}>
@@ -437,7 +458,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                             </div>
                           </div>
                         </div>
-                        <ChevronRight size={18} color="#979798" />
+                        <ChevronRight size={18} color="#979798" style={{ flexShrink: 0 }} />
                       </div>
                     );
                   })}
@@ -510,7 +531,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                 className="figma-project-list-row"
                 onClick={() => onSelectCategory(folder.phase, folder.name)}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
                   <div
                     style={{
                       width: '38px',
@@ -521,12 +542,13 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
+                      flexShrink: 0,
                     }}
                   >
                     <Icon size={18} />
                   </div>
-                  <div>
-                    <div style={{ fontSize: '14px', fontWeight: 700, color: '#0C0C0D' }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '14px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
                       {folder.name}
                     </div>
                     <div style={{ fontSize: '12px', color: '#686869' }}>
@@ -534,7 +556,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                     </div>
                   </div>
                 </div>
-                <ChevronRight size={18} color="#979798" />
+                <ChevronRight size={18} color="#979798" style={{ flexShrink: 0 }} />
               </div>
             );
           })}

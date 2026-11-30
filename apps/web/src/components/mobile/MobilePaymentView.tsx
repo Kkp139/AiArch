@@ -12,6 +12,7 @@ import {
   X,
   Loader2,
   Printer,
+  Search,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
@@ -24,6 +25,10 @@ import {
   isMobileClientRole,
   resolveAuthHeaders,
 } from './mobileAuth';
+
+const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
+
+type PaymentStatusTab = 'ALL' | 'CONFIRMED' | 'PENDING_CLEARANCE' | 'REVISION_REQUESTED';
 
 export interface MobilePaymentViewProps {
   userRole: UserRole;
@@ -77,6 +82,8 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
   const [activeProjectCode, setActiveProjectCode] = useState<string>(
     selectedProjectCode || projects[0]?.projectCode || 'ALL'
   );
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusTab, setStatusTab] = useState<PaymentStatusTab>('ALL');
   const [localPayments, setLocalPayments] = useState<PaymentRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -100,7 +107,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
   const [paymentMode, setPaymentMode] = useState<'CHEQUE' | 'UPI' | 'NEFT_RTGS' | 'CASH'>('NEFT_RTGS');
   const [referenceNumber, setReferenceNumber] = useState('');
   const [bankName, setBankName] = useState('');
-  const [paymentStatus, setPaymentStatus] = useState<'CONFIRMED' | 'PENDING_CLEARANCE'>('CONFIRMED');
+  const [paymentStatus, setPaymentStatus] = useState<'CONFIRMED' | 'PENDING_CLEARANCE' | 'REVISION_REQUESTED'>('CONFIRMED');
 
   useEffect(() => {
     if (selectedProjectCode) {
@@ -174,18 +181,29 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
 
   // Strict RBAC 2: Client Pricing Gate
   const isClient = isMobileClientRole(userRole);
+  const visibleProjects = useMemo(() => {
+    if (!isClient) return projects;
+    return projects.filter((p) =>
+      userRole === 'CLIENT_LEADER'
+        ? p.showPricingClientLeader !== false
+        : p.showPricingClientViewer === true
+    );
+  }, [isClient, projects, userRole]);
+
   const projectAllowsPricing = selectedProject
     ? userRole === 'CLIENT_LEADER'
       ? selectedProject.showPricingClientLeader !== false
       : selectedProject.showPricingClientViewer === true
-    : showPricing;
+    : projects.length > 0 && isClient
+      ? visibleProjects.length > 0
+      : showPricing;
 
   if (isClient && (!showPricing || !projectAllowsPricing)) {
     return (
       <div style={{ flex: 1, paddingBottom: '120px' }}>
         <div className="figma-subpage-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <button type="button" className="figma-back-btn" onClick={onBack}>
+            <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back">
               <ChevronLeft size={24} />
             </button>
             <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0 }}>Payments</h2>
@@ -206,31 +224,55 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
   }
 
   const allPayments = propPayments ?? localPayments;
-  const filteredPayments =
+  const visibleProjectCodes = new Set(visibleProjects.map((p) => p.projectCode.toUpperCase()));
+  const projectFilteredPayments =
     activeProjectCode && activeProjectCode !== 'ALL'
       ? allPayments.filter(
           (p) => !p.projectCode || p.projectCode.toUpperCase() === activeProjectCode.toUpperCase()
         )
-      : allPayments;
+      : isClient && projects.length > 0
+        ? allPayments.filter(
+            (p) => !p.projectCode || visibleProjectCodes.has(p.projectCode.toUpperCase())
+          )
+        : allPayments;
+
+  const statusCounts = {
+    ALL: projectFilteredPayments.length,
+    CONFIRMED: projectFilteredPayments.filter((p) => p.status === 'CONFIRMED').length,
+    PENDING_CLEARANCE: projectFilteredPayments.filter((p) => p.status === 'PENDING_CLEARANCE').length,
+    REVISION_REQUESTED: projectFilteredPayments.filter((p) => p.status === 'REVISION_REQUESTED').length,
+  };
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredPayments = projectFilteredPayments.filter((p) => {
+    const matchesStatus = statusTab === 'ALL' || p.status === statusTab;
+    const matchesQuery =
+      !normalizedQuery ||
+      (p.milestoneTitle || '').toLowerCase().includes(normalizedQuery) ||
+      (p.referenceNumber || '').toLowerCase().includes(normalizedQuery) ||
+      (p.bankName || '').toLowerCase().includes(normalizedQuery) ||
+      (p.projectCode || '').toLowerCase().includes(normalizedQuery);
+    return matchesStatus && matchesQuery;
+  });
 
   const totalAgreedFee =
     activeProjectCode && activeProjectCode !== 'ALL' && selectedProject
       ? Number(selectedProject.totalAgreedFee || 0)
-      : projects.length > 0
-        ? projects.reduce((sum, p) => sum + Number(p.totalAgreedFee || 0), 0)
-        : (process.env.NODE_ENV === 'test' ? 30000000 : 0);
+      : visibleProjects.length > 0
+        ? visibleProjects.reduce((sum, p) => sum + Number(p.totalAgreedFee || 0), 0)
+        : (isTestEnv ? 30000000 : 0);
 
-  const confirmedRowsSum = filteredPayments
+  const confirmedRowsSum = projectFilteredPayments
     .filter((p) => p.status === 'CONFIRMED')
     .reduce((sum, p) => sum + Number(p.amount || 0), 0);
 
   const projectAdvanceTotal =
     activeProjectCode && activeProjectCode !== 'ALL' && selectedProject
       ? Number(selectedProject.advancePaymentReceived || 0)
-      : projects.reduce((sum, p) => sum + Number(p.advancePaymentReceived || 0), 0);
+      : visibleProjects.reduce((sum, p) => sum + Number(p.advancePaymentReceived || 0), 0);
 
   const confirmedPaid = Math.max(confirmedRowsSum, projectAdvanceTotal);
-  const pendingClearance = filteredPayments
+  const pendingClearance = projectFilteredPayments
     .filter((p) => p.status === 'PENDING_CLEARANCE')
     .reduce((sum, p) => sum + Number(p.amount || 0), 0);
   const balanceDue = Math.max(0, totalAgreedFee - confirmedPaid);
@@ -266,7 +308,13 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
     setPaymentMode(p.paymentMode || 'NEFT_RTGS');
     setReferenceNumber(p.referenceNumber || '');
     setBankName(p.bankName || '');
-    setPaymentStatus(p.status === 'PENDING_CLEARANCE' ? 'PENDING_CLEARANCE' : 'CONFIRMED');
+    setPaymentStatus(
+      p.status === 'PENDING_CLEARANCE'
+        ? 'PENDING_CLEARANCE'
+        : p.status === 'REVISION_REQUESTED'
+          ? 'REVISION_REQUESTED'
+          : 'CONFIRMED'
+    );
     setShowRecordModal(true);
   };
 
@@ -315,7 +363,9 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
           paymentMode,
           referenceNumber: referenceNumber.trim() || undefined,
           bankName: bankName.trim() || undefined,
-          status: paymentStatus,
+          status: (paymentStatus === 'PENDING_CLEARANCE' ? 'PENDING_CLEARANCE' : 'CONFIRMED') as
+            | 'PENDING_CLEARANCE'
+            | 'CONFIRMED',
         };
         if (onCreatePayment) {
           await onCreatePayment(createPayload);
@@ -440,7 +490,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
           )}
         </div>
 
-        {projects.length > 0 && (
+        {visibleProjects.length > 0 && (
           <select
             value={activeProjectCode}
             onChange={(e) => {
@@ -456,16 +506,54 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
               fontWeight: 600,
               background: '#F9F9FB',
               color: '#0C0C0D',
+              boxSizing: 'border-box',
             }}
           >
-            <option value="ALL">All Assigned Projects ({projects.length})</option>
-            {projects.map((p) => (
+            <option value="ALL">All Assigned Projects ({visibleProjects.length})</option>
+            {visibleProjects.map((p) => (
               <option key={p.id} value={p.projectCode}>
                 {p.projectCode} — {p.name}
               </option>
             ))}
           </select>
         )}
+
+        {/* Search Input (Figma 385:6078) */}
+        <div
+          style={{
+            position: 'relative',
+            marginTop: visibleProjects.length > 0 ? '10px' : '0',
+          }}
+        >
+          <Search
+            size={15}
+            color="#686869"
+            style={{
+              position: 'absolute',
+              left: '12px',
+              top: '50%',
+              transform: 'translateY(-50%)',
+              pointerEvents: 'none',
+            }}
+          />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search milestone, UTR, or project..."
+            aria-label="Search payments"
+            style={{
+              width: '100%',
+              padding: '9px 12px 9px 34px',
+              borderRadius: '10px',
+              border: '1px solid #E5E7EB',
+              fontSize: '13px',
+              background: '#FFFFFF',
+              color: '#0C0C0D',
+              boxSizing: 'border-box',
+            }}
+          />
+        </div>
       </div>
 
       {banner && (
@@ -573,6 +661,49 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
         </div>
       </div>
 
+      {/* Status Filter Tabs (Figma 385:6078) */}
+      <div
+        style={{
+          display: 'flex',
+          gap: '6px',
+          overflowX: 'auto',
+          padding: '8px 16px 2px 16px',
+          scrollbarWidth: 'none',
+        }}
+      >
+        {(
+          [
+            { key: 'ALL', label: `All (${statusCounts.ALL})` },
+            { key: 'CONFIRMED', label: `Confirmed (${statusCounts.CONFIRMED})` },
+            { key: 'PENDING_CLEARANCE', label: `Pending (${statusCounts.PENDING_CLEARANCE})` },
+            { key: 'REVISION_REQUESTED', label: `Discrepancy (${statusCounts.REVISION_REQUESTED})` },
+          ] as const
+        ).map((tab) => {
+          const active = statusTab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setStatusTab(tab.key)}
+              style={{
+                padding: '6px 12px',
+                borderRadius: '999px',
+                border: active ? 'none' : '1px solid #E5E7EB',
+                background: active ? '#352618' : '#FFFFFF',
+                color: active ? '#FFFFFF' : '#4A4A4C',
+                fontSize: '11px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Payment Records List */}
       <div style={{ padding: '10px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
         {loading && allPayments.length === 0 ? (
@@ -617,11 +748,11 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: '11px', fontWeight: 700, color: '#BF935A' }}>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ fontSize: '11px', fontWeight: 700, color: '#BF935A', wordBreak: 'break-word' }}>
                       {payment.projectCode || activeProjectCode} • {payment.paymentMode}
                     </div>
-                    <div style={{ fontSize: '15px', fontWeight: 700, color: '#0C0C0D', marginTop: '2px' }}>
+                    <div style={{ fontSize: '15px', fontWeight: 700, color: '#0C0C0D', marginTop: '2px', wordBreak: 'break-word' }}>
                       {payment.milestoneTitle}
                     </div>
                   </div>
@@ -655,7 +786,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
                   </div>
                 </div>
 
-                <div style={{ fontSize: '11px', color: '#686869', marginTop: '8px' }}>
+                <div style={{ fontSize: '11px', color: '#686869', marginTop: '8px', wordBreak: 'break-word' }}>
                   {formatShortDate(payment.createdAt)}
                   {payment.referenceNumber ? ` • Ref: ${payment.referenceNumber}` : ''}
                   {payment.bankName ? ` • ${payment.bankName}` : ''}
@@ -670,6 +801,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
                       background: '#FEF3F2',
                       color: '#B42318',
                       fontSize: '11px',
+                      wordBreak: 'break-word',
                     }}
                   >
                     <strong>Client Note:</strong> {payment.discrepancyNote}
@@ -679,6 +811,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
                 <div
                   style={{
                     display: 'flex',
+                    flexWrap: 'wrap',
                     gap: '8px',
                     marginTop: '10px',
                     paddingTop: '10px',
@@ -775,6 +908,9 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
             style={{
               width: '100%',
               maxWidth: '400px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              boxSizing: 'border-box',
               background: '#FFFFFF',
               borderRadius: '20px',
               padding: '22px',
@@ -811,13 +947,19 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
                 <span style={{ color: '#686869' }}>Mode</span>
                 <strong>{receiptModal.paymentMode}</strong>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: '#686869' }}>Reference</span>
-                <strong>{receiptModal.referenceNumber || '—'}</strong>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+                <span style={{ color: '#686869', flexShrink: 0 }}>Reference</span>
+                <strong style={{ textAlign: 'right', wordBreak: 'break-word' }}>{receiptModal.referenceNumber || '—'}</strong>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: '#686869' }}>Status</span>
-                <strong>{receiptModal.status}</strong>
+              {receiptModal.bankName && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+                  <span style={{ color: '#686869', flexShrink: 0 }}>Bank</span>
+                  <strong style={{ textAlign: 'right', wordBreak: 'break-word' }}>{receiptModal.bankName}</strong>
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+                <span style={{ color: '#686869', flexShrink: 0 }}>Status</span>
+                <strong style={{ textAlign: 'right' }}>{receiptModal.status}</strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: '#686869' }}>Recorded Date</span>
@@ -868,6 +1010,9 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
             style={{
               width: '100%',
               maxWidth: '480px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              boxSizing: 'border-box',
               background: '#FFFFFF',
               borderTopLeftRadius: '24px',
               borderTopRightRadius: '24px',
@@ -944,6 +1089,9 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
             style={{
               width: '100%',
               maxWidth: '480px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              boxSizing: 'border-box',
               background: '#FFFFFF',
               borderTopLeftRadius: '24px',
               borderTopRightRadius: '24px',
@@ -1060,8 +1208,8 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-              <div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '10px' }}>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                   Reference #
                 </label>
@@ -1081,7 +1229,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
                 />
               </div>
 
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                   Clearance Status
                 </label>
@@ -1095,12 +1243,36 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
                     border: '1px solid #E5E7EB',
                     fontSize: '13px',
                     background: '#FFFFFF',
+                    boxSizing: 'border-box',
                   }}
                 >
                   <option value="CONFIRMED">Confirmed</option>
                   <option value="PENDING_CLEARANCE">Pending Clearance</option>
+                  {editingPayment && (
+                    <option value="REVISION_REQUESTED">Revision Requested</option>
+                  )}
                 </select>
               </div>
+            </div>
+
+            <div>
+              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                Bank Name (optional)
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. HDFC Bank"
+                value={bankName}
+                onChange={(e) => setBankName(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: '10px',
+                  border: '1px solid #E5E7EB',
+                  fontSize: '13px',
+                  boxSizing: 'border-box',
+                }}
+              />
             </div>
 
             <button

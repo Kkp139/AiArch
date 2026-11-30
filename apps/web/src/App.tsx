@@ -114,7 +114,7 @@ function MainApp() {
 
   // Live Database Collections
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
-  const [selectedProjectCode, setSelectedProjectCode] = useState<string>('AF-VILLA');
+  const [selectedProjectCode, setSelectedProjectCode] = useState<string>('');
   const [verifications, setVerifications] = useState<VerificationItem[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [meetings, setMeetings] = useState<ScheduledMeeting[]>([]);
@@ -149,6 +149,8 @@ function MainApp() {
           setProjects(data);
           if (data.length > 0 && !data.some((p: ProjectSummary) => p.projectCode === selectedProjectCode)) {
             setSelectedProjectCode(data[0].projectCode);
+          } else if (data.length === 0) {
+            setSelectedProjectCode('');
           }
         }
       }

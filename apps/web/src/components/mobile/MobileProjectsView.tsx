@@ -27,6 +27,8 @@ function getStatusBadgeStyle(status?: string): { bg: string; color: string; labe
       return { bg: '#FFFAEB', color: '#B54708', label: 'On Hold' };
     case 'DRAFT':
       return { bg: '#F2F4F7', color: '#475467', label: 'Draft' };
+    case 'INACTIVE':
+      return { bg: '#F2F4F7', color: '#475467', label: 'Inactive' };
     case 'ACTIVE':
     default:
       return { bg: '#ECFDF3', color: '#027A48', label: 'Active' };
@@ -75,7 +77,7 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
   );
 
   return (
-    <div style={{ flex: 1, paddingBottom: '120px' }}>
+    <div style={{ flex: 1, paddingBottom: '120px', boxSizing: 'border-box', overflowX: 'hidden' }}>
       {/* Subpage Header & Breadcrumb */}
       <div className="figma-subpage-header">
         <div className="figma-breadcrumbs">
@@ -95,16 +97,26 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '8px',
             marginBottom: '14px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
             {onBack && (
               <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Back">
                 <ChevronLeft size={24} />
               </button>
             )}
-            <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0, color: '#0C0C0D' }}>
+            <h2
+              style={{
+                fontSize: '20px',
+                fontWeight: 800,
+                margin: 0,
+                color: '#0C0C0D',
+                wordBreak: 'break-word',
+              }}
+            >
               Projects ({filtered.length})
             </h2>
           </div>
@@ -210,22 +222,25 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
                 key={proj.id}
                 className="figma-project-grid-card"
                 onClick={() => handleSelect(proj)}
-                style={
-                  selectedProjectCode === proj.projectCode
+                style={{
+                  minWidth: 0,
+                  boxSizing: 'border-box',
+                  ...(selectedProjectCode === proj.projectCode
                     ? { borderColor: '#352618', boxShadow: '0 4px 12px rgba(53,38,24,0.12)' }
-                    : undefined
-                }
+                    : {}),
+                }}
               >
                 <div
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
+                    flexWrap: 'wrap',
                     marginBottom: '6px',
-                    gap: '6px',
+                    gap: '4px',
                   }}
                 >
-                  <span style={{ fontSize: '11px', fontWeight: 700, color: '#BF935A' }}>
+                  <span style={{ fontSize: '11px', fontWeight: 700, color: '#BF935A', wordBreak: 'break-word' }}>
                     {proj.projectCode}
                   </span>
                   <span
@@ -236,15 +251,18 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
                       background: badge.bg,
                       padding: '2px 7px',
                       borderRadius: '6px',
+                      flexShrink: 0,
                     }}
                   >
                     {badge.label}
                   </span>
                 </div>
 
-                <h3 className="figma-project-title">{proj.name}</h3>
+                <h3 className="figma-project-title" style={{ wordBreak: 'break-word' }}>
+                  {proj.name}
+                </h3>
 
-                <div className="figma-project-client">
+                <div className="figma-project-client" style={{ wordBreak: 'break-word' }}>
                   {proj.category || 'Architectural Project'}
                 </div>
 
@@ -334,14 +352,14 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
                     {proj.name}
                   </div>
 
-                  <div style={{ fontSize: '12px', color: '#686869' }}>
+                  <div style={{ fontSize: '12px', color: '#686869', wordBreak: 'break-word' }}>
                     {proj.category || 'Architecture'}
                     {proj.siteLocation ? ` • ${proj.siteLocation}` : ''}
                     {` • ${proj.documentCount ?? 0} files (${proj.populatedFolders ?? 0}/16)`}
                   </div>
                 </div>
 
-                <div style={{ textAlign: 'right', marginLeft: '12px' }}>
+                <div style={{ textAlign: 'right', marginLeft: '12px', flexShrink: 0 }}>
                   <div style={{ fontSize: '14px', fontWeight: 800, color: '#352618' }}>{pct}%</div>
                   <div style={{ fontSize: '10px', color: '#686869' }}>progress</div>
                 </div>

@@ -16,6 +16,17 @@ import {
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 
+export interface MobileDashboardMetrics {
+  projectsCount?: number;
+  meetingsCount?: number;
+  paymentsCount?: number;
+  announcementsCount?: number;
+  verificationsCount?: number;
+  targetsCount?: number;
+  remindersCount?: number;
+  unreadChatCount?: number;
+}
+
 export interface MobileDashboardProps {
   user: {
     fullName: string;
@@ -23,6 +34,7 @@ export interface MobileDashboardProps {
     showPricing?: boolean;
     allowMeetings?: boolean;
   };
+  metrics?: MobileDashboardMetrics;
   onNavigate: (tab: string) => void;
 }
 
@@ -30,47 +42,53 @@ interface ActionCardDef {
   id: string;
   label: string;
   icon: LucideIcon;
+  count?: number;
 }
 
-export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, onNavigate }) => {
+export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics, onNavigate }) => {
+  const getMetricCount = (value?: number): number | undefined => {
+    if (!metrics) return undefined;
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
+  };
+
   const getActionCards = (): ActionCardDef[] => {
     if (user.role === 'ADMIN') {
       return [
-        { id: 'projects', label: 'Projects', icon: FolderKanban },
-        { id: 'meetings', label: 'Meetings', icon: CalendarDays },
-        { id: 'payments', label: 'Payments', icon: CreditCard },
-        { id: 'announcement', label: 'Announcements', icon: Megaphone },
+        { id: 'projects', label: 'Projects', icon: FolderKanban, count: getMetricCount(metrics?.projectsCount) },
+        { id: 'meetings', label: 'Meetings', icon: CalendarDays, count: getMetricCount(metrics?.meetingsCount) },
+        { id: 'payments', label: 'Payments', icon: CreditCard, count: getMetricCount(metrics?.paymentsCount) },
+        { id: 'announcements', label: 'Announcements', icon: Megaphone, count: getMetricCount(metrics?.announcementsCount) },
         { id: 'progress', label: 'Progress Report', icon: TrendingUp },
-        { id: 'verification', label: 'Verification', icon: CheckSquare },
+        { id: 'verification', label: 'Verification', icon: CheckSquare, count: getMetricCount(metrics?.verificationsCount) },
         { id: 'attendance', label: 'Attendance', icon: Clock },
         { id: 'updates', label: 'Updates', icon: CalendarCheck },
-        { id: 'targets', label: 'Targets', icon: Target },
-        { id: 'chat', label: 'Chat', icon: MessageSquare },
-        { id: 'reminders', label: 'Reminders', icon: BellRing },
+        { id: 'targets', label: 'Targets', icon: Target, count: getMetricCount(metrics?.targetsCount) },
+        { id: 'chat', label: 'Chat', icon: MessageSquare, count: getMetricCount(metrics?.unreadChatCount) },
+        { id: 'reminders', label: 'Reminders', icon: BellRing, count: getMetricCount(metrics?.remindersCount) },
         { id: 'policies', label: 'Policies', icon: ShieldCheck },
       ];
     }
 
     if (user.role === 'CLIENT_LEADER' || user.role === 'CLIENT_VIEWER') {
       const cards: ActionCardDef[] = [
-        { id: 'projects', label: 'Projects', icon: FolderKanban },
+        { id: 'projects', label: 'Projects', icon: FolderKanban, count: getMetricCount(metrics?.projectsCount) },
       ];
 
       if (user.role === 'CLIENT_LEADER' && user.allowMeetings !== false) {
-        cards.push({ id: 'meetings', label: 'Meetings', icon: CalendarDays });
+        cards.push({ id: 'meetings', label: 'Meetings', icon: CalendarDays, count: getMetricCount(metrics?.meetingsCount) });
       }
 
       if (user.showPricing) {
-        cards.push({ id: 'payments', label: 'Payments', icon: CreditCard });
+        cards.push({ id: 'payments', label: 'Payments', icon: CreditCard, count: getMetricCount(metrics?.paymentsCount) });
       }
 
       cards.push(
-        { id: 'announcement', label: 'Announcements', icon: Megaphone },
+        { id: 'announcements', label: 'Announcements', icon: Megaphone, count: getMetricCount(metrics?.announcementsCount) },
         { id: 'progress', label: 'Progress Report', icon: TrendingUp }
       );
 
       if (user.role === 'CLIENT_LEADER') {
-        cards.push({ id: 'chat', label: 'Chat', icon: MessageSquare });
+        cards.push({ id: 'chat', label: 'Chat', icon: MessageSquare, count: getMetricCount(metrics?.unreadChatCount) });
       }
 
       cards.push({ id: 'policies', label: 'Policies', icon: ShieldCheck });
@@ -79,12 +97,12 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, onNaviga
 
     // STAFF
     return [
-      { id: 'projects', label: 'Projects', icon: FolderKanban },
+      { id: 'projects', label: 'Projects', icon: FolderKanban, count: getMetricCount(metrics?.projectsCount) },
       { id: 'attendance', label: 'Attendance', icon: Clock },
       { id: 'updates', label: 'Updates', icon: CalendarCheck },
-      { id: 'targets', label: 'Targets', icon: Target },
-      { id: 'announcement', label: 'Announcements', icon: Megaphone },
-      { id: 'verification', label: 'Verification', icon: CheckSquare },
+      { id: 'targets', label: 'Targets', icon: Target, count: getMetricCount(metrics?.targetsCount) },
+      { id: 'announcements', label: 'Announcements', icon: Megaphone, count: getMetricCount(metrics?.announcementsCount) },
+      { id: 'verification', label: 'Verification', icon: CheckSquare, count: getMetricCount(metrics?.verificationsCount) },
       { id: 'policies', label: 'Policies', icon: ShieldCheck },
     ];
   };
@@ -92,9 +110,9 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, onNaviga
   const actionCards = getActionCards();
 
   return (
-    <div style={{ flex: 1 }}>
+    <div style={{ flex: 1, minWidth: 0, width: '100%', boxSizing: 'border-box' }}>
       {/* Welcome Banner (Figma 71:9393) — Full Name only, zero role in parentheses */}
-      <div className="figma-welcome-banner">
+      <div className="figma-welcome-banner" style={{ boxSizing: 'border-box' }}>
         <div
           style={{
             fontSize: '12px',
@@ -106,11 +124,13 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, onNaviga
         >
           Welcome
         </div>
-        <h1 className="figma-welcome-title">{user.fullName}</h1>
+        <h1 className="figma-welcome-title" style={{ wordBreak: 'break-word' }}>
+          {user.fullName}
+        </h1>
       </div>
 
       {/* Role-Aware Action Grid */}
-      <div className="figma-action-grid">
+      <div className="figma-action-grid" style={{ boxSizing: 'border-box' }}>
         {actionCards.map((card) => {
           const IconComponent = card.icon;
           return (
@@ -118,12 +138,37 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, onNaviga
               key={card.id}
               type="button"
               className="figma-action-card"
+              style={{ position: 'relative', boxSizing: 'border-box', minWidth: 0 }}
               onClick={() => onNavigate(card.id)}
             >
+              {typeof card.count === 'number' && (
+                <span
+                  data-testid={`dashboard-count-${card.id}`}
+                  style={{
+                    position: 'absolute',
+                    top: '8px',
+                    right: '8px',
+                    minWidth: '20px',
+                    height: '20px',
+                    padding: '0 6px',
+                    borderRadius: '999px',
+                    background: card.count > 0 ? '#F4EFEB' : '#F5F5F7',
+                    color: card.count > 0 ? '#9E743F' : '#686869',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxSizing: 'border-box',
+                  }}
+                >
+                  {card.count}
+                </span>
+              )}
               <div className="figma-card-icon-wrap">
                 <IconComponent size={20} strokeWidth={2} />
               </div>
-              <span>{card.label}</span>
+              <span style={{ wordBreak: 'break-word', maxWidth: '100%' }}>{card.label}</span>
             </button>
           );
         })}

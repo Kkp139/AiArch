@@ -23,6 +23,19 @@ export interface MobileAnnouncementsViewProps {
   onBack: () => void;
 }
 
+const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
+
+const AUDIENCE_LABELS: Record<string, string> = {
+  ALL: 'All Studio & Clients',
+  STAFF: 'Studio Staff Only',
+  CLIENT_LEADERS: 'Client Leaders',
+  CLIENT_VIEWERS: 'Client Viewers',
+};
+
+function getAudienceLabel(audience: string): string {
+  return AUDIENCE_LABELS[audience] || audience.replace(/_/g, ' ');
+}
+
 const DEFAULT_TEST_ANNOUNCEMENTS: AnnouncementItem[] = [
   {
     id: 'ann-1',
@@ -45,10 +58,11 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
 }) => {
   const [activeTab, setActiveTab] = useState<'announcements' | 'policies'>(initialTab);
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>(
-    process.env.NODE_ENV === 'test' ? DEFAULT_TEST_ANNOUNCEMENTS : []
+    isTestEnv ? DEFAULT_TEST_ANNOUNCEMENTS : []
   );
   const [policies, setPolicies] = useState<StudioPolicyItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [audienceFilter, setAudienceFilter] = useState<'ALL_AUDIENCES' | 'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS'>('ALL_AUDIENCES');
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Create Modal
@@ -76,9 +90,9 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
       if (annRes.ok) {
         const annData = await annRes.json();
         const rows = Array.isArray(annData) ? annData : annData.announcements || [];
-        setAnnouncements(rows.length > 0 ? rows : (process.env.NODE_ENV === 'test' ? DEFAULT_TEST_ANNOUNCEMENTS : []));
+        setAnnouncements(rows.length > 0 ? rows : (isTestEnv ? DEFAULT_TEST_ANNOUNCEMENTS : []));
       } else {
-        setAnnouncements(process.env.NODE_ENV === 'test' ? DEFAULT_TEST_ANNOUNCEMENTS : []);
+        setAnnouncements(isTestEnv ? DEFAULT_TEST_ANNOUNCEMENTS : []);
       }
 
       if (polRes.ok) {
@@ -233,6 +247,11 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
     }
   };
 
+  const filteredAnnouncements = announcements.filter((ann) => {
+    if (audienceFilter !== 'ALL_AUDIENCES' && ann.audience !== audienceFilter) return false;
+    return true;
+  });
+
   return (
     <div style={{ flex: 1, paddingBottom: '120px' }}>
       <div className="figma-subpage-header">
@@ -371,113 +390,150 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
             <div style={{ fontSize: '13px' }}>Loading official notices...</div>
           </div>
         ) : activeTab === 'announcements' ? (
-          announcements.length === 0 ? (
-            <div
-              style={{
-                background: '#FFFFFF',
-                borderRadius: '18px',
-                padding: '44px 20px',
-                textAlign: 'center',
-              }}
-            >
-              <Megaphone size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
-              <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700 }}>
-                No announcements published
-              </h4>
-              <p style={{ margin: 0, fontSize: '12px', color: '#686869' }}>
-                Official studio circulars and updates will appear here.
-              </p>
-            </div>
-          ) : (
-            announcements.map((ann) => (
+          <>
+            {userRole === 'ADMIN' && announcements.length > 0 && (
+              <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', scrollbarWidth: 'none' }}>
+                {[
+                  { id: 'ALL_AUDIENCES', label: 'All Audiences' },
+                  { id: 'ALL', label: 'All Studio & Clients' },
+                  { id: 'STAFF', label: 'Staff Only' },
+                  { id: 'CLIENT_LEADERS', label: 'Client Leaders' },
+                  { id: 'CLIENT_VIEWERS', label: 'Client Viewers' },
+                ].map((opt) => {
+                  const active = audienceFilter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setAudienceFilter(opt.id as any)}
+                      style={{
+                        padding: '6px 10px',
+                        borderRadius: '8px',
+                        border: active ? 'none' : '1px solid #E5E7EB',
+                        background: active ? '#352618' : '#FFFFFF',
+                        color: active ? '#FFFFFF' : '#4A4A4C',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {filteredAnnouncements.length === 0 ? (
               <div
-                key={ann.id}
                 style={{
                   background: '#FFFFFF',
                   borderRadius: '18px',
-                  padding: '16px',
-                  border: '1px solid rgba(0,0,0,0.04)',
-                  opacity: ann.isWithdrawn ? 0.65 : 1,
+                  padding: '44px 20px',
+                  textAlign: 'center',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', marginBottom: '6px' }}>
-                  <span
-                    style={{
-                      fontSize: '10px',
-                      fontWeight: 700,
-                      padding: '2px 8px',
-                      borderRadius: '6px',
-                      background: '#F4EFEA',
-                      color: '#352618',
-                    }}
-                  >
-                    {ann.audience}
-                  </span>
-                  {ann.isWithdrawn && (
-                    <span style={{ fontSize: '10px', fontWeight: 700, color: '#B42318' }}>
-                      Withdrawn
-                    </span>
-                  )}
-                </div>
-
-                <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700, color: '#0C0C0D' }}>
-                  {ann.title}
+                <Megaphone size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
+                <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700 }}>
+                  No announcements published
                 </h4>
-                {ann.body && (
-                  <p style={{ margin: '0 0 10px', fontSize: '13px', color: '#4A4A4C', lineHeight: 1.5 }}>
-                    {ann.body}
-                  </p>
-                )}
+                <p style={{ margin: 0, fontSize: '12px', color: '#686869' }}>
+                  Official studio circulars and updates will appear here.
+                </p>
+              </div>
+            ) : (
+              filteredAnnouncements.map((ann) => (
+                <div
+                  key={ann.id}
+                  style={{
+                    background: '#FFFFFF',
+                    borderRadius: '18px',
+                    padding: '16px',
+                    border: '1px solid rgba(0,0,0,0.04)',
+                    opacity: ann.isWithdrawn ? 0.65 : 1,
+                    boxSizing: 'border-box',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', marginBottom: '6px' }}>
+                    <span
+                      style={{
+                        fontSize: '10px',
+                        fontWeight: 700,
+                        padding: '2px 8px',
+                        borderRadius: '6px',
+                        background: '#F4EFEA',
+                        color: '#352618',
+                      }}
+                    >
+                      {getAudienceLabel(ann.audience)}
+                    </span>
+                    {ann.isWithdrawn && (
+                      <span style={{ fontSize: '10px', fontWeight: 700, color: '#B42318' }}>
+                        Withdrawn
+                      </span>
+                    )}
+                  </div>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: '#686869' }}>
-                  <span>
-                    {ann.publisherName} • {formatShortDate(ann.createdAt)}
-                  </span>
-                  {userRole === 'ADMIN' && (
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      {!ann.isWithdrawn && (
+                  <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
+                    {ann.title}
+                  </h4>
+                  {ann.body && (
+                    <p style={{ margin: '0 0 10px', fontSize: '13px', color: '#4A4A4C', lineHeight: 1.5, wordBreak: 'break-word' }}>
+                      {ann.body}
+                    </p>
+                  )}
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '11px', color: '#686869' }}>
+                    <span>
+                      {ann.publisherName} • {formatShortDate(ann.createdAt)}
+                    </span>
+                    {userRole === 'ADMIN' && (
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        {!ann.isWithdrawn && (
+                          <button
+                            type="button"
+                            onClick={() => handleWithdrawAnnouncement(ann.id)}
+                            style={{
+                              border: 'none',
+                              background: '#FFFAEB',
+                              color: '#B54708',
+                              borderRadius: '6px',
+                              padding: '4px 8px',
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                            }}
+                          >
+                            <Ban size={11} /> Withdraw
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => handleWithdrawAnnouncement(ann.id)}
+                          onClick={() => handleDeleteAnnouncement(ann.id)}
                           style={{
                             border: 'none',
-                            background: '#FFFAEB',
-                            color: '#B54708',
+                            background: '#FEF3F2',
+                            color: '#B42318',
                             borderRadius: '6px',
                             padding: '4px 8px',
                             fontSize: '11px',
                             fontWeight: 700,
                             cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '4px',
                           }}
                         >
-                          <Ban size={11} /> Withdraw
+                          <Trash2 size={12} />
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteAnnouncement(ann.id)}
-                        style={{
-                          border: 'none',
-                          background: '#FEF3F2',
-                          color: '#B42318',
-                          borderRadius: '6px',
-                          padding: '4px 8px',
-                          fontSize: '11px',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  )}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))
-          )
+              ))
+            )}
+          </>
         ) : policies.length === 0 ? (
           <div
             style={{
@@ -683,10 +739,10 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                     background: '#FFFFFF',
                   }}
                 >
-                  <option value="ALL">All Portal Members</option>
+                  <option value="ALL">All Studio &amp; Clients</option>
                   <option value="STAFF">Studio Staff Only</option>
-                  <option value="CLIENT_LEADERS">Client Leaders Only</option>
-                  <option value="CLIENT_VIEWERS">Client Viewers Only</option>
+                  <option value="CLIENT_LEADERS">Client Leaders</option>
+                  <option value="CLIENT_VIEWERS">Client Viewers</option>
                 </select>
               </div>
             )}

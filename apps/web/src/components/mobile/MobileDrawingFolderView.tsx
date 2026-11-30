@@ -78,6 +78,7 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
   const [isLoading, setIsLoading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
+  const [projectStatus, setProjectStatus] = useState<string>('ACTIVE');
   const [effectiveDownloadPolicy, setEffectiveDownloadPolicy] = useState<string>(
     allowClientDownloads || 'VIEW_AND_DOWNLOAD'
   );
@@ -106,6 +107,9 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
       );
       if (res.ok) {
         const data = await res.json();
+        if (data.projectStatus) {
+          setProjectStatus(String(data.projectStatus).toUpperCase());
+        }
         if (data.allowClientDownloads) {
           setEffectiveDownloadPolicy(data.allowClientDownloads);
         }
@@ -127,6 +131,9 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
 
         if (matchedFolder) {
           setActiveFolderId(matchedFolder.id);
+          if (matchedFolder.accessLevel) {
+            setEffectiveDownloadPolicy(matchedFolder.accessLevel);
+          }
           const mapped: DrawingItem[] = (matchedFolder.documents || []).map((doc: any) => {
             const cleanTitle = (doc.fileName || '')
               .replace(/\.[^/.]+$/, '')
@@ -249,7 +256,7 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
     setStatusBanner(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
-      const res = await fetch(`/api/vault/document/${encodeURIComponent(id)}`, {
+      const res = await fetch(`/api/vault/document/${encodeURIComponent(id)}/rename`, {
         method: 'PATCH',
         headers,
         body: JSON.stringify({ fileName: renameText.trim() }),
@@ -296,13 +303,14 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
       d.code.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const canUpload = userRole === 'ADMIN' || userRole === 'STAFF';
-  const canManage = userRole === 'ADMIN' || userRole === 'STAFF';
+  const isInactiveProject = projectStatus === 'INACTIVE';
+  const canUpload = userRole === 'ADMIN' || (userRole === 'STAFF' && !isInactiveProject);
+  const canManage = (userRole === 'ADMIN' || userRole === 'STAFF') && !isInactiveProject;
   const isClientRole = userRole === 'CLIENT_LEADER' || userRole === 'CLIENT_VIEWER';
   const canDownload = !isClientRole || effectiveDownloadPolicy !== 'VIEW_ONLY';
 
   return (
-    <div style={{ flex: 1, paddingBottom: '120px' }}>
+    <div style={{ flex: 1, paddingBottom: '120px', boxSizing: 'border-box', overflowX: 'hidden' }}>
       <input
         type="file"
         ref={fileInputRef}
@@ -313,7 +321,7 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
 
       {/* Subpage Header & Clickable Breadcrumbs */}
       <div className="figma-subpage-header">
-        <div className="figma-breadcrumbs">
+        <div className="figma-breadcrumbs" style={{ flexWrap: 'wrap', wordBreak: 'break-word' }}>
           <span className="figma-breadcrumb-link" onClick={onNavigateProjects || onBack}>
             Projects
           </span>
@@ -322,7 +330,7 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
             {projectName}
           </span>
           <span className="figma-breadcrumb-sep">&gt;</span>
-          <span className="active">{folderName}</span>
+          <span className="active" style={{ wordBreak: 'break-word' }}>{folderName}</span>
         </div>
 
         <div
@@ -406,12 +414,14 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            gap: '8px',
+            wordBreak: 'break-word',
             background: statusBanner.type === 'success' ? '#ECFDF3' : '#FEF3F2',
             color: statusBanner.type === 'success' ? '#027A48' : '#B42318',
             border: `1px solid ${statusBanner.type === 'success' ? '#ABEFC6' : '#FECDCA'}`,
           }}
         >
-          <span>{statusBanner.message}</span>
+          <span style={{ minWidth: 0 }}>{statusBanner.message}</span>
           <button
             type="button"
             onClick={() => setStatusBanner(null)}
@@ -468,21 +478,47 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
                 key={drawing.id}
                 className="figma-drawing-grid-card"
                 onClick={() => onSelectDrawing(drawing)}
+                style={{ minWidth: 0, boxSizing: 'border-box' }}
               >
                 <div
                   style={{
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: '10px',
-                    background: '#352618',
-                    color: '#FFFFFF',
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'center',
+                    justifyContent: 'space-between',
                     marginBottom: '12px',
                   }}
                 >
-                  <FileText size={18} />
+                  <div
+                    style={{
+                      width: '38px',
+                      height: '38px',
+                      borderRadius: '10px',
+                      background: '#352618',
+                      color: '#FFFFFF',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <FileText size={18} />
+                  </div>
+                  {canDownload && (
+                    <button
+                      type="button"
+                      title="Download"
+                      onClick={(e) => handleDownloadDrawing(e, drawing)}
+                      style={{
+                        border: 'none',
+                        background: '#F5F5F7',
+                        borderRadius: '8px',
+                        padding: '6px',
+                        cursor: 'pointer',
+                        color: '#352618',
+                      }}
+                    >
+                      <Download size={14} />
+                    </button>
+                  )}
                 </div>
 
                 <div
@@ -492,9 +528,7 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
                     color: '#0C0C0D',
                     marginBottom: '6px',
                     lineHeight: 1.3,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
+                    wordBreak: 'break-word',
                   }}
                 >
                   {drawing.title}
@@ -575,10 +609,12 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
                         onChange={(e) => setRenameText(e.target.value)}
                         style={{
                           flex: 1,
+                          minWidth: 0,
                           padding: '4px 8px',
                           borderRadius: '8px',
                           border: '1px solid #D0D5DD',
                           fontSize: '13px',
+                          boxSizing: 'border-box',
                         }}
                       />
                       <button
@@ -656,12 +692,13 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
+                          flexWrap: 'wrap',
                           fontSize: '12px',
                           color: '#686869',
                           gap: '8px',
                         }}
                       >
-                        <span>
+                        <span style={{ minWidth: 0, wordBreak: 'break-word' }}>
                           {drawing.code} • {drawing.fileSize} • {drawing.uploadedBy}
                         </span>
                         <div

@@ -72,24 +72,14 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
   }, [selectedProjectCode, projects, activeCode]);
 
   const loadReport = useCallback(async () => {
-    if (!activeCode || userRole === 'STAFF') return;
+    if (!activeCode || userRole === 'STAFF') {
+      setReport(null);
+      return;
+    }
     setLoading(true);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
-      let res = await fetch(
-        `/api/projects/${encodeURIComponent(activeCode)}/progress-report`,
-        { headers }
-      );
-
-      if (res.ok) {
-        const data = await res.json();
-        setReport(data.report || data);
-        setLoading(false);
-        return;
-      }
-
-      // Fallback: compute live from /api/vault/projects/:code/documents if /progress-report is not available
-      res = await fetch(
+      const res = await fetch(
         `/api/vault/projects/${encodeURIComponent(activeCode)}/documents`,
         { headers }
       );
@@ -211,7 +201,7 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
   );
 
   return (
-    <div style={{ flex: 1, paddingBottom: '120px' }}>
+    <div style={{ flex: 1, paddingBottom: '120px', boxSizing: 'border-box', overflowX: 'hidden' }}>
       <div className="figma-subpage-header">
         <div className="figma-breadcrumbs">
           <span className="figma-breadcrumb-link" onClick={onBack}>
@@ -244,6 +234,8 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
             }}
             style={{
               width: '100%',
+              maxWidth: '100%',
+              boxSizing: 'border-box',
               padding: '10px 12px',
               borderRadius: '10px',
               border: '1px solid #E5E7EB',
@@ -334,10 +326,10 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
               </svg>
 
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: '11px', fontWeight: 700, color: '#BF935A' }}>
+                <div style={{ fontSize: '11px', fontWeight: 700, color: '#BF935A', wordBreak: 'break-word' }}>
                   {report.projectCode}
                 </div>
-                <h3 style={{ margin: '2px 0 6px', fontSize: '17px', fontWeight: 800, color: '#0C0C0D' }}>
+                <h3 style={{ margin: '2px 0 6px', fontSize: '17px', fontWeight: 800, color: '#0C0C0D', wordBreak: 'break-word' }}>
                   {report.projectName}
                 </h3>
                 <div style={{ fontSize: '13px', color: '#4A4A4C' }}>
@@ -387,6 +379,8 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '6px',
                         marginBottom: '6px',
                       }}
                     >
@@ -429,9 +423,9 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
             </div>
 
             {/* Figma 756:10580 Category-Wise Breakdown */}
-            <div style={{ display: 'flex', gap: '6px', background: '#F5F5F7', padding: '4px', borderRadius: '12px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', background: '#F5F5F7', padding: '4px', borderRadius: '12px' }}>
               {[
-                { id: 'ALL', label: 'All (16)' },
+                { id: 'ALL', label: `All (${report.totalFolders || 16})` },
                 { id: 'CONCEPT', label: 'Concept' },
                 { id: 'CONSTRUCTION', label: 'Construction' },
                 { id: 'OTHER', label: 'Other' },
@@ -443,14 +437,16 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
                     type="button"
                     onClick={() => setPhaseFilter(tab.id as any)}
                     style={{
-                      flex: 1,
-                      padding: '7px 4px',
+                      flex: '1 1 auto',
+                      minWidth: 0,
+                      padding: '7px 6px',
                       borderRadius: '9px',
                       border: 'none',
                       background: active ? '#352618' : 'transparent',
                       color: active ? '#FFFFFF' : '#4A4A4C',
                       fontSize: '11px',
                       fontWeight: 700,
+                      whiteSpace: 'nowrap',
                       cursor: 'pointer',
                     }}
                   >
@@ -497,9 +493,7 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
                           fontSize: '13px',
                           fontWeight: 700,
                           color: '#0C0C0D',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
+                          wordBreak: 'break-word',
                         }}
                       >
                         {cat.folderName}

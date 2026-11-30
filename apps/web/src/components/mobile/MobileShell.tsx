@@ -70,8 +70,17 @@ export const MobileShell: React.FC<MobileShellProps> = ({
         setProfileMenuOpen(false);
       }
     };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setProfileMenuOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
   }, []);
 
   const canAccessMeetings =
@@ -86,26 +95,36 @@ export const MobileShell: React.FC<MobileShellProps> = ({
     .join('') || 'U';
 
   return (
-    <div className="figma-mobile-shell">
+    <div className="figma-mobile-shell" style={{ boxSizing: 'border-box' }}>
       {/* Top App Header (Figma 71:9393 / 224:4851) */}
-      <header className="figma-top-header">
+      <header className="figma-top-header" style={{ boxSizing: 'border-box', gap: '10px' }}>
         <div
           className="figma-brand-wrap"
           onClick={() => onTabChange('home')}
-          style={{ cursor: 'pointer' }}
+          style={{ cursor: 'pointer', minWidth: 0, overflow: 'hidden' }}
         >
           <img
             src="/assets/brand/af_logo_circle.jpg"
             alt="asf design"
             className="figma-brand-logo"
+            style={{ flexShrink: 0 }}
             onError={(e) => {
               (e.target as HTMLImageElement).style.display = 'none';
             }}
           />
-          <span className="figma-brand-title">A&amp;F Design</span>
+          <span
+            className="figma-brand-title"
+            style={{
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            A&amp;F Design
+          </span>
         </div>
 
-        <div className="figma-header-actions" ref={menuRef}>
+        <div className="figma-header-actions" ref={menuRef} style={{ flexShrink: 0, position: 'relative' }}>
           <button
             type="button"
             className="figma-icon-btn"
@@ -138,15 +157,26 @@ export const MobileShell: React.FC<MobileShellProps> = ({
 
           {/* Account Dropdown (Profile, Change Password, Sign Out only — NO demo role switcher) */}
           {profileMenuOpen && (
-            <div className="figma-profile-dropdown">
+            <div
+              className="figma-profile-dropdown"
+              style={{ maxWidth: 'calc(100vw - 24px)', boxSizing: 'border-box' }}
+            >
               <div
                 style={{
                   padding: '10px 12px',
                   borderBottom: '1px solid #F0F0F2',
                   marginBottom: '6px',
+                  minWidth: 0,
                 }}
               >
-                <div style={{ fontSize: '14px', fontWeight: 700, color: '#0C0C0D' }}>
+                <div
+                  style={{
+                    fontSize: '14px',
+                    fontWeight: 700,
+                    color: '#0C0C0D',
+                    wordBreak: 'break-word',
+                  }}
+                >
                   {user.fullName}
                 </div>
                 <div style={{ fontSize: '12px', color: '#686869', marginTop: '2px' }}>
@@ -215,38 +245,55 @@ export const MobileShell: React.FC<MobileShellProps> = ({
       </header>
 
       {/* Main Content Area */}
-      <main style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <main
+        style={{
+          flex: 1,
+          display: 'flex',
+          flexDirection: 'column',
+          minHeight: 0,
+          minWidth: 0,
+          width: '100%',
+          boxSizing: 'border-box',
+        }}
+      >
         {children}
       </main>
 
       {/* Bottom Tab Navigation Dock (Figma 71:9393) */}
-      <nav className="figma-bottom-dock" aria-label="Primary Mobile Navigation">
+      <nav
+        className="figma-bottom-dock"
+        aria-label="Primary Mobile Navigation"
+        style={{ boxSizing: 'border-box' }}
+      >
         <button
           type="button"
           className={`figma-dock-tab ${activeTab === 'home' ? 'active' : ''}`}
+          aria-current={activeTab === 'home' ? 'page' : undefined}
           onClick={() => onTabChange('home')}
         >
           <Home size={20} strokeWidth={activeTab === 'home' ? 2.5 : 2} />
-          <span>Home</span>
+          <span style={{ whiteSpace: 'nowrap' }}>Home</span>
         </button>
 
         <button
           type="button"
           className={`figma-dock-tab ${activeTab === 'projects' ? 'active' : ''}`}
+          aria-current={activeTab === 'projects' ? 'page' : undefined}
           onClick={() => onTabChange('projects')}
         >
           <FolderKanban size={20} strokeWidth={activeTab === 'projects' ? 2.5 : 2} />
-          <span>Projects</span>
+          <span style={{ whiteSpace: 'nowrap' }}>Projects</span>
         </button>
 
         {canAccessMeetings && (
           <button
             type="button"
             className={`figma-dock-tab ${activeTab === 'meetings' ? 'active' : ''}`}
+            aria-current={activeTab === 'meetings' ? 'page' : undefined}
             onClick={() => onTabChange('meetings')}
           >
             <CalendarDays size={20} strokeWidth={activeTab === 'meetings' ? 2.5 : 2} />
-            <span>Meetings</span>
+            <span style={{ whiteSpace: 'nowrap' }}>Meetings</span>
           </button>
         )}
 
@@ -254,20 +301,22 @@ export const MobileShell: React.FC<MobileShellProps> = ({
           <button
             type="button"
             className={`figma-dock-tab ${activeTab === 'attendance' ? 'active' : ''}`}
+            aria-current={activeTab === 'attendance' ? 'page' : undefined}
             onClick={() => onTabChange('attendance')}
           >
             <Clock size={20} strokeWidth={activeTab === 'attendance' ? 2.5 : 2} />
-            <span>Attendance</span>
+            <span style={{ whiteSpace: 'nowrap' }}>Attendance</span>
           </button>
         )}
 
         <button
           type="button"
           className={`figma-dock-tab ${activeTab === 'more' ? 'active' : ''}`}
+          aria-current={activeTab === 'more' ? 'page' : undefined}
           onClick={() => onTabChange('more')}
         >
           <MoreHorizontal size={20} strokeWidth={activeTab === 'more' ? 2.5 : 2} />
-          <span>More</span>
+          <span style={{ whiteSpace: 'nowrap' }}>More</span>
         </button>
       </nav>
     </div>

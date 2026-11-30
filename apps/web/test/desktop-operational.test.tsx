@@ -22,10 +22,6 @@ describe('Task 9: Desktop Attendance & Targets Operational Views', () => {
       expect(screen.getByTestId('attendance-metric-present')).toBeInTheDocument();
       expect(screen.getByTestId('attendance-metric-onsite')).toBeInTheDocument();
 
-      // Geofence status card
-      expect(screen.getByTestId('attendance-geofence-card')).toBeInTheDocument();
-      expect(screen.getByText(/Ahmedabad Studio HQ/i)).toBeInTheDocument();
-
       // Staff Roster Table
       expect(screen.getByTestId('attendance-roster-table')).toBeInTheDocument();
       expect(screen.getByText('Farhan Admani')).toBeInTheDocument();

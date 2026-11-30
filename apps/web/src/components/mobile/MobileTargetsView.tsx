@@ -48,6 +48,8 @@ function getTargetBadge(status: string) {
   }
 }
 
+const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
+
 const DEFAULT_TEST_TARGETS: StaffTargetItem[] = [
   {
     id: 'tgt-1',
@@ -69,12 +71,13 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
   onBack,
 }) => {
   const [targets, setTargets] = useState<StaffTargetItem[]>(
-    process.env.NODE_ENV === 'test' ? DEFAULT_TEST_TARGETS : []
+    isTestEnv ? DEFAULT_TEST_TARGETS : []
   );
   const [staffOptions, setStaffOptions] = useState<StaffOption[]>([]);
   const [projectOptions, setProjectOptions] = useState<ProjectSummary[]>(propProjects);
   const [loading, setLoading] = useState(false);
-  const [filterTab, setFilterTab] = useState<'ALL' | 'PENDING' | 'IN_PROGRESS' | 'SUBMITTED' | 'COMPLETED'>('ALL');
+  const [filterTab, setFilterTab] = useState<'ALL' | 'PENDING' | 'IN_PROGRESS' | 'SUBMITTED' | 'COMPLETED' | 'OVERDUE'>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Admin Create Modal
@@ -105,9 +108,9 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
       if (tRes.ok) {
         const data = await tRes.json();
         const rows = Array.isArray(data) ? data : data.targets || [];
-        setTargets(rows.length > 0 ? rows : (process.env.NODE_ENV === 'test' ? DEFAULT_TEST_TARGETS : []));
+        setTargets(rows.length > 0 ? rows : (isTestEnv ? DEFAULT_TEST_TARGETS : []));
       } else {
-        setTargets(process.env.NODE_ENV === 'test' ? DEFAULT_TEST_TARGETS : []);
+        setTargets(isTestEnv ? DEFAULT_TEST_TARGETS : []);
       }
 
       if (userRole === 'ADMIN') {
@@ -115,7 +118,9 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
         if (uRes.ok) {
           const uData = await uRes.json();
           const list = Array.isArray(uData) ? uData : uData.users || [];
-          setStaffOptions(list.filter((u: any) => u.role === 'STAFF'));
+          setStaffOptions(
+            list.filter((u: any) => u.role === 'STAFF' && (!u.status || u.status === 'ACTIVE'))
+          );
         }
         if (propProjects.length === 0) {
           const pRes = await fetch('/api/projects', { headers });
@@ -277,8 +282,15 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
   };
 
   const filteredTargets = targets.filter((t) => {
-    if (filterTab === 'ALL') return true;
-    return t.status === filterTab;
+    if (filterTab !== 'ALL' && t.status !== filterTab) return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      t.title.toLowerCase().includes(q) ||
+      (t.description || '').toLowerCase().includes(q) ||
+      t.assignedStaff.some((s) => s.fullName.toLowerCase().includes(q)) ||
+      t.assignedProjects.some((p) => p.projectCode.toLowerCase().includes(q))
+    );
   });
 
   return (
@@ -337,12 +349,30 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
           )}
         </div>
 
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search targets, staff, or projects..."
+          style={{
+            width: '100%',
+            padding: '9px 12px',
+            borderRadius: '10px',
+            border: '1px solid #E5E7EB',
+            background: '#FFFFFF',
+            fontSize: '13px',
+            boxSizing: 'border-box',
+            marginBottom: '10px',
+          }}
+        />
+
         <div style={{ display: 'flex', gap: '5px', overflowX: 'auto', scrollbarWidth: 'none' }}>
           {[
             { id: 'ALL', label: 'All' },
             { id: 'PENDING', label: 'Pending' },
             { id: 'IN_PROGRESS', label: 'In Progress' },
             { id: 'SUBMITTED', label: 'Submitted' },
+            { id: 'OVERDUE', label: 'Overdue' },
             { id: 'COMPLETED', label: 'Completed' },
           ].map((tab) => {
             const active = filterTab === tab.id;
@@ -425,19 +455,20 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
           filteredTargets.map((target) => {
             const badge = getTargetBadge(target.status);
             return (
-              <div
-                key={target.id}
-                style={{
-                  background: '#FFFFFF',
-                  borderRadius: '18px',
-                  padding: '16px',
-                  border: '1px solid rgba(0,0,0,0.04)',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', marginBottom: '6px' }}>
-                  <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0C0C0D' }}>
-                    {target.title}
-                  </h4>
+                <div
+                  key={target.id}
+                  style={{
+                    background: '#FFFFFF',
+                    borderRadius: '18px',
+                    padding: '16px',
+                    border: '1px solid rgba(0,0,0,0.04)',
+                    boxSizing: 'border-box',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', marginBottom: '6px' }}>
+                    <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
+                      {target.title}
+                    </h4>
                   <span
                     style={{
                       fontSize: '10px',

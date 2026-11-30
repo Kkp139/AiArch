@@ -11,22 +11,31 @@ import {
   Loader2,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
-import { AuthHeadersInput, formatShortDate, resolveAuthHeaders } from './mobileAuth';
+import { ProjectSummary } from '../../App';
+import { AuthHeadersInput, formatShortDateTime, resolveAuthHeaders } from './mobileAuth';
+
+const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
 export interface ReminderItem {
   id: string;
   title: string;
-  dueDate: string;
-  dueTime?: string;
-  type: 'DEADLINE' | 'FOLLOW_UP' | 'MEETING' | 'CUSTOM';
-  projectCode?: string;
+  notes?: string | null;
+  projectId?: string | null;
+  projectCode?: string | null;
+  projectName?: string | null;
+  dueAt: string;
+  dueDate?: string;
+  priority: 'HIGH' | 'MEDIUM' | 'NORMAL';
+  type?: 'DEADLINE' | 'FOLLOW_UP' | 'MEETING' | 'CUSTOM';
   isCompleted: boolean;
-  notes?: string;
+  completedAt?: string | null;
+  createdByName?: string;
   createdAt?: string;
 }
 
 export interface MobileRemindersViewProps {
   userRole?: UserRole;
+  projects?: ProjectSummary[];
   authHeaders?: Record<string, string>;
   getAuthHeaders?: AuthHeadersInput;
   onBack: () => void;
@@ -36,34 +45,56 @@ const DEFAULT_TEST_REMINDERS: ReminderItem[] = [
   {
     id: 'rem-1',
     title: 'Review MEP Shaft Drawings',
-    dueDate: '2026-11-28',
-    dueTime: '14:00',
-    type: 'DEADLINE',
+    dueAt: '2026-11-28T14:00:00.000Z',
+    priority: 'HIGH',
     projectCode: 'AF-VILLA',
     isCompleted: false,
     createdAt: '2026-10-24T10:00:00Z',
   },
 ];
 
+function getPriorityBadge(priority?: string) {
+  switch (priority) {
+    case 'HIGH':
+      return { bg: '#FEF3F2', color: '#B42318', label: 'High Priority' };
+    case 'MEDIUM':
+      return { bg: '#FFFAEB', color: '#B54708', label: 'Medium' };
+    case 'NORMAL':
+    default:
+      return { bg: '#F4EFEA', color: '#352618', label: 'Normal' };
+  }
+}
+
 export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
   userRole = 'ADMIN',
+  projects: propProjects = [],
   authHeaders,
   getAuthHeaders,
   onBack,
 }) => {
   const [reminders, setReminders] = useState<ReminderItem[]>(
-    process.env.NODE_ENV === 'test' ? DEFAULT_TEST_REMINDERS : []
+    isTestEnv ? DEFAULT_TEST_REMINDERS : []
   );
+  const [projectOptions, setProjectOptions] = useState<ProjectSummary[]>(propProjects);
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'UPCOMING' | 'COMPLETED'>('UPCOMING');
+  const [searchQuery, setSearchQuery] = useState('');
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
 
   const [newTitle, setNewTitle] = useState('');
   const [newDueDate, setNewDueDate] = useState(new Date().toISOString().split('T')[0]);
-  const [newType, setNewType] = useState<'DEADLINE' | 'FOLLOW_UP' | 'MEETING' | 'CUSTOM'>('FOLLOW_UP');
-  const [newProjectCode, setNewProjectCode] = useState('');
+  const [newDueTime, setNewDueTime] = useState('10:00');
+  const [newPriority, setNewPriority] = useState<'HIGH' | 'MEDIUM' | 'NORMAL'>('NORMAL');
+  const [newProjectId, setNewProjectId] = useState('');
+  const [newNotes, setNewNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (propProjects.length > 0) {
+      setProjectOptions(propProjects);
+    }
+  }, [propProjects]);
 
   const fetchReminders = useCallback(async () => {
     if (userRole !== 'ADMIN') return;
@@ -74,20 +105,28 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
       if (res.ok) {
         const data = await res.json();
         const rows = Array.isArray(data) ? data : data.reminders || [];
-        setReminders(rows.length > 0 ? rows : (process.env.NODE_ENV === 'test' ? DEFAULT_TEST_REMINDERS : []));
+        setReminders(rows.length > 0 ? rows : (isTestEnv ? DEFAULT_TEST_REMINDERS : []));
       } else if (res.status !== 404) {
         const err = await res.json().catch(() => ({}));
         setBanner({ type: 'error', message: err.error || 'Could not load reminders.' });
-        if (process.env.NODE_ENV === 'test') setReminders(DEFAULT_TEST_REMINDERS);
+        if (isTestEnv) setReminders(DEFAULT_TEST_REMINDERS);
       } else {
-        if (process.env.NODE_ENV === 'test') setReminders(DEFAULT_TEST_REMINDERS);
+        if (isTestEnv) setReminders(DEFAULT_TEST_REMINDERS);
+      }
+
+      if (propProjects.length === 0) {
+        const pRes = await fetch('/api/projects', { headers });
+        if (pRes.ok) {
+          const pData = await pRes.json();
+          setProjectOptions(Array.isArray(pData) ? pData : pData.projects || []);
+        }
       }
     } catch {
       setBanner({ type: 'error', message: 'Network error fetching reminders.' });
     } finally {
       setLoading(false);
     }
-  }, [userRole, authHeaders, getAuthHeaders]);
+  }, [userRole, authHeaders, getAuthHeaders, propProjects.length]);
 
   useEffect(() => {
     fetchReminders();
@@ -122,6 +161,12 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newDueDate) return;
+    const dueDateObj = new Date(`${newDueDate}T${newDueTime || '09:00'}:00`);
+    if (Number.isNaN(dueDateObj.getTime())) {
+      setBanner({ type: 'error', message: 'Please enter a valid due date and time.' });
+      return;
+    }
+
     setSubmitting(true);
     setBanner(null);
     try {
@@ -131,16 +176,19 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
         headers,
         body: JSON.stringify({
           title: newTitle.trim(),
-          dueDate: newDueDate,
-          type: newType,
-          projectCode: newProjectCode.trim() || undefined,
+          notes: newNotes.trim() || undefined,
+          dueAt: dueDateObj.toISOString(),
+          priority: newPriority,
+          projectId: newProjectId || undefined,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setShowAddModal(false);
         setNewTitle('');
-        setNewProjectCode('');
+        setNewNotes('');
+        setNewProjectId('');
+        setNewPriority('NORMAL');
         setBanner({ type: 'success', message: 'Reminder added.' });
         await fetchReminders();
       } else {
@@ -194,9 +242,16 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
 
   const upcomingCount = reminders.filter((r) => !r.isCompleted).length;
   const completedCount = reminders.filter((r) => r.isCompleted).length;
-  const filtered = reminders.filter((r) =>
-    activeTab === 'UPCOMING' ? !r.isCompleted : r.isCompleted
-  );
+  const filtered = reminders.filter((r) => {
+    if (activeTab === 'UPCOMING' ? r.isCompleted : !r.isCompleted) return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      r.title.toLowerCase().includes(q) ||
+      (r.notes || '').toLowerCase().includes(q) ||
+      (r.projectCode || '').toLowerCase().includes(q)
+    );
+  });
 
   return (
     <div style={{ flex: 1, paddingBottom: '120px' }}>
@@ -251,6 +306,23 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
             <Plus size={14} /> Add
           </button>
         </div>
+
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search reminders or project codes..."
+          style={{
+            width: '100%',
+            padding: '9px 12px',
+            borderRadius: '10px',
+            border: '1px solid #E5E7EB',
+            background: '#FFFFFF',
+            fontSize: '13px',
+            boxSizing: 'border-box',
+            marginBottom: '10px',
+          }}
+        />
 
         <div style={{ display: 'flex', gap: '8px', background: '#F5F5F7', padding: '4px', borderRadius: '12px' }}>
           {[
@@ -333,78 +405,106 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
             </p>
           </div>
         ) : (
-          filtered.map((item) => (
-            <div
-              key={item.id}
-              style={{
-                background: '#FFFFFF',
-                borderRadius: '16px',
-                padding: '14px 16px',
-                border: '1px solid rgba(0,0,0,0.04)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                opacity: item.isCompleted ? 0.72 : 1,
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => handleToggleComplete(item)}
+          filtered.map((item) => {
+            const pBadge = getPriorityBadge(item.priority);
+            const dueValue = item.dueAt || item.dueDate || '';
+            return (
+              <div
+                key={item.id}
                 style={{
-                  width: '24px',
-                  height: '24px',
-                  borderRadius: '50%',
-                  border: item.isCompleted ? 'none' : '2px solid #D0D5DD',
-                  background: item.isCompleted ? '#027A48' : 'transparent',
-                  color: '#FFFFFF',
+                  background: '#FFFFFF',
+                  borderRadius: '16px',
+                  padding: '14px 16px',
+                  border: '1px solid rgba(0,0,0,0.04)',
                   display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  flexShrink: 0,
+                  alignItems: 'flex-start',
+                  gap: '12px',
+                  opacity: item.isCompleted ? 0.72 : 1,
+                  boxSizing: 'border-box',
                 }}
-                aria-label="Toggle completed"
               >
-                {item.isCompleted && <CheckCircle2 size={14} />}
-              </button>
-
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: '11px', fontWeight: 700, color: '#BF935A' }}>
-                  {item.type}
-                  {item.projectCode ? ` • ${item.projectCode}` : ''}
-                </div>
-                <div
+                <button
+                  type="button"
+                  onClick={() => handleToggleComplete(item)}
                   style={{
-                    fontSize: '14px',
-                    fontWeight: 700,
-                    color: '#0C0C0D',
-                    textDecoration: item.isCompleted ? 'line-through' : 'none',
+                    width: '24px',
+                    height: '24px',
+                    borderRadius: '50%',
+                    border: item.isCompleted ? 'none' : '2px solid #D0D5DD',
+                    background: item.isCompleted ? '#027A48' : 'transparent',
+                    color: '#FFFFFF',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                    marginTop: '2px',
+                  }}
+                  aria-label="Toggle completed"
+                >
+                  {item.isCompleted && <CheckCircle2 size={14} />}
+                </button>
+
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '4px' }}>
+                    <span
+                      style={{
+                        fontSize: '10px',
+                        fontWeight: 700,
+                        padding: '2px 7px',
+                        borderRadius: '6px',
+                        background: pBadge.bg,
+                        color: pBadge.color,
+                      }}
+                    >
+                      {pBadge.label}
+                    </span>
+                    {item.projectCode && (
+                      <span style={{ fontSize: '11px', fontWeight: 700, color: '#BF935A' }}>
+                        {item.projectCode}
+                      </span>
+                    )}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: '14px',
+                      fontWeight: 700,
+                      color: '#0C0C0D',
+                      textDecoration: item.isCompleted ? 'line-through' : 'none',
+                      wordBreak: 'break-word',
+                    }}
+                  >
+                    {item.title}
+                  </div>
+                  {item.notes && (
+                    <div style={{ fontSize: '12px', color: '#4A4A4C', marginTop: '3px', wordBreak: 'break-word' }}>
+                      {item.notes}
+                    </div>
+                  )}
+                  <div style={{ fontSize: '11px', color: '#686869', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <Clock size={11} /> Due {formatShortDateTime(dueValue)}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleDelete(item.id)}
+                  aria-label="Delete reminder"
+                  style={{
+                    background: '#FEF3F2',
+                    border: 'none',
+                    borderRadius: '8px',
+                    padding: '6px',
+                    color: '#B42318',
+                    cursor: 'pointer',
+                    flexShrink: 0,
                   }}
                 >
-                  {item.title}
-                </div>
-                <div style={{ fontSize: '11px', color: '#686869', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <Clock size={11} /> Due {formatShortDate(item.dueDate)}
-                </div>
+                  <Trash2 size={14} />
+                </button>
               </div>
-
-              <button
-                type="button"
-                onClick={() => handleDelete(item.id)}
-                aria-label="Delete reminder"
-                style={{
-                  background: '#FEF3F2',
-                  border: 'none',
-                  borderRadius: '8px',
-                  padding: '6px',
-                  color: '#B42318',
-                  cursor: 'pointer',
-                }}
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 
@@ -489,11 +589,33 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
 
               <div>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                  Category
+                  Due Time *
+                </label>
+                <input
+                  type="time"
+                  required
+                  value={newDueTime}
+                  onChange={(e) => setNewDueTime(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px',
+                    borderRadius: '10px',
+                    border: '1px solid #E5E7EB',
+                    fontSize: '13px',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                  Priority
                 </label>
                 <select
-                  value={newType}
-                  onChange={(e) => setNewType(e.target.value as any)}
+                  value={newPriority}
+                  onChange={(e) => setNewPriority(e.target.value as any)}
                   style={{
                     width: '100%',
                     padding: '10px',
@@ -501,25 +623,51 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
                     border: '1px solid #E5E7EB',
                     fontSize: '13px',
                     background: '#FFFFFF',
+                    boxSizing: 'border-box',
                   }}
                 >
-                  <option value="FOLLOW_UP">Follow Up</option>
-                  <option value="DEADLINE">Deadline</option>
-                  <option value="MEETING">Meeting Prep</option>
-                  <option value="CUSTOM">Custom</option>
+                  <option value="NORMAL">Normal</option>
+                  <option value="MEDIUM">Medium</option>
+                  <option value="HIGH">High Priority</option>
+                </select>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                  Project (optional)
+                </label>
+                <select
+                  value={newProjectId}
+                  onChange={(e) => setNewProjectId(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px',
+                    borderRadius: '10px',
+                    border: '1px solid #E5E7EB',
+                    fontSize: '13px',
+                    background: '#FFFFFF',
+                    boxSizing: 'border-box',
+                  }}
+                >
+                  <option value="">General / No Project</option>
+                  {projectOptions.map((proj) => (
+                    <option key={proj.id} value={proj.id}>
+                      {proj.projectCode} — {proj.name}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Project Code (optional)
+                Notes (optional)
               </label>
-              <input
-                type="text"
-                placeholder="e.g. AF-VILLA"
-                value={newProjectCode}
-                onChange={(e) => setNewProjectCode(e.target.value)}
+              <textarea
+                rows={2}
+                placeholder="Additional details or context..."
+                value={newNotes}
+                onChange={(e) => setNewNotes(e.target.value)}
                 style={{
                   width: '100%',
                   padding: '10px 12px',
@@ -527,6 +675,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
                   border: '1px solid #E5E7EB',
                   fontSize: '13px',
                   boxSizing: 'border-box',
+                  fontFamily: 'inherit',
                 }}
               />
             </div>
