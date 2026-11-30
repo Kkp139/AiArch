@@ -398,19 +398,19 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
               onClick={() => onNavigateTab?.(card.id)}
               data-testid={`bento-card-${card.id}`}
             >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', width: '100%' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%' }}>
                 <div className="desk-bento-top">
                   <div className="desk-bento-icon-box">
-                    <IconComp size={22} />
+                    <IconComp size={18} />
                   </div>
                   <span className={`desk-bento-pill ${card.tone}`}>{card.pill}</span>
                 </div>
                 <h2 className="desk-bento-title">{card.title}</h2>
               </div>
               <div className="desk-bento-divider" />
-              <div className="desk-bento-footer">
+              <div className="desk-bento-footer" style={{ fontSize: '12.5px' }}>
                 <span>{card.cta}</span>
-                <ArrowUpRight size={18} />
+                <ArrowUpRight size={16} />
               </div>
             </button>
           );
@@ -424,8 +424,8 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
         style={{
           background: '#FFFFFF',
           border: '1px solid #EAEAEA',
-          borderRadius: '16px',
-          padding: '16px 20px',
+          borderRadius: '14px',
+          padding: '12px 18px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',

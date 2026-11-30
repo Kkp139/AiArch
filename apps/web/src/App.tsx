@@ -7,6 +7,8 @@ import { InAppNotificationItem } from './components/layout/Shell';
 // Desktop Components (Figma: 0:1)
 import { DesktopDashboardView } from './components/desktop/DesktopDashboardView';
 import { DesktopProjectsView } from './components/desktop/DesktopProjectsView';
+import { DesktopCreateProjectView } from './components/desktop/DesktopCreateProjectView';
+import { useResponsive } from './hooks/useResponsive';
 import { DesktopProgressReportView } from './components/desktop/DesktopProgressReportView';
 import { DesktopMeetingsView, ScheduledMeeting } from './components/desktop/DesktopMeetingsView';
 import { DesktopPaymentsView } from './components/desktop/DesktopPaymentsView';
@@ -89,6 +91,7 @@ export interface PaymentRecord {
 
 function MainApp() {
   const { user, token, logout } = useAuth();
+  const { isDesktop } = useResponsive();
 
   // Navigation State
   const [activeDesktopModule, setActiveDesktopModule] = useState<string>('dashboard');
@@ -486,7 +489,18 @@ function MainApp() {
         />
       )}
 
-      {activeDesktopModule === 'projects' && (
+      {activeDesktopModule === 'projects' && isCreateProjectOpen && (
+        <DesktopCreateProjectView
+          onCancel={() => setIsCreateProjectOpen(false)}
+          onProjectCreated={() => {
+            setIsCreateProjectOpen(false);
+            fetchProjects();
+          }}
+          authHeaders={getAuthHeaders()}
+        />
+      )}
+
+      {activeDesktopModule === 'projects' && !isCreateProjectOpen && (
         <DesktopProjectsView
           userRole={user.role}
           projects={filteredProjects}
@@ -1128,15 +1142,17 @@ function MainApp() {
         authHeaders={getAuthHeaders()}
       />
 
-      <MobileCreateProjectModal
-        isOpen={isCreateProjectOpen}
-        onClose={() => setIsCreateProjectOpen(false)}
-        onProjectCreated={() => {
-          setIsCreateProjectOpen(false);
-          fetchProjects();
-        }}
-        authHeaders={getAuthHeaders()}
-      />
+      {!isDesktop && (
+        <MobileCreateProjectModal
+          isOpen={isCreateProjectOpen}
+          onClose={() => setIsCreateProjectOpen(false)}
+          onProjectCreated={() => {
+            setIsCreateProjectOpen(false);
+            fetchProjects();
+          }}
+          authHeaders={getAuthHeaders()}
+        />
+      )}
 
       <MobileDrawingSheetModal
         drawing={activeDrawing}
