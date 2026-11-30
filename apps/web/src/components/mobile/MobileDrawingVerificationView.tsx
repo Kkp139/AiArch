@@ -91,7 +91,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
   const [selectedFolderId, setSelectedFolderId] = useState('');
   const [drawingTitle, setDrawingTitle] = useState('');
   const [submitNotes, setSubmitNotes] = useState('');
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const fetchVerificationList = useCallback(async () => {
@@ -310,38 +310,58 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
       return;
     }
 
+    if (selectedFiles.length === 0) {
+      setBanner({ type: 'error', message: 'Please attach at least one drawing file (PDF, DWG, PNG, or JPG).' });
+      return;
+    }
+
+    for (const f of selectedFiles) {
+      const ext = `.${f.name.split('.').pop()?.toLowerCase() || ''}`;
+      if (!['.pdf', '.dwg', '.png', '.jpg', '.jpeg'].includes(ext)) {
+        setBanner({ type: 'error', message: 'Only PDF, DWG, PNG, and JPG files are allowed.' });
+        return;
+      }
+    }
+
     setIsSubmitting(true);
     setBanner(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
-      let fileKey = `verification/${matchedProj.projectCode}/${Date.now()}_${drawingTitle
-        .trim()
-        .replace(/[^a-zA-Z0-9.-]/g, '_')}.pdf`;
+      const uploadedKeys: string[] = [];
 
-      if (selectedFile) {
+      for (const f of selectedFiles) {
         const uploadRes = await fetch('/api/vault/presigned-upload', {
           method: 'POST',
           headers,
           body: JSON.stringify({
             projectCode: matchedProj.projectCode,
-            filename: selectedFile.name,
+            filename: f.name,
             folderId: selectedFolderId,
-            fileSizeBytes: selectedFile.size,
+            fileSizeBytes: f.size,
           }),
         });
-        if (uploadRes.ok) {
-          const upData = await uploadRes.json();
-          if (upData.document?.fileKey || upData.fileKey) {
-            fileKey = upData.document?.fileKey || upData.fileKey;
-          }
+        if (!uploadRes.ok) {
+          const upErr = await uploadRes.json().catch(() => ({}));
+          setBanner({ type: 'error', message: upErr.error || `Failed to upload ${f.name}.` });
+          setIsSubmitting(false);
+          return;
         }
+        const upData = await uploadRes.json();
+        uploadedKeys.push(
+          upData.document?.fileKey ||
+          upData.fileKey ||
+          `verification/${matchedProj.projectCode}/${Date.now()}_${f.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`
+        );
       }
+
+      const fileKey = uploadedKeys[0];
 
       const payload = {
         projectId: matchedProj.id,
         folderId: selectedFolderId,
         drawingTitle: drawingTitle.trim(),
         fileKey,
+        fileKeys: uploadedKeys,
         notes: submitNotes.trim() || 'Submitted for verification',
       };
 
@@ -364,7 +384,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
       setShowSubmitModal(false);
       setDrawingTitle('');
       setSubmitNotes('');
-      setSelectedFile(null);
+      setSelectedFiles([]);
       setBanner({
         type: 'success',
         message: 'Drawing submitted to Admin verification queue.',
@@ -899,14 +919,54 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Attach File (PDF / DWG, optional)
+                Attach Files (PDF, DWG, PNG, JPG — Multiple allowed) *
               </label>
               <input
                 type="file"
-                accept=".pdf,.dwg,.dxf,.jpg,.png"
-                onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                accept=".pdf,.dwg,.png,.jpg,.jpeg"
+                multiple
+                onChange={(e) => {
+                  const incoming = Array.from(e.target.files || []);
+                  const valid = incoming.filter((f) =>
+                    ['.pdf', '.dwg', '.png', '.jpg', '.jpeg'].includes(`.${f.name.split('.').pop()?.toLowerCase() || ''}`)
+                  );
+                  if (valid.length < incoming.length) {
+                    setBanner({ type: 'error', message: 'Only PDF, DWG, PNG, and JPG files are allowed.' });
+                  }
+                  if (valid.length > 0) setSelectedFiles((prev) => [...prev, ...valid]);
+                  e.target.value = '';
+                }}
                 style={{ fontSize: '12px', maxWidth: '100%' }}
               />
+              {selectedFiles.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
+                  {selectedFiles.map((f, idx) => (
+                    <span
+                      key={`${f.name}-${idx}`}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '3px 8px',
+                        borderRadius: '6px',
+                        background: '#ECFDF3',
+                        color: '#027A48',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                      }}
+                    >
+                      {f.name}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFiles((prev) => prev.filter((_, i) => i !== idx))}
+                        style={{ background: 'none', border: 'none', color: '#B42318', cursor: 'pointer', padding: 0, fontWeight: 700 }}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div>

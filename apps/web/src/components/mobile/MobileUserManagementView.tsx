@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Ban,
   FolderKanban,
+  Trash2,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
@@ -217,29 +218,36 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
 
   const handleUserStatusAction = async (
     userId: string,
-    action: 'toggle-status' | 'approve' | 'resend-invite',
+    action: 'toggle-status' | 'approve' | 'resend-invite' | 'delete',
     nextStatus?: string
   ) => {
+    if (action === 'delete' && !window.confirm('Delete this user account? Their login will be disabled while preserving studio history.')) {
+      return;
+    }
     setBanner(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
       const endpoint =
-        action === 'approve'
-          ? `/api/admin/users/${encodeURIComponent(userId)}/approve`
+        action === 'delete'
+          ? `/api/auth/users/${encodeURIComponent(userId)}`
+          : action === 'approve'
+          ? `/api/auth/users/${encodeURIComponent(userId)}/approve-access`
           : action === 'resend-invite'
-          ? `/api/admin/users/${encodeURIComponent(userId)}/resend-invite`
-          : `/api/admin/users/${encodeURIComponent(userId)}/status`;
+          ? `/api/auth/users/${encodeURIComponent(userId)}/resend-invite`
+          : `/api/auth/users/${encodeURIComponent(userId)}/status`;
       const res = await fetch(endpoint, {
-        method: action === 'toggle-status' ? 'PATCH' : 'POST',
+        method: action === 'delete' ? 'DELETE' : action === 'toggle-status' ? 'PATCH' : 'POST',
         headers,
-        body: JSON.stringify(nextStatus ? { status: nextStatus } : {}),
+        body: action === 'delete' ? undefined : JSON.stringify(nextStatus ? { status: nextStatus } : action === 'approve' ? { approved: true } : {}),
       });
       if (res.ok) {
         setSelectedUser(null);
         setBanner({
           type: 'success',
           message:
-            action === 'approve'
+            action === 'delete'
+              ? 'User account deleted.'
+              : action === 'approve'
               ? 'Pending user access approved.'
               : action === 'resend-invite'
               ? 'Setup invitation dispatched.'
@@ -749,7 +757,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
                   handleUserStatusAction(
                     selectedUser.id,
                     'toggle-status',
-                    selectedUser.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE'
+                    selectedUser.status === 'ACTIVE' ? 'DEACTIVATED' : 'ACTIVE'
                   )
                 }
                 style={{
@@ -768,7 +776,29 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
                   gap: '4px',
                 }}
               >
-                <Ban size={13} /> {selectedUser.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
+                <Ban size={13} /> {selectedUser.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleUserStatusAction(selectedUser.id, 'delete')}
+                style={{
+                  flex: 1,
+                  padding: '10px',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: '#FEF3F2',
+                  color: '#D92D20',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '4px',
+                }}
+              >
+                <Trash2 size={13} /> Delete
               </button>
             </div>
           </div>

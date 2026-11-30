@@ -252,15 +252,6 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
 
   return (
     <div>
-      <div className="desk-page-header" style={{ marginBottom: 16 }}>
-        <div>
-          <h1 className="desk-page-title">Project Discussions</h1>
-          <p className="desk-page-subtitle">
-            Private project-scoped messaging between Studio Principal and Client Leader.
-          </p>
-        </div>
-      </div>
-
       {banner && (
         <div className={`desk-banner ${banner.type}`}>
           <span>{banner.text}</span>

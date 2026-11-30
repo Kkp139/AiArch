@@ -28,15 +28,9 @@ export async function chatRoutes(app: FastifyInstance) {
       return reply.status(401).send({ error: 'Authentication required. Please sign in to access project chat.' });
     }
 
-    if (user.role === 'STAFF') {
+    if (user.role !== 'ADMIN' && user.role !== 'CLIENT_LEADER') {
       return reply.status(403).send({
-        error: 'Forbidden: Studio staff cannot access client discussions.',
-      });
-    }
-
-    if (user.role !== 'ADMIN' && user.role !== 'CLIENT_LEADER' && user.role !== 'CLIENT_VIEWER') {
-      return reply.status(403).send({
-        error: 'Forbidden: Project chat is strictly restricted to Admins, Client Leaders, and Client Viewers.',
+        error: 'Forbidden: Project chat is strictly restricted to Studio Admins and assigned Client Leaders.',
       });
     }
 
@@ -91,15 +85,9 @@ export async function chatRoutes(app: FastifyInstance) {
       return reply.status(401).send({ error: 'Authentication required.' });
     }
 
-    if (user.role === 'STAFF') {
+    if (user.role !== 'ADMIN' && user.role !== 'CLIENT_LEADER') {
       return reply.status(403).send({
-        error: 'Forbidden: Studio staff cannot post in client discussions.',
-      });
-    }
-
-    if (user.role !== 'ADMIN' && user.role !== 'CLIENT_LEADER' && user.role !== 'CLIENT_VIEWER') {
-      return reply.status(403).send({
-        error: 'Forbidden: Project chat is restricted to Admins, Client Leaders, and Client Viewers.',
+        error: 'Forbidden: Project chat is strictly restricted to Studio Admins and assigned Client Leaders.',
       });
     }
 

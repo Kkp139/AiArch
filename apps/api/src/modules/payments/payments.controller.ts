@@ -240,6 +240,23 @@ export async function paymentRoutes(app: FastifyInstance) {
       return reply.status(404).send({ error: 'Project not found' });
     }
 
+    const agreedFee = Number(project.totalAgreedFee || 0);
+    if (agreedFee > 0) {
+      const pendingAgg = await prisma.payment.aggregate({
+        where: { projectId: project.id, status: 'PENDING_CLEARANCE' },
+        _sum: { amount: true },
+      });
+      const currentTotal =
+        Number(project.advancePaymentReceived || 0) +
+        Number(pendingAgg._sum.amount || 0);
+      if (currentTotal + body.data.amount > agreedFee) {
+        const remaining = Math.max(0, agreedFee - currentTotal);
+        return reply.status(400).send({
+          error: `Payment exceeds Total Agreed Fee (Rs ${agreedFee.toLocaleString()}). Remaining balance: Rs ${remaining.toLocaleString()}.`,
+        });
+      }
+    }
+
     const title = body.data.milestoneTitle?.trim();
     const bankDesc = body.data.bankName?.trim();
     const storedBankName = title

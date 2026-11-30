@@ -269,13 +269,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   if (stage === 'directory') {
     return (
       <div className="desk-projects-view" data-testid="desktop-projects-directory">
-        <div className="desk-projects-header">
-          <div>
-            <h1 className="desk-page-title">Projects</h1>
-            <p className="desk-page-subtitle">
-              Manage and track all active architectural projects across phases.
-            </p>
-          </div>
+        <div className="desk-projects-header" style={{ justifyContent: 'flex-end' }}>
           <div className="desk-header-actions">
             {isAdmin && onCreateProject && (
               <button

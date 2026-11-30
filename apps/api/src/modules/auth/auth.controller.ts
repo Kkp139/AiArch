@@ -62,6 +62,10 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.status(401).send({ error: 'Invalid username or password. Please verify and try again.' });
     }
 
+    if (user.setupToken?.startsWith('SOFT_DELETED')) {
+      return reply.status(403).send({ error: 'Your account has been deleted. Please contact your studio administrator.' });
+    }
+
     if (user.status === 'DEACTIVATED') {
       return reply.status(403).send({ error: 'Your account has been deactivated. Please contact your studio administrator.' });
     }
@@ -273,6 +277,12 @@ export async function authRoutes(app: FastifyInstance) {
     }
 
     const users = await prisma.user.findMany({
+      where: {
+        OR: [
+          { setupToken: null },
+          { NOT: { setupToken: { startsWith: 'SOFT_DELETED' } } },
+        ],
+      },
       include: {
         assignedProjects: {
           include: {
@@ -316,6 +326,12 @@ export async function authRoutes(app: FastifyInstance) {
     }
 
     const users = await prisma.user.findMany({
+      where: {
+        OR: [
+          { setupToken: null },
+          { NOT: { setupToken: { startsWith: 'SOFT_DELETED' } } },
+        ],
+      },
       include: {
         assignedProjects: {
           include: {
@@ -673,6 +689,94 @@ export async function authRoutes(app: FastifyInstance) {
       userId: updated.id,
       status: updated.status,
     };
+  });
+
+  // Soft-delete own account (Staff or non-last-Admin)
+  app.delete('/api/auth/me', async (request: FastifyRequest, reply: FastifyReply) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+
+    if (user.role === 'ADMIN') {
+      const activeAdmins = await prisma.user.count({
+        where: { role: 'ADMIN', status: 'ACTIVE' },
+      });
+      const guard = validateAdminDeactivation(activeAdmins);
+      if (!guard.allowed) {
+        return reply.status(400).send({ error: 'Cannot delete the last active Admin account.' });
+      }
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        status: 'DEACTIVATED',
+        setupToken: `SOFT_DELETED:${new Date().toISOString()}`,
+        setupTokenExpiresAt: null,
+      },
+    });
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'SELF_DELETE_ACCOUNT',
+      entityType: 'USER',
+      entityId: updated.id,
+      oldData: { status: user.status },
+      newData: { status: 'DEACTIVATED', softDeleted: true },
+    });
+
+    return { success: true, userId: updated.id };
+  });
+
+  // Soft-delete any user account (Admin Only - protects last active Admin)
+  app.delete('/api/auth/users/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Only Admins can delete user accounts.' });
+    }
+
+    const targetUser = await prisma.user.findUnique({ where: { id: request.params.id } });
+    if (!targetUser || targetUser.setupToken?.startsWith('SOFT_DELETED')) {
+      return reply.status(404).send({ error: 'User not found' });
+    }
+
+    if (targetUser.role === 'ADMIN' && targetUser.status === 'ACTIVE') {
+      const activeAdmins = await prisma.user.count({
+        where: { role: 'ADMIN', status: 'ACTIVE' },
+      });
+      const guard = validateAdminDeactivation(activeAdmins);
+      if (!guard.allowed) {
+        return reply.status(400).send({ error: 'Cannot delete the last active Admin account.' });
+      }
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: targetUser.id },
+      data: {
+        status: 'DEACTIVATED',
+        setupToken: `SOFT_DELETED:${new Date().toISOString()}`,
+        setupTokenExpiresAt: null,
+      },
+    });
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'SOFT_DELETE_USER',
+      entityType: 'USER',
+      entityId: updated.id,
+      oldData: { status: targetUser.status, username: targetUser.username },
+      newData: { status: 'DEACTIVATED', softDeleted: true },
+    });
+
+    return { success: true, userId: updated.id };
   });
 
   // Reassign user projects (Admin Only)

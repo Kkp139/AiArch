@@ -304,13 +304,7 @@ export function StaffTargets({ userRole, authHeaders, projects = [] }: StaffTarg
 
   return (
     <div>
-      <div className="desk-page-header">
-        <div>
-          <h1 className="desk-page-title">Staff Deliverables &amp; Targets</h1>
-          <p className="desk-page-subtitle">
-            Assign CAD/interior milestones and monitor timely architectural delivery.
-          </p>
-        </div>
+      <div className="desk-page-header" style={{ justifyContent: 'flex-end' }}>
         <div className="desk-header-actions">
           <button
             type="button"

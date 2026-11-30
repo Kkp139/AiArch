@@ -656,14 +656,8 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
 
   return (
     <div>
-      {/* Page Heading (Figma 890:13033) */}
-      <div className="desk-page-header">
-        <div>
-          <h1 className="desk-page-title">Payments &amp; Fee Ledger</h1>
-          <p className="desk-page-subtitle">
-            Track agreed studio fees, milestone realizations, cheque clearance, and client discrepancy notes.
-          </p>
-        </div>
+      {/* Action Header */}
+      <div className="desk-page-header" style={{ justifyContent: 'flex-end' }}>
         <div className="desk-header-actions">
           <button
             type="button"

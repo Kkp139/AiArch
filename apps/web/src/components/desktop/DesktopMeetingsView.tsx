@@ -43,8 +43,9 @@ export interface DesktopMeeting {
   attendees?: string[];
   requestedBy?: string;
   approvedBy?: string | null;
+  hostAdminId?: string | null;
+  hostAdminName?: string | null;
   rsvp?: Record<string, 'IN' | 'OUT'>;
-  meetUrl?: string;
 }
 
 export type ScheduledMeeting = DesktopMeeting;
@@ -138,8 +139,9 @@ function mapRawMeeting(raw: any, fallbackProjectCode: string): DesktopMeeting {
     attendees: Array.isArray(raw.attendees) ? raw.attendees : [],
     requestedBy: raw.requestedBy,
     approvedBy: raw.approvedBy || null,
+    hostAdminId: raw.hostAdminId || null,
+    hostAdminName: raw.hostAdminName || raw.approvedBy || null,
     rsvp: raw.rsvp || {},
-    meetUrl: raw.meetUrl,
   };
 }
 
@@ -165,6 +167,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
   projects = [],
   meetings: propMeetings,
   allowMeetings = true,
+  getAuthHeaders,
   onScheduleSuccess,
   onArrangeMeeting,
   onRequestMeeting,
@@ -174,8 +177,8 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
   onCancelMeeting,
   onRsvpMeeting,
 }) => {
-  // 1. STRICT STAFF & CLIENT_VIEWER GATE per Master Spec & meetings.controller.ts
-  if (userRole === 'STAFF' || userRole === 'CLIENT_VIEWER') {
+  // 1. STRICT STAFF GATE (Client Viewer has read-only access)
+  if (userRole === 'STAFF') {
     return (
       <div className="desk-restricted-card" data-testid="meetings-staff-restricted">
         <div className="desk-restricted-icon-box">
@@ -183,9 +186,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
         </div>
         <h2 className="desk-restricted-title">Meetings Access Restricted</h2>
         <p className="desk-restricted-desc">
-          {userRole === 'STAFF'
-            ? 'Staff members are strictly restricted from client consultation scheduling and Google Meet rooms in accordance with Studio Governance & Master Spec Chapter 14.'
-            : 'Client Viewer accounts have read-only project access and are not authorized to schedule or view consultation rooms.'}
+          Staff members are strictly restricted from client consultation scheduling in accordance with Studio Governance &amp; Master Spec Chapter 14.
         </p>
       </div>
     );
@@ -207,6 +208,35 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
 
   const isAdmin = userRole === 'ADMIN';
   const isClient = userRole === 'CLIENT_LEADER';
+  const isClientViewer = userRole === 'CLIENT_VIEWER';
+
+  const [hostAdmins, setHostAdmins] = useState<Array<{ id: string; fullName: string }>>([]);
+  const [selectedHostAdminId, setSelectedHostAdminId] = useState<string>('');
+  const [formHostAdminId, setFormHostAdminId] = useState<string>('');
+
+  useEffect(() => {
+    if (isTestEnv) return;
+    let active = true;
+    const headers: Record<string, string> = getAuthHeaders
+      ? getAuthHeaders()
+      : {
+          Authorization: `Bearer ${typeof window !== 'undefined' ? localStorage.getItem('pronex_auth_token') || '' : ''}`,
+        };
+    fetch('/api/meetings/admins', { headers })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data?.admins) return;
+        setHostAdmins(data.admins);
+        if (data.admins.length > 0) {
+          setSelectedHostAdminId((prev) => prev || data.admins[0].id);
+          setFormHostAdminId((prev) => prev || data.admins[0].id);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [getAuthHeaders, isTestEnv]);
 
   const testOnlyFallbackMeetings: DesktopMeeting[] = useMemo(
     () =>
@@ -296,9 +326,8 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
   const [formDate, setFormDate] = useState(defaultSelectedDate);
   const [formSlot, setFormSlot] = useState<string>('12:00–13:30');
   const [formAgenda, setFormAgenda] = useState('');
-  const [formType, setFormType] = useState<'VIRTUAL' | 'STUDIO'>('VIRTUAL');
+  const [formType, setFormType] = useState<'STUDIO' | 'VIRTUAL'>('STUDIO');
   const [formLocation, setFormLocation] = useState('Studio HQ Boardroom');
-  const [formMeetUrl, setFormMeetUrl] = useState('');
   const [rescheduleReason, setRescheduleReason] = useState('');
 
   useEffect(() => {
@@ -341,7 +370,14 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
 
     const matchedProject = projects.find((p) => p.projectCode === formProjectCode);
     const resolvedProjectName = matchedProject?.name || formProjectCode || 'Studio Consultation';
-    const apiMeetingType = formType === 'STUDIO' ? 'SITE_VISIT' : 'OFFICE_MEETING';
+    const apiMeetingType = formType === 'STUDIO' ? 'OFFICE_MEETING' : 'SITE_VISIT';
+    const selectedHost = hostAdmins.find((a) => a.id === formHostAdminId);
+
+    if (!formHostAdminId && hostAdmins.length > 0) {
+      setActionError('Please select who you would like to meet with.');
+      setActionBusy(false);
+      return;
+    }
 
     const newMeeting: DesktopMeeting = {
       id: `m-${Date.now()}`,
@@ -351,12 +387,13 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
       date: formDate,
       slotTime: formSlot,
       agenda: formAgenda.trim(),
-      type: formType,
+      type: 'STUDIO',
       rawType: apiMeetingType,
       status: isAdmin ? 'CONFIRMED' : 'PENDING_APPROVAL',
-      location: formLocation.trim() || (formType === 'STUDIO' ? 'On Site' : 'Studio HQ Boardroom'),
+      location: formLocation.trim() || (apiMeetingType === 'SITE_VISIT' ? 'On Site' : 'Studio HQ Boardroom'),
       attendees: [userName],
-      meetUrl: formType === 'VIRTUAL' && formMeetUrl.trim() ? formMeetUrl.trim() : undefined,
+      hostAdminId: formHostAdminId || undefined,
+      hostAdminName: selectedHost?.fullName || userName,
     };
 
     try {
@@ -369,6 +406,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
           agenda: formAgenda.trim(),
           location: newMeeting.location,
           attendees: [userName],
+          hostAdminId: formHostAdminId || undefined,
         });
       } else if (onRequestMeeting) {
         await onRequestMeeting({
@@ -378,13 +416,13 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
           type: apiMeetingType,
           agenda: formAgenda.trim(),
           location: newMeeting.location,
+          hostAdminId: formHostAdminId || undefined,
         });
       }
       setMeetings((prev) => [...prev, newMeeting]);
       if (onScheduleSuccess) onScheduleSuccess(newMeeting);
       setIsScheduleModalOpen(false);
       setFormAgenda('');
-      setFormMeetUrl('');
     } catch (err: any) {
       setActionError(err?.message || 'Failed to save meeting.');
     } finally {
@@ -509,15 +547,8 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
 
   return (
     <div className="desk-meetings-view" data-testid="desktop-meetings-view">
-      {/* Top Header */}
-      <div className="desk-meetings-header">
-        <div>
-          <h1 className="desk-page-title">Architectural Consultation Scheduler</h1>
-          <p className="desk-page-subtitle">
-            Weekly 3-Slot Studio Calendar (12:00, 16:00, 18:00) • 1-Tap Google Meet Virtual Rooms
-          </p>
-        </div>
-
+      {/* Top Action Header */}
+      <div className="desk-meetings-header" style={{ justifyContent: 'flex-end' }}>
         <div className="desk-header-actions">
           {isAdmin && (
             <button
@@ -577,18 +608,52 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
         </div>
       )}
 
-      {/* Figma 851:21798 Meeting Panel: Date * + Time slot * */}
+      {/* Date *, Meet With *, & Time slot * */}
       <div className="desk-meeting-figma-panel" data-testid="figma-meeting-panel">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          {hostAdmins.length > 0 && (
+            <div className="desk-form-group" style={{ marginBottom: 0 }}>
+              <label htmlFor="meeting-host-picker" style={{ fontSize: '14px', fontWeight: 600, color: '#1D1D1F' }}>
+                Meet With *
+              </label>
+              <select
+                id="meeting-host-picker"
+                className="desk-form-select"
+                value={selectedHostAdminId}
+                onChange={(e) => {
+                  setSelectedHostAdminId(e.target.value);
+                  setFormHostAdminId(e.target.value);
+                }}
+                data-testid="meeting-host-select"
+              >
+                {hostAdmins.map((adm) => (
+                  <option key={adm.id} value={adm.id}>
+                    {adm.fullName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="desk-form-group" style={{ marginBottom: 0 }}>
             <label htmlFor="meeting-date-picker" style={{ fontSize: '14px', fontWeight: 600, color: '#1D1D1F' }}>
-              Date *
+              Date * {isClient ? '(Next 7 Days)' : ''}
             </label>
             <input
               id="meeting-date-picker"
               type="date"
               className="desk-form-input"
               value={selectedDate}
+              min={defaultSelectedDate}
+              max={
+                isClient
+                  ? (() => {
+                      const d = new Date();
+                      d.setDate(d.getDate() + 6);
+                      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                    })()
+                  : undefined
+              }
               onChange={(e) => setSelectedDate(e.target.value)}
             />
           </div>
@@ -631,6 +696,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                   m.date === selectedDate &&
                   m.status !== 'CANCELLED' &&
                   m.status !== 'REJECTED' &&
+                  (!selectedHostAdminId || !m.hostAdminId || m.hostAdminId === selectedHostAdminId) &&
                   m.slotTime.includes(slot.time.split('–')[0].trim())
               );
               const isSelectedSlot = formSlot === slot.time;
@@ -643,9 +709,10 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                   onClick={() => {
                     setFormDate(selectedDate);
                     setFormSlot(slot.time);
+                    if (selectedHostAdminId) setFormHostAdminId(selectedHostAdminId);
                     if (meetingInSlot) {
                       setActiveDetailMeeting(meetingInSlot);
-                    } else {
+                    } else if (!isClientViewer) {
                       setIsScheduleModalOpen(true);
                     }
                   }}
@@ -708,20 +775,17 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                 {meetingInSlot ? (
                   <div className="desk-slot-content">
                     <div className="desk-slot-project-title">{meetingInSlot.projectName}</div>
-                    <div className="desk-slot-client-name">Client: {meetingInSlot.clientName}</div>
+                    <div className="desk-slot-client-name">
+                      Client: {meetingInSlot.clientName}
+                      {meetingInSlot.hostAdminName ? ` • With: ${meetingInSlot.hostAdminName}` : ''}
+                    </div>
                     <p className="desk-slot-agenda">{meetingInSlot.agenda}</p>
 
                     <div className="desk-slot-footer">
                       <div className="desk-slot-type">
-                        {meetingInSlot.type === 'VIRTUAL' ? (
-                          <span className="type-pill virtual">
-                            <Video size={12} /> Virtual Meet
-                          </span>
-                        ) : (
-                          <span className="type-pill studio">
-                            <MapPin size={12} /> Studio Office
-                          </span>
-                        )}
+                        <span className="type-pill studio">
+                          <MapPin size={12} /> {meetingInSlot.rawType === 'SITE_VISIT' ? 'Site Visit' : 'Office Meeting'}
+                        </span>
                         <span className={`desk-status-pill ${meetingInSlot.status.toLowerCase()}`}>
                           {meetingInSlot.status === 'CONFIRMED'
                             ? 'Confirmed'
@@ -731,20 +795,8 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                         </span>
                       </div>
 
+                      {!isClientViewer && (
                       <div className="desk-slot-actions">
-                        {meetingInSlot.meetUrl && (
-                          <a
-                            href={meetingInSlot.meetUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="desk-btn-meet"
-                            data-testid={`meet-btn-${meetingInSlot.id}`}
-                          >
-                            <Video size={14} />
-                            <span>1-Tap Google Meet</span>
-                          </a>
-                        )}
-
                         <button
                           type="button"
                           className="desk-btn desk-btn-secondary"
@@ -760,6 +812,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                           <span>Reschedule</span>
                         </button>
                       </div>
+                      )}
                     </div>
                   </div>
                 ) : (
@@ -1033,36 +1086,31 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
               </div>
 
               <div className="desk-form-group">
-                <label>Meeting Type *</label>
-                <div className="desk-radio-group">
-                  <label>
-                    <input
-                      type="radio"
-                      name="meetingType"
-                      value="VIRTUAL"
-                      checked={formType === 'VIRTUAL'}
-                      onChange={() => {
-                        setFormType('VIRTUAL');
-                        setFormLocation('Studio HQ Boardroom');
-                      }}
-                    />
-                    <span>Office Meeting / Virtual</span>
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name="meetingType"
-                      value="STUDIO"
-                      checked={formType === 'STUDIO'}
-                      onChange={() => {
-                        setFormType('STUDIO');
-                        setFormLocation('On Site');
-                      }}
-                    />
-                    <span>Site Visit / In-Person</span>
-                  </label>
+                <label>Meeting Type</label>
+                <div style={{ padding: '10px 12px', borderRadius: '10px', backgroundColor: '#FAF8F5', border: '1px solid #E8E3DC', fontSize: '13px', fontWeight: 600, color: '#352618' }}>
+                  Office Meeting (Studio HQ)
                 </div>
               </div>
+
+              {hostAdmins.length > 0 && (
+                <div className="desk-form-group">
+                  <label>Meet With *</label>
+                  <select
+                    className="desk-form-select"
+                    value={formHostAdminId}
+                    onChange={(e) => setFormHostAdminId(e.target.value)}
+                    required
+                    data-testid="modal-host-admin-select"
+                  >
+                    <option value="">Select person to meet...</option>
+                    {hostAdmins.map((adm) => (
+                      <option key={adm.id} value={adm.id}>
+                        {adm.fullName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="desk-form-group">
                 <label>Location</label>
@@ -1075,20 +1123,6 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                   data-testid="input-meeting-location"
                 />
               </div>
-
-              {formType === 'VIRTUAL' && (
-                <div className="desk-form-group">
-                  <label>Google Meet URL (Optional)</label>
-                  <input
-                    type="url"
-                    className="desk-form-input"
-                    value={formMeetUrl}
-                    onChange={(e) => setFormMeetUrl(e.target.value)}
-                    placeholder="https://meet.google.com/..."
-                    data-testid="input-meet-url"
-                  />
-                </div>
-              )}
 
               <div className="desk-form-group">
                 <label>Consultation Agenda & Notes *</label>

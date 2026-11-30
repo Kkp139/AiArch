@@ -75,6 +75,40 @@ interface AdminAttendanceSession {
   }>;
 }
 
+function formatTotalHours(inVal?: string | null, outVal?: string | null): string {
+  if (!inVal || inVal === '—' || inVal === '------') return '—';
+  const parseTime = (val: string): number | null => {
+    const iso = Date.parse(val);
+    if (!Number.isNaN(iso)) return iso;
+    const m = val.trim().match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+    if (!m) return null;
+    let h = parseInt(m[1], 10);
+    const min = parseInt(m[2], 10);
+    const meridiem = m[3]?.toUpperCase();
+    if (meridiem === 'PM' && h < 12) h += 12;
+    if (meridiem === 'AM' && h === 12) h = 0;
+    const d = new Date();
+    d.setHours(h, min, 0, 0);
+    return d.getTime();
+  };
+  const start = parseTime(inVal);
+  if (start === null) return '—';
+  if (!outVal || outVal === '------' || outVal === 'Active') {
+    const diffMs = Math.max(0, Date.now() - start);
+    const mins = Math.floor(diffMs / 60000);
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return `${h}h ${m}m (Live)`;
+  }
+  const end = parseTime(outVal);
+  if (end === null) return '—';
+  const diffMs = Math.max(0, end - start);
+  const mins = Math.floor(diffMs / 60000);
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${h}h ${m}m`;
+}
+
 interface WorkUpdateRow {
   id: string;
   projectCode: string;
@@ -685,6 +719,30 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
     }
   };
 
+  // Cancel Leave or Regularization (Staff: own PENDING; Admin: PENDING or APPROVED)
+  const handleCancelRegularization = async (requestId: string) => {
+    setActionBusy(true);
+    setBannerMessage(null);
+    try {
+      const res = await fetch(`/api/attendance/regularizations/${requestId}/cancel`, {
+        method: 'POST',
+        headers: { ...buildHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBannerMessage({ type: 'error', text: data.error || 'Failed to cancel request.' });
+        return;
+      }
+      setBannerMessage({ type: 'success', text: 'Request cancelled successfully.' });
+      await fetchAllAttendanceData();
+    } catch {
+      setBannerMessage({ type: 'error', text: 'Network error while cancelling request.' });
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   // Save Update Schedule (Fixed Slots / Interval Mode)
   const handleSaveSchedule = () => {
     try {
@@ -899,12 +957,6 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                 <ArrowLeft size={16} />
                 <span>Back</span>
               </button>
-              <div>
-                <h1 className="desktop-view-title">Update Schedule</h1>
-                <p className="desktop-view-subtitle">
-                  Configure Fixed Slots or Interval Mode for mandatory daily staff work updates.
-                </p>
-              </div>
             </div>
           </div>
 
@@ -1287,13 +1339,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
 
     return (
       <div className="desktop-view-container" data-testid="desktop-updates-container">
-        <div className="desktop-view-header">
-          <div>
-            <h1 className="desktop-view-title">Work Updates</h1>
-            <p className="desktop-view-subtitle">
-              Monitor daily staff updates, track submission status, and review project progress.
-            </p>
-          </div>
+        <div className="desktop-view-header" style={{ justifyContent: 'flex-end' }}>
           <div className="desktop-header-action-group">
             <button
               type="button"
@@ -1614,15 +1660,8 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
 
   return (
     <div className="desktop-view-container" data-testid="desktop-attendance-container">
-      {/* Header Bar (Figma 892:17042) */}
-      <div className="desktop-view-header">
-        <div>
-          <h1 className="desktop-view-title">Attendance</h1>
-          <p className="desktop-view-subtitle">
-            Track team attendance, manage staff records, and handle regularization &amp; leave requests.
-          </p>
-        </div>
-
+      {/* Action Header (Title & Subtitle removed) */}
+      <div className="desktop-view-header" style={{ justifyContent: 'flex-end' }}>
         <div className="desktop-header-action-group">
           {isStaff && (
             <button
@@ -1729,7 +1768,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             onClick={() => setActiveTab('REGISTER')}
             className={`desktop-tab-btn ${activeTab === 'REGISTER' ? 'active' : ''}`}
           >
-            Staff Register ({adminSessions.length})
+            Attendance Log ({adminSessions.filter((s) => s.role !== 'ADMIN').length})
           </button>
           <button
             type="button"
@@ -1783,55 +1822,6 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
         </div>
       </div>
 
-      {/* 4 Summary Metrics */}
-      <div className="desktop-metrics-grid">
-        <div className="desktop-metric-card" data-testid="attendance-metric-total">
-          <div className="desktop-metric-top">
-            <span className="desktop-metric-label">Total Staff</span>
-            <div className="desktop-metric-icon-wrap">
-              <Users size={18} color="#0C0C0D" />
-            </div>
-          </div>
-          <div className="desktop-metric-value">{effectiveStaffList.length}</div>
-          <span className="desktop-metric-sub">Studio roster total</span>
-        </div>
-
-        <div className="desktop-metric-card" data-testid="attendance-metric-present">
-          <div className="desktop-metric-top">
-            <span className="desktop-metric-label">Present Today</span>
-            <div className="desktop-metric-icon-wrap" style={{ background: '#E8F8EE' }}>
-              <CheckCircle2 size={18} color="#087A48" />
-            </div>
-          </div>
-          <div className="desktop-metric-value">{presentCount}</div>
-          <span className="desktop-metric-sub">Inside HQ &amp; active sites</span>
-        </div>
-
-        <div className="desktop-metric-card" data-testid="attendance-metric-onsite">
-          <div className="desktop-metric-top">
-            <span className="desktop-metric-label">On Site</span>
-            <div className="desktop-metric-icon-wrap" style={{ background: '#EFF8FF' }}>
-              <MapPin size={18} color="#175CD3" />
-            </div>
-          </div>
-          <div className="desktop-metric-value">{onSiteCount}</div>
-          <span className="desktop-metric-sub">Architectural field inspection</span>
-        </div>
-
-        <div className="desktop-metric-card" data-testid="attendance-metric-leave">
-          <div className="desktop-metric-top">
-            <span className="desktop-metric-label">On Leave / Requests</span>
-            <div className="desktop-metric-icon-wrap" style={{ background: '#FEF3F2' }}>
-              <AlertCircle size={18} color="#D92D20" />
-            </div>
-          </div>
-          <div className="desktop-metric-value">{leaveCount + pendingRegCount}</div>
-          <span className="desktop-metric-sub">
-            {leaveCount} leave · {pendingRegCount} pending
-          </span>
-        </div>
-      </div>
-
       {/* TAB 1: Today's Roster */}
       {activeTab === 'ROSTER' && (
         <div className="desktop-table-card" data-testid="attendance-roster-table">
@@ -1856,9 +1846,9 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                 <th>Role</th>
                 <th>In Time</th>
                 <th>Out Time</th>
+                <th>Total Hr</th>
                 <th>Location</th>
                 <th>Status</th>
-                <th>Action</th>
               </tr>
             </thead>
             <tbody>
@@ -1890,6 +1880,11 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                       <span>{st.clockOutTime || '------'}</span>
                     </td>
                     <td>
+                      <span style={{ fontWeight: 600, color: '#352618' }}>
+                        {formatTotalHours(st.clockInTime, st.clockOutTime)}
+                      </span>
+                    </td>
+                    <td>
                       <div className="desktop-location-cell">
                         <MapPin size={13} color="#BF935A" />
                         <span>{st.location || 'Studio HQ'}</span>
@@ -1901,15 +1896,6 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                       {st.status === 'LEAVE' && <span className="desktop-pill-revision">Leave</span>}
                       {st.status === 'ABSENT' && <span className="desktop-pill-revision">Absent</span>}
                     </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="desktop-table-action-link"
-                        onClick={() => setAuditTarget(st)}
-                      >
-                        Audit Log
-                      </button>
-                    </td>
                   </tr>
                 ))
               )}
@@ -1918,12 +1904,14 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
         </div>
       )}
 
-      {/* TAB 2: Staff Register (Session History from /api/attendance/admin/overview) */}
-      {activeTab === 'REGISTER' && (
+      {/* TAB 2: Attendance Log (Date-wise Staff Session History) */}
+      {activeTab === 'REGISTER' && (() => {
+        const staffSessions = adminSessions.filter((s) => s.role !== 'ADMIN');
+        return (
         <div className="desktop-table-card" data-testid="attendance-register-table">
           <div className="desktop-table-header-tools">
-            <h3 className="desktop-section-title">Staff Attendance Register</h3>
-            <span className="desktop-table-count">{adminSessions.length} Sessions</span>
+            <h3 className="desktop-section-title">Date-wise Staff Attendance Log</h3>
+            <span className="desktop-table-count">{staffSessions.length} Sessions</span>
           </div>
 
           <table className="desktop-data-table">
@@ -1933,22 +1921,23 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                 <th>Date</th>
                 <th>In Time</th>
                 <th>Out Time</th>
+                <th>Total Hr</th>
                 <th>Location</th>
                 <th>Work Updates</th>
                 <th>Status</th>
               </tr>
             </thead>
             <tbody>
-              {adminSessions.length === 0 ? (
+              {staffSessions.length === 0 ? (
                 <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', padding: '28px', color: '#686869' }}>
+                  <td colSpan={8} style={{ textAlign: 'center', padding: '28px', color: '#686869' }}>
                     {isAdmin
-                      ? (isLoading ? 'Loading session register...' : 'No attendance sessions recorded yet.')
-                      : 'Full studio register is available to Admin users.'}
+                      ? (isLoading ? 'Loading attendance log...' : 'No staff attendance sessions recorded yet.')
+                      : 'Full studio attendance log is available to Admin users.'}
                   </td>
                 </tr>
               ) : (
-                adminSessions.map((sess) => (
+                staffSessions.map((sess) => (
                   <tr key={sess.id}>
                     <td>
                       <div className="desktop-user-cell">
@@ -1959,6 +1948,9 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                     <td>{formatDateShort(sess.clockInAt)}</td>
                     <td>{formatTimeShort(sess.clockInAt)}</td>
                     <td>{sess.clockOutAt ? formatTimeShort(sess.clockOutAt) : 'Active'}</td>
+                    <td style={{ fontWeight: 600, color: '#352618' }}>
+                      {formatTotalHours(sess.clockInAt, sess.clockOutAt)}
+                    </td>
                     <td>{sess.clockInAddress}</td>
                     <td>
                       <span>{sess.dailyUpdates.length} submitted</span>
@@ -1983,7 +1975,8 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             </tbody>
           </table>
         </div>
-      )}
+        );
+      })()}
 
       {/* TAB 3: Regularization Queue */}
       {activeTab === 'REGULARIZATION' && (
@@ -2178,6 +2171,25 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                             <X size={14} />
                           </button>
                         </div>
+                      ) : (req.status === 'APPROVED' && isAdmin) || (req.status === 'PENDING' && !isAdmin) ? (
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={() => handleCancelRegularization(req.id)}
+                          style={{
+                            padding: '5px 10px',
+                            borderRadius: '8px',
+                            border: '1px solid #FECDCA',
+                            background: '#FEF3F2',
+                            color: '#B42318',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                          data-testid={`cancel-leave-btn-${req.id}`}
+                        >
+                          {isAdmin ? 'Cancel Leave' : 'Cancel'}
+                        </button>
                       ) : (
                         <span style={{ color: '#686869', fontSize: '12px' }}>{req.status}</span>
                       )}

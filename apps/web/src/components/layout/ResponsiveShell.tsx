@@ -19,10 +19,16 @@ export interface ResponsiveShellProps {
   activeDesktopModule?: string;
   onSelectDesktopModule?: (moduleId: string, subTab?: string) => void;
   activeMobileTab?: string;
+  isMobileInsideModule?: boolean;
+  onBackToMobileDashboard?: () => void;
   onSelectMobileTab?: (tab: string) => void;
   onLogout?: () => void;
   onChangePassword?: () => void;
   onOpenProfile?: () => void;
+  onDeleteAccount?: () => Promise<void> | void;
+  isProfileSlidebarOpen?: boolean;
+  onOpenProfileSlidebar?: () => void;
+  onCloseProfileSlidebar?: () => void;
   notifications?: InAppNotificationItem[];
   unreadCount?: number;
   onMarkAllNotificationsRead?: () => void;
@@ -47,10 +53,16 @@ export const ResponsiveShell: React.FC<ResponsiveShellProps> = ({
   activeDesktopModule = 'dashboard',
   onSelectDesktopModule,
   activeMobileTab = 'home',
+  isMobileInsideModule,
+  onBackToMobileDashboard,
   onSelectMobileTab,
   onLogout,
   onChangePassword,
   onOpenProfile,
+  onDeleteAccount,
+  isProfileSlidebarOpen,
+  onOpenProfileSlidebar,
+  onCloseProfileSlidebar,
   notifications = [],
   unreadCount = 0,
   onMarkAllNotificationsRead,
@@ -83,6 +95,10 @@ export const ResponsiveShell: React.FC<ResponsiveShellProps> = ({
         onSearchChange={onSearchChange}
         onOpenNotifications={onOpenNotifications}
         onContactSupport={onContactSupport}
+        onDeleteAccount={onDeleteAccount}
+        isProfileSlidebarOpen={isProfileSlidebarOpen}
+        onOpenProfileSlidebar={onOpenProfileSlidebar}
+        onCloseProfileSlidebar={onCloseProfileSlidebar}
         studioName={studioName}
       >
         {desktopContent}
@@ -94,6 +110,8 @@ export const ResponsiveShell: React.FC<ResponsiveShellProps> = ({
     <MobileShell
       user={user}
       activeTab={activeMobileTab}
+      isInsideModule={isMobileInsideModule}
+      onBackToDashboard={onBackToMobileDashboard}
       onTabChange={(tab) => {
         if (onSelectMobileTab) {
           onSelectMobileTab(tab);
@@ -102,6 +120,11 @@ export const ResponsiveShell: React.FC<ResponsiveShellProps> = ({
       onOpenNotifications={onOpenNotifications || (() => {})}
       onOpenProfile={onOpenProfile}
       onChangePassword={onChangePassword}
+      onContactSupport={onContactSupport}
+      onDeleteAccount={onDeleteAccount}
+      isProfileSlidebarOpen={isProfileSlidebarOpen}
+      onOpenProfileSlidebar={onOpenProfileSlidebar}
+      onCloseProfileSlidebar={onCloseProfileSlidebar}
       onLogout={onLogout}
       unreadCount={unreadCount}
     >

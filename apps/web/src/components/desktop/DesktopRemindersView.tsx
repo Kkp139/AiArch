@@ -376,14 +376,8 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
 
   return (
     <div>
-      {/* Page Header matching Figma 934:48127 */}
-      <div className="desk-page-header">
-        <div>
-          <h1 className="desk-page-title">Reminders</h1>
-          <p className="desk-page-subtitle">
-            Manage and track important tasks, deadlines and follow-ups.
-          </p>
-        </div>
+      {/* Action Header */}
+      <div className="desk-page-header" style={{ justifyContent: 'flex-end' }}>
         <div className="desk-header-actions">
           <button
             type="button"

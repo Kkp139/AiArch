@@ -251,6 +251,8 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
   const [newCategory, setNewCategory] = useState(STANDARD_CATEGORIES[0]);
   const [newRevision, setNewRevision] = useState(1);
   const [newFileKey, setNewFileKey] = useState('');
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [fileError, setFileError] = useState<string | null>(null);
   const [newStaffNotes, setNewStaffNotes] = useState('');
 
   useEffect(() => {
@@ -402,18 +404,66 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
     e.preventDefault();
     if (!newTitle.trim() || actionBusy) return;
     setActionError(null);
+    setFileError(null);
+
+    if (selectedFiles.length === 0) {
+      setFileError('At least one drawing attachment is required (PDF, DWG, PNG, or JPG).');
+      return;
+    }
+
+    const allowedExts = ['.pdf', '.dwg', '.png', '.jpg', '.jpeg'];
+    for (const f of selectedFiles) {
+      const ext = `.${f.name.split('.').pop()?.toLowerCase() || ''}`;
+      if (!allowedExts.includes(ext)) {
+        setFileError('Only PDF, DWG, PNG, and JPG files are allowed.');
+        return;
+      }
+    }
 
     const title = newTitle.trim();
-    const derivedFileKey =
-      newFileKey.trim() ||
-      `drawings/${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.dwg`;
+    const matchedProj = projects.find((p) => p.id === selectedProjectId);
+    let uploadedKeys: string[] = selectedFiles.map(
+      (f) => `verification/${matchedProj?.projectCode || projectCode}/${Date.now()}_${f.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`
+    );
+
+    if (getAuthHeaders && !isTestEnv && matchedProj) {
+      try {
+        setActionBusy(true);
+        const results: string[] = [];
+        for (const f of selectedFiles) {
+          const uploadRes = await fetch('/api/vault/presigned-upload', {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({
+              projectCode: matchedProj.projectCode,
+              filename: f.name,
+              folderId: selectedFolderId || undefined,
+              fileSizeBytes: f.size,
+            }),
+          });
+          if (!uploadRes.ok) {
+            const upErr = await uploadRes.json().catch(() => ({}));
+            throw new Error(upErr.error || `Failed to upload ${f.name}`);
+          }
+          const upData = await uploadRes.json();
+          results.push(upData.document?.fileKey || upData.fileKey || f.name);
+        }
+        uploadedKeys = results;
+      } catch (err: any) {
+        setFileError(err?.message || 'Failed to upload drawing attachments');
+        setActionBusy(false);
+        return;
+      }
+    }
+
+    const derivedFileKey = uploadedKeys[0];
 
     const newDrawing: VerificationItem = {
       id: `ver-${Date.now()}`,
       projectId: selectedProjectId || undefined,
       projectCode:
-        projects.find((p) => p.id === selectedProjectId)?.projectCode || projectCode,
-      projectName: projects.find((p) => p.id === selectedProjectId)?.name,
+        matchedProj?.projectCode || projectCode,
+      projectName: matchedProj?.name,
       folderId: selectedFolderId || undefined,
       drawingTitle: title,
       category: newCategory,
@@ -431,6 +481,8 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
     setIsSubmitModalOpen(false);
     setNewTitle('');
     setNewFileKey('');
+    setSelectedFiles([]);
+    setFileError(null);
     setNewStaffNotes('');
 
     if (onSubmitDrawing) {
@@ -464,6 +516,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
             folderId: selectedFolderId,
             drawingTitle: title,
             fileKey: derivedFileKey,
+            fileKeys: uploadedKeys,
             notes: newStaffNotes.trim() || undefined,
           }),
         });
@@ -516,15 +569,8 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
 
   return (
     <div className="desk-verification-view" data-testid="desktop-verification-view">
-      {/* Top Header */}
-      <div className="desk-verification-header">
-        <div>
-          <h1 className="desk-page-title">Design Verification</h1>
-          <p className="desk-page-subtitle">
-            Review, verify, and track design drawings and documents for project approval.
-          </p>
-        </div>
-
+      {/* Top Action Header */}
+      <div className="desk-verification-header" style={{ justifyContent: 'flex-end' }}>
         <div className="desk-header-actions" style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
           {onRefresh && (
             <button
@@ -1421,14 +1467,67 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
               </div>
 
               <div className="desk-form-group">
-                <label>Drawing File Reference (DWG / PDF)</label>
+                <label>Drawing Attachments (PDF, DWG, PNG, JPG — Multiple allowed) *</label>
                 <input
-                  type="text"
+                  type="file"
+                  accept=".pdf,.dwg,.png,.jpg,.jpeg"
+                  multiple
                   className="desk-form-input"
-                  placeholder="e.g. drawings/ground-floor-plan.dwg"
-                  value={newFileKey}
-                  onChange={(e) => setNewFileKey(e.target.value)}
+                  data-testid="verification-file-input"
+                  onChange={(e) => {
+                    const incoming = Array.from(e.target.files || []);
+                    setFileError(null);
+                    const valid: File[] = [];
+                    for (const f of incoming) {
+                      const ext = `.${f.name.split('.').pop()?.toLowerCase() || ''}`;
+                      if (!['.pdf', '.dwg', '.png', '.jpg', '.jpeg'].includes(ext)) {
+                        setFileError('Only PDF, DWG, PNG, and JPG files are allowed.');
+                        continue;
+                      }
+                      valid.push(f);
+                    }
+                    if (valid.length > 0) {
+                      setSelectedFiles((prev) => [...prev, ...valid]);
+                      setNewFileKey(valid[0].name);
+                    }
+                    e.target.value = '';
+                  }}
                 />
+                {selectedFiles.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
+                    {selectedFiles.map((f, idx) => (
+                      <span
+                        key={`${f.name}-${idx}`}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '4px 10px',
+                          borderRadius: '8px',
+                          background: '#ECFDF3',
+                          color: '#027A48',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {f.name} ({Math.max(1, Math.round(f.size / 1024))} KB)
+                        <button
+                          type="button"
+                          onClick={() => setSelectedFiles((prev) => prev.filter((_, i) => i !== idx))}
+                          style={{ background: 'none', border: 'none', color: '#B42318', cursor: 'pointer', padding: 0, fontWeight: 700 }}
+                          aria-label={`Remove ${f.name}`}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {fileError && (
+                  <div style={{ fontSize: '12px', color: '#B42318', marginTop: '4px', fontWeight: 600 }}>
+                    {fileError}
+                  </div>
+                )}
               </div>
 
               <div className="desk-form-group">

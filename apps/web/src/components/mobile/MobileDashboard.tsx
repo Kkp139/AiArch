@@ -36,6 +36,7 @@ export interface MobileDashboardProps {
   };
   metrics?: MobileDashboardMetrics;
   onNavigate: (tab: string) => void;
+  onOpenProfileSlidebar?: () => void;
 }
 
 interface ActionCardDef {
@@ -45,7 +46,7 @@ interface ActionCardDef {
   count?: number;
 }
 
-export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics, onNavigate }) => {
+export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics, onNavigate, onOpenProfileSlidebar }) => {
   const getMetricCount = (value?: number): number | undefined => {
     if (!metrics) return undefined;
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
@@ -74,7 +75,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
         { id: 'projects', label: 'Projects', icon: FolderKanban, count: getMetricCount(metrics?.projectsCount) },
       ];
 
-      if (user.role === 'CLIENT_LEADER' && user.allowMeetings !== false) {
+      if (user.role === 'CLIENT_LEADER' || user.role === 'CLIENT_VIEWER') {
         cards.push({ id: 'meetings', label: 'Meetings', icon: CalendarDays, count: getMetricCount(metrics?.meetingsCount) });
       }
 
@@ -109,10 +110,22 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
 
   const actionCards = getActionCards();
 
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
+
   return (
     <div style={{ flex: 1, minWidth: 0, width: '100%', boxSizing: 'border-box' }}>
-      {/* Welcome Banner (Figma 71:9393) — Full Name only, zero role in parentheses */}
-      <div className="figma-welcome-banner" style={{ boxSizing: 'border-box' }}>
+      {/* Centered Welcome Banner — Clickable Name opens Profile Slidebar */}
+      <div
+        className="figma-welcome-banner"
+        style={{
+          boxSizing: 'border-box',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          textAlign: 'center',
+        }}
+      >
         <div
           style={{
             fontSize: '12px',
@@ -122,11 +135,24 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
             letterSpacing: '0.2px',
           }}
         >
-          Welcome
+          {greeting}
         </div>
-        <h1 className="figma-welcome-title" style={{ wordBreak: 'break-word' }}>
-          {user.fullName}
-        </h1>
+        <button
+          type="button"
+          onClick={() => onOpenProfileSlidebar?.()}
+          data-testid="mobile-dashboard-center-user-btn"
+          style={{
+            background: 'transparent',
+            border: 'none',
+            padding: '2px 10px',
+            borderRadius: '10px',
+            cursor: 'pointer',
+          }}
+        >
+          <h1 className="figma-welcome-title" style={{ wordBreak: 'break-word', margin: 0 }}>
+            {user.fullName}
+          </h1>
+        </button>
       </div>
 
       {/* Role-Aware Action Grid */}

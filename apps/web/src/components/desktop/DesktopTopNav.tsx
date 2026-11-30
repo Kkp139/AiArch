@@ -2,12 +2,8 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   Search,
   Bell,
-  ChevronDown,
-  KeyRound,
-  LogOut,
   X,
-  Settings,
-  Users,
+  ArrowLeft,
   Calendar,
   Check,
   CheckCheck,
@@ -31,6 +27,9 @@ export interface DesktopTopNavProps {
   onMarkAllNotificationsRead?: () => void;
   onNotificationClick?: (notif: InAppNotificationItem) => void;
   onNavigateModule?: (moduleId: string, subTab?: string) => void;
+  activeModule?: string;
+  onBackToDashboard?: () => void;
+  onOpenProfileSlidebar?: () => void;
   onChangePassword?: () => void;
   onLogout?: () => void;
 }
@@ -45,14 +44,13 @@ export const DesktopTopNav: React.FC<DesktopTopNavProps> = ({
   onMarkAllNotificationsRead,
   onNotificationClick,
   onNavigateModule,
-  onChangePassword,
-  onLogout,
+  activeModule = 'dashboard',
+  onBackToDashboard,
+  onOpenProfileSlidebar,
 }) => {
   const [internalSearch, setInternalSearch] = useState(searchValue);
-  const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
 
-  const profileRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -61,9 +59,6 @@ export const DesktopTopNav: React.FC<DesktopTopNavProps> = ({
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (profileRef.current && !profileRef.current.contains(event.target as Node)) {
-        setIsProfileOpen(false);
-      }
       if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
         setIsNotifOpen(false);
       }
@@ -84,36 +79,76 @@ export const DesktopTopNav: React.FC<DesktopTopNavProps> = ({
   const handleNotificationsClick = () => {
     onOpenNotifications?.();
     setIsNotifOpen((prev) => !prev);
-    setIsProfileOpen(false);
   };
 
-  const getInitials = (name: string): string => {
-    if (!name) return 'U';
-    const parts = name.trim().split(/\s+/);
-    if (parts.length >= 2) {
-      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-    }
-    return name.slice(0, 2).toUpperCase();
-  };
-
-  const formatRoleLabel = (role: UserRole): string => {
-    switch (role) {
-      case 'ADMIN':
-        return 'Studio Administrator';
-      case 'STAFF':
-        return 'Staff Architect';
-      case 'CLIENT_LEADER':
-        return 'Client Leader';
-      case 'CLIENT_VIEWER':
-        return 'Client Viewer';
-      default:
-        return role;
+  const handleGoDashboard = () => {
+    if (onBackToDashboard) {
+      onBackToDashboard();
+    } else {
+      onNavigateModule?.('dashboard');
     }
   };
 
   return (
-    <header className="desktop-topnav" data-testid="desktop-topnav">
-      {/* 766px Max-Width Global Search Bar */}
+    <header className="desktop-topnav" data-testid="desktop-topnav" style={{ gap: '16px' }}>
+      {/* Left: Logo Only + Back to Dashboard when inside a module */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0 }}>
+        <button
+          type="button"
+          onClick={handleGoDashboard}
+          aria-label="Go to Dashboard"
+          data-testid="desktop-brand-logo-btn"
+          style={{
+            background: 'transparent',
+            border: 'none',
+            padding: 0,
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: '10px',
+          }}
+        >
+          <img
+            src="/assets/brand/af_logo_circle.jpg"
+            alt="A&F Design"
+            style={{
+              width: '38px',
+              height: '38px',
+              borderRadius: '10px',
+              objectFit: 'cover',
+              display: 'block',
+            }}
+          />
+        </button>
+
+        {activeModule !== 'dashboard' && (
+          <button
+            type="button"
+            onClick={handleGoDashboard}
+            data-testid="desktop-back-to-dashboard-btn"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '7px 13px',
+              borderRadius: '10px',
+              border: '1px solid #E5DFD5',
+              backgroundColor: '#FAF8F5',
+              color: '#352618',
+              fontSize: '12.5px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <ArrowLeft size={14} />
+            <span>Back to Dashboard</span>
+          </button>
+        )}
+      </div>
+
+      {/* Global Search Bar */}
       <div className="desktop-search-container" data-testid="desktop-search-container">
         <Search size={18} className="desktop-search-icon" aria-hidden="true" />
         <input
@@ -295,111 +330,29 @@ export const DesktopTopNav: React.FC<DesktopTopNavProps> = ({
           )}
         </div>
 
-        {/* Profile Pill & Dropdown (Full Name ONLY — NO Role Switcher, NO Role in parentheses) */}
-        <div className="desktop-profile-wrapper" ref={profileRef}>
-          <button
-            type="button"
-            className="desktop-profile-btn"
-            onClick={() => {
-              setIsProfileOpen((prev) => !prev);
-              setIsNotifOpen(false);
-            }}
-            aria-label="User Profile Menu"
-            aria-expanded={isProfileOpen}
-            data-testid="profile-dropdown-btn"
-          >
-            <div className="desktop-profile-avatar" aria-hidden="true">
-              {getInitials(user.fullName)}
-            </div>
-            <span className="desktop-profile-name">{user.fullName}</span>
-            <ChevronDown
-              size={15}
-              style={{
-                color: 'var(--desk-text-muted)',
-                transform: isProfileOpen ? 'rotate(180deg)' : 'none',
-                transition: 'transform 0.15s ease',
-              }}
-            />
-          </button>
-
-          {isProfileOpen && (
-            <div className="desktop-dropdown" data-testid="profile-dropdown-menu">
-              <div className="desktop-dropdown-profile-summary">
-                <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--desk-text-primary)' }}>
-                  {user.fullName}
-                </div>
-                <div style={{ fontSize: '12px', color: 'var(--desk-gold-dark)', fontWeight: 600, marginTop: '2px' }}>
-                  {formatRoleLabel(user.role)}
-                </div>
-                {(user.email || user.username) && (
-                  <div style={{ fontSize: '11.5px', color: 'var(--desk-text-secondary)', marginTop: '2px' }}>
-                    {user.email || `@${user.username}`}
-                  </div>
-                )}
-              </div>
-
-              {user.role === 'ADMIN' && onNavigateModule && (
-                <>
-                  <button
-                    type="button"
-                    className="desktop-dropdown-item"
-                    onClick={() => {
-                      setIsProfileOpen(false);
-                      onNavigateModule('settings', 'users');
-                    }}
-                    data-testid="profile-user-management-btn"
-                  >
-                    <Users size={15} />
-                    <span>User Management</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="desktop-dropdown-item"
-                    onClick={() => {
-                      setIsProfileOpen(false);
-                      onNavigateModule('settings', 'studio');
-                    }}
-                    data-testid="profile-settings-btn"
-                  >
-                    <Settings size={15} />
-                    <span>Studio Settings & Audit</span>
-                  </button>
-                  <div className="desktop-dropdown-divider" />
-                </>
-              )}
-
-              {onChangePassword && (
-                <button
-                  type="button"
-                  className="desktop-dropdown-item"
-                  onClick={() => {
-                    setIsProfileOpen(false);
-                    onChangePassword();
-                  }}
-                  data-testid="profile-change-password-btn"
-                >
-                  <KeyRound size={15} />
-                  <span>Change Password</span>
-                </button>
-              )}
-
-              {onLogout && (
-                <button
-                  type="button"
-                  className="desktop-dropdown-item logout"
-                  onClick={() => {
-                    setIsProfileOpen(false);
-                    onLogout();
-                  }}
-                  data-testid="profile-logout-btn"
-                >
-                  <LogOut size={15} />
-                  <span>Sign Out</span>
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+        {/* Clickable User Name (opens Profile Slidebar — no profile icon) */}
+        <button
+          type="button"
+          onClick={() => {
+            setIsNotifOpen(false);
+            onOpenProfileSlidebar?.();
+          }}
+          aria-label="Open Profile Slidebar"
+          data-testid="topbar-user-name-btn"
+          style={{
+            padding: '7px 14px',
+            borderRadius: '10px',
+            border: '1px solid #E8E3DC',
+            backgroundColor: '#FAF8F5',
+            color: '#1E1E1F',
+            fontSize: '13.5px',
+            fontWeight: 600,
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {user.fullName}
+        </button>
       </div>
     </header>
   );

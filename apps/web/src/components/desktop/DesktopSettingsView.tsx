@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Edit3,
   Power,
+  Trash2,
   X,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
@@ -401,6 +402,33 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
     }
   };
 
+  const handleDeleteUser = async (user: ManagedUserItem) => {
+    if (!window.confirm(`Delete ${user.fullName}? Their login will be disabled while preserving studio history.`)) {
+      return;
+    }
+    setSubmitting(true);
+    setBanner(null);
+    try {
+      const res = await fetch(`/api/auth/users/${user.id}`, {
+        method: 'DELETE',
+        headers: authHeaders(),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to delete user');
+      }
+      setBanner({
+        type: 'info',
+        text: `${user.fullName} has been deleted.`,
+      });
+      await loadTabData('users');
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Delete user failed.' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleSaveUserEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editUserTarget) return;
@@ -491,13 +519,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
 
   return (
     <div>
-      <div className="desk-page-header">
-        <div>
-          <h1 className="desk-page-title">Settings &amp; Studio Governance</h1>
-          <p className="desk-page-subtitle">
-            Manage team &amp; client access invitations, studio QA rules, audit trail, and registered devices.
-          </p>
-        </div>
+      <div className="desk-page-header" style={{ justifyContent: 'flex-end' }}>
         <div className="desk-header-actions">
           <button
             type="button"
@@ -705,6 +727,16 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                             >
                               <Power size={13} />
                               <span>{u.status === 'DEACTIVATED' ? 'Activate' : 'Disable'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="desk-btn desk-btn-sm desk-btn-danger-outline"
+                              disabled={submitting}
+                              onClick={() => void handleDeleteUser(u)}
+                              data-testid={`delete-user-btn-${u.id}`}
+                            >
+                              <Trash2 size={13} />
+                              <span>Delete</span>
                             </button>
                           </div>
                         </td>

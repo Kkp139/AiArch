@@ -217,8 +217,8 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
     }
   }, [propMeetings, fetchMeetings]);
 
-  // Strict RBAC isolation
-  if (userRole === 'STAFF' || userRole === 'CLIENT_VIEWER') {
+  // Strict RBAC isolation (Staff blocked; Client Viewer has read-only access)
+  if (userRole === 'STAFF') {
     return (
       <div style={{ flex: 1, paddingBottom: '120px' }}>
         <div className="figma-subpage-header">
@@ -544,6 +544,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
             </div>
           </div>
 
+          {userRole !== 'CLIENT_VIEWER' && (
           <button
             type="button"
             onClick={() => setShowFormModal(true)}
@@ -564,6 +565,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
             <Plus size={14} strokeWidth={2.5} />
             <span>{userRole === 'ADMIN' ? 'Schedule Meeting' : 'Request Meeting'}</span>
           </button>
+          )}
         </div>
 
         {/* Project Filter */}
@@ -742,6 +744,10 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                     {isBooked ? (
                       <span style={{ fontSize: '11px', fontWeight: 700, color: '#686869' }}>
                         Booked
+                      </span>
+                    ) : userRole === 'CLIENT_VIEWER' ? (
+                      <span style={{ fontSize: '11px', fontWeight: 700, color: '#027A48' }}>
+                        Available
                       </span>
                     ) : (
                       <button
@@ -1230,35 +1236,26 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                   Format
                 </label>
                 <select
-                  value={formType}
-                  onChange={(e) => {
-                    const nextType = e.target.value as 'OFFICE_MEETING' | 'SITE_VISIT';
-                    setFormType(nextType);
-                    if (
-                      formLocation === 'Studio HQ Boardroom' ||
-                      formLocation === 'On Site' ||
-                      !formLocation.trim()
-                    ) {
-                      setFormLocation(nextType === 'SITE_VISIT' ? 'On Site' : 'Studio HQ Boardroom');
-                    }
-                  }}
+                  value="OFFICE_MEETING"
+                  disabled
                   style={{
                     width: '100%',
                     padding: '10px',
                     borderRadius: '10px',
                     border: '1px solid #E5E7EB',
                     fontSize: '13px',
-                    background: '#FFFFFF',
+                    background: '#F9F9FB',
+                    color: '#352618',
+                    fontWeight: 600,
                     boxSizing: 'border-box',
                   }}
                 >
-                  <option value="OFFICE_MEETING">Studio Meeting</option>
-                  <option value="SITE_VISIT">Site Visit</option>
+                  <option value="OFFICE_MEETING">Office Meeting (Studio HQ)</option>
                 </select>
               </div>
               <div style={{ minWidth: 0 }}>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                  Location / Link
+                  Office Location
                 </label>
                 <input
                   type="text"

@@ -37,25 +37,39 @@ export async function verificationRoutes(app: FastifyInstance) {
       orderBy: { updatedAt: 'desc' },
     });
 
-    return items.map((item) => ({
-      id: item.id,
-      projectId: item.projectId,
-      projectCode: item.project.projectCode,
-      projectName: item.project.name,
-      folderId: item.folderId,
-      category: item.folder.folderName,
-      drawingTitle: item.drawingTitle,
-      fileKey: item.fileKey,
-      previewKey: item.previewKey,
-      revisionNumber: item.revisionNumber,
-      revisionLabel: `Rev ${item.revisionNumber}`, // Both Admin and Staff see revision counter
-      status: item.status,
-      feedbackNote: item.feedbackNote,
-      submittedBy: item.submitter.fullName,
-      reviewedBy: item.reviewer?.fullName,
-      submittedAt: item.createdAt,
-      reviewedAt: item.reviewedAt,
-    }));
+    return items.map((item) => {
+      let attachments: string[] = [item.fileKey];
+      if (item.previewKey && item.previewKey.startsWith('[')) {
+        try {
+          const parsed = JSON.parse(item.previewKey);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            attachments = parsed;
+          }
+        } catch {
+          // ignore malformed json
+        }
+      }
+      return {
+        id: item.id,
+        projectId: item.projectId,
+        projectCode: item.project.projectCode,
+        projectName: item.project.name,
+        folderId: item.folderId,
+        category: item.folder.folderName,
+        drawingTitle: item.drawingTitle,
+        fileKey: item.fileKey,
+        previewKey: item.previewKey,
+        attachments,
+        revisionNumber: item.revisionNumber,
+        revisionLabel: `Rev ${item.revisionNumber}`, // Both Admin and Staff see revision counter
+        status: item.status,
+        feedbackNote: item.feedbackNote,
+        submittedBy: item.submitter.fullName,
+        reviewedBy: item.reviewer?.fullName,
+        submittedAt: item.createdAt,
+        reviewedAt: item.reviewedAt,
+      };
+    });
   });
 
   // Submit Drawing for Review (Staff & Admin)
@@ -74,6 +88,7 @@ export async function verificationRoutes(app: FastifyInstance) {
       folderId: z.string().min(1),
       drawingTitle: z.string().min(1),
       fileKey: z.string().min(1),
+      fileKeys: z.array(z.string().min(1)).optional(),
       previewKey: z.string().optional(),
       submittedBy: z.string().optional(),
       notes: z.string().optional(),
@@ -85,7 +100,18 @@ export async function verificationRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: body.error.errors[0]?.message || 'Invalid submission data' });
     }
 
-    const { projectId, folderId, drawingTitle, fileKey, previewKey } = body.data;
+    const { projectId, folderId, drawingTitle, fileKey, fileKeys, previewKey } = body.data;
+    const allKeys = fileKeys && fileKeys.length > 0 ? fileKeys : [fileKey];
+    const allowedExts = ['.pdf', '.dwg', '.png', '.jpg', '.jpeg'];
+    for (const k of allKeys) {
+      const ext = path.extname(k).toLowerCase();
+      if (!allowedExts.includes(ext)) {
+        return reply.status(400).send({
+          error: 'Invalid attachment format. Only PDF, DWG, PNG, and JPG files are allowed.',
+        });
+      }
+    }
+    const storedPreviewKey = allKeys.length > 1 ? JSON.stringify(allKeys) : previewKey;
     const note = body.data.notes || body.data.feedbackNote || null;
 
     const existing = await prisma.designVerification.findFirst({
@@ -101,8 +127,8 @@ export async function verificationRoutes(app: FastifyInstance) {
       item = await prisma.designVerification.update({
         where: { id: existing.id },
         data: {
-          fileKey,
-          previewKey,
+          fileKey: allKeys[0],
+          previewKey: storedPreviewKey,
           revisionNumber: existing.revisionNumber + 1,
           status: 'PENDING_REVIEW',
           feedbackNote: note,
@@ -116,8 +142,8 @@ export async function verificationRoutes(app: FastifyInstance) {
           projectId,
           folderId,
           drawingTitle,
-          fileKey,
-          previewKey,
+          fileKey: allKeys[0],
+          previewKey: storedPreviewKey,
           submittedBy: user.id,
           revisionNumber: 1,
           status: 'PENDING_REVIEW',

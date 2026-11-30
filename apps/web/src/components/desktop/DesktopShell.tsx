@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { X, Headphones, Mail, Phone, CheckCircle2 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { InAppNotificationItem } from '../layout/Shell';
-import { DesktopSidebar } from './DesktopSidebar';
+import { ProfileSlidebar } from '../layout/ProfileSlidebar';
 import { DesktopTopNav } from './DesktopTopNav';
 import './desktop.css';
 
@@ -27,6 +27,10 @@ export interface DesktopShellProps {
   onSearchChange?: (val: string) => void;
   onOpenNotifications?: () => void;
   onContactSupport?: () => void;
+  onDeleteAccount?: () => Promise<void> | void;
+  isProfileSlidebarOpen?: boolean;
+  onOpenProfileSlidebar?: () => void;
+  onCloseProfileSlidebar?: () => void;
   studioName?: string;
   children: React.ReactNode;
 }
@@ -45,10 +49,24 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
   onSearchChange,
   onOpenNotifications,
   onContactSupport,
+  onDeleteAccount,
+  isProfileSlidebarOpen,
+  onOpenProfileSlidebar,
+  onCloseProfileSlidebar,
   studioName = 'A&F Design',
   children,
 }) => {
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [internalSlidebarOpen, setInternalSlidebarOpen] = useState(false);
+  const slidebarOpen = isProfileSlidebarOpen !== undefined ? isProfileSlidebarOpen : internalSlidebarOpen;
+  const openSlidebar = () => {
+    if (onOpenProfileSlidebar) onOpenProfileSlidebar();
+    else setInternalSlidebarOpen(true);
+  };
+  const closeSlidebar = () => {
+    if (onCloseProfileSlidebar) onCloseProfileSlidebar();
+    else setInternalSlidebarOpen(false);
+  };
+
   const [isSupportOpen, setIsSupportOpen] = useState(false);
   const [supportSubject, setSupportSubject] = useState('');
   const [supportMessage, setSupportMessage] = useState('');
@@ -73,17 +91,7 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
 
   return (
     <div className="desktop-shell-root" data-testid="desktop-shell-root">
-      <DesktopSidebar
-        user={user}
-        activeModule={activeModule}
-        onSelectModule={(mod) => onSelectModule?.(mod)}
-        isCollapsed={isSidebarCollapsed}
-        onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
-        onContactSupport={handleOpenSupport}
-        studioName={studioName}
-      />
-
-      <div className="desktop-main-wrapper" data-testid="desktop-main-wrapper">
+      <div className="desktop-main-wrapper" data-testid="desktop-main-wrapper" style={{ width: '100%' }}>
         <DesktopTopNav
           user={user}
           notifications={notifications}
@@ -94,6 +102,9 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
           onMarkAllNotificationsRead={onMarkAllNotificationsRead}
           onNotificationClick={onNotificationClick}
           onNavigateModule={(mod, subTab) => onSelectModule?.(mod, subTab)}
+          activeModule={activeModule}
+          onBackToDashboard={() => onSelectModule?.('dashboard')}
+          onOpenProfileSlidebar={openSlidebar}
           onChangePassword={onChangePassword}
           onLogout={onLogout}
         />
@@ -104,6 +115,17 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
           </div>
         </main>
       </div>
+
+      <ProfileSlidebar
+        isOpen={slidebarOpen}
+        onClose={closeSlidebar}
+        user={user}
+        onNavigate={(mod, subTab) => onSelectModule?.(mod, subTab)}
+        onChangePassword={onChangePassword}
+        onContactSupport={handleOpenSupport}
+        onDeleteAccount={onDeleteAccount}
+        onLogout={onLogout}
+      />
 
       {/* Studio Support & Help Dialog */}
       {isSupportOpen && (

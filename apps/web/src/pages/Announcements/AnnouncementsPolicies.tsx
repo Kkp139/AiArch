@@ -479,18 +479,8 @@ export function AnnouncementsPolicies({
 
   return (
     <div>
-      {/* Page Header */}
-      <div className="desk-page-header">
-        <div>
-          <h1 className="desk-page-title">
-            {activeSubTab === 'announcements' ? 'Announcements' : 'Policies'}
-          </h1>
-          <p className="desk-page-subtitle">
-            {activeSubTab === 'announcements'
-              ? 'Studio updates, project notices and everything your team needs to know.'
-              : 'Governing architectural QA guidelines, office protocols, and mandatory policy acknowledgments.'}
-          </p>
-        </div>
+      {/* Action Header (Title & Subtitle removed) */}
+      <div className="desk-page-header" style={{ justifyContent: 'flex-end' }}>
         <div className="desk-header-actions">
           <button
             type="button"
@@ -583,28 +573,11 @@ export function AnnouncementsPolicies({
         </div>
       )}
 
-      {/* Tabs + Filters Bar */}
+      {/* Tabs + Filters Bar (Strictly separated: no Policies in Announcements, no Announcements in Policies) */}
       <div className="desk-tabs-bar" style={{ flexWrap: 'wrap', gap: 12 }}>
         <div className="desk-tabs-group" style={{ flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className={`desk-tab-btn ${activeSubTab === 'announcements' ? 'active' : ''}`}
-            onClick={() => setActiveSubTab('announcements')}
-          >
-            <Bell size={14} style={{ marginRight: 6, verticalAlign: 'middle' }} />
-            Announcements ({metrics.activeAnnouncements})
-          </button>
-          <button
-            type="button"
-            className={`desk-tab-btn ${activeSubTab === 'policies' ? 'active' : ''}`}
-            onClick={() => setActiveSubTab('policies')}
-          >
-            <FileText size={14} style={{ marginRight: 6, verticalAlign: 'middle' }} />
-            Studio Policies ({metrics.activePolicies})
-          </button>
-
           {activeSubTab === 'announcements' && (
-            <div className="desk-pill-tabs" style={{ marginLeft: 12 }}>
+            <div className="desk-pill-tabs">
               <button
                 type="button"
                 className={`desk-pill-tab ${announcementStatusTab === 'ALL' ? 'active' : ''}`}

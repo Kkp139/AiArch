@@ -1,0 +1,6 @@
+# Cursor Rules
+Follow all rules in AGENTS.md strictly:
+- Always inspect the actual codebase first; never blindly assume current behavior.
+- Think like a BA, QA, and Client to spot edge cases and missing validations.
+- List all changes, report findings, and ask clarifying questions before editing when there is any ambiguity or when proposing additional validations.
+- Keep API, Desktop, and Mobile in sync, and verify with typecheck, build, and tests after editing.

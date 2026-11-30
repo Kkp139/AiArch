@@ -56,12 +56,10 @@ export async function vaultRoutes(app: FastifyInstance) {
       projectStatus: project.status,
       allowClientDownloads: project.allowClientDownloads,
       folders: project.folders.map((f) => {
-        const rolePerm = f.permissions.find((p) => p.role === user.role);
-        const effectiveAccess = isClient
-          ? project.allowClientDownloads === 'VIEW_ONLY' || rolePerm?.accessLevel === 'VIEW_ONLY'
+        const effectiveAccess =
+          user.role === 'CLIENT_VIEWER'
             ? 'VIEW_ONLY'
-            : 'VIEW_AND_DOWNLOAD'
-          : 'VIEW_AND_DOWNLOAD';
+            : 'VIEW_AND_DOWNLOAD';
 
         return {
           id: f.id,
@@ -111,6 +109,14 @@ export async function vaultRoutes(app: FastifyInstance) {
     }
 
     const { projectCode, filename, fileSizeBytes, folderId, categoryCode } = body.data;
+
+    if (fileSizeBytes <= 0) {
+      return reply.status(400).send({ error: 'Empty (0 KB) files cannot be uploaded.' });
+    }
+    const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;
+    if (fileSizeBytes > MAX_FILE_SIZE_BYTES) {
+      return reply.status(400).send({ error: 'File size exceeds the maximum 50 MB limit.' });
+    }
 
     if (!isAllowedFileType(filename)) {
       return reply.status(400).send({
@@ -230,11 +236,10 @@ export async function vaultRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
     }
 
-    if (isClient) {
-      const folderPerm = document.folder.permissions.find((p) => p.role === user.role);
-      if (document.project.allowClientDownloads === 'VIEW_ONLY' || folderPerm?.accessLevel === 'VIEW_ONLY') {
-        return reply.status(403).send({ error: 'Download permission denied for this document (View Only mode enforced)' });
-      }
+    if (user.role === 'CLIENT_VIEWER') {
+      return reply.status(403).send({
+        error: 'Download permission denied: Client Viewers can only view PDF documents.',
+      });
     }
 
     const bucket = process.env.S3_BUCKET_NAME || 'afdesign-vault-prod';

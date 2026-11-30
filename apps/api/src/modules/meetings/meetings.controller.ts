@@ -38,7 +38,28 @@ function parseMeetingNotes(raw: string | null | undefined) {
 }
 
 export async function meetingRoutes(app: FastifyInstance) {
-  // Get all meetings (Strictly reserved for Admin and Client Leader; Staff & Client Viewer get 403)
+  // List active Admins (for Admin-wise meeting slot selection — returns real full names)
+  app.get('/api/meetings/admins', async (request: FastifyRequest, reply: FastifyReply) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role === 'STAFF') {
+      return reply.status(403).send({ error: 'Access denied.' });
+    }
+    const admins = await prisma.user.findMany({
+      where: {
+        role: UserRole.ADMIN,
+        status: 'ACTIVE',
+        OR: [{ setupToken: null }, { NOT: { setupToken: { startsWith: 'SOFT_DELETED' } } }],
+      },
+      select: { id: true, fullName: true, username: true },
+      orderBy: { fullName: 'asc' },
+    });
+    return { admins };
+  });
+
+  // Get all meetings (Admin, Client Leader, and Client Viewer read-only; Staff gets 403)
   app.get('/api/meetings', async (
     request: FastifyRequest<{ Querystring: { projectCode?: string; date?: string } }>,
     reply: FastifyReply
@@ -48,8 +69,8 @@ export async function meetingRoutes(app: FastifyInstance) {
       return reply.status(401).send({ error: 'Authentication required. Please sign in to access consultations.' });
     }
 
-    if (!isRoleAllowedToRequestMeeting(user.role)) {
-      return reply.status(403).send({ error: 'Access denied: Client Viewer and Staff accounts are not authorized to access consultation meetings.' });
+    if (user.role !== 'ADMIN' && user.role !== 'CLIENT_LEADER' && user.role !== 'CLIENT_VIEWER') {
+      return reply.status(403).send({ error: 'Access denied: Staff accounts are not authorized to access consultation meetings.' });
     }
 
     const { projectCode, date } = request.query;
@@ -92,6 +113,9 @@ export async function meetingRoutes(app: FastifyInstance) {
         approver: {
           select: { id: true, fullName: true, role: true },
         },
+        hostAdmin: {
+          select: { id: true, fullName: true, role: true },
+        },
       },
       orderBy: { bookingDate: 'asc' },
     });
@@ -123,6 +147,8 @@ export async function meetingRoutes(app: FastifyInstance) {
         requestedBy: m.requester.fullName,
         requestedById: m.requestedBy,
         approvedBy: m.approver?.fullName || null,
+        hostAdminId: m.hostAdminId || m.approvedBy || null,
+        hostAdminName: m.hostAdmin?.fullName || m.approver?.fullName || null,
         rsvp: parsedNotes?.rsvp || {},
         createdAt: m.createdAt,
       };
@@ -147,11 +173,12 @@ export async function meetingRoutes(app: FastifyInstance) {
       projectCodes: z.array(z.string()).optional(),
       bookingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date format must be YYYY-MM-DD'),
       slot: z.string(),
-      type: z.enum(['OFFICE_MEETING', 'SITE_VISIT']).optional().default('OFFICE_MEETING'),
+      type: z.enum(['OFFICE_MEETING']).optional().default('OFFICE_MEETING'),
       agenda: z.string().optional(),
       attendees: z.array(z.string()).optional(),
       location: z.string().optional(),
       notes: z.string().optional(),
+      hostAdminId: z.string().optional(),
     });
 
     const body = schema.safeParse(request.body);
@@ -159,7 +186,7 @@ export async function meetingRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: body.error.errors[0]?.message || 'Invalid meeting parameters' });
     }
 
-    const { projectCode, projectCodes = [], bookingDate, slot, type, agenda, attendees = [], location, notes } = body.data;
+    const { projectCode, projectCodes = [], bookingDate, slot, type, agenda, attendees = [], location, notes, hostAdminId } = body.data;
     const enumSlot = SLOT_MAP[slot];
     if (!enumSlot) {
       return reply.status(400).send({ error: 'Invalid slot. Must be 12:00–13:30, 16:00–17:30, or 18:00–19:30' });
@@ -167,6 +194,52 @@ export async function meetingRoutes(app: FastifyInstance) {
 
     if (!isFutureDate(bookingDate)) {
       return reply.status(400).send({ error: 'Cannot book meetings on a past calendar date.' });
+    }
+
+    // Enforce 7-day rolling booking window for Client Leader
+    if (user.role === 'CLIENT_LEADER') {
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+      const maxDate = new Date(todayStart);
+      maxDate.setDate(maxDate.getDate() + 6);
+      const targetD = new Date(`${bookingDate}T00:00:00`);
+      if (targetD.getTime() > maxDate.getTime()) {
+        return reply.status(400).send({
+          error: 'Client Leaders can only schedule meetings within the next 7 days.',
+        });
+      }
+    }
+
+    // Past-slot check for today
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    if (bookingDate === todayIso) {
+      const slotEndMinutes: Record<TimeSlot, number> = {
+        [TimeSlot.SLOT_12_00_13_30]: 13 * 60 + 30,
+        [TimeSlot.SLOT_16_00_17_30]: 17 * 60 + 30,
+        [TimeSlot.SLOT_18_00_19_30]: 19 * 60 + 30,
+      };
+      const nowMinutes = now.getHours() * 60 + now.getMinutes();
+      if (nowMinutes >= slotEndMinutes[enumSlot]) {
+        return reply.status(400).send({
+          error: 'This time slot has already passed for today. Please choose an upcoming slot.',
+        });
+      }
+    }
+
+    // Resolve hostAdminId (mandatory for Client Leader; defaults to self for Admin)
+    const resolvedHostAdminId = hostAdminId?.trim() || (user.role === 'ADMIN' ? user.id : '');
+    if (!resolvedHostAdminId) {
+      return reply.status(400).send({
+        error: 'Please select who you would like to meet with.',
+      });
+    }
+    const hostAdminUser = await prisma.user.findFirst({
+      where: { id: resolvedHostAdminId, role: UserRole.ADMIN, status: 'ACTIVE' },
+      select: { id: true, fullName: true },
+    });
+    if (!hostAdminUser) {
+      return reply.status(404).send({ error: 'Selected host was not found or is inactive.' });
     }
 
     const effectiveCodes = projectCodes.length > 0 ? projectCodes : projectCode ? [projectCode] : [];
@@ -195,18 +268,19 @@ export async function meetingRoutes(app: FastifyInstance) {
     const primaryProject = resolvedProjects[0] || null;
     const parsedDate = new Date(bookingDate);
 
-    // Atomic slot check for active reservations
+    // Admin-wise atomic slot check for active reservations
     const existing = await prisma.meeting.findFirst({
       where: {
         bookingDate: parsedDate,
         slot: enumSlot,
+        hostAdminId: resolvedHostAdminId,
         status: { in: ['REQUESTED', 'CONFIRMED', 'RESCHEDULE_PENDING'] },
       },
     });
 
     if (existing) {
       return reply.status(409).send({
-        error: `Slot ${REVERSE_SLOT_MAP[enumSlot]} on ${bookingDate} is already reserved by another consultation booking.`,
+        error: `Slot ${REVERSE_SLOT_MAP[enumSlot]} on ${bookingDate} with ${hostAdminUser.fullName} is already reserved.`,
       });
     }
 
@@ -217,7 +291,7 @@ export async function meetingRoutes(app: FastifyInstance) {
     const structuredNotes = JSON.stringify({
       agenda: meetingAgenda,
       attendees: finalAttendees,
-      location: location || (type === 'SITE_VISIT' ? 'On Site' : 'Studio HQ Boardroom'),
+      location: location || 'Studio HQ Boardroom',
       taskDetails: notes || '',
       projectCodes: resolvedProjects.map((p) => p.projectCode),
     });
@@ -232,12 +306,14 @@ export async function meetingRoutes(app: FastifyInstance) {
           type: type as MeetingType,
           status: isAdmin ? MeetingStatus.CONFIRMED : MeetingStatus.REQUESTED,
           approvedBy: isAdmin ? user.id : null,
+          hostAdminId: resolvedHostAdminId,
           notes: structuredNotes,
           requestedBy: user.id,
         },
         include: {
           project: true,
           requester: true,
+          hostAdmin: { select: { id: true, fullName: true } },
         },
       });
     } catch (err: any) {
@@ -272,7 +348,7 @@ export async function meetingRoutes(app: FastifyInstance) {
                 projectId: primaryProject?.id,
                 category: 'MEETING',
                 title: `Meeting Scheduled: ${meetingAgenda}`,
-                message: `${user.fullName} scheduled a ${type === 'SITE_VISIT' ? 'Site Visit' : 'Meeting'} on ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
+                message: `${user.fullName} scheduled an Office Meeting on ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
                 deepLink: '/meetings',
               },
             });
@@ -297,7 +373,7 @@ export async function meetingRoutes(app: FastifyInstance) {
                   projectId: primaryProject?.id,
                   category: 'MEETING',
                   title: `Meeting Confirmed: ${meetingAgenda}`,
-                  message: `Studio scheduled a ${type === 'SITE_VISIT' ? 'Site Visit' : 'Meeting'} on ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
+                  message: `Studio scheduled an Office Meeting on ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
                   deepLink: '/meetings',
                 },
               });
@@ -317,8 +393,8 @@ export async function meetingRoutes(app: FastifyInstance) {
               recipientId: a.id,
               projectId: primaryProject?.id,
               category: 'MEETING',
-              title: `New Meeting Request: ${meetingAgenda}`,
-              message: `${user.fullName} requested a ${type === 'SITE_VISIT' ? 'Site Visit' : 'Meeting'} on ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
+              title: `New Meeting Request for ${hostAdminUser.fullName}: ${meetingAgenda}`,
+              message: `${user.fullName} requested an Office Meeting with ${hostAdminUser.fullName} on ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
               deepLink: '/meetings',
             })),
           });
@@ -354,11 +430,13 @@ export async function meetingRoutes(app: FastifyInstance) {
         type: meeting.type,
         agenda: meetingAgenda,
         attendees: finalAttendees,
-        location: location || (type === 'SITE_VISIT' ? 'On Site' : 'Studio HQ Boardroom'),
+        location: location || 'Studio HQ Boardroom',
         notes: meeting.notes,
         projectCode: meeting.project?.projectCode || 'GENERAL',
         projectCodes: resolvedProjects.map((p) => p.projectCode),
         requestedBy: meeting.requester.fullName,
+        hostAdminId: meeting.hostAdminId,
+        hostAdminName: meeting.hostAdmin?.fullName || hostAdminUser.fullName,
       },
     };
   });
@@ -389,12 +467,14 @@ export async function meetingRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: `Cannot approve a meeting that is ${existing.status.toLowerCase()}.` });
     }
 
-    // Recheck slot availability before confirmation
+    // Recheck admin-wise slot availability before confirmation
+    const targetHostId = existing.hostAdminId || user.id;
     const conflictingConfirmed = await prisma.meeting.findFirst({
       where: {
         id: { not: existing.id },
         bookingDate: existing.bookingDate,
         slot: existing.slot,
+        hostAdminId: targetHostId,
         status: 'CONFIRMED',
       },
     });

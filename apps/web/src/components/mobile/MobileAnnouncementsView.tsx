@@ -309,52 +309,6 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
             </button>
           )}
         </div>
-
-        <div style={{ display: 'flex', gap: '8px', background: '#F5F5F7', padding: '4px', borderRadius: '12px' }}>
-          <button
-            type="button"
-            onClick={() => setActiveTab('announcements')}
-            style={{
-              flex: 1,
-              padding: '8px 6px',
-              borderRadius: '9px',
-              border: 'none',
-              background: activeTab === 'announcements' ? '#352618' : 'transparent',
-              color: activeTab === 'announcements' ? '#FFFFFF' : '#4A4A4C',
-              fontSize: '12px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-            }}
-          >
-            <Megaphone size={13} /> Announcements ({announcements.length})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('policies')}
-            style={{
-              flex: 1,
-              padding: '8px 6px',
-              borderRadius: '9px',
-              border: 'none',
-              background: activeTab === 'policies' ? '#352618' : 'transparent',
-              color: activeTab === 'policies' ? '#FFFFFF' : '#4A4A4C',
-              fontSize: '12px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-            }}
-          >
-            <ShieldCheck size={13} /> <span>Studio Policies</span> ({policies.length})
-          </button>
-        </div>
       </div>
 
       {banner && (

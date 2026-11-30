@@ -91,6 +91,9 @@ export async function reminderRoutes(app: FastifyInstance) {
     if (Number.isNaN(dueAtDate.getTime())) {
       return reply.status(400).send({ error: 'Invalid dueAt date/time format' });
     }
+    if (dueAtDate.getTime() < Date.now()) {
+      return reply.status(400).send({ error: 'Reminder due date and time cannot be in the past.' });
+    }
 
     let resolvedProjectId: string | null = null;
     const projectIdentifier = parsed.data.projectId || parsed.data.projectCode;

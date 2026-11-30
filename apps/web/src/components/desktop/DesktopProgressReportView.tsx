@@ -361,15 +361,8 @@ export const DesktopProgressReportView: React.FC<DesktopProgressReportViewProps>
 
   return (
     <div data-testid="desktop-progress-report-view">
-      {/* Header + Project Selector (Figma 929:43098) */}
-      <div className="desk-page-header">
-        <div>
-          <h1 className="desk-page-title">Progress Report</h1>
-          <p className="desk-page-subtitle">
-            Monitor project completion and track drawing progress across all 16 standard folders.
-          </p>
-        </div>
-
+      {/* Action Header + Project Selector */}
+      <div className="desk-page-header" style={{ justifyContent: 'flex-end' }}>
         <div className="desk-header-actions">
           {projects.length > 0 && (
             <div

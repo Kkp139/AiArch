@@ -89,6 +89,7 @@ model User {
   reviewedVerifications DesignVerification[]  @relation("ReviewedBy")
   requestedMeetings   Meeting[]               @relation("RequestedBy")
   approvedMeetings    Meeting[]               @relation("ApprovedBy")
+  hostedMeetings      Meeting[]               @relation("HostAdmin")
   recordedPayments    Payment[]               @relation("RecordedBy")
   attendanceRecords   Attendance[]
   dailyWorkUpdates    DailyWorkUpdate[]
@@ -231,6 +232,7 @@ model Meeting {
   notes              String?
   requestedBy        String
   approvedBy         String?
+  hostAdminId        String?
   replacesMeetingId  String?       @unique
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
@@ -238,10 +240,11 @@ model Meeting {
   project            Project?      @relation(fields: [projectId], references: [id], onDelete: SetNull)
   requester          User          @relation("RequestedBy", fields: [requestedBy], references: [id])
   approver           User?         @relation("ApprovedBy", fields: [approvedBy], references: [id])
+  hostAdmin          User?         @relation("HostAdmin", fields: [hostAdminId], references: [id])
   replacesMeeting    Meeting?      @relation("MeetingReschedule", fields: [replacesMeetingId], references: [id])
   rescheduledBy      Meeting?      @relation("MeetingReschedule")
 
-  @@unique([bookingDate, slot])
+  @@index([bookingDate, slot, hostAdminId])
 }
 
 model Payment {

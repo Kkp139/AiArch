@@ -429,24 +429,27 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     }
   };
 
-  const handleRegularizationAction = async (id: string, action: 'approve' | 'reject') => {
+  const handleRegularizationAction = async (id: string, action: 'approve' | 'reject' | 'cancel') => {
     setBanner(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
+      const endpoint =
+        action === 'cancel'
+          ? `/api/attendance/regularizations/${encodeURIComponent(id)}/cancel`
+          : `/api/attendance/regularizations/${encodeURIComponent(id)}/review`;
       const decision = action === 'approve' ? 'APPROVED' : 'REJECTED';
-      const res = await fetch(
-        `/api/attendance/regularizations/${encodeURIComponent(id)}/review`,
-        {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ decision }),
-        }
-      );
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(action === 'cancel' ? {} : { decision }),
+      });
       if (res.ok) {
         setBanner({
           type: 'success',
           message:
-            action === 'approve'
+            action === 'cancel'
+              ? 'Request cancelled.'
+              : action === 'approve'
               ? 'Request approved.'
               : 'Request rejected.',
         });
@@ -965,7 +968,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                 }}
               >
                 <div style={{ fontSize: '12px', fontWeight: 700, color: '#352618' }}>
-                  Today&apos;s Staff Register ({staffRoster.length})
+                  Today&apos;s Attendance Log ({staffRoster.length})
                 </div>
                 {staffRoster
                   .filter((st) => {
@@ -1223,6 +1226,29 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                       }}
                     >
                       Reject
+                    </button>
+                  </div>
+                )}
+
+                {((userRole === 'ADMIN' && reg.status === 'APPROVED') ||
+                  (userRole === 'STAFF' && reg.status === 'PENDING')) && (
+                  <div style={{ display: 'flex', marginTop: '10px' }}>
+                    <button
+                      type="button"
+                      onClick={() => handleRegularizationAction(reg.id, 'cancel')}
+                      style={{
+                        flex: 1,
+                        padding: '8px',
+                        borderRadius: '9px',
+                        border: '1px solid #FECDCA',
+                        background: '#FEF3F2',
+                        color: '#B42318',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {userRole === 'ADMIN' ? 'Cancel Approved Leave' : 'Cancel Pending Request'}
                     </button>
                   </div>
                 )}

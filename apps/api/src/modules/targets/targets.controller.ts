@@ -94,10 +94,30 @@ export async function targetRoutes(app: FastifyInstance) {
     }
 
     const { title, description, dueDate, staffIds, projectIds } = parsed.data;
+    const trimmedTitle = title.trim();
+    if (trimmedTitle.length < 2) {
+      return reply.status(400).send({ error: 'Target title cannot be empty or whitespace only.' });
+    }
+
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    if (dueDate < todayStr) {
+      return reply.status(400).send({ error: 'Target deadline cannot be in the past.' });
+    }
+
+    const duplicateTarget = await prisma.staffTarget.findFirst({
+      where: {
+        title: { equals: trimmedTitle, mode: 'insensitive' },
+        status: { not: TargetStatus.COMPLETED },
+      },
+    });
+    if (duplicateTarget) {
+      return reply.status(409).send({ error: `An active target named "${trimmedTitle}" already exists.` });
+    }
 
     const target = await prisma.staffTarget.create({
       data: {
-        title,
+        title: trimmedTitle,
         description: description || null,
         dueDate: new Date(dueDate),
         status: TargetStatus.PENDING,

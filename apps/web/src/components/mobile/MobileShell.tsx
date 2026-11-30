@@ -1,17 +1,13 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Bell,
   Home,
   FolderKanban,
   CalendarDays,
-  Clock,
-  MoreHorizontal,
-  User as UserIcon,
-  Lock,
-  LogOut,
-  ChevronRight,
+  ArrowLeft,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
+import { ProfileSlidebar } from '../layout/ProfileSlidebar';
 import './mobile.css';
 
 export interface MobileShellUser {
@@ -26,11 +22,18 @@ export interface MobileShellUser {
 export interface MobileShellProps {
   user: MobileShellUser;
   activeTab: string;
+  isInsideModule?: boolean;
+  onBackToDashboard?: () => void;
   onTabChange: (tab: string) => void;
   onOpenNotifications: () => void;
   onOpenProfile?: () => void;
   onChangePassword?: () => void;
+  onContactSupport?: () => void;
+  onDeleteAccount?: () => Promise<void> | void;
   onLogout?: () => void;
+  isProfileSlidebarOpen?: boolean;
+  onOpenProfileSlidebar?: () => void;
+  onCloseProfileSlidebar?: () => void;
   unreadCount?: number;
   children: React.ReactNode;
 }
@@ -53,78 +56,99 @@ function getRoleSubtitle(role: UserRole): string {
 export const MobileShell: React.FC<MobileShellProps> = ({
   user,
   activeTab,
+  isInsideModule,
+  onBackToDashboard,
   onTabChange,
   onOpenNotifications,
   onOpenProfile,
   onChangePassword,
+  onContactSupport,
+  onDeleteAccount,
   onLogout,
+  isProfileSlidebarOpen,
+  onOpenProfileSlidebar,
+  onCloseProfileSlidebar,
   unreadCount = 0,
   children,
 }) => {
-  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setProfileMenuOpen(false);
-      }
-    };
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setProfileMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, []);
+  const [internalSlidebarOpen, setInternalSlidebarOpen] = useState(false);
+  const slidebarOpen = isProfileSlidebarOpen !== undefined ? isProfileSlidebarOpen : internalSlidebarOpen;
+  const openSlidebar = () => {
+    if (onOpenProfileSlidebar) onOpenProfileSlidebar();
+    else setInternalSlidebarOpen(true);
+  };
+  const closeSlidebar = () => {
+    if (onCloseProfileSlidebar) onCloseProfileSlidebar();
+    else setInternalSlidebarOpen(false);
+  };
 
   const canAccessMeetings =
     user.role === 'ADMIN' ||
-    (user.role === 'CLIENT_LEADER' && user.allowMeetings !== false);
+    user.role === 'CLIENT_LEADER' ||
+    user.role === 'CLIENT_VIEWER';
 
-  const initials = (user.fullName || 'U')
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() || '')
-    .join('') || 'U';
+  const showBackButton = isInsideModule ?? activeTab !== 'home';
+
+  const handleGoHome = () => {
+    if (onBackToDashboard) onBackToDashboard();
+    else onTabChange('home');
+  };
 
   return (
     <div className="figma-mobile-shell" style={{ boxSizing: 'border-box' }}>
-      {/* Top App Header (Figma 71:9393 / 224:4851) */}
+      {/* Top App Header: Logo Only on Left + Back to Dashboard when inside a module */}
       <header className="figma-top-header" style={{ boxSizing: 'border-box', gap: '10px' }}>
-        <div
-          className="figma-brand-wrap"
-          onClick={() => onTabChange('home')}
-          style={{ cursor: 'pointer', minWidth: 0, overflow: 'hidden' }}
-        >
-          <img
-            src="/assets/brand/af_logo_circle.jpg"
-            alt="asf design"
-            className="figma-brand-logo"
-            style={{ flexShrink: 0 }}
-            onError={(e) => {
-              (e.target as HTMLImageElement).style.display = 'none';
-            }}
-          />
-          <span
-            className="figma-brand-title"
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+          <button
+            type="button"
+            onClick={handleGoHome}
+            aria-label="Go to Dashboard"
+            data-testid="mobile-brand-logo-btn"
             style={{
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
+              background: 'transparent',
+              border: 'none',
+              padding: 0,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              flexShrink: 0,
             }}
           >
-            A&amp;F Design
-          </span>
+            <img
+              src="/assets/brand/af_logo_circle.jpg"
+              alt="A&F Design"
+              className="figma-brand-logo"
+              style={{ flexShrink: 0 }}
+            />
+          </button>
+
+          {showBackButton && (
+            <button
+              type="button"
+              onClick={handleGoHome}
+              data-testid="mobile-back-to-dashboard-btn"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                padding: '5px 10px',
+                borderRadius: '8px',
+                border: '1px solid #E5DFD5',
+                backgroundColor: '#FAF8F5',
+                color: '#352618',
+                fontSize: '11.5px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <ArrowLeft size={13} />
+              <span>Dashboard</span>
+            </button>
+          )}
         </div>
 
-        <div className="figma-header-actions" ref={menuRef} style={{ flexShrink: 0, position: 'relative' }}>
+        <div className="figma-header-actions" style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
           <button
             type="button"
             className="figma-icon-btn"
@@ -139,107 +163,29 @@ export const MobileShell: React.FC<MobileShellProps> = ({
             )}
           </button>
 
-          <button
-            type="button"
-            className="figma-icon-btn"
-            aria-label="Account menu"
-            aria-expanded={profileMenuOpen}
-            onClick={() => setProfileMenuOpen((prev) => !prev)}
-            style={{
-              backgroundColor: profileMenuOpen ? '#352618' : undefined,
-              color: profileMenuOpen ? '#FFFFFF' : undefined,
-              fontWeight: 700,
-              fontSize: '13px',
-            }}
-          >
-            {initials}
-          </button>
-
-          {/* Account Dropdown (Profile, Change Password, Sign Out only — NO demo role switcher) */}
-          {profileMenuOpen && (
-            <div
-              className="figma-profile-dropdown"
-              style={{ maxWidth: 'calc(100vw - 24px)', boxSizing: 'border-box' }}
+          {showBackButton && (
+            <button
+              type="button"
+              onClick={openSlidebar}
+              aria-label="Open Profile Slidebar"
+              data-testid="mobile-topbar-user-name-btn"
+              style={{
+                padding: '6px 10px',
+                borderRadius: '8px',
+                border: '1px solid #E8E3DC',
+                backgroundColor: '#FAF8F5',
+                color: '#1E1E1F',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                maxWidth: '120px',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
             >
-              <div
-                style={{
-                  padding: '10px 12px',
-                  borderBottom: '1px solid #F0F0F2',
-                  marginBottom: '6px',
-                  minWidth: 0,
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: '14px',
-                    fontWeight: 700,
-                    color: '#0C0C0D',
-                    wordBreak: 'break-word',
-                  }}
-                >
-                  {user.fullName}
-                </div>
-                <div style={{ fontSize: '12px', color: '#686869', marginTop: '2px' }}>
-                  {getRoleSubtitle(user.role)}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                className="figma-dropdown-item"
-                onClick={() => {
-                  setProfileMenuOpen(false);
-                  if (onOpenProfile) {
-                    onOpenProfile();
-                  } else {
-                    onTabChange('profile');
-                  }
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <UserIcon size={16} />
-                  <span>My Profile</span>
-                </div>
-                <ChevronRight size={14} opacity={0.5} />
-              </button>
-
-              {onChangePassword && (
-                <button
-                  type="button"
-                  className="figma-dropdown-item"
-                  onClick={() => {
-                    setProfileMenuOpen(false);
-                    onChangePassword();
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Lock size={16} />
-                    <span>Change Password</span>
-                  </div>
-                  <ChevronRight size={14} opacity={0.5} />
-                </button>
-              )}
-
-              {onLogout && (
-                <>
-                  <div style={{ height: '1px', background: '#F0F0F2', margin: '6px 0' }} />
-                  <button
-                    type="button"
-                    className="figma-dropdown-item"
-                    style={{ color: '#B42318' }}
-                    onClick={() => {
-                      setProfileMenuOpen(false);
-                      onLogout();
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <LogOut size={16} />
-                      <span>Sign Out</span>
-                    </div>
-                  </button>
-                </>
-              )}
-            </div>
+              {user.fullName}
+            </button>
           )}
         </div>
       </header>
@@ -259,7 +205,7 @@ export const MobileShell: React.FC<MobileShellProps> = ({
         {children}
       </main>
 
-      {/* Bottom Tab Navigation Dock (Figma 71:9393) */}
+      {/* Bottom Tab Navigation Dock: Home, Projects, Meetings */}
       <nav
         className="figma-bottom-dock"
         aria-label="Primary Mobile Navigation"
@@ -267,11 +213,11 @@ export const MobileShell: React.FC<MobileShellProps> = ({
       >
         <button
           type="button"
-          className={`figma-dock-tab ${activeTab === 'home' ? 'active' : ''}`}
-          aria-current={activeTab === 'home' ? 'page' : undefined}
-          onClick={() => onTabChange('home')}
+          className={`figma-dock-tab ${activeTab === 'home' && !isInsideModule ? 'active' : ''}`}
+          aria-current={activeTab === 'home' && !isInsideModule ? 'page' : undefined}
+          onClick={handleGoHome}
         >
-          <Home size={20} strokeWidth={activeTab === 'home' ? 2.5 : 2} />
+          <Home size={20} strokeWidth={activeTab === 'home' && !isInsideModule ? 2.5 : 2} />
           <span style={{ whiteSpace: 'nowrap' }}>Home</span>
         </button>
 
@@ -296,29 +242,23 @@ export const MobileShell: React.FC<MobileShellProps> = ({
             <span style={{ whiteSpace: 'nowrap' }}>Meetings</span>
           </button>
         )}
-
-        {user.role === 'STAFF' && (
-          <button
-            type="button"
-            className={`figma-dock-tab ${activeTab === 'attendance' ? 'active' : ''}`}
-            aria-current={activeTab === 'attendance' ? 'page' : undefined}
-            onClick={() => onTabChange('attendance')}
-          >
-            <Clock size={20} strokeWidth={activeTab === 'attendance' ? 2.5 : 2} />
-            <span style={{ whiteSpace: 'nowrap' }}>Attendance</span>
-          </button>
-        )}
-
-        <button
-          type="button"
-          className={`figma-dock-tab ${activeTab === 'more' ? 'active' : ''}`}
-          aria-current={activeTab === 'more' ? 'page' : undefined}
-          onClick={() => onTabChange('more')}
-        >
-          <MoreHorizontal size={20} strokeWidth={activeTab === 'more' ? 2.5 : 2} />
-          <span style={{ whiteSpace: 'nowrap' }}>More</span>
-        </button>
       </nav>
+
+      <ProfileSlidebar
+        isOpen={slidebarOpen}
+        onClose={closeSlidebar}
+        user={user}
+        isMobile
+        onNavigate={(target) => onTabChange(target)}
+        onOpenProfile={() => {
+          if (onOpenProfile) onOpenProfile();
+          else onTabChange('profile');
+        }}
+        onChangePassword={onChangePassword}
+        onContactSupport={onContactSupport || (() => onTabChange('support'))}
+        onDeleteAccount={onDeleteAccount}
+        onLogout={onLogout}
+      />
     </div>
   );
 };

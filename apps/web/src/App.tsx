@@ -110,6 +110,7 @@ function MainApp() {
   const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
+  const [isProfileSlidebarOpen, setIsProfileSlidebarOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
 
   // Live Database Collections
@@ -475,6 +476,7 @@ function MainApp() {
             }
           }}
           onOpenNewProject={() => setIsCreateProjectOpen(true)}
+          onOpenProfileSlidebar={() => setIsProfileSlidebarOpen(true)}
           onOpenUpload={() => setActiveDesktopModule('projects')}
           onScheduleMeeting={() => setActiveDesktopModule('meetings')}
           onPunchAttendance={() => {
@@ -519,19 +521,27 @@ function MainApp() {
           getAuthHeaders={getAuthHeaders}
           onRefresh={fetchMeetings}
           onArrangeMeeting={async (data) => {
-            await fetch('/api/meetings/request', {
+            const res = await fetch('/api/meetings/request', {
               method: 'POST',
               headers: getAuthHeaders(),
               body: JSON.stringify(data),
             });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              throw new Error(err.error || 'Failed to schedule meeting.');
+            }
             await fetchMeetings();
           }}
           onRequestMeeting={async (data) => {
-            await fetch('/api/meetings/request', {
+            const res = await fetch('/api/meetings/request', {
               method: 'POST',
               headers: getAuthHeaders(),
               body: JSON.stringify(data),
             });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              throw new Error(err.error || 'Failed to request meeting.');
+            }
             await fetchMeetings();
           }}
           onRescheduleMeeting={async (id, payload) => {
@@ -915,6 +925,7 @@ function MainApp() {
           {mobileTab === 'home' && (
             <MobileDashboard
               user={user}
+              onOpenProfileSlidebar={() => setIsProfileSlidebarOpen(true)}
               onNavigate={(tabKey) => {
                 if (tabKey === 'projects') {
                   setMobileTab('projects');
@@ -1041,16 +1052,48 @@ function MainApp() {
           }
         }}
         activeMobileTab={mobileTab}
-        onSelectMobileTab={(tab) => {
-          setMobileTab(tab);
+        isMobileInsideModule={mobileSubModule !== null || mobileTab !== 'home'}
+        onBackToMobileDashboard={() => {
+          setMobileTab('home');
           setMobileSubModule(null);
-          if (tab === 'projects') setMobileProjectStep('list');
+        }}
+        onSelectMobileTab={(tab) => {
+          const subModules = new Set([
+            'settings',
+            'userManagement',
+            'users',
+            'devices',
+            'activity',
+            'about',
+            'support',
+            'profile',
+          ]);
+          if (subModules.has(tab)) {
+            setMobileSubModule(tab === 'userManagement' ? 'users' : tab);
+          } else {
+            setMobileTab(tab);
+            setMobileSubModule(null);
+            if (tab === 'projects') setMobileProjectStep('list');
+          }
         }}
         onLogout={logout}
         onChangePassword={() => setIsChangePasswordOpen(true)}
         onOpenProfile={() => {
-          setMobileTab('more');
           setMobileSubModule('profile');
+        }}
+        isProfileSlidebarOpen={isProfileSlidebarOpen}
+        onOpenProfileSlidebar={() => setIsProfileSlidebarOpen(true)}
+        onCloseProfileSlidebar={() => setIsProfileSlidebarOpen(false)}
+        onDeleteAccount={async () => {
+          const res = await fetch('/api/auth/me', {
+            method: 'DELETE',
+            headers: getAuthHeaders(),
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error || 'Failed to delete account.');
+          }
+          logout();
         }}
         notifications={notifications}
         unreadCount={unreadCount}

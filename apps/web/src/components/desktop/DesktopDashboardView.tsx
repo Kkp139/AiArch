@@ -19,6 +19,10 @@ import {
   AlertCircle,
   Building2,
   Users,
+  MessageSquare,
+  CalendarClock,
+  BookOpen,
+  ClipboardList,
 } from 'lucide-react';
 import './desktop.css';
 
@@ -58,6 +62,7 @@ export interface DesktopDashboardViewProps {
     fullName: string;
     role: UserRole;
     showPricing?: boolean;
+    allowMeetings?: boolean;
     email?: string;
   };
   projects?: ProjectSummary[];
@@ -72,6 +77,7 @@ export interface DesktopDashboardViewProps {
   remindersCount?: number;
   unreadNotificationsCount?: number;
   onNavigateTab?: (tab: string) => void;
+  onOpenProfileSlidebar?: () => void;
   onOpenNewProject?: () => void;
   onOpenUpload?: () => void;
   onScheduleMeeting?: () => void;
@@ -92,6 +98,7 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
   remindersCount = 0,
   unreadNotificationsCount = 0,
   onNavigateTab,
+  onOpenProfileSlidebar,
   onOpenNewProject,
   onOpenUpload,
   onScheduleMeeting,
@@ -242,12 +249,12 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
     },
     {
       id: 'meetings',
-      title: 'Meeting',
+      title: 'Meetings',
       pill: `${upcomingMeetings.length} Upcoming`,
       tone: 'blue' as const,
       cta: 'View Meetings',
       icon: CalendarDays,
-      visible: !isStaff,
+      visible: isAdmin || isClient,
     },
     {
       id: 'payments',
@@ -303,19 +310,90 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
       icon: Clock,
       visible: !isClient,
     },
+    {
+      id: 'updates',
+      title: 'Updates',
+      pill: 'Daily Logs',
+      tone: 'blue' as const,
+      cta: 'View Updates',
+      icon: ClipboardList,
+      visible: !isClient,
+    },
+    {
+      id: 'chats',
+      title: 'Chats',
+      pill: `${unreadChatsCount} Unread`,
+      tone: 'green' as const,
+      cta: 'Open Chats',
+      icon: MessageSquare,
+      visible: isAdmin || user.role === 'CLIENT_LEADER',
+    },
+    {
+      id: 'reminders',
+      title: 'Reminders',
+      pill: `${remindersCount} Active`,
+      tone: 'amber' as const,
+      cta: 'View Reminders',
+      icon: CalendarClock,
+      visible: isAdmin,
+    },
+    {
+      id: 'policies',
+      title: 'Policies',
+      pill: `${policiesCount} Active`,
+      tone: 'cyan' as const,
+      cta: 'View Policies',
+      icon: BookOpen,
+      visible: true,
+    },
   ].filter((c) => c.visible);
+
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
 
   return (
     <div className="desk-dashboard" data-testid="desktop-dashboard-view">
-      {/* Welcome Banner */}
-      <div className="desk-dashboard-header">
-        <div>
-          <h1 className="desk-page-title">Studio Workspace Dashboard</h1>
-          <p className="desk-page-subtitle">
-            Welcome back, {user.fullName}. Architectural production telemetry and studio operations.
-          </p>
+      {/* Centered Greeting & Clickable Name (opens Profile Slidebar) */}
+      <div
+        className="desk-dashboard-header"
+        style={{
+          flexDirection: 'column',
+          alignItems: 'center',
+          textAlign: 'center',
+          gap: '10px',
+        }}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
+          <span
+            style={{
+              fontSize: '12.5px',
+              fontWeight: 600,
+              color: '#686869',
+              letterSpacing: '0.3px',
+            }}
+          >
+            {greeting}
+          </span>
+          <button
+            type="button"
+            onClick={() => onOpenProfileSlidebar?.()}
+            data-testid="dashboard-center-user-btn"
+            style={{
+              background: 'transparent',
+              border: 'none',
+              padding: '4px 14px',
+              borderRadius: '12px',
+              fontSize: '26px',
+              fontWeight: 800,
+              color: '#1E1E1F',
+              cursor: 'pointer',
+              letterSpacing: '-0.4px',
+            }}
+          >
+            {user.fullName}
+          </button>
         </div>
-        <div className="desk-header-actions">
+        <div className="desk-header-actions" style={{ justifyContent: 'center' }}>
           {isAdmin && (
             <button
               type="button"

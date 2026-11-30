@@ -87,7 +87,27 @@ export async function attendanceRoutes(app: FastifyInstance) {
 
     const staffId = user.id;
 
-    // Check for existing active session
+    const startOfToday = new Date();
+    startOfToday.setUTCHours(0, 0, 0, 0);
+    const endOfToday = new Date();
+    endOfToday.setUTCHours(23, 59, 59, 999);
+
+    // 1. Block Clock-In if Staff has an APPROVED Leave today
+    const approvedLeaveToday = await prisma.attendanceRegularization.findFirst({
+      where: {
+        userId: staffId,
+        requestType: RegularizationType.LEAVE,
+        status: ReviewStatus.APPROVED,
+        targetDate: { gte: startOfToday, lte: endOfToday },
+      },
+    });
+    if (approvedLeaveToday) {
+      return reply.status(403).send({
+        error: 'You are on approved leave today and cannot clock in. Please ask your Admin to cancel your leave first.',
+      });
+    }
+
+    // 2. Check for existing active session
     const existingActive = await prisma.attendance.findFirst({
       where: {
         userId: staffId,
@@ -96,7 +116,26 @@ export async function attendanceRoutes(app: FastifyInstance) {
     });
 
     if (existingActive) {
+      if (existingActive.clockInAt < startOfToday) {
+        return reply.status(400).send({
+          error: 'You have an unclosed attendance session from a previous day. Please submit a Regularization request to close it before clocking in today.',
+        });
+      }
       return reply.status(400).send({ error: 'You are already clocked in. Please complete your active session.' });
+    }
+
+    // 3. Enforce only one Clock-In / Clock-Out per day
+    const existingSessionToday = await prisma.attendance.findFirst({
+      where: {
+        userId: staffId,
+        clockInAt: { gte: startOfToday, lte: endOfToday },
+      },
+    });
+
+    if (existingSessionToday) {
+      return reply.status(400).send({
+        error: 'You have already clocked in today. Only one clock-in/clock-out session is allowed per day.',
+      });
     }
 
     const session = await prisma.attendance.create({
@@ -277,6 +316,11 @@ export async function attendanceRoutes(app: FastifyInstance) {
     const scheduledSlots = ['Slot 12:00', 'Slot 17:30'];
 
     const sessions = await prisma.attendance.findMany({
+      where: {
+        user: {
+          role: 'STAFF',
+        },
+      },
       include: {
         user: {
           select: {
@@ -486,12 +530,58 @@ export async function attendanceRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: 'Invalid requestedClockOut timestamp' });
     }
 
+    const targetDateObj = new Date(parsed.data.targetDate);
+    if (Number.isNaN(targetDateObj.getTime())) {
+      return reply.status(400).send({ error: 'Invalid targetDate' });
+    }
+
+    const dayStart = new Date(targetDateObj);
+    dayStart.setUTCHours(0, 0, 0, 0);
+    const dayEnd = new Date(targetDateObj);
+    dayEnd.setUTCHours(23, 59, 59, 999);
+
+    if (parsed.data.requestType === 'LEAVE') {
+      const startOfToday = new Date();
+      startOfToday.setUTCHours(0, 0, 0, 0);
+      if (dayStart < startOfToday) {
+        return reply.status(400).send({
+          error: 'Leave requests cannot be submitted for past dates. Please use Regularization for past dates.',
+        });
+      }
+
+      const duplicateLeave = await prisma.attendanceRegularization.findFirst({
+        where: {
+          userId: user.id,
+          requestType: RegularizationType.LEAVE,
+          status: { in: [ReviewStatus.PENDING, ReviewStatus.APPROVED] },
+          targetDate: { gte: dayStart, lte: dayEnd },
+        },
+      });
+      if (duplicateLeave) {
+        return reply.status(400).send({
+          error: 'You already have a pending or approved leave request for this date.',
+        });
+      }
+
+      const clockedInOnDate = await prisma.attendance.findFirst({
+        where: {
+          userId: user.id,
+          clockInAt: { gte: dayStart, lte: dayEnd },
+        },
+      });
+      if (clockedInOnDate) {
+        return reply.status(400).send({
+          error: 'You have already clocked in on this date and cannot apply for leave.',
+        });
+      }
+    }
+
     const created = await prisma.attendanceRegularization.create({
       data: {
         userId: user.id,
         attendanceId: parsed.data.attendanceId || null,
         requestType: parsed.data.requestType as RegularizationType,
-        targetDate: new Date(parsed.data.targetDate),
+        targetDate: targetDateObj,
         requestedClockIn: clockInDate,
         requestedClockOut: clockOutDate,
         reason: parsed.data.reason.trim(),
@@ -661,6 +751,87 @@ export async function attendanceRoutes(app: FastifyInstance) {
         reviewNote: updated.reviewNote,
         reviewedAt: updated.reviewedAt ? updated.reviewedAt.toISOString() : null,
       },
+    };
+  });
+
+  // Cancel Leave or Regularization (Staff: own PENDING only; Admin: PENDING or APPROVED)
+  app.post('/api/attendance/regularizations/:id/cancel', async (
+    request: FastifyRequest<{ Params: { id: string } }>,
+    reply: FastifyReply
+  ) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== UserRole.ADMIN && user.role !== UserRole.STAFF) {
+      return reply.status(403).send({ error: 'Access denied.' });
+    }
+
+    const existing = await prisma.attendanceRegularization.findUnique({
+      where: { id: request.params.id },
+      include: { user: { select: { id: true, fullName: true } } },
+    });
+    if (!existing) {
+      return reply.status(404).send({ error: 'Request not found.' });
+    }
+
+    if (user.role === UserRole.STAFF) {
+      if (existing.userId !== user.id) {
+        return reply.status(403).send({ error: 'You can only cancel your own leave or regularization requests.' });
+      }
+      if (existing.status !== ReviewStatus.PENDING) {
+        return reply.status(403).send({
+          error: existing.status === ReviewStatus.APPROVED
+            ? 'Approved leave can only be cancelled by an Admin. Please ask your Admin to cancel it.'
+            : 'Only pending requests can be cancelled.',
+        });
+      }
+    } else if (existing.status === ReviewStatus.REJECTED) {
+      return reply.status(400).send({ error: 'This request is already rejected/cancelled.' });
+    }
+
+    const updated = await prisma.attendanceRegularization.update({
+      where: { id: existing.id },
+      data: {
+        status: ReviewStatus.REJECTED,
+        reviewedById: user.id,
+        reviewNote: user.role === UserRole.ADMIN ? 'Cancelled by Admin' : 'Cancelled by Staff',
+        reviewedAt: new Date(),
+      },
+    });
+
+    if (user.role === UserRole.ADMIN && existing.userId !== user.id) {
+      try {
+        await prisma.notification.create({
+          data: {
+            recipientId: existing.userId,
+            category: 'ATTENDANCE',
+            title: `${existing.requestType === 'LEAVE' ? 'Leave' : 'Regularization'} Cancelled`,
+            message: `Your ${existing.requestType.toLowerCase()} for ${existing.targetDate.toISOString().split('T')[0]} was cancelled by ${user.fullName}. You may now clock in if needed.`,
+            deepLink: '/attendance',
+          },
+        });
+      } catch (err) {
+        console.error('[Attendance] Failed to notify staff on cancellation:', err);
+      }
+    }
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'CANCEL_REGULARIZATION',
+      entityType: 'ATTENDANCE_REGULARIZATION',
+      entityId: updated.id,
+      oldData: { status: existing.status },
+      newData: { status: updated.status, reviewNote: updated.reviewNote },
+    });
+
+    return {
+      success: true,
+      id: updated.id,
+      status: updated.status,
+      reviewNote: updated.reviewNote,
     };
   });
 }
