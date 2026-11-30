@@ -275,13 +275,30 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
         <div className="desktop-chat-container">
           {/* Threads Pane */}
           <div className="desktop-chat-threads-pane" data-testid="chat-threads-pane">
-            <div className="desktop-chat-threads-header">
+            <div className="desktop-chat-threads-header" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: 16, fontWeight: 700, color: '#1D1D1F' }}>Messages</span>
+                {derivedThreads.reduce((acc, t) => acc + (t.unreadCount || 0), 0) > 0 && (
+                  <span
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      color: '#686869',
+                      background: '#F5F4F2',
+                      padding: '3px 9px',
+                      borderRadius: 999,
+                    }}
+                  >
+                    {derivedThreads.reduce((acc, t) => acc + (t.unreadCount || 0), 0)} unread
+                  </span>
+                )}
+              </div>
               <div style={{ position: 'relative' }}>
                 <Search
                   size={14}
                   style={{
                     position: 'absolute',
-                    left: 10,
+                    left: 12,
                     top: '50%',
                     transform: 'translateY(-50%)',
                     color: 'var(--desk-text-muted)',
@@ -290,8 +307,14 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                 <input
                   type="text"
                   className="desk-form-input"
-                  style={{ paddingLeft: 30, fontSize: 13 }}
-                  placeholder="Search project threads..."
+                  style={{
+                    paddingLeft: 34,
+                    fontSize: 13,
+                    borderRadius: 999,
+                    background: '#F9F9FB',
+                    border: '1px solid #EAE7E3',
+                  }}
+                  placeholder="Search conversations"
                   value={threadSearch}
                   onChange={(e) => setThreadSearch(e.target.value)}
                 />
@@ -300,54 +323,92 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
             <div className="desktop-chat-threads-list">
               {filteredThreads.map((t) => {
                 const isActive = t.projectCode === selectedCode;
+                const displayTitle = t.projectName || t.projectCode;
+                const initials = displayTitle
+                  .trim()
+                  .split(/\s+/)
+                  .slice(0, 2)
+                  .map((p) => p[0]?.toUpperCase() || '')
+                  .join('') || 'PR';
                 return (
                   <button
                     key={t.projectCode}
                     type="button"
                     data-testid={`chat-thread-${t.projectCode}`}
                     className={`desktop-chat-thread-card ${isActive ? 'active' : ''}`}
+                    style={{
+                      width: '100%',
+                      border: 'none',
+                      borderBottom: '1px solid #F0EDE8',
+                      borderLeft: isActive ? '4px solid #BF935A' : '4px solid transparent',
+                      background: isActive ? '#FAF6F0' : 'transparent',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 12,
+                      textAlign: 'left',
+                    }}
                     onClick={() => handleSelect(t.projectCode)}
                   >
                     <div
                       style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        width: '100%',
-                      }}
-                    >
-                      <span className="desk-pill gold">{t.projectCode}</span>
-                      {t.unreadCount ? (
-                        <span className="desktop-unread-badge">{t.unreadCount}</span>
-                      ) : null}
-                    </div>
-                    <div
-                      style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: '50%',
+                        background: '#EFEAE2',
+                        color: '#352618',
+                        fontSize: 13,
                         fontWeight: 700,
-                        fontSize: 14,
-                        color: 'var(--desk-text-primary)',
-                        marginTop: 6,
-                        textAlign: 'left',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
                       }}
                     >
-                      {t.projectName || t.projectCode}
+                      {initials}
                     </div>
-                    {t.lastMessage && (
-                      <div
-                        style={{
-                          fontSize: 12,
-                          color: 'var(--desk-text-muted)',
-                          marginTop: 4,
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          width: '100%',
-                          textAlign: 'left',
-                        }}
-                      >
-                        {t.lastMessage}
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                        <span
+                          style={{
+                            fontWeight: 700,
+                            fontSize: 13.5,
+                            color: '#1D1D1F',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {displayTitle}
+                        </span>
+                        {(t.lastMessageTime || t.updatedAt) && (
+                          <span style={{ fontSize: 11, color: '#86868B', flexShrink: 0 }}>
+                            {(() => {
+                              const raw = t.lastMessageTime || t.updatedAt || '';
+                              const parsed = Date.parse(raw);
+                              return Number.isNaN(parsed)
+                                ? raw
+                                : new Date(parsed).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                            })()}
+                          </span>
+                        )}
                       </div>
-                    )}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 3 }}>
+                        <span
+                          style={{
+                            fontSize: 12,
+                            color: '#686869',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {t.lastMessage || `Project ${t.projectCode}`}
+                        </span>
+                        {t.unreadCount ? (
+                          <span className="desktop-unread-badge" style={{ flexShrink: 0 }}>{t.unreadCount}</span>
+                        ) : null}
+                      </div>
+                    </div>
                   </button>
                 );
               })}
@@ -357,13 +418,31 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
           {/* Conversation Pane */}
           <div className="desktop-chat-conversation-pane" data-testid="chat-conversation-pane">
             <div className="desktop-chat-header">
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span className="desk-pill gold">{selectedCode}</span>
-                  <strong>{activeThreadObj?.projectName ? `${activeThreadObj.projectName} (${selectedCode})` : selectedCode}</strong>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 10,
+                    background: '#352618',
+                    color: '#FFFFFF',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  {(activeThreadObj?.projectName || selectedCode).slice(0, 2).toUpperCase()}
                 </div>
-                <div style={{ fontSize: 12, color: 'var(--desk-text-muted)', marginTop: 2 }}>
-                  Signed in as {user.fullName}
+                <div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: '#1D1D1F' }}>
+                    {activeThreadObj?.projectName || selectedCode}
+                  </div>
+                  <div style={{ fontSize: 12, color: '#686869', marginTop: 2 }}>
+                    Project {selectedCode} • Studio &amp; Client Leader Thread
+                  </div>
                 </div>
               </div>
             </div>
@@ -384,25 +463,17 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
               ) : (
                 activeMessages.map((msg) => {
                   const isMine = msg.senderName === user.fullName && msg.senderRole === user.role;
+                  const msgTime = new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
                   return (
                     <div
                       key={msg.id}
                       className={`desktop-chat-message-row ${isMine ? 'mine' : 'theirs'}`}
+                      style={{ flexDirection: 'column', alignItems: isMine ? 'flex-end' : 'flex-start', gap: 4 }}
                     >
-                      <div className={`desktop-chat-bubble ${isMine ? 'mine' : 'theirs'}`}>
-                        <div
-                          style={{
-                            fontSize: 11,
-                            fontWeight: 700,
-                            opacity: 0.75,
-                            marginBottom: 4,
-                          }}
-                        >
-                          {msg.senderName} · {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </div>
-                        {msg.text && <div style={{ whiteSpace: 'pre-wrap' }}>{msg.text}</div>}
+                      <div className={`desktop-chat-bubble ${isMine ? 'mine' : 'theirs'}`} style={{ boxShadow: 'none' }}>
+                        {msg.text && <div style={{ whiteSpace: 'pre-wrap', fontSize: 13.5, lineHeight: 1.5 }}>{msg.text}</div>}
                         {msg.attachmentUrl && (
-                          <div style={{ marginTop: 8 }}>
+                          <div style={{ marginTop: msg.text ? 8 : 0 }}>
                             {msg.attachmentUrl.startsWith('data:image') ? (
                               <img
                                 src={msg.attachmentUrl}
@@ -418,13 +489,29 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                               <a
                                 href={msg.attachmentUrl}
                                 download={msg.attachmentName || 'attachment'}
-                                style={{ fontSize: 12, textDecoration: 'underline' }}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: 10,
+                                  padding: '8px 12px',
+                                  borderRadius: 10,
+                                  background: '#FFFFFF',
+                                  border: '1px solid #E5E7EB',
+                                  color: '#1D1D1F',
+                                  fontSize: 12.5,
+                                  fontWeight: 600,
+                                  textDecoration: 'none',
+                                }}
                               >
-                                {msg.attachmentName || 'Download Attachment'}
+                                <span>{msg.attachmentName || 'Download Attachment'}</span>
                               </a>
                             )}
                           </div>
                         )}
+                      </div>
+                      <div style={{ fontSize: 11, color: '#86868B', paddingInline: 4 }}>
+                        {isMine ? 'You' : msg.senderName} &nbsp;{msgTime}
                       </div>
                     </div>
                   );
@@ -438,7 +525,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                 style={{
                   padding: '8px 16px',
                   borderTop: '1px solid var(--desk-border-subtle)',
-                  background: 'var(--bg-canvas)',
+                  background: '#FAF8F5',
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
@@ -469,30 +556,84 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
               />
               <button
                 type="button"
-                className="desk-btn desk-btn-secondary"
                 onClick={() => fileInputRef.current?.click()}
-                title="Attach image or PDF (max 10 MB)"
+                title="Attach file or PDF (max 10 MB)"
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: '50%',
+                  border: '1px solid #EAE7E3',
+                  background: '#FAF8F5',
+                  color: '#9E743F',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
               >
                 <Paperclip size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                title="Attach image"
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: '50%',
+                  border: '1px solid #EAE7E3',
+                  background: '#FAF8F5',
+                  color: '#9E743F',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                <ImageIcon size={16} />
               </button>
               <input
                 type="text"
                 className="desk-form-input"
                 data-testid="chat-input-textarea"
-                style={{ flex: 1 }}
-                placeholder={`Message ${selectedCode}...`}
+                style={{
+                  flex: 1,
+                  borderRadius: 999,
+                  background: '#F5F4F2',
+                  border: '1px solid #EAE7E3',
+                  padding: '10px 16px',
+                  fontSize: 13.5,
+                }}
+                placeholder="Type here..."
                 value={draftText}
                 onChange={(e) => setDraftText(e.target.value)}
               />
               <button
                 type="submit"
-                className="desk-btn desk-btn-primary"
+                className="desk-btn"
                 data-testid="chat-send-btn"
                 onClick={handleSend}
                 disabled={sending || (!draftText.trim() && !pendingAttachment)}
+                style={{
+                  background: '#BF935A',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: 10,
+                  padding: '10px 18px',
+                  fontSize: 13.5,
+                  fontWeight: 600,
+                  cursor: sending || (!draftText.trim() && !pendingAttachment) ? 'not-allowed' : 'pointer',
+                  opacity: sending || (!draftText.trim() && !pendingAttachment) ? 0.6 : 1,
+                  flexShrink: 0,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
               >
-                <Send size={15} />
-                <span>{sending ? 'Sending...' : 'Send'}</span>
+                <Send size={14} />
+                <span>{sending ? 'Sending...' : 'Send message'}</span>
               </button>
             </form>
           </div>

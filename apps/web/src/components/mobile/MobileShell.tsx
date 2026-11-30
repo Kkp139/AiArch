@@ -5,6 +5,8 @@ import {
   FolderKanban,
   CalendarDays,
   ArrowLeft,
+  ChevronDown,
+  Menu,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { ProfileSlidebar } from '../layout/ProfileSlidebar';
@@ -96,9 +98,18 @@ export const MobileShell: React.FC<MobileShellProps> = ({
 
   return (
     <div className="figma-mobile-shell" style={{ boxSizing: 'border-box' }}>
-      {/* Top App Header: Logo Only on Left + Back to Dashboard when inside a module */}
-      <header className="figma-top-header" style={{ boxSizing: 'border-box', gap: '10px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+      {/* Top App Header: Logo Only (Left) + User Name Menu Pill (Center) + Bell (Right) */}
+      <header
+        className="figma-top-header"
+        style={{
+          boxSizing: 'border-box',
+          display: 'grid',
+          gridTemplateColumns: '1fr auto 1fr',
+          alignItems: 'center',
+          gap: '8px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, justifySelf: 'start' }}>
           <button
             type="button"
             onClick={handleGoHome}
@@ -115,10 +126,15 @@ export const MobileShell: React.FC<MobileShellProps> = ({
             }}
           >
             <img
-              src="/assets/brand/af_logo_circle.jpg"
+              src="/assets/auth/asf_logo.svg"
               alt="A&F Design"
-              className="figma-brand-logo"
-              style={{ flexShrink: 0 }}
+              style={{
+                height: '30px',
+                width: 'auto',
+                objectFit: 'contain',
+                display: 'block',
+                flexShrink: 0,
+              }}
             />
           </button>
 
@@ -130,25 +146,61 @@ export const MobileShell: React.FC<MobileShellProps> = ({
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '4px',
-                padding: '5px 10px',
+                gap: '3px',
+                padding: '5px 8px',
                 borderRadius: '8px',
                 border: '1px solid #E5DFD5',
                 backgroundColor: '#FAF8F5',
                 color: '#352618',
-                fontSize: '11.5px',
+                fontSize: '11px',
                 fontWeight: 600,
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
               }}
             >
-              <ArrowLeft size={13} />
-              <span>Dashboard</span>
+              <ArrowLeft size={12} />
+              <span>Back</span>
             </button>
           )}
         </div>
 
-        <div className="figma-header-actions" style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+        {/* Center: Clickable User Name + Menu Indicator (opens Profile Slidebar) */}
+        <button
+          type="button"
+          onClick={openSlidebar}
+          aria-label="Open Profile Menu"
+          data-testid="mobile-topbar-user-name-btn"
+          style={{
+            justifySelf: 'center',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '6px 12px',
+            borderRadius: '999px',
+            border: '1px solid #DFD7CC',
+            backgroundColor: '#FAF8F5',
+            color: '#1E1E1F',
+            fontSize: '12.5px',
+            fontWeight: 700,
+            cursor: 'pointer',
+            maxWidth: '155px',
+            boxShadow: '0 1px 2px rgba(53, 38, 24, 0.06)',
+          }}
+        >
+          <Menu size={13} color="#9E743F" style={{ flexShrink: 0 }} />
+          <span
+            style={{
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {user.fullName}
+          </span>
+          <ChevronDown size={13} color="#686869" style={{ flexShrink: 0 }} />
+        </button>
+
+        <div className="figma-header-actions" style={{ flexShrink: 0, display: 'flex', alignItems: 'center', justifySelf: 'end' }}>
           <button
             type="button"
             className="figma-icon-btn"
@@ -162,31 +214,6 @@ export const MobileShell: React.FC<MobileShellProps> = ({
               </span>
             )}
           </button>
-
-          {showBackButton && (
-            <button
-              type="button"
-              onClick={openSlidebar}
-              aria-label="Open Profile Slidebar"
-              data-testid="mobile-topbar-user-name-btn"
-              style={{
-                padding: '6px 10px',
-                borderRadius: '8px',
-                border: '1px solid #E8E3DC',
-                backgroundColor: '#FAF8F5',
-                color: '#1E1E1F',
-                fontSize: '12px',
-                fontWeight: 600,
-                cursor: 'pointer',
-                maxWidth: '120px',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {user.fullName}
-            </button>
-          )}
         </div>
       </header>
 

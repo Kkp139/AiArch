@@ -110,51 +110,8 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
 
   const actionCards = getActionCards();
 
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
-
   return (
-    <div style={{ flex: 1, minWidth: 0, width: '100%', boxSizing: 'border-box' }}>
-      {/* Centered Welcome Banner — Clickable Name opens Profile Slidebar */}
-      <div
-        className="figma-welcome-banner"
-        style={{
-          boxSizing: 'border-box',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          textAlign: 'center',
-        }}
-      >
-        <div
-          style={{
-            fontSize: '12px',
-            fontWeight: 600,
-            color: '#686869',
-            marginBottom: '4px',
-            letterSpacing: '0.2px',
-          }}
-        >
-          {greeting}
-        </div>
-        <button
-          type="button"
-          onClick={() => onOpenProfileSlidebar?.()}
-          data-testid="mobile-dashboard-center-user-btn"
-          style={{
-            background: 'transparent',
-            border: 'none',
-            padding: '2px 10px',
-            borderRadius: '10px',
-            cursor: 'pointer',
-          }}
-        >
-          <h1 className="figma-welcome-title" style={{ wordBreak: 'break-word', margin: 0 }}>
-            {user.fullName}
-          </h1>
-        </button>
-      </div>
-
+    <div style={{ flex: 1, minWidth: 0, width: '100%', boxSizing: 'border-box', paddingTop: '12px' }}>
       {/* Role-Aware Action Grid */}
       <div className="figma-action-grid" style={{ boxSizing: 'border-box' }}>
         {actionCards.map((card) => {

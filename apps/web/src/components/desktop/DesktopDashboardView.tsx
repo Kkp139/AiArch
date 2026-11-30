@@ -348,87 +348,43 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
     },
   ].filter((c) => c.visible);
 
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
-
   return (
     <div className="desk-dashboard" data-testid="desktop-dashboard-view">
-      {/* Centered Greeting & Clickable Name (opens Profile Slidebar) */}
-      <div
-        className="desk-dashboard-header"
-        style={{
-          flexDirection: 'column',
-          alignItems: 'center',
-          textAlign: 'center',
-          gap: '10px',
-        }}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
-          <span
-            style={{
-              fontSize: '12.5px',
-              fontWeight: 600,
-              color: '#686869',
-              letterSpacing: '0.3px',
-            }}
-          >
-            {greeting}
-          </span>
-          <button
-            type="button"
-            onClick={() => onOpenProfileSlidebar?.()}
-            data-testid="dashboard-center-user-btn"
-            style={{
-              background: 'transparent',
-              border: 'none',
-              padding: '4px 14px',
-              borderRadius: '12px',
-              fontSize: '26px',
-              fontWeight: 800,
-              color: '#1E1E1F',
-              cursor: 'pointer',
-              letterSpacing: '-0.4px',
-            }}
-          >
-            {user.fullName}
-          </button>
+      {/* Role Quick Button (Staff / Client Leader only; Admin New Project removed) */}
+      {(isStaff || user.role === 'CLIENT_LEADER') && (
+        <div
+          className="desk-dashboard-header"
+          style={{
+            justifyContent: 'flex-end',
+            marginBottom: '12px',
+          }}
+        >
+          <div className="desk-header-actions" style={{ justifyContent: 'flex-end' }}>
+            {isStaff && (
+              <button
+                type="button"
+                className="desk-btn desk-btn-primary"
+                onClick={onPunchAttendance}
+                data-testid="dashboard-punch-btn"
+              >
+                <Clock size={16} />
+                <span>Punch Attendance</span>
+              </button>
+            )}
+            {user.role === 'CLIENT_LEADER' && (
+              <button
+                type="button"
+                className="desk-btn desk-btn-primary"
+                onClick={onScheduleMeeting}
+                data-testid="dashboard-request-meeting-btn"
+              >
+                <CalendarDays size={16} />
+                <span>Request Meeting</span>
+              </button>
+            )}
+          </div>
         </div>
-        <div className="desk-header-actions" style={{ justifyContent: 'center' }}>
-          {isAdmin && (
-            <button
-              type="button"
-              className="desk-btn desk-btn-primary"
-              onClick={onOpenNewProject}
-              data-testid="dashboard-new-project-btn"
-            >
-              <Plus size={16} />
-              <span>New Project</span>
-            </button>
-          )}
-          {isStaff && (
-            <button
-              type="button"
-              className="desk-btn desk-btn-primary"
-              onClick={onPunchAttendance}
-              data-testid="dashboard-punch-btn"
-            >
-              <Clock size={16} />
-              <span>Punch Attendance</span>
-            </button>
-          )}
-          {isClient && (
-            <button
-              type="button"
-              className="desk-btn desk-btn-primary"
-              onClick={onScheduleMeeting}
-              data-testid="dashboard-request-meeting-btn"
-            >
-              <CalendarDays size={16} />
-              <span>Request Meeting</span>
-            </button>
-          )}
-        </div>
-      </div>
+      )}
 
       {/* Figma 17:1723 4-Column Bento Module Launcher Grid */}
       <div className="desk-bento-grid" data-testid="dashboard-bento-grid">

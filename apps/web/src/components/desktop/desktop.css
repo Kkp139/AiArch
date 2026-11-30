@@ -2049,15 +2049,16 @@
 }
 
 .desktop-chat-message-row.mine .desktop-chat-bubble {
-  background: var(--desk-espresso);
-  color: #FFFFFF;
+  background: #F5F1EB;
+  color: #1D1D1F;
+  border: 1px solid #EAE4DA;
   border-bottom-right-radius: 4px;
 }
 
 .desktop-chat-message-row.theirs .desktop-chat-bubble {
-  background: var(--desk-white);
-  color: var(--desk-text-primary);
-  border: 1px solid var(--desk-border-subtle);
+  background: #EFEFEF;
+  color: #1D1D1F;
+  border: 1px solid #E5E5E5;
   border-bottom-left-radius: 4px;
 }
 
@@ -2065,6 +2066,9 @@
   padding: 14px 20px;
   border-top: 1px solid var(--desk-border-subtle);
   background: var(--desk-white);
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 /* ==========================================================================

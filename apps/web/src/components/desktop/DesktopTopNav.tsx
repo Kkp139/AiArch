@@ -1,9 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  Search,
   Bell,
-  X,
   ArrowLeft,
+  ChevronDown,
+  Menu,
   Calendar,
   Check,
   CheckCheck,
@@ -90,9 +90,18 @@ export const DesktopTopNav: React.FC<DesktopTopNavProps> = ({
   };
 
   return (
-    <header className="desktop-topnav" data-testid="desktop-topnav" style={{ gap: '16px' }}>
+    <header
+      className="desktop-topnav"
+      data-testid="desktop-topnav"
+      style={{
+        display: 'grid',
+        gridTemplateColumns: '1fr auto 1fr',
+        alignItems: 'center',
+        gap: '16px',
+      }}
+    >
       {/* Left: Logo Only + Back to Dashboard when inside a module */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', justifySelf: 'start' }}>
         <button
           type="button"
           onClick={handleGoDashboard}
@@ -106,17 +115,15 @@ export const DesktopTopNav: React.FC<DesktopTopNavProps> = ({
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
-            borderRadius: '10px',
           }}
         >
           <img
-            src="/assets/brand/af_logo_circle.jpg"
+            src="/assets/auth/asf_logo.svg"
             alt="A&F Design"
             style={{
-              width: '38px',
-              height: '38px',
-              borderRadius: '10px',
-              objectFit: 'cover',
+              height: '34px',
+              width: 'auto',
+              objectFit: 'contain',
               display: 'block',
             }}
           />
@@ -148,42 +155,39 @@ export const DesktopTopNav: React.FC<DesktopTopNavProps> = ({
         )}
       </div>
 
-      {/* Global Search Bar */}
-      <div className="desktop-search-container" data-testid="desktop-search-container">
-        <Search size={18} className="desktop-search-icon" aria-hidden="true" />
-        <input
-          type="search"
-          className="desktop-search-input"
-          placeholder="Search projects, clients, drawings, meetings..."
-          value={internalSearch}
-          onChange={handleSearchChange}
-          aria-label="Global Search"
-          data-testid="desktop-global-search-input"
-        />
-        {internalSearch && (
-          <button
-            type="button"
-            onClick={() => {
-              setInternalSearch('');
-              onSearchChange?.('');
-            }}
-            aria-label="Clear search"
-            style={{
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              color: 'var(--desk-text-muted)',
-              display: 'flex',
-              alignItems: 'center',
-            }}
-          >
-            <X size={15} />
-          </button>
-        )}
-      </div>
+      {/* Center: Clickable User Name + Menu Indicator (opens Profile Slidebar) */}
+      <button
+        type="button"
+        onClick={() => {
+          setIsNotifOpen(false);
+          onOpenProfileSlidebar?.();
+        }}
+        aria-label="Open Profile Menu"
+        data-testid="topbar-user-name-btn"
+        style={{
+          justifySelf: 'center',
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '8px',
+          padding: '8px 16px',
+          borderRadius: '999px',
+          border: '1px solid #DFD7CC',
+          backgroundColor: '#FAF8F5',
+          color: '#1E1E1F',
+          fontSize: '14px',
+          fontWeight: 700,
+          cursor: 'pointer',
+          whiteSpace: 'nowrap',
+          boxShadow: '0 1px 3px rgba(53, 38, 24, 0.06)',
+        }}
+      >
+        <Menu size={15} color="#9E743F" />
+        <span>{user.fullName}</span>
+        <ChevronDown size={15} color="#686869" />
+      </button>
 
-      {/* Right Action Icons & Profile */}
-      <div className="desktop-topnav-actions">
+      {/* Right Action Icons: Notifications */}
+      <div className="desktop-topnav-actions" style={{ justifySelf: 'end' }}>
         {/* Notifications Popover */}
         <div className="desktop-notifications-wrapper" ref={notifRef}>
           <button
@@ -330,29 +334,6 @@ export const DesktopTopNav: React.FC<DesktopTopNavProps> = ({
           )}
         </div>
 
-        {/* Clickable User Name (opens Profile Slidebar — no profile icon) */}
-        <button
-          type="button"
-          onClick={() => {
-            setIsNotifOpen(false);
-            onOpenProfileSlidebar?.();
-          }}
-          aria-label="Open Profile Slidebar"
-          data-testid="topbar-user-name-btn"
-          style={{
-            padding: '7px 14px',
-            borderRadius: '10px',
-            border: '1px solid #E8E3DC',
-            backgroundColor: '#FAF8F5',
-            color: '#1E1E1F',
-            fontSize: '13.5px',
-            fontWeight: 600,
-            cursor: 'pointer',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {user.fullName}
-        </button>
       </div>
     </header>
   );
