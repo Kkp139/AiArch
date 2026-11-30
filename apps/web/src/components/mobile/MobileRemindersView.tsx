@@ -77,7 +77,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
   );
   const [projectOptions, setProjectOptions] = useState<ProjectSummary[]>(propProjects);
   const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'UPCOMING' | 'COMPLETED'>('UPCOMING');
+  const [activeTab, setActiveTab] = useState<'ALL' | 'PENDING' | 'COMPLETED'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -240,10 +240,11 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
     }
   };
 
-  const upcomingCount = reminders.filter((r) => !r.isCompleted).length;
+  const pendingCount = reminders.filter((r) => !r.isCompleted).length;
   const completedCount = reminders.filter((r) => r.isCompleted).length;
   const filtered = reminders.filter((r) => {
-    if (activeTab === 'UPCOMING' ? r.isCompleted : !r.isCompleted) return false;
+    if (activeTab === 'PENDING' && r.isCompleted) return false;
+    if (activeTab === 'COMPLETED' && !r.isCompleted) return false;
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -281,7 +282,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
                 Reminders
               </h2>
               <div style={{ fontSize: '12px', color: '#686869' }}>
-                {upcomingCount} pending • {completedCount} completed
+                {pendingCount} pending • {completedCount} completed
               </div>
             </div>
           </div>
@@ -325,16 +326,18 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
         />
 
         <div style={{ display: 'flex', gap: '4px', background: '#FFFFFF', padding: '4px', borderRadius: '100px', border: '1px solid #F1F1F3' }}>
-          {[
-            { id: 'UPCOMING', label: `Upcoming (${upcomingCount})` },
+          {([
+            { id: 'ALL', label: `All (${reminders.length})` },
+            { id: 'PENDING', label: `Pending (${pendingCount})` },
             { id: 'COMPLETED', label: `Completed (${completedCount})` },
-          ].map((tab) => {
+          ] as const).map((tab) => {
             const active = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id as any)}
+                onClick={() => setActiveTab(tab.id)}
+                aria-pressed={active}
                 style={{
                   flex: 1,
                   padding: '8px 6px',
@@ -398,7 +401,9 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
           >
             <BellRing size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
             <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700 }}>
-              {activeTab === 'UPCOMING' ? 'No upcoming reminders' : 'No completed reminders'}
+              {activeTab === 'ALL' && 'No reminders'}
+              {activeTab === 'PENDING' && 'No pending reminders'}
+              {activeTab === 'COMPLETED' && 'No completed reminders'}
             </h4>
             <p style={{ margin: 0, fontSize: '12px', color: '#686869' }}>
               Add deadline alerts, client follow-ups, or site action items.

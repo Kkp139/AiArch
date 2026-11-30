@@ -67,7 +67,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  background-color: #F7F7F8;
+  background: radial-gradient(ellipse at left center, #FFFFFF, #E8E8E8);
   padding: 32px 52px 24px 52px;
   box-sizing: border-box;
   overflow-y: auto;
@@ -531,6 +531,16 @@
 
 /* Real Mobile Phones (<= 768px): Exact Figma Design Specification (Nodes 17:102 & 21:3621) */
 @media (max-width: 768px) {
+  .mobile-auth-sheet {
+    border-radius: 32px 32px 0 0;
+    padding: clamp(26px, 4.75dvh, 40px) 20px max(32px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .mobile-auth-setup-sheet {
+    border-radius: 28px 28px 0 0;
+    padding: 26px 20px max(24px, env(safe-area-inset-bottom, 24px));
+  }
+
   .form-body-wrapper {
     width: 100%;
     max-width: 100%;
@@ -583,6 +593,23 @@
   .form-input:focus {
     border-color: #BF935A !important;
     box-shadow: 0 0 0 3px rgba(191, 147, 90, 0.25) !important;
+  }
+
+  .mobile-auth-sheet .auth-sign-in .form-heading,
+  .mobile-auth-sheet .auth-sign-in .form-description {
+    max-width: 288px;
+  }
+
+  .mobile-auth-sheet .auth-sign-in .form-heading {
+    line-height: 1.5 !important;
+  }
+
+  .mobile-auth-sheet:not(.mobile-auth-setup-sheet) .form-input {
+    height: 50px !important;
+  }
+
+  .mobile-auth-sheet .auth-sign-in #auth-password {
+    height: 54px !important;
   }
 
   .form-forgot-row {

@@ -152,8 +152,10 @@ function MainApp() {
         if (Array.isArray(data)) {
           setProjects(data);
           if (data.length > 0 && !data.some((p: ProjectSummary) => p.projectCode === selectedProjectCode)) {
+            setMobileProjectStep('list');
             setSelectedProjectCode(data[0].projectCode);
           } else if (data.length === 0) {
+            setMobileProjectStep('list');
             setSelectedProjectCode('');
           }
         }
@@ -442,6 +444,9 @@ function MainApp() {
   };
 
   // Filtered collections based on global search
+  const mobileSelectedProject = projects.find(
+    (project) => project.projectCode === selectedProjectCode && project.status === 'ACTIVE'
+  );
   const filteredProjects = globalSearch
     ? projects.filter((p) => p.name.toLowerCase().includes(globalSearch.toLowerCase()) || p.projectCode.toLowerCase().includes(globalSearch.toLowerCase()))
     : projects;
@@ -958,7 +963,7 @@ function MainApp() {
           {/* TAB 2: PROJECTS */}
           {mobileTab === 'projects' && (
             <>
-              {mobileProjectStep === 'list' && (
+              {(mobileProjectStep === 'list' || !mobileSelectedProject) && (
                 <MobileProjectsView
                   projects={projects}
                   selectedProjectCode={selectedProjectCode}
@@ -974,9 +979,9 @@ function MainApp() {
                 />
               )}
 
-              {mobileProjectStep === 'detail' && (
+              {mobileProjectStep === 'detail' && mobileSelectedProject && (
                 <MobileProjectDetailView
-                  project={selectedProject}
+                  project={mobileSelectedProject}
                   onBack={() => setMobileProjectStep('list')}
                   onSelectCategory={(phase, folderName) => {
                     setActivePhase(phase);
@@ -988,10 +993,10 @@ function MainApp() {
                 />
               )}
 
-              {mobileProjectStep === 'folder' && (
+              {mobileProjectStep === 'folder' && mobileSelectedProject && (
                 <MobileDrawingFolderView
-                  projectName={selectedProject.name}
-                  projectCode={selectedProject.projectCode}
+                  projectName={mobileSelectedProject.name}
+                  projectCode={mobileSelectedProject.projectCode}
                   phaseName={activePhase === 'concept' ? 'Concept Design' : activePhase === 'construction' ? 'Construction Drawings' : 'Other Reference'}
                   folderName={activeFolderName}
                   onBack={() => setMobileProjectStep('detail')}
@@ -999,7 +1004,7 @@ function MainApp() {
                   onNavigateDetail={() => setMobileProjectStep('detail')}
                   onSelectDrawing={(drawing) => setActiveDrawing(drawing)}
                   userRole={user.role}
-                  allowClientDownloads={selectedProject.allowClientDownloads}
+                  allowClientDownloads={mobileSelectedProject.allowClientDownloads}
                   authHeaders={getAuthHeaders()}
                   viewMode={mobileProjectViewMode}
                   onViewModeChange={setMobileProjectViewMode}

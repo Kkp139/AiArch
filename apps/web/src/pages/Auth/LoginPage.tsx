@@ -255,14 +255,13 @@ export const LoginPage: React.FC = () => {
 
           {/* Curved Bottom Sheet (Figma: 21:3645, 17:123) */}
           <div
+            className={`mobile-auth-sheet${step === 'SETUP_PASSWORD' ? ' mobile-auth-setup-sheet' : ''}`}
             style={{
               backgroundColor: '#E8E8E8',
               borderTop: '2px solid #FFFFFF',
-              borderRadius: '28px 28px 0 0',
               marginTop: '-28px',
               position: 'relative',
               zIndex: 10,
-              padding: '26px 20px max(24px, env(safe-area-inset-bottom, 24px)) 20px',
               flex: '0 0 auto',
               display: 'flex',
               flexDirection: 'column',

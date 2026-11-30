@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, FolderKanban, Plus, MapPin, ChevronLeft, Loader2 } from 'lucide-react';
+import { Search, FolderKanban, Plus, ChevronLeft, Loader2 } from 'lucide-react';
 import { ProjectSummary } from '../../App';
 import { UserRole } from '../../context/AuthContext';
 import { MobileViewToggle } from './MobileViewToggle';
@@ -19,27 +19,10 @@ export interface MobileProjectsViewProps {
   onViewModeChange?: (mode: 'grid' | 'list') => void;
 }
 
-function getStatusBadgeStyle(status?: string): { bg: string; color: string; label: string } {
-  switch ((status || '').toUpperCase()) {
-    case 'COMPLETED':
-      return { bg: 'rgba(40, 199, 111, 0.16)', color: '#28C76F', label: 'Completed' };
-    case 'ON_HOLD':
-      return { bg: 'rgba(255, 159, 67, 0.16)', color: '#FF9F43', label: 'On Hold' };
-    case 'DRAFT':
-      return { bg: '#F2F4F7', color: '#475467', label: 'Draft' };
-    case 'INACTIVE':
-      return { bg: '#F2F4F7', color: '#475467', label: 'Inactive' };
-    case 'ACTIVE':
-    default:
-      return { bg: 'rgba(40, 199, 111, 0.16)', color: '#28C76F', label: 'Active' };
-  }
-}
-
 export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
   projects,
   userRole,
   canCreateProject,
-  selectedProjectCode,
   isLoading = false,
   onSelectProject,
   onOpenProjectDetail,
@@ -68,30 +51,15 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
     }
   };
 
-  const filtered = projects.filter(
-    (p) =>
-      p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.projectCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (p.siteLocation || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (p.category || '').toLowerCase().includes(searchQuery.toLowerCase())
+  const query = searchQuery.trim().toLowerCase();
+  const filtered = projects.filter((project) => project.status === 'ACTIVE' &&
+    [project.name, project.projectCode, project.siteLocation, project.category]
+      .some((value) => value?.toLowerCase().includes(query))
   );
 
   return (
     <div style={{ flex: 1, paddingBottom: '120px', boxSizing: 'border-box', overflowX: 'hidden' }}>
-      {/* Subpage Header & Breadcrumb */}
       <div className="figma-subpage-header">
-        <div className="figma-breadcrumbs">
-          {onBack && (
-            <>
-              <span className="figma-breadcrumb-link" onClick={onBack}>
-                Home
-              </span>
-              <span className="figma-breadcrumb-sep">&gt;</span>
-            </>
-          )}
-          <span className="active">Projects</span>
-        </div>
-
         <div
           style={{
             display: 'flex',
@@ -117,7 +85,7 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
                 wordBreak: 'break-word',
               }}
             >
-              Projects ({filtered.length})
+              Projects
             </h2>
           </div>
 
@@ -151,7 +119,8 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
             <input
               type="text"
               className="figma-search-input"
-              placeholder="Search project name, code or site..."
+              placeholder="Search"
+              aria-label="Search projects"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -209,176 +178,30 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
           )}
         </div>
       ) : viewMode === 'grid' ? (
-        <div className="figma-project-grid-container">
-          {filtered.map((proj) => {
-            const pct =
-              typeof proj.completionPercentage === 'number'
-                ? Math.round(proj.completionPercentage)
-                : Math.round(((proj.populatedFolders ?? 0) / 16) * 100);
-            const badge = getStatusBadgeStyle(proj.status);
-
-            return (
-              <div
-                key={proj.id}
-                className="figma-project-grid-card"
-                onClick={() => handleSelect(proj)}
-                style={{
-                  minWidth: 0,
-                  boxSizing: 'border-box',
-                  ...(selectedProjectCode === proj.projectCode
-                    ? { borderColor: '#352618', boxShadow: '0 4px 12px rgba(53,38,24,0.12)' }
-                    : {}),
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    marginBottom: '6px',
-                    gap: '4px',
-                  }}
-                >
-                  <span style={{ fontSize: '11px', fontWeight: 700, color: '#BF935A', wordBreak: 'break-word' }}>
-                    {proj.projectCode}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: '10px',
-                      fontWeight: 700,
-                      color: badge.color,
-                      background: badge.bg,
-                      padding: '2px 7px',
-                      borderRadius: '6px',
-                      flexShrink: 0,
-                    }}
-                  >
-                    {badge.label}
-                  </span>
-                </div>
-
-                <h3 className="figma-project-title" style={{ wordBreak: 'break-word' }}>
-                  {proj.name}
-                </h3>
-
-                <div className="figma-project-client" style={{ wordBreak: 'break-word' }}>
-                  {proj.category || 'Architectural Project'}
-                </div>
-
-                {proj.siteLocation && (
-                  <div
-                    style={{
-                      fontSize: '11px',
-                      color: '#686869',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      marginBottom: '8px',
-                    }}
-                  >
-                    <MapPin size={11} />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {proj.siteLocation}
-                    </span>
-                  </div>
-                )}
-
-                <div className="figma-project-stats">
-                  <span>{proj.documentCount ?? 0} files</span>
-                  <span>{pct}%</span>
-                </div>
-              </div>
-            );
-          })}
+        <div className="figma-project-grid-container mobile-project-tiles">
+          {filtered.map((project) => (
+            <button key={project.id} type="button" className="figma-project-grid-card" onClick={() => handleSelect(project)}>
+              <span className="figma-card-icon-wrap"><img src="/assets/projects/figma-project-tile.svg" alt="" width={16} height={16} /></span>
+              <span className="figma-project-title">{project.name}</span>
+            </button>
+          ))}
         </div>
       ) : (
-        <div className="figma-project-list-container">
-          {filtered.map((proj) => {
-            const pct =
-              typeof proj.completionPercentage === 'number'
-                ? Math.round(proj.completionPercentage)
-                : Math.round(((proj.populatedFolders ?? 0) / 16) * 100);
-            const badge = getStatusBadgeStyle(proj.status);
-
+        <div className="figma-project-list-container mobile-project-list">
+          {filtered.map((project) => {
+            const completion = project.completionPercentage ?? ((project.populatedFolders ?? 0) / 16) * 100;
+            const percent = Math.round(Math.min(100, Math.max(0, completion)));
             return (
-              <div
-                key={proj.id}
-                className="figma-project-list-row"
-                onClick={() => handleSelect(proj)}
-                style={{
-                  flexDirection: 'column',
-                  alignItems: 'stretch',
-                  gap: '14px',
-                  ...(selectedProjectCode === proj.projectCode
-                    ? { borderColor: '#BF935A' }
-                    : {}),
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: 0 }}>
-                    <div
-                      style={{
-                        width: '48px',
-                        height: '48px',
-                        borderRadius: '10px',
-                        backgroundColor: '#EBDECC',
-                        color: '#695132',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                      }}
-                    >
-                      <FolderKanban size={22} />
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div
-                        style={{
-                          fontSize: '16px',
-                          fontWeight: 600,
-                          color: '#1D1D1F',
-                          marginBottom: '2px',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {proj.name}
-                      </div>
-                      <div style={{ fontSize: '12px', color: '#686869', wordBreak: 'break-word' }}>
-                        {proj.projectCode}
-                        {proj.category ? ` · ${proj.category}` : ''}
-                        {proj.siteLocation ? ` · ${proj.siteLocation}` : ''}
-                      </div>
-                    </div>
-                  </div>
-
-                  <span
-                    style={{
-                      fontSize: '12px',
-                      fontWeight: 600,
-                      color: badge.color,
-                      background: badge.bg,
-                      padding: '4px 10px',
-                      borderRadius: '8px',
-                      flexShrink: 0,
-                    }}
-                  >
-                    {badge.label}
-                  </span>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px', color: '#695132' }}>
-                    <span>Project progress</span>
-                    <span style={{ fontWeight: 600 }}>{pct}%</span>
-                  </div>
-                  <div style={{ height: '5px', borderRadius: '4px', backgroundColor: '#F9F4EF', overflow: 'hidden' }}>
-                    <div style={{ width: `${Math.min(100, Math.max(0, pct))}%`, height: '100%', backgroundColor: '#695132', borderRadius: '4px' }} />
-                  </div>
-                </div>
-              </div>
+              <button key={project.id} type="button" className="figma-project-list-row" onClick={() => handleSelect(project)}>
+                <span className="mobile-project-list-heading">
+                  <span className="mobile-project-list-icon"><img src="/assets/projects/figma-project-list.svg" alt="" width={24} height={24} /></span>
+                  <span className="mobile-project-list-name">{project.name}</span>
+                </span>
+                <span className="mobile-project-list-progress"><span>Project progress</span><strong>{percent}%</strong></span>
+                <span className="mobile-project-list-track" aria-hidden="true">
+                  <span style={{ width: `${percent}%` }} />
+                </span>
+              </button>
             );
           })}
         </div>

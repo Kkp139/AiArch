@@ -22,8 +22,6 @@ import {
   ChevronRight,
   ChevronLeft,
   ArrowRight,
-  CheckCircle2,
-  AlertCircle,
   MapPin,
   TrendingUp,
 } from 'lucide-react';
@@ -80,7 +78,7 @@ export interface DesktopProjectsViewProps {
 }
 
 type ProjectStage = 'directory' | 'phases' | 'folders';
-type DirectoryStatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE' | 'COMPLETED';
+type DirectoryStatusFilter = 'ALL' | 'COMPLETED';
 
 export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   userRole = 'ADMIN',
@@ -100,7 +98,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
 
   // In unit tests (or explicit vault mode), start directly in 'folders' to preserve existing test expectations
   const [stage, setStage] = useState<ProjectStage>(
-    initialView === 'vault' || isTestEnv ? 'folders' : 'directory',
+    initialView === 'vault' || (initialView === undefined && isTestEnv) ? 'folders' : 'directory',
   );
   const [focusedCode, setFocusedCode] = useState<string>(
     selectedProjectCode || propProjectCode || projects[0]?.projectCode || '',
@@ -114,6 +112,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
 
   // Folders & documents state
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+  const [phaseViewMode, setPhaseViewMode] = useState<'grid' | 'list'>('grid');
   const [activePhaseFilter, setActivePhaseFilter] = useState<'ALL' | 'CONCEPT' | 'CONSTRUCTION' | 'OTHER'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFolder, setSelectedFolder] = useState<VaultFolder | null>(null);
@@ -121,16 +120,17 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   const [liveFolderDocs, setLiveFolderDocs] = useState<Record<string, BlueprintSheet[]>>({});
 
   useEffect(() => {
-    if (selectedProjectCode) {
+    if (selectedProjectCode && stage === 'directory') {
       setFocusedCode(selectedProjectCode);
     } else if (!focusedCode && projects[0]?.projectCode) {
       setFocusedCode(projects[0].projectCode);
     }
-  }, [selectedProjectCode, projects, focusedCode]);
+  }, [selectedProjectCode, projects, focusedCode, stage]);
 
   const activeCode = focusedCode || selectedProjectCode || propProjectCode || projects[0]?.projectCode || (isTestEnv ? 'AF-VILLA' : '');
   const activeProject = projects.find((p) => p.projectCode === activeCode);
   const activeName = propProjectName || activeProject?.name || (isTestEnv ? 'Courtyard Villa Luxury Residence' : 'Select a Project');
+  const canInspectProject = activeProject?.status === 'ACTIVE' || Boolean(propProjectCode && !activeProject) || isTestEnv;
 
   const resolveHeaders = useCallback((): Record<string, string> => {
     if (typeof authHeaders === 'function') return authHeaders();
@@ -141,7 +141,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
 
   // Fetch live project details (folders + documents) when inspecting a project
   useEffect(() => {
-    if (isTestEnv || !activeCode || stage === 'directory') return;
+    if (isTestEnv || !activeCode || !canInspectProject || activeProject?.status === 'INACTIVE' || stage === 'directory') return;
     let cancelled = false;
     const loadProjectDetails = async () => {
       try {
@@ -158,7 +158,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
           map[cat] = docs.map((d: any) => ({
             id: d.id,
             title: d.title || d.fileName || 'Untitled Sheet',
-            code: d.documentCode || `${activeCode}-${cat.slice(0, 2)}`,
+            code: d.documentCode || '',
             revision: d.revisionNumber ? `Rev 0${d.revisionNumber}` : 'Rev 01',
             category: folder.folderName || cat,
             scale: d.scale || 'NTS',
@@ -182,18 +182,12 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeCode, stage, isTestEnv, resolveHeaders]);
+  }, [activeCode, activeProject?.status, canInspectProject, stage, isTestEnv, resolveHeaders]);
 
   // Filtered directory projects
   const filteredDirectoryProjects = projects.filter((p) => {
-    const statusMatch =
-      dirStatusFilter === 'ALL'
-        ? true
-        : dirStatusFilter === 'ACTIVE'
-        ? p.status === 'ACTIVE'
-        : dirStatusFilter === 'INACTIVE'
-        ? p.status === 'INACTIVE'
-        : (p.completionPercentage || 0) >= 100;
+    const statusMatch = p.status === 'ACTIVE' &&
+      (dirStatusFilter === 'ALL' || (p.completionPercentage || 0) >= 100);
     const q = dirSearch.trim().toLowerCase();
     const textMatch =
       !q ||
@@ -206,9 +200,13 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
 
   const pageSize = 8;
   const totalPages = Math.max(1, Math.ceil(filteredDirectoryProjects.length / pageSize));
-  const pagedProjects = filteredDirectoryProjects.slice((dirPage - 1) * pageSize, dirPage * pageSize);
+  const currentPage = Math.min(dirPage, totalPages);
+  const pagedProjects = filteredDirectoryProjects.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const handleOpenProject = (code: string) => {
+    setSelectedFolder(null);
+    setActiveBlueprintSheet(null);
+    setLiveFolderDocs({});
     setFocusedCode(code);
     onSelectProject?.(code);
     setSelectedFolder(null);
@@ -266,10 +264,14 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   // ===========================================================================
   // STAGE 1: PROJECTS DIRECTORY (Figma 283:6289 & 283:8235)
   // ===========================================================================
-  if (stage === 'directory') {
+  if (stage === 'directory' || !canInspectProject || activeProject?.status === 'INACTIVE') {
     return (
       <div className="desk-projects-view" data-testid="desktop-projects-directory">
-        <div className="desk-projects-header" style={{ justifyContent: 'flex-end' }}>
+        <div className="desk-projects-header">
+          <div>
+            <h1 className="desk-page-title">Projects</h1>
+            <p className="desk-page-subtitle">Manage and track your architecture projects in one place.</p>
+          </div>
           <div className="desk-header-actions">
             {isAdmin && onCreateProject && (
               <button
@@ -290,9 +292,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
           <div className="desk-phase-tabs">
             {(
               [
-                { id: 'ALL', label: `All Projects (${projects.length})` },
-                { id: 'ACTIVE', label: 'Active' },
-                { id: 'INACTIVE', label: 'On Hold' },
+                { id: 'ALL', label: 'All Projects' },
                 { id: 'COMPLETED', label: 'Completed' },
               ] as const
             ).map((tab) => (
@@ -368,27 +368,30 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
           <div className="desk-projects-directory-grid">
             {pagedProjects.map((p) => {
               const pct = Math.min(100, Math.max(0, p.completionPercentage || 0));
-              const isActive = p.status === 'ACTIVE';
               return (
                 <div
                   key={p.id}
                   className="desk-project-dir-card"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={p.name}
                   onClick={() => handleOpenProject(p.projectCode)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      handleOpenProject(p.projectCode);
+                    }
+                  }}
                 >
                   <div className="desk-project-dir-top">
                     <div className="desk-folder-icon-box">
                       <FolderKanban size={20} />
                     </div>
-                    <span className={`desk-status-pill ${isActive ? 'approved' : 'pending'}`}>
-                      {isActive ? 'Active' : 'On Hold'}
-                    </span>
                   </div>
 
                   <div>
                     <h3 className="desk-project-dir-title">{p.name}</h3>
                     <div className="desk-project-dir-meta">
-                      <span className="mono">{p.projectCode}</span>
-                      <span>•</span>
                       <span>{p.category || 'Architecture'}</span>
                     </div>
                     {p.siteLocation && (
@@ -401,7 +404,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
 
                   <div className="desk-project-progress-wrap">
                     <div className="desk-project-progress-head">
-                      <span>Progress</span>
+                      <span>Project progress</span>
                       <strong>{pct}%</strong>
                     </div>
                     <div className="desk-project-progress-track">
@@ -413,7 +416,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                     <span className="desk-sheet-count">
                       <FileText size={13} />
                       <span>
-                        {p.populatedFolders || 0}/16 Folders • {p.documentCount || 0} Drawings
+                        {p.documentCount || 0} Drawings
                       </span>
                     </span>
                     <ChevronRight size={16} className="desk-folder-arrow" />
@@ -430,7 +433,6 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                   <th>Project</th>
                   <th>Category</th>
                   <th>Location</th>
-                  <th>Status</th>
                   <th>Progress</th>
                   <th>Drawings</th>
                   <th>Action</th>
@@ -439,7 +441,6 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               <tbody>
                 {pagedProjects.map((p) => {
                   const pct = Math.min(100, Math.max(0, p.completionPercentage || 0));
-                  const isActive = p.status === 'ACTIVE';
                   return (
                     <tr
                       key={p.id}
@@ -453,19 +454,11 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                           </div>
                           <div>
                             <div style={{ fontWeight: 600 }}>{p.name}</div>
-                            <div className="mono" style={{ fontSize: 11, color: 'var(--desk-text-muted)' }}>
-                              {p.projectCode}
-                            </div>
                           </div>
                         </div>
                       </td>
                       <td>{p.category || 'Architecture'}</td>
                       <td>{p.siteLocation || '—'}</td>
-                      <td>
-                        <span className={`desk-status-pill ${isActive ? 'approved' : 'pending'}`}>
-                          {isActive ? 'Active' : 'On Hold'}
-                        </span>
-                      </td>
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 110 }}>
                           <div className="desk-project-progress-track" style={{ flex: 1 }}>
@@ -493,30 +486,29 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                 })}
               </tbody>
             </table>
-
-            {totalPages > 1 && (
-              <div className="desk-table-pagination">
-                <button
-                  type="button"
-                  className="desk-btn desk-btn-secondary"
-                  disabled={dirPage <= 1}
-                  onClick={() => setDirPage((p) => Math.max(1, p - 1))}
-                >
-                  Previous
-                </button>
-                <span style={{ fontSize: 12, color: 'var(--desk-text-muted)' }}>
-                  Page {dirPage} of {totalPages}
-                </span>
-                <button
-                  type="button"
-                  className="desk-btn desk-btn-secondary"
-                  disabled={dirPage >= totalPages}
-                  onClick={() => setDirPage((p) => Math.min(totalPages, p + 1))}
-                >
-                  Next
-                </button>
-              </div>
-            )}
+          </div>
+        )}
+        {totalPages > 1 && (
+          <div className="desk-table-pagination">
+            <button
+              type="button"
+              className="desk-btn desk-btn-secondary"
+              disabled={currentPage <= 1}
+              onClick={() => setDirPage(currentPage - 1)}
+            >
+              Previous
+            </button>
+            <span style={{ fontSize: 12, color: 'var(--desk-text-muted)' }}>
+              Page {currentPage} of {totalPages}
+            </span>
+            <button
+              type="button"
+              className="desk-btn desk-btn-secondary"
+              disabled={currentPage >= totalPages}
+              onClick={() => setDirPage(currentPage + 1)}
+            >
+              Next
+            </button>
           </div>
         )}
       </div>
@@ -527,7 +519,6 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   // STAGE 2: PROJECT PHASE OVERVIEW (Figma 283:7934 - Concept vs Construction)
   // ===========================================================================
   if (stage === 'phases') {
-    const pct = Math.min(100, Math.max(0, activeProject?.completionPercentage || 0));
     return (
       <div className="desk-projects-view" data-testid="desktop-project-phases">
         <div className="desk-breadcrumb" style={{ marginBottom: 14 }}>
@@ -547,10 +538,6 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
             <div style={{ minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <h1 className="desk-page-title" style={{ margin: 0 }}>{activeName}</h1>
-                <span className="desk-rev-badge">{activeCode}</span>
-                <span className={`desk-status-pill ${activeProject?.status === 'INACTIVE' ? 'pending' : 'approved'}`}>
-                  {activeProject?.status === 'INACTIVE' ? 'On Hold' : 'Active'}
-                </span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 6, fontSize: 13, color: 'var(--desk-text-muted)', flexWrap: 'wrap' }}>
                 {activeProject?.siteLocation && (
@@ -558,15 +545,16 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                     <MapPin size={13} /> {activeProject.siteLocation}
                   </span>
                 )}
-                <span>•</span>
-                <span>{activeProject?.category || 'Architecture & Interior'}</span>
-                <span>•</span>
-                <span>{pct}% Complete</span>
+                <span>{activeProject?.documentCount ?? 0} Total Drawings</span>
               </div>
             </div>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div className="desk-view-mode-toggle">
+              <button type="button" className={`desk-toggle-btn ${phaseViewMode === 'grid' ? 'active' : ''}`} aria-label="Phase cards" aria-pressed={phaseViewMode === 'grid'} onClick={() => setPhaseViewMode('grid')}><LayoutGrid size={16} /></button>
+              <button type="button" className={`desk-toggle-btn ${phaseViewMode === 'list' ? 'active' : ''}`} aria-label="Phase list" aria-pressed={phaseViewMode === 'list'} onClick={() => setPhaseViewMode('list')}><List size={16} /></button>
+            </div>
             {onNavigateProgress && userRole !== 'STAFF' && (
               <button
                 type="button"
@@ -592,6 +580,26 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
         </div>
 
         {/* 2 Large Visual Phase Cards (Figma 283:7934) */}
+        {phaseViewMode === 'list' ? (
+          <div className="desk-phase-cards-grid">
+            {(['CONCEPT', 'CONSTRUCTION', 'OTHER'] as const).map((phase) => (
+              <details key={phase} className="desk-project-phase-list" open>
+                <summary>{phase === 'CONCEPT' ? 'Concept Design' : phase === 'CONSTRUCTION' ? 'Construction Design' : 'Other'}</summary>
+                {OFFICIAL_16_FOLDERS.filter((folder) => folder.phase === phase).map((folder) => (
+                  <button key={folder.id} type="button" onClick={() => {
+                    setActivePhaseFilter(phase);
+                    setSelectedFolder(folder);
+                    setStage('folders');
+                  }}>
+                    <FolderKanban size={16} />
+                    <span>{folder.name}</span>
+                    <ChevronRight size={16} />
+                  </button>
+                ))}
+              </details>
+            ))}
+          </div>
+        ) : (
         <div className="desk-phase-cards-grid">
           <div
             className="desk-phase-visual-card"
@@ -600,14 +608,9 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               setStage('folders');
             }}
           >
-            <div className="desk-phase-visual-top">
-              <span className="desk-folder-phase-badge">6 Categories</span>
-              <span style={{ fontSize: 12, color: 'var(--desk-text-muted)', fontWeight: 600 }}>
-                {conceptDocCount} Drawings
-              </span>
-            </div>
             <div className="desk-phase-image-wrap">
               <img src="/assets/projects/concept_design.png" alt="Concept Design" />
+              <span className="desk-folder-phase-badge">6 Categories</span>
             </div>
             <div className="desk-phase-visual-body">
               <h2>Concept Design</h2>
@@ -616,7 +619,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
             <div className="desk-folder-card-bottom">
               <span className="desk-sheet-count">
                 <Compass size={14} />
-                <span>6 Categories</span>
+                <span>{conceptDocCount} Drawings</span>
               </span>
               <ChevronRight size={18} className="desk-folder-arrow" />
             </div>
@@ -629,14 +632,9 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               setStage('folders');
             }}
           >
-            <div className="desk-phase-visual-top">
-              <span className="desk-folder-phase-badge">10 Categories</span>
-              <span style={{ fontSize: 12, color: 'var(--desk-text-muted)', fontWeight: 600 }}>
-                {constructionDocCount} Drawings
-              </span>
-            </div>
             <div className="desk-phase-image-wrap">
               <img src="/assets/projects/construction_design.png" alt="Construction Design" />
+              <span className="desk-folder-phase-badge">9 Categories</span>
             </div>
             <div className="desk-phase-visual-body">
               <h2>Construction Design</h2>
@@ -645,12 +643,13 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
             <div className="desk-folder-card-bottom">
               <span className="desk-sheet-count">
                 <HardHat size={14} />
-                <span>10 Categories</span>
+                <span>{constructionDocCount} Drawings</span>
               </span>
               <ChevronRight size={18} className="desk-folder-arrow" />
             </div>
           </div>
         </div>
+        )}
       </div>
     );
   }
@@ -682,7 +681,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                 if (!isTestEnv) setStage('phases');
               }}
             >
-              {activeCode}
+              {activeName}
             </span>
             {selectedFolder && (
               <>
@@ -691,10 +690,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               </>
             )}
           </div>
-          <h1 className="desk-page-title">{activeName}</h1>
-          <p className="desk-page-subtitle">
-            16-Folder Central Architectural Vault • {OFFICIAL_16_FOLDERS.length} Canonical Sub-Directories
-          </p>
+          <h1 className="desk-page-title">{selectedFolder?.name ?? activeName}</h1>
         </div>
 
         <div className="desk-header-actions">
@@ -805,18 +801,10 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                       <div className="desk-folder-icon-box">
                         <Icon size={22} />
                       </div>
-                      <span className="desk-folder-phase-badge">
-                        {folder.phase === 'CONCEPT'
-                          ? 'Concept'
-                          : folder.phase === 'CONSTRUCTION'
-                          ? 'Construction'
-                          : 'Other'}
-                      </span>
                     </div>
 
                     <div className="desk-folder-card-info">
                       <h3 className="desk-folder-name">{folder.name}</h3>
-                      <p className="desk-folder-desc">{folder.description}</p>
                     </div>
 
                     <div className="desk-folder-card-bottom">
@@ -861,9 +849,6 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                             </div>
                             <div>
                               <div style={{ fontWeight: 600 }}>{folder.name}</div>
-                              <div style={{ fontSize: '11px', color: 'var(--desk-text-muted)' }}>
-                                {folder.description}
-                              </div>
                             </div>
                           </div>
                         </td>
@@ -919,72 +904,23 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               </p>
             </div>
           ) : (
-            <div className="desk-table-container">
-              <table className="desk-data-table">
-                <thead>
-                  <tr>
-                    <th>Drawing Code</th>
-                    <th>Sheet Title</th>
-                    <th>Revision</th>
-                    <th>Scale / Size</th>
-                    <th>Status</th>
-                    <th>Date &amp; Submitter</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {folderSheets.map((sheet) => (
-                    <tr
-                      key={sheet.id}
-                      className="clickable-row"
-                      onClick={() => setActiveBlueprintSheet(sheet)}
-                      data-testid={`sheet-row-${sheet.id}`}
-                    >
-                      <td className="mono font-bold" style={{ color: 'var(--desk-gold)' }}>
-                        {sheet.code}
-                      </td>
-                      <td style={{ fontWeight: 600 }}>{sheet.title}</td>
-                      <td>
-                        <span className="desk-rev-badge">{sheet.revision}</span>
-                      </td>
-                      <td>
-                        {sheet.scale} @ {sheet.sheetSize}
-                      </td>
-                      <td>
-                        {sheet.status === 'Approved' ? (
-                          <span className="desk-status-pill approved">
-                            <CheckCircle2 size={12} /> Approved
-                          </span>
-                        ) : (
-                          <span className="desk-status-pill pending">
-                            <AlertCircle size={12} /> {sheet.status}
-                          </span>
-                        )}
-                      </td>
-                      <td>
-                        <div style={{ fontSize: '12px' }}>{sheet.date}</div>
-                        <div style={{ fontSize: '11px', color: 'var(--desk-text-muted)' }}>
-                          {sheet.uploadedBy}
-                        </div>
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="desk-btn desk-btn-secondary"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setActiveBlueprintSheet(sheet);
-                          }}
-                          data-testid={`inspect-blueprint-${sheet.id}`}
-                        >
-                          <Eye size={14} />
-                          <span>Inspect CAD</span>
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="desk-project-drawing-list">
+              {folderSheets.map((sheet) => (
+                <button
+                  key={sheet.id}
+                  type="button"
+                  className="desk-project-drawing-row"
+                  onClick={() => setActiveBlueprintSheet(sheet)}
+                  data-testid={`inspect-blueprint-${sheet.id}`}
+                >
+                  <span className="desk-table-icon"><FileText size={16} /></span>
+                  <span className="desk-project-drawing-label" data-testid={`sheet-row-${sheet.id}`}>
+                    <strong>{sheet.title}</strong>
+                    {sheet.code && <small>{sheet.code}</small>}
+                  </span>
+                  <ChevronRight size={16} aria-hidden="true" />
+                </button>
+              ))}
             </div>
           )}
         </div>

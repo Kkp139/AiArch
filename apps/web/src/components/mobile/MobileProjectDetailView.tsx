@@ -79,17 +79,16 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
 }) => {
   const [internalViewMode, setInternalViewMode] = useState<'grid' | 'list'>('grid');
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedPhase, setSelectedPhase] = useState<'concept' | 'construction' | null>(null);
   const [conceptExpanded, setConceptExpanded] = useState(true);
   const [constructionExpanded, setConstructionExpanded] = useState(true);
   const [folderCounts, setFolderCounts] = useState<Record<string, number>>({});
-  const [isLoadingCounts, setIsLoadingCounts] = useState(false);
 
   const viewMode = propViewMode ?? internalViewMode;
   const setViewMode = propOnViewModeChange ?? setInternalViewMode;
 
   const fetchVaultCounts = useCallback(async () => {
     if (!project.projectCode) return;
-    setIsLoadingCounts(true);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
       const res = await fetch(
@@ -119,8 +118,6 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
       }
     } catch {
       // Leave counts at 0 gracefully
-    } finally {
-      setIsLoadingCounts(false);
     }
   }, [project.projectCode, authHeaders, getAuthHeaders]);
 
@@ -137,15 +134,15 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
   };
 
   const conceptFiltered = CONCEPT_FOLDERS.filter((f) =>
-    f.name.toLowerCase().includes(searchQuery.toLowerCase())
+    selectedPhase !== 'construction' && f.name.toLowerCase().includes(searchQuery.toLowerCase())
   );
   const constructionFiltered = CONSTRUCTION_FOLDERS.filter((f) =>
-    f.name.toLowerCase().includes(searchQuery.toLowerCase())
+    selectedPhase !== 'concept' && f.name.toLowerCase().includes(searchQuery.toLowerCase())
   );
   const otherFiltered = OTHER_FOLDERS.filter(
-    (f) =>
+    (f) => !selectedPhase && (
       f.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      'other miscellaneous'.includes(searchQuery.toLowerCase())
+      'other miscellaneous'.includes(searchQuery.toLowerCase()))
   );
 
   const totalConceptDrawings = CONCEPT_FOLDERS.reduce((acc, f) => acc + getCountForFolder(f), 0);
@@ -155,14 +152,17 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
   );
   const totalOtherDrawings = OTHER_FOLDERS.reduce((acc, f) => acc + getCountForFolder(f), 0);
 
-  const allStandardFolders = [...CONCEPT_FOLDERS, ...CONSTRUCTION_FOLDERS, ...OTHER_FOLDERS];
-  const livePopulatedCount =
-    Object.keys(folderCounts).length > 0
-      ? allStandardFolders.filter((f) => getCountForFolder(f) > 0).length
-      : project.populatedFolders ?? 0;
-
   const hasMatchingFolders =
     conceptFiltered.length > 0 || constructionFiltered.length > 0 || otherFiltered.length > 0;
+  const showPhaseCards = viewMode === 'grid' && !selectedPhase && !searchQuery.trim();
+  const goBack = () => {
+    if (selectedPhase) {
+      setSelectedPhase(null);
+      setSearchQuery('');
+    } else {
+      onBack();
+    }
+  };
 
   return (
     <div style={{ flex: 1, paddingBottom: '120px', boxSizing: 'border-box', overflowX: 'hidden' }}>
@@ -177,7 +177,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
-          <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Back to projects">
+          <button type="button" className="figma-back-btn" onClick={goBack} aria-label={selectedPhase ? 'Back to project overview' : 'Back to projects'}>
             <ChevronLeft size={24} />
           </button>
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -192,13 +192,8 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                 whiteSpace: 'nowrap',
               }}
             >
-              {project.name}
+              {selectedPhase === 'concept' ? 'Concept Design' : selectedPhase === 'construction' ? 'Construction Design' : project.name}
             </h2>
-            <div style={{ fontSize: '12px', color: '#686869', marginTop: '2px', wordBreak: 'break-word' }}>
-              {project.projectCode}
-              {project.siteLocation ? ` • ${project.siteLocation}` : ''}
-              {isLoadingCounts ? ' • Syncing folders...' : ` • ${livePopulatedCount}/16 active`}
-            </div>
           </div>
         </div>
 
@@ -215,11 +210,40 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
             />
           </div>
 
-          <MobileViewToggle viewMode={viewMode} onViewModeChange={setViewMode} />
+          <MobileViewToggle viewMode={viewMode} onViewModeChange={(mode) => {
+            setSelectedPhase(null);
+            setViewMode(mode);
+          }} />
         </div>
       </div>
 
-      {!hasMatchingFolders ? (
+      {showPhaseCards ? (
+        <div className="mobile-project-phase-cards">
+          <button type="button" onClick={() => {
+            setConceptExpanded(true);
+            setSelectedPhase('concept');
+          }}>
+            <img src="/assets/projects/concept_design.png" alt="" />
+            <strong>Concept Design</strong>
+            <span>{totalConceptDrawings} Drawings</span>
+          </button>
+          <button type="button" onClick={() => {
+            setConstructionExpanded(true);
+            setSelectedPhase('construction');
+          }}>
+            <img src="/assets/projects/construction_design.png" alt="" />
+            <strong>Construction Design</strong>
+            <span>{totalConstructionDrawings} Drawings</span>
+          </button>
+          {OTHER_FOLDERS.map((folder) => (
+            <button type="button" key={folder.categoryCode} onClick={() => onSelectCategory('other', folder.name)}>
+              <FolderKanban size={20} aria-hidden="true" />
+              <strong>{folder.name}</strong>
+              <span>{getCountForFolder(folder)} Drawings</span>
+            </button>
+          ))}
+        </div>
+      ) : !hasMatchingFolders ? (
         <div style={{ textAlign: 'center', padding: '56px 20px', color: '#686869' }}>
           <FolderKanban size={40} color="#BF935A" style={{ margin: '0 auto 12px auto', opacity: 0.7 }} />
           <h4 style={{ margin: '0 0 6px 0', fontSize: '16px', fontWeight: 700, color: '#0C0C0D' }}>

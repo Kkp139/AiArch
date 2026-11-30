@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   ChevronLeft,
+  ChevronDown,
   TrendingUp,
   CheckCircle2,
   FolderKanban,
@@ -57,11 +58,17 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
   onBack,
 }) => {
   const [activeCode, setActiveCode] = useState(
-    selectedProjectCode || projects[0]?.projectCode || ''
+    (selectedProjectCode !== 'ALL' && selectedProjectCode) || projects[0]?.projectCode || ''
   );
   const [report, setReport] = useState<ProgressReportData | null>(null);
   const [loading, setLoading] = useState(false);
-  const [phaseFilter, setPhaseFilter] = useState<'ALL' | 'CONCEPT' | 'CONSTRUCTION' | 'OTHER'>('ALL');
+  const [showCategories, setShowCategories] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const categoriesButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (showCategories) headingRef.current?.focus();
+  }, [showCategories]);
 
   useEffect(() => {
     if (selectedProjectCode && selectedProjectCode !== 'ALL') {
@@ -71,9 +78,10 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
     }
   }, [selectedProjectCode, projects, activeCode]);
 
-  const loadReport = useCallback(async () => {
-    if (!activeCode || userRole === 'STAFF') {
+  const loadReport = useCallback(async (signal: AbortSignal) => {
+    if (!activeCode || activeCode === 'ALL' || userRole === 'STAFF') {
       setReport(null);
+      setLoading(false);
       return;
     }
     setLoading(true);
@@ -81,10 +89,11 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
       const res = await fetch(
         `/api/vault/projects/${encodeURIComponent(activeCode)}/documents`,
-        { headers }
+        { headers, signal }
       );
       if (res.ok) {
         const vault = await res.json();
+        if (signal.aborted) return;
         const folders: any[] = vault.folders || [];
         const categories: ProgressCategoryItem[] = folders.map((f: any) => {
           const fileCount =
@@ -152,17 +161,19 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
           categories,
         });
       } else {
-        setReport(null);
+        if (!signal.aborted) setReport(null);
       }
     } catch {
-      setReport(null);
+      if (!signal.aborted) setReport(null);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [activeCode, userRole, authHeaders, getAuthHeaders, projects]);
 
   useEffect(() => {
-    loadReport();
+    const controller = new AbortController();
+    void loadReport(controller.signal);
+    return () => controller.abort();
   }, [loadReport]);
 
   // Strict RBAC: Staff blocked from Progress Reports
@@ -196,37 +207,53 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset = ringCircumference - (pct / 100) * ringCircumference;
 
-  const categories = (report?.categories || []).filter((c) =>
-    phaseFilter === 'ALL' ? true : c.phaseGroup === phaseFilter
-  );
+  const currentReport = report?.projectCode === activeCode ? report : null;
+  const phaseGroups = [
+    { id: 'CONCEPT', label: 'Concept Design' },
+    { id: 'CONSTRUCTION', label: 'Construction Design' },
+    { id: 'OTHER', label: '03_OTHER' },
+  ] as const;
 
   return (
-    <div style={{ flex: 1, paddingBottom: '120px', boxSizing: 'border-box', overflowX: 'hidden' }}>
+    <div className={showCategories ? 'mobile-progress-report' : 'mobile-progress-report mobile-progress-overview'}>
       <div className="figma-subpage-header">
         <div className="figma-breadcrumbs">
           <span className="figma-breadcrumb-link" onClick={onBack}>
             Home
           </span>
           <span className="figma-breadcrumb-sep">&gt;</span>
-          <span className="active">Progress Report</span>
+          <span className="active">{showCategories ? 'Categories' : 'Progress Report'}</span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-          <button type="button" className="figma-back-btn" onClick={onBack}>
+          <button
+            type="button"
+            className="figma-back-btn"
+            aria-label={showCategories ? 'Back to progress report' : 'Back to dashboard'}
+            onClick={() => {
+              if (showCategories) {
+                setShowCategories(false);
+                requestAnimationFrame(() => categoriesButtonRef.current?.focus());
+              } else {
+                onBack();
+              }
+            }}
+          >
             <ChevronLeft size={24} />
           </button>
           <div>
-            <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0, color: '#0C0C0D' }}>
-              Project Progress
+            <h2 ref={headingRef} tabIndex={-1} style={{ fontSize: '20px', fontWeight: 800, margin: 0, color: '#0C0C0D' }}>
+              {showCategories ? 'Category Wise Progress' : 'Progress Report'}
             </h2>
             <div style={{ fontSize: '12px', color: '#686869' }}>
-              16-Folder Deliverable Tracking
+              {showCategories ? currentReport?.projectName : '16-Folder Deliverable Tracking'}
             </div>
           </div>
         </div>
 
-        {projects.length > 0 && (
+        {!showCategories && projects.length > 0 && (
           <select
+            aria-label="Project"
             value={activeCode}
             onChange={(e) => {
               setActiveCode(e.target.value);
@@ -254,13 +281,13 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
         )}
       </div>
 
-      <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      <div className="mobile-progress-content">
         {loading ? (
           <div style={{ textAlign: 'center', padding: '56px 20px', color: '#686869' }}>
             <Loader2 size={28} color="#352618" className="animate-spin" style={{ margin: '0 auto 10px' }} />
             <div style={{ fontSize: '13px' }}>Calculating folder completion...</div>
           </div>
-        ) : !report ? (
+        ) : !currentReport ? (
           <div
             style={{
               background: '#FFFFFF',
@@ -277,6 +304,81 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
               Select an active project to inspect its 16-folder progress report.
             </p>
           </div>
+        ) : showCategories ? (
+          <>
+            {phaseGroups.map((phase) => {
+              const folders = currentReport.categories.filter((category) => category.phaseGroup === phase.id);
+              return (
+                <details key={phase.id} className="mobile-progress-group" open>
+                  <summary>
+                    {phase.label} ({folders.length})
+                    <ChevronDown size={16} aria-hidden="true" />
+                  </summary>
+                  <div className="mobile-progress-folders">
+                    {folders.length === 0 && <p>No categories in this phase.</p>}
+                    {folders.map((cat) => (
+                      <div
+                        key={cat.categoryCode}
+                        style={{
+                          background: '#FFFFFF',
+                          borderRadius: '14px',
+                          padding: '12px 14px',
+                          border: '1px solid rgba(0,0,0,0.04)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                          <div
+                            style={{
+                              width: '32px',
+                              height: '32px',
+                              borderRadius: '9px',
+                              background: cat.isPopulated ? '#ECFDF3' : '#F2F4F7',
+                              color: cat.isPopulated ? '#027A48' : '#979798',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {cat.isPopulated ? <CheckCircle2 size={16} /> : <FolderKanban size={16} />}
+                          </div>
+                          <div style={{ minWidth: 0 }}>
+                            <div
+                              style={{
+                                fontSize: '13px',
+                                fontWeight: 700,
+                                color: '#0C0C0D',
+                                wordBreak: 'break-word',
+                              }}
+                            >
+                              {cat.folderName}
+                            </div>
+                            <div style={{ fontSize: '11px', color: cat.isPopulated ? '#027A48' : '#8A622F' }}>{cat.isPopulated ? 'Completed' : 'Pending'}</div>
+                          </div>
+                        </div>
+
+                        <span
+                          style={{
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            color: cat.isPopulated ? '#027A48' : '#686869',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {cat.fileCount} {cat.fileCount === 1 ? 'file' : 'files'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              );
+            })}
+            <p className="mobile-progress-note">Completion reflects document availability.</p>
+          </>
         ) : (
           <>
             {/* Figma 756:10763 Overview Ring & Phase Cards */}
@@ -327,13 +429,13 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
 
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: '11px', fontWeight: 700, color: '#BF935A', wordBreak: 'break-word' }}>
-                  {report.projectCode}
+                  {currentReport.projectCode}
                 </div>
                 <h3 style={{ margin: '2px 0 6px', fontSize: '17px', fontWeight: 800, color: '#0C0C0D', wordBreak: 'break-word' }}>
-                  {report.projectName}
+                  {currentReport.projectName}
                 </h3>
                 <div style={{ fontSize: '13px', color: '#4A4A4C' }}>
-                  <strong>{report.populatedFolders}</strong> of <strong>16</strong> standard folders
+                  <strong>{currentReport.populatedFolders}</strong> of <strong>16</strong> standard folders
                   populated
                 </div>
               </div>
@@ -355,19 +457,19 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
                 {
                   label: 'Concept Phase',
                   icon: Compass,
-                  data: report.phases.concept,
+                  data: currentReport.phases.concept,
                   color: '#BF935A',
                 },
                 {
                   label: 'Construction Phase',
                   icon: HardHat,
-                  data: report.phases.construction,
+                  data: currentReport.phases.construction,
                   color: '#352618',
                 },
                 {
                   label: '03_OTHER',
                   icon: FolderArchive,
-                  data: report.phases.other,
+                  data: currentReport.phases.other,
                   color: '#027A48',
                 },
               ].map((phase) => {
@@ -422,102 +524,17 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
               })}
             </div>
 
-            {/* Figma 756:10580 Category-Wise Breakdown */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', background: '#F5F5F7', padding: '4px', borderRadius: '12px' }}>
-              {[
-                { id: 'ALL', label: `All (${report.totalFolders || 16})` },
-                { id: 'CONCEPT', label: 'Concept' },
-                { id: 'CONSTRUCTION', label: 'Construction' },
-                { id: 'OTHER', label: 'Other' },
-              ].map((tab) => {
-                const active = phaseFilter === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setPhaseFilter(tab.id as any)}
-                    style={{
-                      flex: '1 1 auto',
-                      minWidth: 0,
-                      padding: '7px 6px',
-                      borderRadius: '9px',
-                      border: 'none',
-                      background: active ? '#352618' : 'transparent',
-                      color: active ? '#FFFFFF' : '#4A4A4C',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      whiteSpace: 'nowrap',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {categories.map((cat) => (
-                <div
-                  key={cat.categoryCode}
-                  style={{
-                    background: '#FFFFFF',
-                    borderRadius: '14px',
-                    padding: '12px 14px',
-                    border: '1px solid rgba(0,0,0,0.04)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '10px',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                    <div
-                      style={{
-                        width: '32px',
-                        height: '32px',
-                        borderRadius: '9px',
-                        background: cat.isPopulated ? '#ECFDF3' : '#F2F4F7',
-                        color: cat.isPopulated ? '#027A48' : '#979798',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                      }}
-                    >
-                      {cat.isPopulated ? <CheckCircle2 size={16} /> : <FolderKanban size={16} />}
-                    </div>
-                    <div style={{ minWidth: 0 }}>
-                      <div
-                        style={{
-                          fontSize: '13px',
-                          fontWeight: 700,
-                          color: '#0C0C0D',
-                          wordBreak: 'break-word',
-                        }}
-                      >
-                        {cat.folderName}
-                      </div>
-                      <div style={{ fontSize: '11px', color: '#686869' }}>{cat.phaseGroup}</div>
-                    </div>
-                  </div>
-
-                  <span
-                    style={{
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      color: cat.isPopulated ? '#027A48' : '#686869',
-                      flexShrink: 0,
-                    }}
-                  >
-                    {cat.fileCount} {cat.fileCount === 1 ? 'file' : 'files'}
-                  </span>
-                </div>
-              ))}
-            </div>
+            <p className="mobile-progress-note">A folder with at least one file counts as complete.</p>
           </>
         )}
       </div>
+      {!showCategories && !loading && currentReport && (
+        <div className="mobile-progress-action">
+          <button ref={categoriesButtonRef} type="button" className="figma-btn-gold" onClick={() => setShowCategories(true)}>
+            View all categories
+          </button>
+        </div>
+      )}
     </div>
   );
 };

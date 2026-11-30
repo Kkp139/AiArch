@@ -1141,14 +1141,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
           </div>
         </div>
       ) : (
-        <div
-          className="desk-payments-cards-grid"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))',
-            gap: 20,
-          }}
-        >
+        <div className="desk-payments-cards-grid">
           {filteredPayments.map((p) => (
             <div
               key={p.id}
@@ -1213,7 +1206,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
                   gap: 12,
                   fontSize: 13,
                   color: '#686869',
@@ -1229,7 +1222,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
                 </span>
               </div>
 
-              <div style={{ display: 'flex', gap: 8, paddingTop: 2 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, paddingTop: 2 }}>
                 <button
                   type="button"
                   className="desk-btn desk-btn-sm desk-btn-secondary"

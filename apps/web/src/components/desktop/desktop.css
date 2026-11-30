@@ -1592,8 +1592,8 @@
 
 .desk-payments-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(320px, calc((100% - 60px) / 4))), 1fr));
+  gap: 20px;
 }
 
 .desk-payment-card {
@@ -3943,15 +3943,15 @@
 /* Figma Projects Directory & Phase Overview (850:16318) */
 .desk-projects-directory-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(235px, calc((100% - 60px) / 4))), 1fr));
+  gap: 20px;
 }
 
 .desk-project-dir-card {
   background: var(--desk-surface, #ffffff);
   border: 1px solid var(--desk-border, #e6e6eb);
-  border-radius: 16px;
-  padding: 20px;
+  border-radius: 12px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -4020,7 +4020,7 @@
 .desk-project-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--brand-gold, #bf935a);
+  background: #695132;
   transition: width 0.25s ease;
 }
 
@@ -4067,8 +4067,8 @@
 .desk-phase-visual-card {
   background: var(--desk-surface, #ffffff);
   border: 1px solid var(--desk-border, #e6e6eb);
-  border-radius: 18px;
-  padding: 20px;
+  border-radius: 16px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -4082,19 +4082,89 @@
   box-shadow: 0 12px 28px rgba(12, 12, 13, 0.08);
 }
 
-.desk-phase-visual-top {
+.desk-project-phase-list {
+  align-self: start;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--desk-white);
+}
+
+.desk-project-phase-list summary {
+  padding: 6px 0 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.desk-project-phase-list button {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: #f0f0f0;
+  color: var(--desk-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.desk-project-phase-list button span {
+  flex: 1;
 }
 
 .desk-phase-image-wrap {
+  position: relative;
   width: 100%;
-  height: 220px;
-  border-radius: 12px;
+  aspect-ratio: 2.17;
+  border-radius: 8px;
   overflow: hidden;
   background: #f4f4f6;
+}
+
+.desk-phase-image-wrap .desk-folder-phase-badge {
+  position: absolute;
+  inset: 12px 12px auto auto;
+}
+
+.desk-project-drawing-list {
+  overflow: hidden;
+  background: var(--desk-white);
+  border-radius: 16px;
+}
+
+.desk-project-drawing-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 20px 24px;
+  border: 0;
+  background: transparent;
+  color: var(--desk-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.desk-project-drawing-row + .desk-project-drawing-row {
+  border-top: 1px solid var(--desk-border-subtle);
+}
+
+.desk-project-drawing-row:hover {
+  background: #faf8f5;
+}
+
+.desk-project-drawing-label {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.desk-project-drawing-label small {
+  color: var(--desk-text-muted);
 }
 
 .desk-phase-image-wrap img {

@@ -57,7 +57,7 @@ export const SignInForm: React.FC<SignInFormProps> = ({
   };
 
   return (
-    <div className="form-body-wrapper">
+    <div className="form-body-wrapper auth-sign-in">
       <h2 className="form-heading">Sign In to Your Workspace</h2>
       <p className="form-description">
         Access your projects and collaborate with your team.

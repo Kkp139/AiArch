@@ -8,7 +8,7 @@ describe('Task 4: Desktop Projects & 16-Folder Vault', () => {
   it('renders all 16 canonical folders in high-density grid by default', () => {
     render(<DesktopProjectsView userRole="ADMIN" />);
 
-    expect(screen.getByText('Courtyard Villa Luxury Residence')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Courtyard Villa Luxury Residence' })).toBeInTheDocument();
     expect(screen.getByTestId('folder-grid')).toBeInTheDocument();
 
     // Check all 16 folders count

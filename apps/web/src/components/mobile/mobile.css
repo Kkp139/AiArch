@@ -437,6 +437,79 @@
   margin-bottom: 8px;
 }
 
+.mobile-progress-report {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mobile-progress-overview {
+  padding-bottom: 64px;
+}
+
+.mobile-progress-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 20px;
+}
+
+.mobile-progress-group summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.mobile-progress-group summary::-webkit-details-marker {
+  display: none;
+}
+
+.mobile-progress-group[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.mobile-progress-folders {
+  display: grid;
+  gap: 2px;
+  padding: 8px;
+  background: #fff;
+  border-radius: 16px;
+}
+
+.mobile-progress-note,
+.mobile-progress-folders > p {
+  margin: 0;
+  color: #686869;
+  font-size: 12px;
+}
+
+.mobile-progress-action {
+  position: fixed;
+  z-index: 5;
+  bottom: calc(85px + env(safe-area-inset-bottom, 0px));
+  inset-inline: 0;
+  max-width: 896px;
+  margin-inline: auto;
+  padding: 8px 20px;
+  background: var(--figma-bg-mobile);
+}
+
+.mobile-progress-action .figma-btn-gold {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  border-radius: 8px;
+  font-size: 15px;
+}
+
 .figma-back-btn {
   display: flex;
   align-items: center;
@@ -584,6 +657,123 @@
   grid-template-columns: repeat(3, 1fr);
   gap: 12px;
   padding: 0 20px 120px 20px;
+}
+
+.mobile-project-tiles {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding-bottom: 0;
+}
+
+.mobile-project-tiles .figma-project-grid-card {
+  min-width: 0;
+  min-height: 102px;
+  padding: 12px 8px;
+  gap: 10px;
+  border: 0;
+  box-shadow: none;
+  color: var(--figma-text-900);
+}
+
+.mobile-project-tiles .figma-project-title {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.mobile-project-list .figma-project-list-row {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  box-shadow: none;
+  text-align: left;
+}
+
+.mobile-project-list-heading,
+.mobile-project-list-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mobile-project-list-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 48px;
+  height: 48px;
+  border-radius: 10px;
+  background: #ebdecc;
+  color: #695132;
+}
+
+.mobile-project-list-name {
+  min-width: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--figma-text-900);
+  overflow-wrap: anywhere;
+}
+
+.mobile-project-list-progress {
+  justify-content: space-between;
+  color: #695132;
+  font-size: 14px;
+}
+
+.mobile-project-list-track {
+  height: 5px;
+  border-radius: 4px;
+  background: #f5efe8;
+  overflow: hidden;
+}
+
+.mobile-project-list-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #695132;
+}
+
+.mobile-project-phase-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding-inline: 20px;
+}
+
+.mobile-project-phase-cards button {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 8px 14px;
+  border: 0;
+  border-radius: 16px;
+  background: #fff;
+  color: var(--figma-text-900);
+  cursor: pointer;
+}
+
+.mobile-project-phase-cards img {
+  width: 100%;
+  aspect-ratio: 1.5;
+  object-fit: cover;
+  border-radius: 8px;
+  margin-bottom: 6px;
+}
+
+.mobile-project-phase-cards strong,
+.mobile-project-phase-cards span {
+  font-size: 12px;
+}
+
+.mobile-project-phase-cards span {
+  color: #686869;
 }
 
 .figma-project-grid-card {
