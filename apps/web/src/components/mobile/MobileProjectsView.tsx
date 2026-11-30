@@ -22,16 +22,16 @@ export interface MobileProjectsViewProps {
 function getStatusBadgeStyle(status?: string): { bg: string; color: string; label: string } {
   switch ((status || '').toUpperCase()) {
     case 'COMPLETED':
-      return { bg: '#ECFDF3', color: '#027A48', label: 'Completed' };
+      return { bg: 'rgba(40, 199, 111, 0.16)', color: '#28C76F', label: 'Completed' };
     case 'ON_HOLD':
-      return { bg: '#FFFAEB', color: '#B54708', label: 'On Hold' };
+      return { bg: 'rgba(255, 159, 67, 0.16)', color: '#FF9F43', label: 'On Hold' };
     case 'DRAFT':
       return { bg: '#F2F4F7', color: '#475467', label: 'Draft' };
     case 'INACTIVE':
       return { bg: '#F2F4F7', color: '#475467', label: 'Inactive' };
     case 'ACTIVE':
     default:
-      return { bg: '#ECFDF3', color: '#027A48', label: 'Active' };
+      return { bg: 'rgba(40, 199, 111, 0.16)', color: '#28C76F', label: 'Active' };
   }
 }
 
@@ -129,18 +129,18 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
-                backgroundColor: '#352618',
+                backgroundColor: '#BF935A',
                 color: '#FFFFFF',
                 border: 'none',
-                borderRadius: '10px',
-                padding: '8px 14px',
-                fontSize: '12px',
-                fontWeight: 700,
+                borderRadius: '8px',
+                padding: '7px 14px',
+                fontSize: '13px',
+                fontWeight: 600,
                 cursor: 'pointer',
               }}
             >
               <Plus size={14} strokeWidth={2.5} />
-              <span>New</span>
+              <span>Create project</span>
             </button>
           )}
         </div>
@@ -194,13 +194,13 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
               onClick={handleCreate}
               style={{
                 marginTop: '14px',
-                backgroundColor: '#352618',
+                backgroundColor: '#BF935A',
                 color: '#FFFFFF',
                 border: 'none',
-                borderRadius: '10px',
+                borderRadius: '8px',
                 padding: '10px 16px',
                 fontSize: '13px',
-                fontWeight: 700,
+                fontWeight: 600,
                 cursor: 'pointer',
               }}
             >
@@ -306,62 +306,77 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
                 key={proj.id}
                 className="figma-project-list-row"
                 onClick={() => handleSelect(proj)}
-                style={
-                  selectedProjectCode === proj.projectCode
-                    ? { borderColor: '#352618' }
-                    : undefined
-                }
+                style={{
+                  flexDirection: 'column',
+                  alignItems: 'stretch',
+                  gap: '14px',
+                  ...(selectedProjectCode === proj.projectCode
+                    ? { borderColor: '#BF935A' }
+                    : {}),
+                }}
               >
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      marginBottom: '3px',
-                    }}
-                  >
-                    <span style={{ fontSize: '11px', fontWeight: 700, color: '#BF935A' }}>
-                      {proj.projectCode}
-                    </span>
-                    <span
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: 0 }}>
+                    <div
                       style={{
-                        fontSize: '10px',
-                        fontWeight: 700,
-                        color: badge.color,
-                        background: badge.bg,
-                        padding: '1px 6px',
-                        borderRadius: '5px',
+                        width: '48px',
+                        height: '48px',
+                        borderRadius: '10px',
+                        backgroundColor: '#EBDECC',
+                        color: '#695132',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
                       }}
                     >
-                      {badge.label}
-                    </span>
+                      <FolderKanban size={22} />
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontSize: '16px',
+                          fontWeight: 600,
+                          color: '#1D1D1F',
+                          marginBottom: '2px',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {proj.name}
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#686869', wordBreak: 'break-word' }}>
+                        {proj.projectCode}
+                        {proj.category ? ` · ${proj.category}` : ''}
+                        {proj.siteLocation ? ` · ${proj.siteLocation}` : ''}
+                      </div>
+                    </div>
                   </div>
 
-                  <div
+                  <span
                     style={{
-                      fontSize: '15px',
-                      fontWeight: 700,
-                      color: '#0C0C0D',
-                      marginBottom: '2px',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      color: badge.color,
+                      background: badge.bg,
+                      padding: '4px 10px',
+                      borderRadius: '8px',
+                      flexShrink: 0,
                     }}
                   >
-                    {proj.name}
-                  </div>
-
-                  <div style={{ fontSize: '12px', color: '#686869', wordBreak: 'break-word' }}>
-                    {proj.category || 'Architecture'}
-                    {proj.siteLocation ? ` • ${proj.siteLocation}` : ''}
-                    {` • ${proj.documentCount ?? 0} files (${proj.populatedFolders ?? 0}/16)`}
-                  </div>
+                    {badge.label}
+                  </span>
                 </div>
 
-                <div style={{ textAlign: 'right', marginLeft: '12px', flexShrink: 0 }}>
-                  <div style={{ fontSize: '14px', fontWeight: 800, color: '#352618' }}>{pct}%</div>
-                  <div style={{ fontSize: '10px', color: '#686869' }}>progress</div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px', color: '#695132' }}>
+                    <span>Project progress</span>
+                    <span style={{ fontWeight: 600 }}>{pct}%</span>
+                  </div>
+                  <div style={{ height: '5px', borderRadius: '4px', backgroundColor: '#F9F4EF', overflow: 'hidden' }}>
+                    <div style={{ width: `${Math.min(100, Math.max(0, pct))}%`, height: '100%', backgroundColor: '#695132', borderRadius: '4px' }} />
+                  </div>
                 </div>
               </div>
             );

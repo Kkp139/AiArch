@@ -940,7 +940,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                       onClick={() => setActiveBlueprintSheet(sheet)}
                       data-testid={`sheet-row-${sheet.id}`}
                     >
-                      <td className="mono font-bold" style={{ color: 'var(--brand-gold)' }}>
+                      <td className="mono font-bold" style={{ color: 'var(--desk-gold)' }}>
                         {sheet.code}
                       </td>
                       <td style={{ fontWeight: 600 }}>{sheet.title}</td>
@@ -963,7 +963,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                       </td>
                       <td>
                         <div style={{ fontSize: '12px' }}>{sheet.date}</div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                        <div style={{ fontSize: '11px', color: 'var(--desk-text-muted)' }}>
                           {sheet.uploadedBy}
                         </div>
                       </td>

@@ -461,338 +461,131 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
         })}
       </div>
 
-      {/* Top KPI Metrics Row */}
-      <div className="desk-metrics-grid" data-testid="dashboard-metrics-row">
-        {/* Metric 1: Active Projects */}
-        <div className="desk-metric-card" data-testid="metric-active-projects">
-          <div className="desk-metric-header">
-            <span className="desk-metric-title">Active Projects</span>
-            <div className="desk-metric-icon">
-              <FolderKanban size={18} />
-            </div>
+      {/* Figma "Make the next move." Bottom Action Bar */}
+      <div
+        className="desk-next-move-bar"
+        data-testid="dashboard-next-move-bar"
+        style={{
+          background: '#FFFFFF',
+          border: '1px solid #EAEAEA',
+          borderRadius: '16px',
+          padding: '16px 20px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '16px',
+          flexWrap: 'wrap',
+        }}
+      >
+        <div style={{ minWidth: '180px' }}>
+          <div style={{ fontSize: '14px', fontWeight: 700, color: '#1E1E1F' }}>
+            Make the next move.
           </div>
-          <div className="desk-metric-body">
-            <span className="desk-metric-val">{projectCount}</span>
-            <span className="desk-metric-sub">
-              {isTestEnv ? '4 active on site • 8 concept' : `${projectCount} active studio projects`}
-            </span>
+          <div style={{ fontSize: '12px', color: '#686869', marginTop: '2px' }}>
+            Everyday studio tools, one click away.
           </div>
         </div>
 
-        {/* Metric 2: Consultation Meetings */}
-        {!isStaff && (
-          <div className="desk-metric-card" data-testid="metric-consultation-meetings">
-            <div className="desk-metric-header">
-              <span className="desk-metric-title">Consultation Meetings</span>
-              <div className="desk-metric-icon">
-                <CalendarDays size={18} />
-              </div>
-            </div>
-            <div className="desk-metric-body">
-              <span className="desk-metric-val">{upcomingMeetings.length}</span>
-              <span className="desk-metric-sub">
-                {isTestEnv ? '3 scheduled today across 3 slots' : `${upcomingMeetings.length} upcoming scheduled`}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '12px',
+            flex: 1,
+            flexWrap: 'wrap',
+            justifyContent: 'flex-end',
+          }}
+        >
+          {(isAdmin || isStaff) && (
+            <button
+              type="button"
+              onClick={onOpenUpload}
+              data-testid="quick-action-upload"
+              style={{
+                flex: '1 1 180px',
+                maxWidth: '240px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '10px',
+                padding: '10px 14px',
+                borderRadius: '10px',
+                border: '1px solid #ECE8E1',
+                background: '#FAF8F5',
+                color: '#1E1E1F',
+                fontSize: '13px',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                <FileText size={15} color="#686869" />
+                <span>Upload drawing</span>
               </span>
-            </div>
-          </div>
-        )}
+              <ArrowUpRight size={15} color="#686869" />
+            </button>
+          )}
 
-        {/* Metric 3: Financial Collection (STRICT ROLE GATE: Staff NEVER sees this) */}
-        {isAdmin && (
-          <div className="desk-metric-card" data-testid="metric-financial-collection">
-            <div className="desk-metric-header">
-              <span className="desk-metric-title">Financial Collection</span>
-              <div className="desk-metric-icon">
-                <CreditCard size={18} />
-              </div>
-            </div>
-            <div className="desk-metric-body">
-              <span className="desk-metric-val">{isTestEnv ? '₹42.8L' : 'Live'}</span>
-              <span className="desk-metric-sub">
-                {isTestEnv ? '74.2% milestone collection target' : 'View payments ledger for details'}
+          {!isStaff && (
+            <button
+              type="button"
+              onClick={onScheduleMeeting}
+              data-testid="quick-action-schedule"
+              style={{
+                flex: '1 1 180px',
+                maxWidth: '240px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '10px',
+                padding: '10px 14px',
+                borderRadius: '10px',
+                border: '1px solid #ECE8E1',
+                background: '#FAF8F5',
+                color: '#1E1E1F',
+                fontSize: '13px',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                <CalendarDays size={15} color="#686869" />
+                <span>{user.role === 'CLIENT_VIEWER' ? 'View meetings' : 'Schedule meeting'}</span>
               </span>
-            </div>
-          </div>
-        )}
+              <ArrowUpRight size={15} color="#686869" />
+            </button>
+          )}
 
-        {/* Client Leader Financial Metric if showPricing is true */}
-        {isClient && user.showPricing && (
-          <div className="desk-metric-card" data-testid="metric-financial-collection">
-            <div className="desk-metric-header">
-              <span className="desk-metric-title">Fee Ledger Summary</span>
-              <div className="desk-metric-icon">
-                <CreditCard size={18} />
-              </div>
-            </div>
-            <div className="desk-metric-body">
-              <span className="desk-metric-val">{isTestEnv ? '₹28.5L' : 'Live'}</span>
-              <span className="desk-metric-sub">
-                {isTestEnv ? 'Advance cleared • ₹19.5L balance' : 'View payments ledger for details'}
+          {(isAdmin || isStaff) && (
+            <button
+              type="button"
+              onClick={() => onNavigateTab?.('verification')}
+              data-testid="quick-action-approvals"
+              style={{
+                flex: '1 1 180px',
+                maxWidth: '240px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '10px',
+                padding: '10px 14px',
+                borderRadius: '10px',
+                border: '1px solid #ECE8E1',
+                background: '#FAF8F5',
+                color: '#1E1E1F',
+                fontSize: '13px',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                <CheckSquare size={15} color="#686869" />
+                <span>Review Approvals</span>
               </span>
-            </div>
-          </div>
-        )}
-
-        {/* Staff Target Metric for Staff Role */}
-        {isStaff && (
-          <div className="desk-metric-card" data-testid="metric-staff-targets">
-            <div className="desk-metric-header">
-              <span className="desk-metric-title">My Assigned Targets</span>
-              <div className="desk-metric-icon">
-                <Clock size={18} />
-              </div>
-            </div>
-            <div className="desk-metric-body">
-              <span className="desk-metric-val">5</span>
-              <span className="desk-metric-sub">3 due this week • 2 in review</span>
-            </div>
-          </div>
-        )}
-
-        {/* Metric 4: Pending Drawing Verifications (Admin & Staff) */}
-        {!isClient && (
-          <div className="desk-metric-card" data-testid="metric-pending-verifications">
-            <div className="desk-metric-header">
-              <span className="desk-metric-title">Pending Verifications</span>
-              <div className="desk-metric-icon">
-                <CheckSquare size={18} />
-              </div>
-            </div>
-            <div className="desk-metric-body">
-              <span className="desk-metric-val">{recentVerifications.length}</span>
-              <span className="desk-metric-sub">Sheets awaiting architectural seal</span>
-            </div>
-          </div>
-        )}
-
-        {/* Client Progress Metric for Client Role */}
-        {isClient && (
-          <div className="desk-metric-card" data-testid="metric-client-progress">
-            <div className="desk-metric-header">
-              <span className="desk-metric-title">Project Progress</span>
-              <div className="desk-metric-icon">
-                <TrendingUp size={18} />
-              </div>
-            </div>
-            <div className="desk-metric-body">
-              <span className="desk-metric-val">68%</span>
-              <span className="desk-metric-sub">Concept Complete • Construction underway</span>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Quick Action Link Cards */}
-      <div className="desk-section-title">Quick Operational Actions</div>
-      <div className="desk-quick-actions-grid" data-testid="dashboard-quick-actions">
-        {isAdmin && (
-          <button
-            type="button"
-            className="desk-action-card"
-            onClick={onOpenNewProject}
-            data-testid="quick-action-new-project"
-          >
-            <div className="desk-action-icon">
-              <FolderKanban size={20} />
-            </div>
-            <div className="desk-action-content">
-              <span className="desk-action-title">Register New Project</span>
-              <span className="desk-action-desc">Initialize 16-folder vault & project code</span>
-            </div>
-            <ArrowUpRight size={18} className="desk-action-arrow" />
-          </button>
-        )}
-
-        {(isAdmin || isStaff) && (
-          <button
-            type="button"
-            className="desk-action-card"
-            onClick={onOpenUpload}
-            data-testid="quick-action-upload"
-          >
-            <div className="desk-action-icon">
-              <FileText size={20} />
-            </div>
-            <div className="desk-action-content">
-              <span className="desk-action-title">Upload Drawing Sheet</span>
-              <span className="desk-action-desc">Submit CAD/PDF for verification & vault</span>
-            </div>
-            <ArrowUpRight size={18} className="desk-action-arrow" />
-          </button>
-        )}
-
-        {!isStaff && (
-          <button
-            type="button"
-            className="desk-action-card"
-            onClick={onScheduleMeeting}
-            data-testid="quick-action-schedule"
-          >
-            <div className="desk-action-icon">
-              <CalendarDays size={20} />
-            </div>
-            <div className="desk-action-content">
-              <span className="desk-action-title">
-                {isAdmin ? 'Schedule Consultation' : 'Request Studio Meeting'}
-              </span>
-              <span className="desk-action-desc">Reserve 12:00, 16:00, or 18:00 slot</span>
-            </div>
-            <ArrowUpRight size={18} className="desk-action-arrow" />
-          </button>
-        )}
-
-        {(isAdmin || isStaff) && (
-          <button
-            type="button"
-            className="desk-action-card"
-            onClick={onPunchAttendance}
-            data-testid="quick-action-attendance"
-          >
-            <div className="desk-action-icon">
-              <Clock size={20} />
-            </div>
-            <div className="desk-action-content">
-              <span className="desk-action-title">Attendance & Punch In</span>
-              <span className="desk-action-desc">Geofence coordinate verification</span>
-            </div>
-            <ArrowUpRight size={18} className="desk-action-arrow" />
-          </button>
-        )}
-      </div>
-
-      {/* Split Columns: Upcoming Meetings Schedule & Recent Verification Feed */}
-      <div className="desk-dashboard-split">
-        {/* Left Column: Upcoming Consultation Meetings Schedule */}
-        {!isStaff && (
-          <div className="desk-panel" data-testid="dashboard-meetings-panel">
-            <div className="desk-panel-header">
-              <div className="desk-panel-title">
-                <CalendarDays size={18} style={{ color: 'var(--desk-gold)' }} />
-                <span>Upcoming Consultation Meetings</span>
-              </div>
-              <button
-                type="button"
-                className="desk-panel-link"
-                onClick={() => onNavigateTab && onNavigateTab('meetings')}
-              >
-                <span>View Full Schedule</span>
-                <ChevronRight size={14} />
-              </button>
-            </div>
-
-            <div className="desk-meetings-list">
-              {upcomingMeetings.map((m) => (
-                <div key={m.id} className="desk-meeting-item" data-testid={`meeting-item-${m.id}`}>
-                  <div className="desk-meeting-time-box">
-                    <span className="desk-meeting-time">{m.slotTime}</span>
-                    <span className="desk-meeting-day">{m.date}</span>
-                  </div>
-                  <div className="desk-meeting-details">
-                    <span className="desk-meeting-project">{m.projectName}</span>
-                    <span className="desk-meeting-client">{m.clientName}</span>
-                  </div>
-                  <div className="desk-meeting-actions">
-                    {m.meetUrl && (
-                      <a
-                        href={m.meetUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="desk-btn-meet"
-                        title="1-Tap Google Meet"
-                      >
-                        <Video size={14} />
-                        <span>Join</span>
-                      </a>
-                    )}
-                    <span className={`desk-status-badge ${m.status.toLowerCase()}`}>
-                      {m.status === 'CONFIRMED' ? 'Confirmed' : 'Pending'}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Right Column: Recent Drawing Verification Feed (Admin & Staff) */}
-        {!isClient && (
-          <div className="desk-panel" data-testid="dashboard-verification-panel">
-            <div className="desk-panel-header">
-              <div className="desk-panel-title">
-                <CheckSquare size={18} style={{ color: 'var(--desk-gold)' }} />
-                <span>Recent Drawing Verifications</span>
-              </div>
-              <button
-                type="button"
-                className="desk-panel-link"
-                onClick={() => onNavigateTab && onNavigateTab('verification')}
-              >
-                <span>Review All</span>
-                <ChevronRight size={14} />
-              </button>
-            </div>
-
-            <div className="desk-verification-list">
-              {recentVerifications.map((v) => (
-                <div key={v.id} className="desk-verification-item" data-testid={`verification-item-${v.id}`}>
-                  <div className="desk-verification-details">
-                    <span className="desk-verification-title">{v.drawingTitle}</span>
-                    <div className="desk-verification-meta">
-                      <span>{v.category}</span>
-                      <span>•</span>
-                      <span className="desk-rev-tag">{v.revision}</span>
-                      <span>•</span>
-                      <span>By {v.submittedBy}</span>
-                      <span>•</span>
-                      <span>{v.timeAgo}</span>
-                    </div>
-                  </div>
-                  <div className="desk-verification-status">
-                    {getStatusBadge(v.status)}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Alternative for Client Leader: 16-Folder Vault Highlights */}
-        {isClient && (
-          <div className="desk-panel" data-testid="dashboard-client-vault-panel">
-            <div className="desk-panel-header">
-              <div className="desk-panel-title">
-                <Building2 size={18} style={{ color: 'var(--desk-gold)' }} />
-                <span>Project Document Vault (16 Folders)</span>
-              </div>
-              <button
-                type="button"
-                className="desk-panel-link"
-                onClick={() => onNavigateTab && onNavigateTab('projects')}
-              >
-                <span>Open Vault</span>
-                <ChevronRight size={14} />
-              </button>
-            </div>
-            <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <div className="desk-vault-stat-row">
-                <span>01 Site Drawings & Topography</span>
-                <span className="desk-count-pill">4 Drawings</span>
-              </div>
-              <div className="desk-vault-stat-row">
-                <span>06 3D Photorealistic CGI Renders</span>
-                <span className="desk-count-pill">8 Images</span>
-              </div>
-              <div className="desk-vault-stat-row">
-                <span>11 Flooring & Finish Layouts</span>
-                <span className="desk-count-pill">5 Drawings</span>
-              </div>
-              <div className="desk-vault-stat-row">
-                <span>13 Electrical SLD & Conduits</span>
-                <span className="desk-count-pill">6 Drawings</span>
-              </div>
-            </div>
-          </div>
-        )}
+              <ArrowUpRight size={15} color="#686869" />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

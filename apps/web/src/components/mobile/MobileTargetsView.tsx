@@ -334,13 +334,13 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
-                backgroundColor: '#352618',
+                backgroundColor: '#BF935A',
                 color: '#FFFFFF',
                 border: 'none',
-                borderRadius: '10px',
-                padding: '8px 12px',
+                borderRadius: '6px',
+                padding: '7px 14px',
                 fontSize: '12px',
-                fontWeight: 700,
+                fontWeight: 600,
                 cursor: 'pointer',
               }}
             >
@@ -356,9 +356,9 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
           placeholder="Search targets, staff, or projects..."
           style={{
             width: '100%',
-            padding: '9px 12px',
-            borderRadius: '10px',
-            border: '1px solid #E5E7EB',
+            padding: '9px 14px',
+            borderRadius: '24px',
+            border: '1px solid #E1E1E4',
             background: '#FFFFFF',
             fontSize: '13px',
             boxSizing: 'border-box',
@@ -366,7 +366,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
           }}
         />
 
-        <div style={{ display: 'flex', gap: '5px', overflowX: 'auto', scrollbarWidth: 'none' }}>
+        <div style={{ display: 'flex', gap: '4px', overflowX: 'auto', borderBottom: '1px solid #E8E8E9', scrollbarWidth: 'none' }}>
           {[
             { id: 'ALL', label: 'All' },
             { id: 'PENDING', label: 'Pending' },
@@ -382,13 +382,14 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
                 type="button"
                 onClick={() => setFilterTab(tab.id as any)}
                 style={{
-                  padding: '7px 11px',
-                  borderRadius: '10px',
-                  border: active ? 'none' : '1px solid #E5E7EB',
-                  background: active ? '#352618' : '#FFFFFF',
-                  color: active ? '#FFFFFF' : '#4A4A4C',
-                  fontSize: '11px',
-                  fontWeight: 700,
+                  padding: '8px 12px',
+                  borderRadius: '0',
+                  border: 'none',
+                  borderBottom: active ? '2px solid #BF935A' : '2px solid transparent',
+                  background: 'transparent',
+                  color: active ? '#BF935A' : '#686869',
+                  fontSize: '13px',
+                  fontWeight: active ? 600 : 400,
                   cursor: 'pointer',
                   flexShrink: 0,
                 }}

@@ -523,9 +523,12 @@ export function AnnouncementsPolicies({
         </div>
       )}
 
-      {/* Policies Summary Cards (matching Figma 934:50068) */}
+      {/* Policies Summary Cards (matching Figma 934:50068 - 3 cards) */}
       {activeSubTab === 'policies' && (
-        <div className="desk-metrics-row">
+        <div
+          className="desk-metrics-row"
+          style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}
+        >
           <div className="desk-metric-tile">
             <div className="desk-metric-tile-icon gold">
               <FileText size={18} />
@@ -537,23 +540,15 @@ export function AnnouncementsPolicies({
             </div>
           </div>
           <div className="desk-metric-tile">
-            <div className="desk-metric-tile-icon blue">
-              <Bell size={18} />
-            </div>
-            <div>
-              <div className="desk-metric-tile-label">Published</div>
-              <div className="desk-metric-tile-value">{metrics.activePolicies}</div>
-              <div className="desk-metric-tile-sub">Active studio policies</div>
-            </div>
-          </div>
-          <div className="desk-metric-tile">
             <div className="desk-metric-tile-icon green">
               <CheckCircle size={18} />
             </div>
             <div>
-              <div className="desk-metric-tile-label">Acknowledged</div>
-              <div className="desk-metric-tile-value">{metrics.acknowledged}</div>
-              <div className="desk-metric-tile-sub">Confirmed by your account</div>
+              <div className="desk-metric-tile-label">Published</div>
+              <div className="desk-metric-tile-value">{metrics.activePolicies}</div>
+              <div className="desk-metric-tile-sub">
+                {metrics.acknowledged} acknowledged by you
+              </div>
             </div>
           </div>
           <div className="desk-metric-tile">
@@ -561,12 +556,14 @@ export function AnnouncementsPolicies({
               <AlertCircle size={18} />
             </div>
             <div>
-              <div className="desk-metric-tile-label">Pending Acknowledgment</div>
-              <div className="desk-metric-tile-value">{metrics.pendingAck}</div>
+              <div className="desk-metric-tile-label">
+                {isAdmin ? 'Withdrawn' : 'Pending'}
+              </div>
+              <div className="desk-metric-tile-value">
+                {isAdmin ? metrics.withdrawnPolicies : metrics.pendingAck}
+              </div>
               <div className="desk-metric-tile-sub">
-                {isAdmin && metrics.withdrawnPolicies > 0
-                  ? `${metrics.withdrawnPolicies} withdrawn`
-                  : 'Awaiting read confirmation'}
+                {isAdmin ? 'Archived studio policies' : 'Awaiting read confirmation'}
               </div>
             </div>
           </div>
@@ -574,7 +571,16 @@ export function AnnouncementsPolicies({
       )}
 
       {/* Tabs + Filters Bar (Strictly separated: no Policies in Announcements, no Announcements in Policies) */}
-      <div className="desk-tabs-bar" style={{ flexWrap: 'wrap', gap: 12 }}>
+      <div
+        className="desk-tabs-bar"
+        style={{
+          flexWrap: 'wrap',
+          gap: 12,
+          borderBottom: '1px solid #E0EAF4',
+          paddingBottom: 12,
+          marginBottom: 20,
+        }}
+      >
         <div className="desk-tabs-group" style={{ flexWrap: 'wrap' }}>
           {activeSubTab === 'announcements' && (
             <div className="desk-pill-tabs">
@@ -605,7 +611,7 @@ export function AnnouncementsPolicies({
           )}
 
           {activeSubTab === 'policies' && (
-            <div className="desk-pill-tabs" style={{ marginLeft: 12 }}>
+            <div className="desk-pill-tabs">
               <button
                 type="button"
                 className={`desk-pill-tab ${policyStatusTab === 'ALL' ? 'active' : ''}`}

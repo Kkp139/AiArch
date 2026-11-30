@@ -1014,6 +1014,16 @@
   color: var(--desk-danger);
 }
 
+.desk-metric-tile-icon.amber {
+  background: var(--desk-warning-bg);
+  color: var(--desk-warning);
+}
+
+.desk-metric-tile-icon.gold {
+  background: var(--desk-gold-soft);
+  color: var(--desk-gold);
+}
+
 .desk-metric-tile-label {
   font-size: 12.5px;
   color: var(--desk-text-secondary);

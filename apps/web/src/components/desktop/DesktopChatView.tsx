@@ -263,11 +263,11 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
 
       {derivedThreads.length === 0 ? (
         <div className="desk-empty-card">
-          <MessageSquare size={28} style={{ color: 'var(--brand-gold)', marginBottom: 8 }} />
+          <MessageSquare size={28} style={{ color: 'var(--desk-gold)', marginBottom: 8 }} />
           <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>
             No active project threads yet
           </div>
-          <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
+          <p style={{ margin: 0, fontSize: 13, color: 'var(--desk-text-secondary)' }}>
             Once a project is created and assigned, its dedicated chat room appears here.
           </p>
         </div>
@@ -284,7 +284,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                     left: 10,
                     top: '50%',
                     transform: 'translateY(-50%)',
-                    color: 'var(--text-muted)',
+                    color: 'var(--desk-text-muted)',
                   }}
                 />
                 <input
@@ -325,7 +325,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                       style={{
                         fontWeight: 700,
                         fontSize: 14,
-                        color: 'var(--text-primary)',
+                        color: 'var(--desk-text-primary)',
                         marginTop: 6,
                         textAlign: 'left',
                       }}
@@ -336,7 +336,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                       <div
                         style={{
                           fontSize: 12,
-                          color: 'var(--text-muted)',
+                          color: 'var(--desk-text-muted)',
                           marginTop: 4,
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
@@ -362,7 +362,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                   <span className="desk-pill gold">{selectedCode}</span>
                   <strong>{activeThreadObj?.projectName ? `${activeThreadObj.projectName} (${selectedCode})` : selectedCode}</strong>
                 </div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                <div style={{ fontSize: 12, color: 'var(--desk-text-muted)', marginTop: 2 }}>
                   Signed in as {user.fullName}
                 </div>
               </div>
@@ -375,9 +375,9 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                 </div>
               ) : activeMessages.length === 0 ? (
                 <div className="desk-empty-card" style={{ border: 'none' }}>
-                  <MessageSquare size={24} style={{ color: 'var(--brand-gold)', marginBottom: 6 }} />
+                  <MessageSquare size={24} style={{ color: 'var(--desk-gold)', marginBottom: 6 }} />
                   <div style={{ fontWeight: 600 }}>No messages in {selectedCode} yet</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                  <div style={{ fontSize: 12, color: 'var(--desk-text-muted)', marginTop: 4 }}>
                     Start the discussion below or attach reference photos/drawings (up to 10 MB).
                   </div>
                 </div>
@@ -437,7 +437,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
               <div
                 style={{
                   padding: '8px 16px',
-                  borderTop: '1px solid var(--border-subtle)',
+                  borderTop: '1px solid var(--desk-border-subtle)',
                   background: 'var(--bg-canvas)',
                   display: 'flex',
                   justifyContent: 'space-between',

@@ -475,17 +475,17 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
-                backgroundColor: '#352618',
+                backgroundColor: '#BF935A',
                 color: '#FFFFFF',
                 border: 'none',
-                borderRadius: '10px',
-                padding: '8px 12px',
+                borderRadius: '6px',
+                padding: '7px 14px',
                 fontSize: '12px',
-                fontWeight: 700,
+                fontWeight: 600,
                 cursor: 'pointer',
               }}
             >
-              <Plus size={14} /> Record
+              <Plus size={14} /> Record Entry
             </button>
           )}
         </div>
@@ -544,12 +544,12 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
             aria-label="Search payments"
             style={{
               width: '100%',
-              padding: '9px 12px 9px 34px',
-              borderRadius: '10px',
-              border: '1px solid #E5E7EB',
+              padding: '9px 12px 9px 36px',
+              borderRadius: '24px',
+              border: '1px solid #E1E1E4',
               fontSize: '13px',
               background: '#FFFFFF',
-              color: '#0C0C0D',
+              color: '#1D1D1F',
               boxSizing: 'border-box',
             }}
           />
@@ -583,91 +583,95 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
         </div>
       )}
 
-      {/* Real Computed Summary Hero Card */}
-      <div style={{ padding: '14px 16px 6px 16px' }}>
+      {/* Project Fee Summary Card (Figma 378:3581) */}
+      <div style={{ padding: '12px 16px 6px 16px' }}>
         <div
           style={{
-            background: 'linear-gradient(135deg, #352618 0%, #523A24 100%)',
-            borderRadius: '20px',
-            padding: '18px',
-            color: '#FFFFFF',
-            boxShadow: '0 6px 18px rgba(53,38,24,0.18)',
+            background: '#FFFFFF',
+            borderRadius: '10px',
+            padding: '14px',
+            border: '1px solid #F1F1F3',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div>
-              <div style={{ fontSize: '11px', opacity: 0.78, fontWeight: 600 }}>TOTAL AGREED FEE</div>
-              <div style={{ fontSize: '24px', fontWeight: 800, marginTop: '2px' }}>
-                {formatInrCompact(totalAgreedFee)}
-              </div>
-              <div style={{ fontSize: '11px', opacity: 0.75, marginTop: '2px' }}>
-                {formatInrAmount(totalAgreedFee)}
-              </div>
+          <div>
+            <div style={{ fontSize: '13px', color: '#686869', fontWeight: 400 }}>Total Project Fees</div>
+            <div style={{ fontSize: '20px', fontWeight: 700, color: '#1D1D1F', marginTop: '2px' }}>
+              {formatInrCompact(totalAgreedFee)}
             </div>
-            <div style={{ textAlign: 'right' }}>
-              <span
-                style={{
-                  background: 'rgba(255,255,255,0.16)',
-                  padding: '4px 10px',
-                  borderRadius: '12px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                }}
-              >
-                {collectionPct}% Paid
-              </span>
+            <div style={{ fontSize: '11px', color: '#686869', marginTop: '1px' }}>
+              {formatInrAmount(totalAgreedFee)}
             </div>
           </div>
 
-          <div
-            style={{
-              height: '6px',
-              background: 'rgba(255,255,255,0.18)',
-              borderRadius: '99px',
-              margin: '14px 0',
-              overflow: 'hidden',
-            }}
-          >
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
             <div
               style={{
-                width: `${collectionPct}%`,
-                height: '100%',
-                background: '#BF935A',
-                borderRadius: '99px',
+                background: '#F9F4EF',
+                borderRadius: '12px',
+                padding: '12px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '4px',
               }}
-            />
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
-            <div>
-              <div style={{ fontSize: '10px', opacity: 0.72 }}>CONFIRMED PAID</div>
-              <div style={{ fontSize: '13px', fontWeight: 700, marginTop: '2px' }}>
+            >
+              <div style={{ fontSize: '11px', color: '#BF935A', fontWeight: 500 }}>Amount Paid</div>
+              <div style={{ fontSize: '16px', fontWeight: 600, color: '#1D1D1F' }}>
                 {formatInrCompact(confirmedPaid)}
               </div>
-            </div>
-            <div>
-              <div style={{ fontSize: '10px', opacity: 0.72 }}>PENDING</div>
-              <div style={{ fontSize: '13px', fontWeight: 700, marginTop: '2px', color: '#FDE68A' }}>
-                {formatInrCompact(pendingClearance)}
+              <div style={{ marginTop: '4px' }}>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    background: '#E9F3EC',
+                    color: '#217E38',
+                    padding: '2px 8px',
+                    borderRadius: '9999px',
+                    fontSize: '10px',
+                    fontWeight: 600,
+                  }}
+                >
+                  <span style={{ width: '4px', height: '4px', borderRadius: '50%', background: '#217E38' }} />
+                  {collectionPct}% Paid
+                </span>
               </div>
             </div>
-            <div>
-              <div style={{ fontSize: '10px', opacity: 0.72 }}>BALANCE DUE</div>
-              <div style={{ fontSize: '13px', fontWeight: 700, marginTop: '2px' }}>
+
+            <div
+              style={{
+                background: '#F9F4EF',
+                borderRadius: '12px',
+                padding: '12px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '4px',
+              }}
+            >
+              <div style={{ fontSize: '11px', color: '#BF935A', fontWeight: 500 }}>Remaining Amount</div>
+              <div style={{ fontSize: '16px', fontWeight: 600, color: '#1D1D1F' }}>
                 {formatInrCompact(balanceDue)}
+              </div>
+              <div style={{ fontSize: '10px', color: '#695132', fontWeight: 500, marginTop: '4px' }}>
+                {Math.max(0, 100 - collectionPct)}% Remaining
+                {pendingClearance > 0 ? ` · ${formatInrCompact(pendingClearance)} pending` : ''}
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Status Filter Tabs (Figma 385:6078) */}
+      {/* Status Filter Tabs (Figma 378:3925) */}
       <div
         style={{
           display: 'flex',
-          gap: '6px',
+          gap: '4px',
           overflowX: 'auto',
-          padding: '8px 16px 2px 16px',
+          padding: '6px 16px 0 16px',
+          borderBottom: '1px solid #E8E8E9',
           scrollbarWidth: 'none',
         }}
       >
@@ -686,13 +690,14 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
               type="button"
               onClick={() => setStatusTab(tab.key)}
               style={{
-                padding: '6px 12px',
-                borderRadius: '999px',
-                border: active ? 'none' : '1px solid #E5E7EB',
-                background: active ? '#352618' : '#FFFFFF',
-                color: active ? '#FFFFFF' : '#4A4A4C',
-                fontSize: '11px',
-                fontWeight: 700,
+                padding: '8px 12px',
+                borderRadius: '0',
+                border: 'none',
+                borderBottom: active ? '2px solid #BF935A' : '2px solid transparent',
+                background: 'transparent',
+                color: active ? '#BF935A' : '#686869',
+                fontSize: '13px',
+                fontWeight: active ? 600 : 400,
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
                 flexShrink: 0,
@@ -741,23 +746,33 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
                 key={payment.id}
                 style={{
                   background: '#FFFFFF',
-                  borderRadius: '16px',
-                  padding: '14px 16px',
-                  border: '1px solid rgba(0,0,0,0.04)',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
+                  borderRadius: '10px',
+                  padding: '12px 14px',
+                  border: '1px solid #F1F1F3',
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
                   <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: '11px', fontWeight: 700, color: '#BF935A', wordBreak: 'break-word' }}>
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        background: '#F9F4EF',
+                        color: '#695132',
+                        padding: '3px 8px',
+                        borderRadius: '4px',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        marginBottom: '4px',
+                      }}
+                    >
                       {payment.projectCode || activeProjectCode} • {payment.paymentMode}
-                    </div>
-                    <div style={{ fontSize: '15px', fontWeight: 700, color: '#0C0C0D', marginTop: '2px', wordBreak: 'break-word' }}>
+                    </span>
+                    <div style={{ fontSize: '15px', fontWeight: 600, color: '#1D1D1F', marginTop: '2px', wordBreak: 'break-word' }}>
                       {payment.milestoneTitle}
                     </div>
                   </div>
                   <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                    <div style={{ fontSize: '15px', fontWeight: 800, color: '#0C0C0D' }}>
+                    <div style={{ fontSize: '16px', fontWeight: 700, color: '#1D1D1F' }}>
                       {formatInrAmount(payment.amount)}
                     </div>
                     <span
@@ -765,13 +780,13 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '4px',
-                        fontSize: '10px',
-                        fontWeight: 700,
-                        padding: '2px 7px',
-                        borderRadius: '6px',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        padding: '3px 8px',
+                        borderRadius: '8px',
                         marginTop: '3px',
-                        background: isConfirmed ? '#ECFDF3' : isRevision ? '#FEF3F2' : '#FFFAEB',
-                        color: isConfirmed ? '#027A48' : isRevision ? '#B42318' : '#B54708',
+                        background: isConfirmed ? 'rgba(40, 199, 111, 0.16)' : isRevision ? 'rgba(234, 84, 85, 0.16)' : 'rgba(255, 159, 67, 0.16)',
+                        color: isConfirmed ? '#28C76F' : isRevision ? '#EA5455' : '#FF9F43',
                       }}
                     >
                       {isConfirmed ? (

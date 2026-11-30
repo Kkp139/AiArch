@@ -293,13 +293,13 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              backgroundColor: '#352618',
+              backgroundColor: '#BF935A',
               color: '#FFFFFF',
               border: 'none',
-              borderRadius: '10px',
-              padding: '8px 14px',
+              borderRadius: '6px',
+              padding: '7px 14px',
               fontSize: '12px',
-              fontWeight: 700,
+              fontWeight: 600,
               cursor: 'pointer',
             }}
           >
@@ -314,9 +314,9 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
           placeholder="Search reminders or project codes..."
           style={{
             width: '100%',
-            padding: '9px 12px',
-            borderRadius: '10px',
-            border: '1px solid #E5E7EB',
+            padding: '9px 14px',
+            borderRadius: '24px',
+            border: '1px solid #E1E1E4',
             background: '#FFFFFF',
             fontSize: '13px',
             boxSizing: 'border-box',
@@ -324,7 +324,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
           }}
         />
 
-        <div style={{ display: 'flex', gap: '8px', background: '#F5F5F7', padding: '4px', borderRadius: '12px' }}>
+        <div style={{ display: 'flex', gap: '4px', background: '#FFFFFF', padding: '4px', borderRadius: '100px', border: '1px solid #F1F1F3' }}>
           {[
             { id: 'UPCOMING', label: `Upcoming (${upcomingCount})` },
             { id: 'COMPLETED', label: `Completed (${completedCount})` },
@@ -338,12 +338,12 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
                 style={{
                   flex: 1,
                   padding: '8px 6px',
-                  borderRadius: '9px',
+                  borderRadius: '100px',
                   border: 'none',
-                  background: active ? '#352618' : 'transparent',
-                  color: active ? '#FFFFFF' : '#4A4A4C',
+                  background: active ? '#503E26' : 'transparent',
+                  color: active ? '#FFFFFF' : '#686869',
                   fontSize: '12px',
-                  fontWeight: 700,
+                  fontWeight: 600,
                   cursor: 'pointer',
                 }}
               >

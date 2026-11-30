@@ -552,13 +552,13 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              backgroundColor: '#352618',
+              backgroundColor: '#BF935A',
               color: '#FFFFFF',
               border: 'none',
-              borderRadius: '10px',
-              padding: '8px 14px',
+              borderRadius: '6px',
+              padding: '7px 14px',
               fontSize: '12px',
-              fontWeight: 700,
+              fontWeight: 600,
               cursor: 'pointer',
             }}
           >

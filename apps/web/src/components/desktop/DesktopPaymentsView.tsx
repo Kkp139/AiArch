@@ -703,17 +703,17 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
           flexWrap: 'wrap',
           alignItems: 'center',
           gap: 20,
-          border: '1px solid var(--border-subtle)',
+          border: '1px solid var(--desk-border-subtle)',
         }}
       >
         <div style={{ minWidth: 220, flex: '0 1 280px' }}>
-          <div style={{ fontSize: 15, color: '#686869', marginBottom: 6 }}>
+          <div style={{ fontSize: 15, color: 'var(--desk-text-secondary)', marginBottom: 6 }}>
             Total Agreed Fee
           </div>
-          <div style={{ fontSize: 36, fontWeight: 700, color: '#1D1D1F', lineHeight: 1.15 }}>
+          <div style={{ fontSize: 36, fontWeight: 700, color: 'var(--desk-text-primary)', lineHeight: 1.15 }}>
             {formatInr(totals.totalAgreedFee)}
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
+          <div style={{ fontSize: 12, color: 'var(--desk-text-muted)', marginTop: 6 }}>
             {projectFilter === 'ALL' ? 'Across visible projects' : projectFilter}
           </div>
         </div>
@@ -894,7 +894,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
                 left: 12,
                 top: '50%',
                 transform: 'translateY(-50%)',
-                color: 'var(--text-muted)',
+                color: 'var(--desk-text-muted)',
               }}
             />
             <input
@@ -1157,7 +1157,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
                 background: '#FFFFFF',
                 borderRadius: 10,
                 padding: '16px 14px',
-                border: '1px solid var(--border-subtle)',
+                border: '1px solid var(--desk-border-subtle)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 14,
@@ -1603,7 +1603,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
             <div className="desk-modal-body">
               <div
                 style={{
-                  border: '1px solid var(--border-subtle)',
+                  border: '1px solid var(--desk-border-subtle)',
                   borderRadius: 14,
                   padding: 18,
                   background: 'var(--bg-canvas)',

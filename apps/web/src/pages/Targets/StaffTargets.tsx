@@ -2,9 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Target,
   Plus,
-  CheckCircle,
-  Clock,
-  AlertTriangle,
+  ClipboardCheck,
   Play,
   Send,
   Calendar,
@@ -169,18 +167,6 @@ export function StaffTargets({ userRole, authHeaders, projects = [] }: StaffTarg
     void fetchStaffDirectory();
   }, [fetchTargets, fetchStaffDirectory]);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
-
-  const metrics = useMemo(() => {
-    const active = targets.filter((t) => t.status === 'PENDING' || t.status === 'IN_PROGRESS').length;
-    const submitted = targets.filter((t) => t.status === 'SUBMITTED').length;
-    const completed = targets.filter((t) => t.status === 'COMPLETED').length;
-    const overdue = targets.filter(
-      (t) => t.status !== 'COMPLETED' && (t.status === 'OVERDUE' || t.dueDate < todayIso),
-    ).length;
-    return { total: targets.length, active, submitted, completed, overdue };
-  }, [targets, todayIso]);
-
   const filteredTargets = useMemo(() => {
     if (statusFilter === 'ALL') return targets;
     return targets.filter((t) => t.status === statusFilter);
@@ -337,61 +323,23 @@ export function StaffTargets({ userRole, authHeaders, projects = [] }: StaffTarg
         </div>
       )}
 
-      <div className="desk-metrics-row">
-        <div className="desk-metric-tile">
-          <div className="desk-metric-tile-icon gold">
-            <Target size={18} />
-          </div>
-          <div>
-            <div className="desk-metric-tile-label">Total Targets</div>
-            <div className="desk-metric-tile-value">{metrics.total}</div>
-            <div className="desk-metric-tile-sub">Studio milestones</div>
-          </div>
-        </div>
-        <div className="desk-metric-tile">
-          <div className="desk-metric-tile-icon blue">
-            <Clock size={18} />
-          </div>
-          <div>
-            <div className="desk-metric-tile-label">Active / Submitted</div>
-            <div className="desk-metric-tile-value">
-              {metrics.active} / {metrics.submitted}
-            </div>
-            <div className="desk-metric-tile-sub">Open vs review queue</div>
-          </div>
-        </div>
-        <div className="desk-metric-tile">
-          <div className="desk-metric-tile-icon red">
-            <AlertTriangle size={18} />
-          </div>
-          <div>
-            <div className="desk-metric-tile-label">Overdue</div>
-            <div className="desk-metric-tile-value">{metrics.overdue}</div>
-            <div className="desk-metric-tile-sub">Past target deadline</div>
-          </div>
-        </div>
-        <div className="desk-metric-tile">
-          <div className="desk-metric-tile-icon green">
-            <CheckCircle size={18} />
-          </div>
-          <div>
-            <div className="desk-metric-tile-label">Completed</div>
-            <div className="desk-metric-tile-value">{metrics.completed}</div>
-            <div className="desk-metric-tile-sub">Approved deliverables</div>
-          </div>
-        </div>
-      </div>
-
-      <div className="desk-tabs-bar">
+      {/* Underlined Filters Bar (Figma 872:14886) */}
+      <div className="desk-tabs-bar" style={{ borderBottom: '1px solid #E0EAF4', marginBottom: 20 }}>
         <div className="desk-tabs-group">
-          {['ALL', 'PENDING', 'IN_PROGRESS', 'SUBMITTED', 'COMPLETED'].map((st) => (
+          {[
+            { id: 'ALL', label: 'All Target' },
+            { id: 'PENDING', label: 'Pending' },
+            { id: 'IN_PROGRESS', label: 'In Progress' },
+            { id: 'SUBMITTED', label: 'Submitted' },
+            { id: 'COMPLETED', label: 'Completed' },
+          ].map((st) => (
             <button
-              key={st}
+              key={st.id}
               type="button"
-              className={`desk-tab-btn ${statusFilter === st ? 'active' : ''}`}
-              onClick={() => setStatusFilter(st)}
+              className={`desk-tab-btn ${statusFilter === st.id ? 'active' : ''}`}
+              onClick={() => setStatusFilter(st.id)}
             >
-              {st.replace(/_/g, ' ')}
+              {st.label}
             </button>
           ))}
         </div>
@@ -401,9 +349,9 @@ export function StaffTargets({ userRole, authHeaders, projects = [] }: StaffTarg
         <div className="desk-empty-card">Loading studio targets...</div>
       ) : filteredTargets.length === 0 ? (
         <div className="desk-empty-card">
-          <Target size={28} style={{ color: 'var(--brand-gold)', marginBottom: 8 }} />
+          <Target size={28} style={{ color: 'var(--desk-gold)', marginBottom: 8 }} />
           <div style={{ fontWeight: 700, marginBottom: 4 }}>No deliverable targets found</div>
-          <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
+          <p style={{ margin: 0, fontSize: 13, color: 'var(--desk-text-secondary)' }}>
             {isAdmin
               ? 'Click "Assign Target" to delegate deliverables to your architectural staff.'
               : 'You have no deliverable targets matching this filter.'}
@@ -412,109 +360,172 @@ export function StaffTargets({ userRole, authHeaders, projects = [] }: StaffTarg
       ) : (
         <div className="desk-list-stack">
           {filteredTargets.map((item) => (
-            <div key={item.id} className="desk-list-row-card">
+            <div
+              key={item.id}
+              className="desk-list-row-card"
+              style={{ padding: 24, alignItems: 'flex-start', gap: 14, borderRadius: 12 }}
+            >
+              <div
+                className="desk-soft-icon-box"
+                style={{ width: 48, height: 48, borderRadius: 8, flexShrink: 0 }}
+              >
+                <ClipboardCheck size={22} />
+              </div>
+
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-                  <span className={`desk-pill ${getPillTone(item.status)}`}>
-                    {item.status.replace(/_/g, ' ')}
-                  </span>
-                  <span className="desk-pill neutral">
-                    <Calendar size={11} /> Due {item.dueDate}
-                  </span>
-                  {item.assignedProjects.map((p) => (
-                    <span key={p.id || p.projectCode} className="desk-pill gold">
-                      <Briefcase size={11} /> {p.projectCode}
-                    </span>
-                  ))}
-                </div>
-                <div style={{ fontSize: 15, fontWeight: 700, marginTop: 6 }}>{item.title}</div>
-                {item.description && (
-                  <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>
-                    {item.description}
-                  </div>
-                )}
                 <div
                   style={{
                     display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    fontSize: 12,
-                    color: 'var(--text-muted)',
-                    marginTop: 6,
+                    alignItems: 'flex-start',
+                    justifyContent: 'space-between',
+                    gap: 12,
                   }}
                 >
-                  <User size={12} />
-                  <span>
-                    {item.assignedStaff.length > 0
-                      ? item.assignedStaff.map((s) => s.fullName).join(', ')
-                      : 'Studio Team'}
+                  <div style={{ minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontSize: 18,
+                        fontWeight: 600,
+                        color: 'var(--desk-text-primary)',
+                        lineHeight: 1.35,
+                      }}
+                    >
+                      {item.title}
+                    </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        gap: 8,
+                        marginTop: 4,
+                      }}
+                    >
+                      {item.assignedProjects.map((p) => (
+                        <span key={p.id || p.projectCode} className="desk-pill gold">
+                          <Briefcase size={11} /> {p.projectCode}
+                          {p.name ? ` · ${p.name}` : ''}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <span className={`desk-pill ${getPillTone(item.status)}`} style={{ flexShrink: 0 }}>
+                    {item.status.replace(/_/g, ' ')}
                   </span>
                 </div>
+
+                {item.description && (
+                  <div
+                    style={{
+                      fontSize: 14,
+                      color: 'var(--desk-text-secondary)',
+                      marginTop: 8,
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    {item.description}
+                  </div>
+                )}
+
                 {item.submissionNotes && (
                   <div
                     style={{
-                      marginTop: 8,
+                      marginTop: 10,
                       padding: '8px 12px',
-                      borderRadius: 10,
-                      background: 'var(--bg-canvas)',
-                      fontSize: 12,
-                      color: 'var(--text-secondary)',
+                      borderRadius: 8,
+                      background: 'var(--desk-limestone)',
+                      fontSize: 12.5,
+                      color: 'var(--desk-text-secondary)',
                     }}
                   >
                     <strong>Note:</strong> {item.submissionNotes}
                   </div>
                 )}
-              </div>
 
-              <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-                {isStaff && item.status === 'PENDING' && (
-                  <button
-                    type="button"
-                    className="desk-btn desk-btn-sm desk-btn-soft-gold"
-                    disabled={submitting}
-                    onClick={() => void handleTransition(item.id, 'IN_PROGRESS')}
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    marginTop: 14,
+                    paddingTop: 12,
+                    borderTop: '1px solid var(--desk-border-subtle)',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      gap: 14,
+                      fontSize: 13,
+                      color: 'var(--desk-text-muted)',
+                    }}
                   >
-                    <Play size={13} />
-                    <span>Start</span>
-                  </button>
-                )}
-                {(isStaff || isAdmin) &&
-                  (item.status === 'PENDING' || item.status === 'IN_PROGRESS') && (
-                    <button
-                      type="button"
-                      className="desk-btn desk-btn-sm desk-btn-primary"
-                      disabled={submitting}
-                      onClick={() => {
-                        setActiveTargetId(item.id);
-                        setSubmissionNotes(item.submissionNotes || '');
-                        setIsSubmitModalOpen(true);
-                      }}
-                    >
-                      <Send size={13} />
-                      <span>Submit</span>
-                    </button>
-                  )}
-                {isAdmin && item.status !== 'COMPLETED' && (
-                  <button
-                    type="button"
-                    className="desk-btn desk-btn-sm desk-btn-primary"
-                    disabled={submitting}
-                    onClick={() => void handleTransition(item.id, 'COMPLETED')}
-                  >
-                    <ShieldCheck size={13} />
-                    <span>Complete</span>
-                  </button>
-                )}
-                {isAdmin && (
-                  <button
-                    type="button"
-                    className="desk-btn desk-btn-sm desk-btn-danger-outline"
-                    onClick={() => setDeleteTarget(item)}
-                    aria-label="Delete target"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                )}
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <Calendar size={13} /> Due {item.dueDate}
+                    </span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <User size={13} />
+                      {item.assignedStaff.length > 0
+                        ? item.assignedStaff.map((s) => s.fullName).join(', ')
+                        : 'Studio Team'}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                    {isStaff && item.status === 'PENDING' && (
+                      <button
+                        type="button"
+                        className="desk-btn desk-btn-sm desk-btn-soft-gold"
+                        disabled={submitting}
+                        onClick={() => void handleTransition(item.id, 'IN_PROGRESS')}
+                      >
+                        <Play size={13} />
+                        <span>Start</span>
+                      </button>
+                    )}
+                    {(isStaff || isAdmin) &&
+                      (item.status === 'PENDING' || item.status === 'IN_PROGRESS') && (
+                        <button
+                          type="button"
+                          className="desk-btn desk-btn-sm desk-btn-primary"
+                          disabled={submitting}
+                          onClick={() => {
+                            setActiveTargetId(item.id);
+                            setSubmissionNotes(item.submissionNotes || '');
+                            setIsSubmitModalOpen(true);
+                          }}
+                        >
+                          <Send size={13} />
+                          <span>Submit</span>
+                        </button>
+                      )}
+                    {isAdmin && item.status !== 'COMPLETED' && (
+                      <button
+                        type="button"
+                        className="desk-btn desk-btn-sm desk-btn-primary"
+                        disabled={submitting}
+                        onClick={() => void handleTransition(item.id, 'COMPLETED')}
+                      >
+                        <ShieldCheck size={13} />
+                        <span>Complete</span>
+                      </button>
+                    )}
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        className="desk-btn desk-btn-sm desk-btn-danger-outline"
+                        onClick={() => setDeleteTarget(item)}
+                        aria-label="Delete target"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           ))}
