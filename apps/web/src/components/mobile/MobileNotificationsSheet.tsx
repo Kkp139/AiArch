@@ -1,3 +1,4 @@
+import { RightDrawer } from '../layout/RightDrawer';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   X,
@@ -16,6 +17,7 @@ import { AuthHeadersInput, formatShortDateTime, resolveAuthHeaders } from './mob
 
 export interface MobileNotificationsSheetProps {
   isOpen: boolean;
+  isMobile?: boolean;
   onClose: () => void;
   notifications?: InAppNotificationItem[];
   unreadCount?: number;
@@ -46,6 +48,7 @@ function getCategoryStyle(category: string) {
 
 export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> = ({
   isOpen,
+  isMobile,
   onClose,
   notifications: propNotifications,
   unreadCount: propUnreadCount,
@@ -126,33 +129,7 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
   };
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 5000,
-        backgroundColor: 'rgba(0, 0, 0, 0.45)',
-        backdropFilter: 'blur(3px)',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'flex-end',
-        alignItems: 'center',
-      }}
-    >
-      <div
-        style={{
-          width: '100%',
-          maxWidth: '480px',
-          maxHeight: '85vh',
-          backgroundColor: '#FFFFFF',
-          borderTopLeftRadius: '26px',
-          borderTopRightRadius: '26px',
-          display: 'flex',
-          flexDirection: 'column',
-          boxShadow: '0 -10px 40px rgba(0, 0, 0, 0.2)',
-          overflow: 'hidden',
-        }}
-      >
+    <RightDrawer onClose={onClose} isMobile={isMobile} label="Notifications" testId="notifications-drawer">
         <div
           style={{
             padding: '18px 20px 14px 20px',
@@ -314,7 +291,6 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
             })
           )}
         </div>
-      </div>
-    </div>
+    </RightDrawer>
   );
 };

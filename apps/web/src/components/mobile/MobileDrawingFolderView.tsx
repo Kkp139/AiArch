@@ -15,6 +15,11 @@ import {
 } from 'lucide-react';
 import { MobileViewToggle } from './MobileViewToggle';
 import { AuthHeadersInput, formatShortDate, resolveAuthHeaders } from './mobileAuth';
+import {
+  FILENAME_FORMAT_HINT,
+  getFilenameFormatExample,
+  parseDrawingFilename,
+} from '../../utils/drawingNaming';
 
 export interface DrawingItem {
   id: string;
@@ -115,6 +120,13 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
         }
 
         const normTarget = folderName.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const extractFolderKey = (s: string) =>
+          s
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, ' ')
+            .split(/\s+/)
+            .find((w) => w && !/^\d+$/.test(w) && !['drgs', 'drawings', 'of', 'the', 'and'].includes(w)) || '';
+        const targetKeyword = extractFolderKey(folderName);
         const matchedFolder =
           data.folders?.find((f: any) => {
             const normF = (f.folderName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -125,7 +137,10 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
               normF.includes(normTarget) ||
               normTarget.includes(normF) ||
               normCat.includes(normTarget) ||
-              normTarget.includes(normCat)
+              normTarget.includes(normCat) ||
+              (targetKeyword &&
+                (extractFolderKey(f.folderName || '') === targetKeyword ||
+                  extractFolderKey(f.categoryCode || '') === targetKeyword))
             );
           }) || null;
 
@@ -182,6 +197,16 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
     const file = e.target.files?.[0];
     if (!file || !projectCode) return;
 
+    const parsedName = parseDrawingFilename(file.name, projectCode);
+    if (!parsedName.valid) {
+      setStatusBanner({
+        type: 'error',
+        message: parsedName.errorMessage || 'Invalid filename format.',
+      });
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
     setIsUploading(true);
     setStatusBanner(null);
     try {
@@ -192,16 +217,35 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
         body: JSON.stringify({
           projectCode,
           filename: file.name,
-          folderId: activeFolderId || undefined,
           fileSizeBytes: file.size,
         }),
       });
 
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
+        if (data.fileKey) {
+          const contentBase64 = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(new Error('Failed to read selected file.'));
+            reader.readAsDataURL(file);
+          });
+          if (contentBase64) {
+            await fetch('/api/vault/upload-bytes', {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({
+                fileKey: data.fileKey,
+                contentBase64,
+                projectCode,
+                documentId: data.documentId || data.document?.id,
+              }),
+            });
+          }
+        }
         setStatusBanner({
           type: 'success',
-          message: `Drawing "${file.name}" uploaded successfully.`,
+          message: `Drawing "${file.name}" uploaded to ${data.targetFolder?.folderName || folderName}.`,
         });
         await fetchFolderDrawings();
       } else {
@@ -307,7 +351,8 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
   const canUpload = userRole === 'ADMIN' || (userRole === 'STAFF' && !isInactiveProject);
   const canManage = (userRole === 'ADMIN' || userRole === 'STAFF') && !isInactiveProject;
   const isClientRole = userRole === 'CLIENT_LEADER' || userRole === 'CLIENT_VIEWER';
-  const canDownload = !isClientRole || effectiveDownloadPolicy !== 'VIEW_ONLY';
+  const canDownload =
+    userRole !== 'CLIENT_VIEWER' && (!isClientRole || effectiveDownloadPolicy !== 'VIEW_ONLY');
 
   return (
     <div style={{ flex: 1, paddingBottom: '120px', boxSizing: 'border-box', overflowX: 'hidden' }}>
@@ -321,6 +366,24 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
 
       {/* Subpage Header & Clickable Breadcrumbs */}
       <div className="figma-subpage-header">
+        {canUpload && (
+          <div
+            style={{
+              fontSize: '11px',
+              color: '#4A4A4C',
+              background: '#F9F8F5',
+              border: '1px solid #E5E0D5',
+              borderRadius: '8px',
+              padding: '7px 10px',
+              marginBottom: '10px',
+              lineHeight: 1.4,
+            }}
+            data-testid="mobile-vault-filename-hint"
+          >
+            <strong>Format:</strong> <code>{FILENAME_FORMAT_HINT}</code> — e.g.{' '}
+            <code>{getFilenameFormatExample(projectCode)}</code>
+          </div>
+        )}
         <div className="figma-breadcrumbs" style={{ flexWrap: 'wrap', wordBreak: 'break-word' }}>
           <span className="figma-breadcrumb-link" onClick={onNavigateProjects || onBack}>
             Projects

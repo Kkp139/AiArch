@@ -66,8 +66,8 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
       />
     );
 
-    expect(screen.getByText('Bulletins & Policies')).toBeInTheDocument();
-    expect(screen.getByText('Studio Policies')).toBeInTheDocument();
+    expect(screen.getByText('Announcements')).toBeInTheDocument();
+    expect(screen.queryByText('Studio Policies')).not.toBeInTheDocument();
     expect(screen.getAllByText(/Diwali/i).length).toBeGreaterThan(0);
   });
 

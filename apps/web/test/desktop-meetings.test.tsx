@@ -15,7 +15,7 @@ describe('Task 5: Desktop Meetings Scheduler', () => {
   it('renders weekly calendar and the 3 studio daily slots (12:00, 16:00, 18:00)', () => {
     render(<DesktopMeetingsView userRole="ADMIN" />);
 
-    expect(screen.getByText('Architectural Consultation Scheduler')).toBeInTheDocument();
+    expect(screen.getByTestId('figma-meeting-panel')).toBeInTheDocument();
     expect(screen.getByTestId('calendar-week-bar')).toBeInTheDocument();
     expect(screen.getByTestId('daily-slots-grid')).toBeInTheDocument();
 
@@ -26,13 +26,11 @@ describe('Task 5: Desktop Meetings Scheduler', () => {
     expect(screen.getByTestId('slot-card-slot-3')).toBeInTheDocument();
   });
 
-  it('renders 1-tap Google Meet link for virtual meetings', () => {
+  it('renders office meetings only without 1-tap Google Meet links', () => {
     render(<DesktopMeetingsView userRole="ADMIN" />);
 
-    // Slot 1 has virtual meet url
-    const meetBtn = screen.getByTestId('meet-btn-m-101');
-    expect(meetBtn).toBeInTheDocument();
-    expect(meetBtn).toHaveAttribute('href', 'https://meet.google.com/xyz-af-villa');
+    expect(screen.queryByTestId('meet-btn-m-101')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Google Meet/i })).not.toBeInTheDocument();
   });
 
   it('ADMIN can schedule consultation directly via centered modal dialog', () => {

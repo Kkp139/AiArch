@@ -820,6 +820,39 @@
   box-shadow: var(--desk-shadow-card);
 }
 
+.desk-studio-settings {
+  width: min(100%, 880px);
+  box-sizing: border-box;
+  padding: clamp(16px, 3vw, 32px);
+}
+
+.desk-studio-settings h3 {
+  margin: 0 0 22px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.desk-studio-settings-form,
+.desk-studio-settings-grid {
+  display: grid;
+  gap: 18px;
+}
+
+.desk-studio-settings-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+}
+
+.desk-studio-settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 16px;
+  border-top: 1px solid var(--desk-border-subtle);
+}
+
+.desk-phase-other-link {
+  justify-self: start;
+}
+
 /* Status Pills */
 .desk-pill {
   display: inline-flex;

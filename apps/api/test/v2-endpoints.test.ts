@@ -643,7 +643,10 @@ describe('V2 Backend Endpoints: Reminders, Regularizations, Audit Logs, Devices,
         method: 'POST',
         url: '/api/notifications/subscribe',
         headers: { authorization: tokenFor(leaderUserId, 'CLIENT_LEADER') },
-        payload: { endpoint: 'https://push.example/test' },
+        payload: {
+          endpoint: 'https://push.example/test',
+          keys: { p256dh: 'test-p256dh', auth: 'test-auth' },
+        },
       });
       expect(subRes.statusCode).toBe(200);
     });

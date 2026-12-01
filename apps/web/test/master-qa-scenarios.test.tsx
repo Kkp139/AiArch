@@ -79,7 +79,8 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
       );
 
       expect(screen.getByTestId('desktop-shell-root')).toBeInTheDocument();
-      expect(screen.getByTestId('desktop-sidebar')).toBeInTheDocument();
+      expect(screen.queryByTestId('desktop-sidebar')).not.toBeInTheDocument();
+      expect(screen.getByTestId('desktop-topnav')).toBeInTheDocument();
       expect(screen.getByTestId('desktop-workspace')).toBeInTheDocument();
       expect(screen.queryByTestId('mobile-workspace')).not.toBeInTheDocument();
     });
@@ -181,6 +182,7 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
       expect(screen.getByText('3D Photorealistic CGI Renders')).toBeInTheDocument();
 
       // Construction Phase (9 folders)
+      fireEvent.click(screen.getByTestId('phase-tab-construction'));
       expect(screen.getByText('Civil Footing & Columns')).toBeInTheDocument();
       expect(screen.getByText('Plumbing & Drainage')).toBeInTheDocument();
       expect(screen.getByText('Fire Hydrant & Safety')).toBeInTheDocument();
@@ -192,6 +194,7 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
       expect(screen.getByText('Joinery & Element Details')).toBeInTheDocument();
 
       // Catch-all
+      fireEvent.click(screen.getByTestId('phase-tab-other'));
       expect(screen.getByText('Other Reference & Handover')).toBeInTheDocument();
     });
 
@@ -238,10 +241,10 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
       const check = checkNamingConvention(conformingName);
 
       expect(check.matches).toBe(true);
-      expect(check.routedCategory).toBe('01_ARCHITECTURAL_PLANS');
+      expect(check.routedCategory).toBe('01_SITE_DRGS');
     });
 
-    it('Non-conforming filename triggers interactive warning alerting user about 03_OTHER routing', async () => {
+    it('Non-conforming filename blocks upload and shows rename guidance', async () => {
       const onUpload = vi.fn();
       render(
         <UploadModal
@@ -256,9 +259,9 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
       const rawFile = new File(['mock content'], 'site_photo_camera.jpg', { type: 'image/jpeg' });
       fireEvent.change(fileInput, { target: { files: [rawFile] } });
 
-      // Interactive warning modal appears
-      expect(await screen.findByText(/does not match the standard naming format/i)).toBeInTheDocument();
-      expect(screen.getAllByText(/03_OTHER/i).length).toBeGreaterThan(0);
+      // Blocking error appears without 03_OTHER fallback
+      expect(await screen.findByText(/Upload Blocked: Invalid Filename/i)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /upload document/i })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: /rename now/i })).toBeInTheDocument();
     });
 
@@ -353,6 +356,11 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
       const titleInput = screen.getByTestId('input-submit-title');
       fireEvent.change(titleInput, { target: { value: 'Staircase Railing Joinery Details' } });
 
+      const modal = screen.getByTestId('staff-submit-drawing-modal');
+      const fileInput = modal.querySelector('input[type="file"]') as HTMLInputElement;
+      const pdfFile = new File(['%PDF-1.4'], 'AF-VILLA_SITE_Main_StaircaseRailing.pdf', { type: 'application/pdf' });
+      fireEvent.change(fileInput, { target: { files: [pdfFile] } });
+
       const confirmBtn = screen.getByTestId('confirm-staff-submit-btn');
       fireEvent.click(confirmBtn);
 
@@ -385,9 +393,8 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
       expect(screen.getByTestId('slot-card-slot-2')).toBeInTheDocument();
       expect(screen.getByTestId('slot-card-slot-3')).toBeInTheDocument();
 
-      // 1-Tap Google Meet action
-      const meetBtn = screen.getByTestId('meet-btn-m-101');
-      expect(meetBtn).toHaveAttribute('href', expect.stringContaining('meet.google.com'));
+      // Office Meetings only (Google Meet button removed per spec)
+      expect(screen.queryByTestId('meet-btn-m-101')).not.toBeInTheDocument();
     });
 
     it('Admin can schedule a meeting via centered modal dialog', () => {
@@ -600,7 +607,7 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
 
       expect(screen.getByTestId('chat-threads-pane')).toBeInTheDocument();
       expect(screen.getByTestId('chat-conversation-pane')).toBeInTheDocument();
-      expect(screen.getByText('Courtyard Villa (AF-VILLA)')).toBeInTheDocument();
+      expect(screen.getAllByText('Courtyard Villa').length).toBeGreaterThan(0);
 
       const input = screen.getByTestId('chat-input-textarea');
       fireEvent.change(input, { target: { value: 'Approved structural drawings are now in the vault.' } });

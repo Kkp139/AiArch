@@ -254,7 +254,7 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
       tone: 'blue' as const,
       cta: 'View Meetings',
       icon: CalendarDays,
-      visible: isAdmin || isClient,
+      visible: isAdmin || user.role === 'CLIENT_LEADER',
     },
     {
       id: 'payments',
@@ -482,7 +482,7 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
             </button>
           )}
 
-          {!isStaff && (
+          {(isAdmin || user.role === 'CLIENT_LEADER') && (
             <button
               type="button"
               onClick={onScheduleMeeting}
@@ -506,7 +506,7 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
                 <CalendarDays size={15} color="#686869" />
-                <span>{user.role === 'CLIENT_VIEWER' ? 'View meetings' : 'Schedule meeting'}</span>
+                <span>Schedule meeting</span>
               </span>
               <ArrowUpRight size={15} color="#686869" />
             </button>

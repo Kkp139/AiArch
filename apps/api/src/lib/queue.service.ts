@@ -1,11 +1,13 @@
 import { Queue } from 'bullmq';
+import { pushStoreService, PushSubscriptionData } from './push-store.service';
 
-export interface PushSubscriptionData {
-  endpoint: string;
-  keys: {
-    p256dh: string;
-    auth: string;
-  };
+export type { PushSubscriptionData };
+
+export interface CadPreviewJob {
+  documentId: string;
+  fileKey: string;
+  filename: string;
+  mimeType?: string;
 }
 
 export interface PushNotificationJob {
@@ -41,6 +43,7 @@ export function sanitizePushText(rawText: string, projectCode: string): string {
 
 export class NotificationQueueService {
   private bullQueue: Queue | null = null;
+  private cadQueue: Queue | null = null;
   private inMemoryQueue: PushNotificationJob[] = [];
   private dispatchedJobs: PushNotificationJob[] = [];
   private isRedisEnabled: boolean = false;
@@ -64,26 +67,28 @@ export class NotificationQueueService {
             removeOnComplete: true,
           },
         });
+        this.cadQueue = new Queue('cad-preview-queue', {
+          connection: { url: redisUrl },
+          defaultJobOptions: {
+            attempts: 3,
+            backoff: {
+              type: 'exponential',
+              delay: 10_000,
+            },
+            removeOnComplete: true,
+          },
+        });
         this.isRedisEnabled = true;
       } catch (err) {
         console.warn('[QueueService] Redis connection initialization failed, falling back to in-memory queue:', err);
         this.bullQueue = null;
+        this.cadQueue = null;
         this.isRedisEnabled = false;
       }
     }
   }
 
-  /**
-   * Enqueues a single push notification job
-   */
-  async enqueuePushNotification(job: PushNotificationJob): Promise<{ success: boolean; enqueued: boolean; inMemory: boolean }> {
-    const sanitizedBody = sanitizePushText(job.rawBody, job.projectCode);
-    const sanitizedJob: PushNotificationJob = {
-      ...job,
-      rawBody: sanitizedBody,
-      attempt: job.attempt ?? 0,
-    };
-
+  private async dispatchSinglePushJob(sanitizedJob: PushNotificationJob): Promise<{ success: boolean; enqueued: boolean; inMemory: boolean }> {
     this.dispatchedJobs.push(sanitizedJob);
 
     if (this.bullQueue && this.isRedisEnabled) {
@@ -99,6 +104,47 @@ export class NotificationQueueService {
       this.inMemoryQueue.push(sanitizedJob);
       return { success: true, enqueued: true, inMemory: true };
     }
+  }
+
+  /**
+   * Enqueues a single push notification job (or one per stored subscription for the recipient)
+   */
+  async enqueuePushNotification(job: PushNotificationJob): Promise<{ success: boolean; enqueued: boolean; inMemory: boolean }> {
+    const sanitizedBody = sanitizePushText(job.rawBody, job.projectCode);
+    const baseJob: PushNotificationJob = {
+      ...job,
+      rawBody: sanitizedBody,
+      attempt: job.attempt ?? 0,
+    };
+
+    if (!baseJob.subscription) {
+      const subscriptions = await pushStoreService.getSubscriptions(baseJob.recipientId);
+      if (subscriptions.length > 0) {
+        let lastResult = { success: true, enqueued: true, inMemory: !this.isRedisEnabled };
+        for (const subscription of subscriptions) {
+          lastResult = await this.dispatchSinglePushJob({ ...baseJob, subscription });
+        }
+        return lastResult;
+      }
+    }
+
+    return this.dispatchSinglePushJob(baseJob);
+  }
+
+  /**
+   * Enqueues a CAD preview conversion job into cad-preview-queue
+   */
+  async enqueueCadPreview(job: CadPreviewJob): Promise<{ success: boolean; enqueued: boolean; inMemory: boolean }> {
+    if (this.cadQueue && this.isRedisEnabled) {
+      try {
+        await this.cadQueue.add('convert-cad', job);
+        return { success: true, enqueued: true, inMemory: false };
+      } catch (err) {
+        console.error('[QueueService] Failed to enqueue CAD preview job:', err);
+        return { success: false, enqueued: false, inMemory: true };
+      }
+    }
+    return { success: true, enqueued: true, inMemory: true };
   }
 
   /**
@@ -133,8 +179,12 @@ export class NotificationQueueService {
     if (this.bullQueue) {
       await this.bullQueue.close();
       this.bullQueue = null;
-      this.isRedisEnabled = false;
     }
+    if (this.cadQueue) {
+      await this.cadQueue.close();
+      this.cadQueue = null;
+    }
+    this.isRedisEnabled = false;
   }
 }
 

@@ -3,6 +3,11 @@ import { UserRole } from '../../context/AuthContext';
 import { VerificationItem, VerificationStatus } from '../../pages/Verification/VerificationList';
 import type { ProjectSummary } from '../../App';
 import {
+  FILENAME_FORMAT_HINT,
+  getFilenameFormatExample,
+  parseDrawingFilename,
+} from '../../utils/drawingNaming';
+import {
   ShieldAlert,
   CheckCircle2,
   AlertCircle,
@@ -23,6 +28,7 @@ import {
   RefreshCw,
   FileCheck2,
   Info,
+  ExternalLink,
 } from 'lucide-react';
 import './desktop.css';
 
@@ -33,6 +39,7 @@ export interface VerificationSubmitPayload {
   folderId?: string;
   drawingTitle: string;
   fileKey?: string;
+  fileKeys?: string[];
   previewKey?: string;
   notes?: string;
 }
@@ -44,10 +51,10 @@ export interface DesktopVerificationViewProps {
   items?: VerificationItem[];
   getAuthHeaders?: () => Record<string, string>;
   onRefresh?: () => Promise<void> | void;
-  onApprove?: ((id: string) => void) | ((id: string, notes?: string) => Promise<void> | void);
-  onRequestRevision?: ((id: string, notes: string) => void) | ((id: string, notes: string) => Promise<void> | void);
+  onApprove?: (id: string, notes?: string) => Promise<void> | void;
+  onRequestRevision?: (id: string, notes: string) => Promise<void> | void;
   onSubmitDrawing?: (drawing: any) => void;
-  onSubmitVerification?: (payload: any) => Promise<void> | void;
+  onSubmitVerification?: (payload: VerificationSubmitPayload) => Promise<void> | void;
 }
 
 type StatusFilter = 'ALL' | 'PENDING' | 'APPROVED' | 'REVISION';
@@ -125,6 +132,15 @@ function isPendingStatus(status: VerificationStatus): boolean {
 
 function isRevisionStatus(status: VerificationStatus): boolean {
   return status === 'REVISION_REQUIRED' || status === 'REVISION_REQUESTED';
+}
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error(`Failed to read ${file.name}`));
+    reader.readAsDataURL(file);
+  });
 }
 
 function getFileFormatLabel(fileKey?: string): string {
@@ -265,10 +281,15 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
   useEffect(() => {
     if (!isSubmitModalOpen || !selectedProjectId || isTestEnv || !getAuthHeaders) return;
     let active = true;
-    fetch(`/api/projects/${selectedProjectId}/folders`, { headers: getAuthHeaders() })
-      .then((res) => (res.ok ? res.json() : []))
-      .then((folders: FolderOption[]) => {
-        if (!active || !Array.isArray(folders)) return;
+    fetch(`/api/projects/${selectedProjectId}`, { headers: getAuthHeaders() })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const folders: FolderOption[] = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.folders)
+          ? data.folders
+          : [];
+        if (!active) return;
         setProjectFolders(folders);
         if (folders.length > 0) {
           setSelectedFolderId(folders[0].id);
@@ -437,8 +458,8 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
             body: JSON.stringify({
               projectCode: matchedProj.projectCode,
               filename: f.name,
-              folderId: selectedFolderId || undefined,
               fileSizeBytes: f.size,
+              createDocument: false,
             }),
           });
           if (!uploadRes.ok) {
@@ -446,7 +467,25 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
             throw new Error(upErr.error || `Failed to upload ${f.name}`);
           }
           const upData = await uploadRes.json();
-          results.push(upData.document?.fileKey || upData.fileKey || f.name);
+          const targetKey = upData.document?.fileKey || upData.fileKey;
+          if (!targetKey) {
+            throw new Error(`Upload key missing for ${f.name}`);
+          }
+          const contentBase64 = await readFileAsBase64(f);
+          const bytesRes = await fetch('/api/vault/upload-bytes', {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({
+              fileKey: targetKey,
+              projectCode: matchedProj.projectCode,
+              contentBase64,
+            }),
+          });
+          if (!bytesRes.ok) {
+            const bytesErr = await bytesRes.json().catch(() => ({}));
+            throw new Error(bytesErr.error || `Failed to store file bytes for ${f.name}`);
+          }
+          results.push(targetKey);
         }
         uploadedKeys = results;
       } catch (err: any) {
@@ -475,37 +514,25 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
       feedbackNote: newStaffNotes.trim() || undefined,
     };
 
-    setQueue((prev) => [newDrawing, ...prev]);
-    setSelectedItem(newDrawing);
-    setSelectedRevision(`Rev 0${newDrawing.revisionNumber}`);
-    setIsSubmitModalOpen(false);
-    setNewTitle('');
-    setNewFileKey('');
-    setSelectedFiles([]);
-    setFileError(null);
-    setNewStaffNotes('');
-
-    if (onSubmitDrawing) {
-      onSubmitDrawing(newDrawing);
-    }
-
     if (onSubmitVerification) {
       const apiPayload: VerificationSubmitPayload = {
         projectId: selectedProjectId || newDrawing.projectId,
         folderId: selectedFolderId || newDrawing.folderId || newCategory,
         drawingTitle: title,
         fileKey: derivedFileKey,
+        fileKeys: uploadedKeys,
         notes: newStaffNotes.trim() || undefined,
       };
       try {
         setActionBusy(true);
         await onSubmitVerification(apiPayload);
       } catch (err: any) {
-        setActionError(err?.message || 'Failed to submit drawing');
+        setFileError(err?.message || 'Failed to submit drawing');
+        return;
       } finally {
         setActionBusy(false);
       }
-    } else if (getAuthHeaders && !isTestEnv && selectedProjectId && selectedFolderId) {
+    } else if (getAuthHeaders && !isTestEnv && selectedProjectId) {
       try {
         setActionBusy(true);
         const res = await fetch('/api/verification/submit', {
@@ -513,7 +540,6 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
           headers: getAuthHeaders(),
           body: JSON.stringify({
             projectId: selectedProjectId,
-            folderId: selectedFolderId,
             drawingTitle: title,
             fileKey: derivedFileKey,
             fileKeys: uploadedKeys,
@@ -530,6 +556,21 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
       } finally {
         setActionBusy(false);
       }
+    }
+    if (!onSubmitVerification && (!getAuthHeaders || isTestEnv)) {
+      setQueue((prev) => [newDrawing, ...prev]);
+      setSelectedItem(newDrawing);
+      setSelectedRevision(`Rev 0${newDrawing.revisionNumber}`);
+    }
+    setIsSubmitModalOpen(false);
+    setNewTitle('');
+    setNewFileKey('');
+    setSelectedFiles([]);
+    setFileError(null);
+    setNewStaffNotes('');
+
+    if (onSubmitDrawing) {
+      onSubmitDrawing(newDrawing);
     }
   };
 
@@ -1165,6 +1206,42 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
                     {getFileFormatLabel(selectedItem.fileKey)} •{' '}
                     {selectedItem.revisionLabel || `Rev ${selectedItem.revisionNumber}`}
                   </span>
+                  {selectedItem.fileKey && (
+                    <a
+                      href={`/api/vault/file?key=${encodeURIComponent(selectedItem.fileKey)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={async (e) => {
+                        if (!getAuthHeaders || isTestEnv) return;
+                        e.preventDefault();
+                        try {
+                          const res = await fetch(
+                            `/api/vault/file?key=${encodeURIComponent(selectedItem.fileKey!)}`,
+                            { headers: getAuthHeaders() },
+                          );
+                          if (!res.ok) throw new Error('Unable to open attached file');
+                          const blob = await res.blob();
+                          const blobUrl = URL.createObjectURL(blob);
+                          window.open(blobUrl, '_blank', 'noopener,noreferrer');
+                        } catch (err: any) {
+                          setActionError(err?.message || 'Unable to open attached file');
+                        }
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        marginTop: '6px',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        color: '#695132',
+                        textDecoration: 'underline',
+                      }}
+                    >
+                      <ExternalLink size={12} />
+                      <span>Open Attached Drawing</span>
+                    </a>
+                  )}
                 </div>
 
                 {selectedItem.reviewedBy && (
@@ -1432,42 +1509,32 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
               </div>
 
               <div className="desk-form-group">
-                <label>16-Folder Vault Category</label>
-                {projectFolders.length > 0 ? (
-                  <select
-                    className="desk-form-input"
-                    value={selectedFolderId}
-                    onChange={(e) => {
-                      const folder = projectFolders.find((f) => f.id === e.target.value);
-                      setSelectedFolderId(e.target.value);
-                      if (folder) setNewCategory(folder.folderName);
-                    }}
-                    data-testid="select-submit-category"
-                  >
-                    {projectFolders.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.folderName}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <select
-                    className="desk-form-input"
-                    value={newCategory}
-                    onChange={(e) => setNewCategory(e.target.value)}
-                    data-testid="select-submit-category"
-                  >
-                    {STANDARD_CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-
-              <div className="desk-form-group">
                 <label>Drawing Attachments (PDF, DWG, PNG, JPG — Multiple allowed) *</label>
+                <div
+                  style={{
+                    fontSize: '12px',
+                    color: '#4A4A4C',
+                    backgroundColor: '#F9F8F5',
+                    border: '1px solid #E5E0D5',
+                    borderRadius: '8px',
+                    padding: '8px 10px',
+                    marginBottom: '8px',
+                    lineHeight: 1.4,
+                  }}
+                  data-testid="verification-filename-hint"
+                >
+                  <div>
+                    <strong>Auto-routed by filename:</strong> <code>{FILENAME_FORMAT_HINT}</code>
+                  </div>
+                  <div>
+                    Example:{' '}
+                    <code>
+                      {getFilenameFormatExample(
+                        projects.find((p) => p.id === selectedProjectId)?.projectCode || projectCode
+                      )}
+                    </code>
+                  </div>
+                </div>
                 <input
                   type="file"
                   accept=".pdf,.dwg,.png,.jpg,.jpeg"
@@ -1477,11 +1544,18 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
                   onChange={(e) => {
                     const incoming = Array.from(e.target.files || []);
                     setFileError(null);
+                    const activeProjCode =
+                      projects.find((p) => p.id === selectedProjectId)?.projectCode || projectCode;
                     const valid: File[] = [];
                     for (const f of incoming) {
                       const ext = `.${f.name.split('.').pop()?.toLowerCase() || ''}`;
                       if (!['.pdf', '.dwg', '.png', '.jpg', '.jpeg'].includes(ext)) {
                         setFileError('Only PDF, DWG, PNG, and JPG files are allowed.');
+                        continue;
+                      }
+                      const parsed = parseDrawingFilename(f.name, activeProjCode);
+                      if (!parsed.valid) {
+                        setFileError(parsed.errorMessage || 'Invalid filename format.');
                         continue;
                       }
                       valid.push(f);

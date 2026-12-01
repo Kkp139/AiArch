@@ -82,6 +82,45 @@ export class NotificationsService {
     return { inAppNotification, pushJob };
   }
 
+  /**
+   * Async variant that awaits BullMQ / in-memory push queue dispatch.
+   */
+  public async dispatchNotification(params: {
+    recipientId: string;
+    projectId?: string;
+    projectCode?: string;
+    type: NotificationType;
+    title: string;
+    message: string;
+  }) {
+    const { recipientId, projectId, projectCode = 'GENERAL', type, title, message } = params;
+
+    const inAppNotification: InAppNotification = {
+      id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      recipientId,
+      projectId,
+      type,
+      title,
+      message,
+      read: false,
+      createdAt: new Date(),
+    };
+
+    this.notifications.push(inAppNotification);
+
+    const pushJob = {
+      recipientId,
+      title,
+      rawBody: message,
+      projectCode,
+      inAppNotificationId: inAppNotification.id,
+      attempt: 0,
+    };
+
+    const queueResult = await notificationQueueService.enqueuePushNotification(pushJob);
+    return { inAppNotification, pushJob, queueResult };
+  }
+
   public getNotificationsForUser(recipientId: string): InAppNotification[] {
     return this.notifications
       .filter((n) => n.recipientId === recipientId)

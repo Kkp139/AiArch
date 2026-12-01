@@ -43,12 +43,10 @@ interface ManagedUserItem {
 }
 
 interface StudioSettingsState {
-  studioName: string;
-  requireDrawingVerification: boolean;
-  allowClientWatermarkDownload: boolean;
-  dailyUpdateTriggerMode: 'FIXED_SLOTS' | 'END_OF_SHIFT';
-  maxUploadSizeMb: number;
-  allowedFileExtensions: string;
+  firmName: string;
+  updateTriggerMode: 'FIXED_SLOTS' | 'INTERVAL';
+  maxFileSizeMb: number;
+  allowedExtensions: string;
 }
 
 interface AuditLogEntry {
@@ -116,12 +114,10 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
 
   // Tab 2: Studio Configuration
   const [studioSettings, setStudioSettings] = useState<StudioSettingsState>({
-    studioName: 'A&F Design',
-    requireDrawingVerification: true,
-    allowClientWatermarkDownload: true,
-    dailyUpdateTriggerMode: 'FIXED_SLOTS',
-    maxUploadSizeMb: 50,
-    allowedFileExtensions: '.pdf,.dwg,.dxf,.jpg,.jpeg,.png,.rvt',
+    firmName: 'A&F Design',
+    updateTriggerMode: 'FIXED_SLOTS',
+    maxFileSizeMb: 50,
+    allowedExtensions: '.pdf,.dwg,.dxf,.dgn,.jpg,.jpeg,.png,.webp',
   });
 
   // Tab 3: Audit Logs
@@ -173,20 +169,17 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
           );
         } else if (tab === 'studio') {
           const res = await fetch('/api/settings', { headers: authHeaders() });
+          if (!res.ok) throw new Error('Failed to load studio settings');
           if (res.ok) {
             const s = await res.json();
             const cfg = s.settings || s;
             setStudioSettings((prev) => ({
-              studioName: cfg.studioName || prev.studioName,
-              requireDrawingVerification:
-                cfg.requireDrawingVerification ?? prev.requireDrawingVerification,
-              allowClientWatermarkDownload:
-                cfg.allowClientWatermarkDownload ?? prev.allowClientWatermarkDownload,
-              dailyUpdateTriggerMode:
-                cfg.dailyUpdateTriggerMode || prev.dailyUpdateTriggerMode,
-              maxUploadSizeMb: Number(cfg.maxUploadSizeMb) || prev.maxUploadSizeMb,
-              allowedFileExtensions:
-                cfg.allowedFileExtensions || prev.allowedFileExtensions,
+              firmName: cfg.firmName || prev.firmName,
+              updateTriggerMode:
+                cfg.updateTriggerMode || prev.updateTriggerMode,
+              maxFileSizeMb: Number(cfg.maxFileSizeMb) || prev.maxFileSizeMb,
+              allowedExtensions:
+                cfg.allowedExtensions || prev.allowedExtensions,
             }));
           }
         } else if (tab === 'audit') {
@@ -752,53 +745,56 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
 
       {/* TAB 2: Studio Configuration */}
       {activeTab === 'studio' && (
-        <div className="desk-card" style={{ maxWidth: 720 }}>
-          <h3 style={{ margin: '0 0 14px', fontSize: 17, fontWeight: 700 }}>
+        <section className="desk-card desk-studio-settings" aria-labelledby="studio-settings-title">
+          <h3 id="studio-settings-title">
             Studio Operational Policies
           </h3>
-          <form onSubmit={handleSaveStudioSettings}>
+          <form className="desk-studio-settings-form" onSubmit={handleSaveStudioSettings}>
             <div className="desk-form-group">
-              <label>Studio Brand Title</label>
+              <label htmlFor="studio-brand-title">Studio Brand Title</label>
               <input
+                id="studio-brand-title"
                 type="text"
                 className="desk-form-input"
-                value={studioSettings.studioName}
+                value={studioSettings.firmName}
                 onChange={(e) =>
-                  setStudioSettings((prev) => ({ ...prev, studioName: e.target.value }))
+                  setStudioSettings((prev) => ({ ...prev, firmName: e.target.value }))
                 }
               />
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="desk-studio-settings-grid">
               <div className="desk-form-group">
-                <label>Daily Work Update Trigger</label>
+                <label htmlFor="studio-update-trigger">Daily Work Update Trigger</label>
                 <select
+                  id="studio-update-trigger"
                   className="desk-form-select"
-                  value={studioSettings.dailyUpdateTriggerMode}
+                  value={studioSettings.updateTriggerMode}
                   onChange={(e) =>
                     setStudioSettings((prev) => ({
                       ...prev,
-                      dailyUpdateTriggerMode:
-                        e.target.value === 'END_OF_SHIFT' ? 'END_OF_SHIFT' : 'FIXED_SLOTS',
+                      updateTriggerMode:
+                        e.target.value === 'INTERVAL' ? 'INTERVAL' : 'FIXED_SLOTS',
                     }))
                   }
                 >
-                  <option value="FIXED_SLOTS">Fixed Slots (12:30, 4:30, 7:30)</option>
-                  <option value="END_OF_SHIFT">End of Shift Summary</option>
+                  <option value="FIXED_SLOTS">Fixed slots</option>
+                  <option value="INTERVAL">Recurring interval</option>
                 </select>
               </div>
               <div className="desk-form-group">
-                <label>Max Vault Upload Size (MB)</label>
+                <label htmlFor="studio-max-upload">Max Vault Upload Size (MB)</label>
                 <input
+                  id="studio-max-upload"
                   type="number"
-                  min={5}
+                  min={1}
                   max={500}
                   className="desk-form-input"
-                  value={studioSettings.maxUploadSizeMb}
+                  value={studioSettings.maxFileSizeMb}
                   onChange={(e) =>
                     setStudioSettings((prev) => ({
                       ...prev,
-                      maxUploadSizeMb: Number(e.target.value) || 50,
+                      maxFileSizeMb: Number(e.target.value) || 50,
                     }))
                   }
                 />
@@ -806,51 +802,25 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
             </div>
 
             <div className="desk-form-group">
-              <label>Allowed CAD / Document Extensions</label>
+              <label htmlFor="studio-extensions">Allowed CAD / Document Extensions</label>
               <input
+                id="studio-extensions"
                 type="text"
                 className="desk-form-input"
-                value={studioSettings.allowedFileExtensions}
+                value={studioSettings.allowedExtensions}
                 onChange={(e) =>
-                  setStudioSettings((prev) => ({ ...prev, allowedFileExtensions: e.target.value }))
+                  setStudioSettings((prev) => ({ ...prev, allowedExtensions: e.target.value }))
                 }
               />
             </div>
 
-            <div style={{ display: 'grid', gap: 10, marginBottom: 18 }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}>
-                <input
-                  type="checkbox"
-                  checked={studioSettings.requireDrawingVerification}
-                  onChange={(e) =>
-                    setStudioSettings((prev) => ({
-                      ...prev,
-                      requireDrawingVerification: e.target.checked,
-                    }))
-                  }
-                />
-                <span>Require Admin Design Verification before drawings go live to clients</span>
-              </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}>
-                <input
-                  type="checkbox"
-                  checked={studioSettings.allowClientWatermarkDownload}
-                  onChange={(e) =>
-                    setStudioSettings((prev) => ({
-                      ...prev,
-                      allowClientWatermarkDownload: e.target.checked,
-                    }))
-                  }
-                />
-                <span>Permit Client Leaders to download approved sheets (Viewers stay view-only)</span>
-              </label>
+            <div className="desk-studio-settings-actions">
+              <button type="submit" className="desk-btn desk-btn-primary" disabled={loading || submitting}>
+                {submitting ? 'Saving...' : 'Save Studio Settings'}
+              </button>
             </div>
-
-            <button type="submit" className="desk-btn desk-btn-primary" disabled={submitting}>
-              {submitting ? 'Saving...' : 'Save Studio Settings'}
-            </button>
           </form>
-        </div>
+        </section>
       )}
 
       {/* TAB 3: Activity Audit Log */}

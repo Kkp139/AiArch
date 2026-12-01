@@ -75,7 +75,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
         { id: 'projects', label: 'Projects', icon: FolderKanban, count: getMetricCount(metrics?.projectsCount) },
       ];
 
-      if (user.role === 'CLIENT_LEADER' || user.role === 'CLIENT_VIEWER') {
+      if (user.role === 'CLIENT_LEADER' && user.allowMeetings !== false) {
         cards.push({ id: 'meetings', label: 'Meetings', icon: CalendarDays, count: getMetricCount(metrics?.meetingsCount) });
       }
 

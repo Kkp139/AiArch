@@ -177,8 +177,8 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
   onCancelMeeting,
   onRsvpMeeting,
 }) => {
-  // 1. STRICT STAFF GATE (Client Viewer has read-only access)
-  if (userRole === 'STAFF') {
+  // Meetings are limited to Admin and Client Leader accounts.
+  if (userRole === 'STAFF' || userRole === 'CLIENT_VIEWER') {
     return (
       <div className="desk-restricted-card" data-testid="meetings-staff-restricted">
         <div className="desk-restricted-icon-box">
@@ -186,7 +186,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
         </div>
         <h2 className="desk-restricted-title">Meetings Access Restricted</h2>
         <p className="desk-restricted-desc">
-          Staff members are strictly restricted from client consultation scheduling in accordance with Studio Governance &amp; Master Spec Chapter 14.
+          Meetings are available to Studio Admins and Client Leaders.
         </p>
       </div>
     );
@@ -208,7 +208,6 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
 
   const isAdmin = userRole === 'ADMIN';
   const isClient = userRole === 'CLIENT_LEADER';
-  const isClientViewer = userRole === 'CLIENT_VIEWER';
 
   const [hostAdmins, setHostAdmins] = useState<Array<{ id: string; fullName: string }>>([]);
   const [selectedHostAdminId, setSelectedHostAdminId] = useState<string>('');
@@ -712,7 +711,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                     if (selectedHostAdminId) setFormHostAdminId(selectedHostAdminId);
                     if (meetingInSlot) {
                       setActiveDetailMeeting(meetingInSlot);
-                    } else if (!isClientViewer) {
+                    } else {
                       setIsScheduleModalOpen(true);
                     }
                   }}
@@ -784,7 +783,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                     <div className="desk-slot-footer">
                       <div className="desk-slot-type">
                         <span className="type-pill studio">
-                          <MapPin size={12} /> {meetingInSlot.rawType === 'SITE_VISIT' ? 'Site Visit' : 'Office Meeting'}
+                          <MapPin size={12} /> Meeting
                         </span>
                         <span className={`desk-status-pill ${meetingInSlot.status.toLowerCase()}`}>
                           {meetingInSlot.status === 'CONFIRMED'
@@ -795,7 +794,6 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                         </span>
                       </div>
 
-                      {!isClientViewer && (
                       <div className="desk-slot-actions">
                         <button
                           type="button"
@@ -812,7 +810,6 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                           <span>Reschedule</span>
                         </button>
                       </div>
-                      )}
                     </div>
                   </div>
                 ) : (
@@ -929,7 +926,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                           {m.projectName}
                         </div>
                         <div style={{ fontSize: '12px', color: '#686869' }}>
-                          {m.rawType === 'SITE_VISIT' || m.type === 'STUDIO' ? 'Site Visit' : 'Office Meeting'} • {m.date}
+                          Meeting • {m.date}
                         </div>
                       </div>
                       <span
@@ -1085,13 +1082,6 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                 </select>
               </div>
 
-              <div className="desk-form-group">
-                <label>Meeting Type</label>
-                <div style={{ padding: '10px 12px', borderRadius: '10px', backgroundColor: '#FAF8F5', border: '1px solid #E8E3DC', fontSize: '13px', fontWeight: 600, color: '#352618' }}>
-                  Office Meeting (Studio HQ)
-                </div>
-              </div>
-
               {hostAdmins.length > 0 && (
                 <div className="desk-form-group">
                   <label>Meet With *</label>
@@ -1195,10 +1185,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                     {activeDetailMeeting.projectName}
                   </div>
                   <div style={{ fontSize: '13px', color: '#686869' }}>
-                    {activeDetailMeeting.rawType === 'SITE_VISIT' || activeDetailMeeting.type === 'STUDIO'
-                      ? 'Site Visit'
-                      : 'Office Meeting'}{' '}
-                    ({activeDetailMeeting.projectCode})
+                    Meeting ({activeDetailMeeting.projectCode})
                   </div>
                 </div>
                 <span

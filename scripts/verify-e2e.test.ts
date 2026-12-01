@@ -26,18 +26,23 @@ describe('ProNex-ArchAI Turnkey End-to-End Baseline Suite', () => {
     expect(calculateProgress(16, 16).percentage).toBe(100);
   });
 
-  it('E2E Baseline 3: verifies auto-routing regex and catch-all 03_OTHER fallback', () => {
+  it('E2E Baseline 3: verifies auto-routing regex and strict rejection without 03_OTHER fallback', () => {
     // Valid format: routes to designated folder
     const valid = parseFileName('LAP_sitedrgs_GroundFloor_v1.dwg', 'LAP');
     expect(valid.matched).toBe(true);
     expect(valid.categoryCode).toBe('01_SITE_DRGS');
     expect(valid.fallbackToOther).toBe(false);
 
-    // Invalid format: automatically catches all into 03_OTHER (16_OTHER)
+    // Explicit OTHER token: routes to 16_OTHER
+    const explicitOther = parseFileName('LAP_OTHER_Ref_Notes.pdf', 'LAP');
+    expect(explicitOther.matched).toBe(true);
+    expect(explicitOther.categoryCode).toBe('16_OTHER');
+
+    // Invalid format: rejected without fallback
     const invalid = parseFileName('random_sketch_file.dwg', 'LAP');
     expect(invalid.matched).toBe(false);
-    expect(invalid.fallbackToOther).toBe(true);
-    expect(invalid.warningMessage).toContain('03_OTHER');
+    expect(invalid.fallbackToOther).toBe(false);
+    expect(invalid.warningMessage).toContain('Required format');
   });
 
   it('E2E Baseline 4: verifies Strict Staff Isolation from payments', () => {

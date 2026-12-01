@@ -192,8 +192,17 @@ export async function projectRoutes(app: FastifyInstance) {
       ? project.showPricingClientLeader
       : project.showPricingClientViewer;
 
+    const serializedFolders = project.folders.map((folder) => ({
+      ...folder,
+      documents: folder.documents.map((doc) => ({
+        ...doc,
+        fileSizeBytes: Number(doc.fileSizeBytes),
+      })),
+    }));
+
     return {
       ...project,
+      folders: serializedFolders,
       totalAgreedFee: canSeePricing ? Number(project.totalAgreedFee) : 0,
       advancePaymentReceived: canSeePricing ? Number(project.advancePaymentReceived) : 0,
       completionPercentage: progress.percentage,

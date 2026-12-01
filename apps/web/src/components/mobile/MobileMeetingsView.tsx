@@ -52,6 +52,7 @@ export interface MobileMeetingsViewProps {
     attendees: string[];
     location?: string;
     notes?: string;
+    hostAdminId?: string;
   }) => Promise<void>;
   onRequestMeeting?: (data: {
     projectCode: string;
@@ -62,6 +63,7 @@ export interface MobileMeetingsViewProps {
     attendees?: string[];
     location?: string;
     notes?: string;
+    hostAdminId?: string;
   }) => Promise<void>;
   onRescheduleMeeting?: (
     meetingId: string,
@@ -148,7 +150,8 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
   onRefresh,
   onBack,
 }) => {
-  const upcomingDays = useMemo(() => buildUpcomingDays(14), []);
+  const isClient = userRole === 'CLIENT_LEADER';
+  const upcomingDays = useMemo(() => buildUpcomingDays(isClient ? 7 : 14), [isClient]);
   const [selectedDate, setSelectedDate] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<MeetingStatusFilter>('ALL');
   const [projectFilter, setProjectFilter] = useState<string>(selectedProjectCode || 'ALL');
@@ -158,6 +161,11 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  const [hostAdmins, setHostAdmins] = useState<Array<{ id: string; fullName: string; username?: string }>>([]);
+  const [formHostAdminId, setFormHostAdminId] = useState<string>('');
+  const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState<string>('');
 
   // Schedule / Request Sheet Modal
   const [showFormModal, setShowFormModal] = useState(false);
@@ -217,8 +225,31 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
     }
   }, [propMeetings, fetchMeetings]);
 
+  useEffect(() => {
+    if (userRole === 'STAFF' || userRole === 'CLIENT_VIEWER' || isTestEnv) return;
+    let cancelled = false;
+    const loadAdmins = async () => {
+      try {
+        const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
+        const res = await fetch('/api/meetings/admins', { headers });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!cancelled && Array.isArray(data.admins) && data.admins.length > 0) {
+          setHostAdmins(data.admins);
+          setFormHostAdminId((prev) => prev || data.admins[0].id);
+        }
+      } catch {
+        // Ignore gracefully
+      }
+    };
+    void loadAdmins();
+    return () => {
+      cancelled = true;
+    };
+  }, [userRole, authHeaders, getAuthHeaders]);
+
   // Strict RBAC isolation (Staff blocked; Client Viewer has read-only access)
-  if (userRole === 'STAFF') {
+  if (userRole === 'STAFF' || userRole === 'CLIENT_VIEWER') {
     return (
       <div style={{ flex: 1, paddingBottom: '120px' }}>
         <div className="figma-subpage-header">
@@ -322,6 +353,15 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
       return;
     }
 
+    const maxClientDate = upcomingDays[upcomingDays.length - 1]?.iso;
+    if (isClient && maxClientDate && formDate > maxClientDate) {
+      setBanner({
+        type: 'error',
+        message: 'Client leaders can book meetings within the next 7 days only.',
+      });
+      return;
+    }
+
     const attendees = formAttendeesText
       .split(',')
       .map((s) => s.trim())
@@ -335,6 +375,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
       agenda: formAgenda.trim(),
       attendees,
       location: formLocation.trim() || (formType === 'SITE_VISIT' ? 'On Site' : 'Studio HQ Boardroom'),
+      hostAdminId: formHostAdminId || undefined,
     };
 
     setSubmitting(true);
@@ -430,11 +471,11 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
     }
   };
 
-  const handleDeclineOrCancel = async (meetingId: string, action: 'reject' | 'cancel') => {
+  const handleDeclineOrCancel = async (meetingId: string, action: 'reject' | 'cancel', reason?: string) => {
     setBanner(null);
     try {
       if (action === 'reject' && onRejectMeeting) {
-        await onRejectMeeting(meetingId);
+        await onRejectMeeting(meetingId, reason?.trim() || undefined);
       } else if (action === 'cancel' && onCancelMeeting) {
         await onCancelMeeting(meetingId);
       } else {
@@ -443,7 +484,11 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
           action === 'reject'
             ? `/api/meetings/${encodeURIComponent(meetingId)}/reject`
             : `/api/meetings/${encodeURIComponent(meetingId)}/cancel`;
-        let res = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify({}) });
+        let res = await fetch(endpoint, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(reason?.trim() ? { reason: reason.trim() } : {}),
+        });
         if (!res.ok && action === 'reject' && res.status === 404) {
           res = await fetch(`/api/meetings/${encodeURIComponent(meetingId)}/cancel`, {
             method: 'POST',
@@ -457,6 +502,8 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
           return;
         }
       }
+      setRejectTargetId(null);
+      setRejectReason('');
       setBanner({
         type: 'success',
         message: action === 'reject' ? 'Meeting request declined.' : 'Meeting cancelled.',
@@ -544,7 +591,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
             </div>
           </div>
 
-          {userRole !== 'CLIENT_VIEWER' && (
+          {(
           <button
             type="button"
             onClick={() => setShowFormModal(true)}
@@ -745,10 +792,6 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                       <span style={{ fontSize: '11px', fontWeight: 700, color: '#686869' }}>
                         Booked
                       </span>
-                    ) : userRole === 'CLIENT_VIEWER' ? (
-                      <span style={{ fontSize: '11px', fontWeight: 700, color: '#027A48' }}>
-                        Available
-                      </span>
                     ) : (
                       <button
                         type="button"
@@ -909,12 +952,8 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                     {slotDisplay}
                   </span>
                   <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                    {mtg.type === 'SITE_VISIT' ? (
-                      <MapPin size={13} color="#352618" />
-                    ) : (
-                      <Building2 size={13} color="#352618" />
-                    )}
-                    {mtg.location || (mtg.type === 'SITE_VISIT' ? 'Site Visit' : 'Studio HQ')}
+                    <Building2 size={13} color="#352618" />
+                    Meeting • {mtg.location || 'Studio HQ'}
                   </span>
                 </div>
 
@@ -1039,7 +1078,10 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDeclineOrCancel(mtg.id, 'reject')}
+                            onClick={() => {
+                              setRejectTargetId(mtg.id);
+                              setRejectReason('');
+                            }}
                             style={{
                               padding: '8px 10px',
                               borderRadius: '10px',
@@ -1055,6 +1097,73 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                           </button>
                         </>
                       )}
+
+                    {rejectTargetId === mtg.id && (
+                      <div
+                        style={{
+                          width: '100%',
+                          marginTop: '8px',
+                          padding: '10px',
+                          borderRadius: '10px',
+                          background: '#FEF3F2',
+                          border: '1px solid #FECDCA',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '8px',
+                        }}
+                      >
+                        <input
+                          type="text"
+                          placeholder="Optional rejection reason for Client Leader..."
+                          value={rejectReason}
+                          onChange={(e) => setRejectReason(e.target.value)}
+                          style={{
+                            width: '100%',
+                            padding: '8px 10px',
+                            borderRadius: '8px',
+                            border: '1px solid #FECDCA',
+                            fontSize: '12px',
+                            boxSizing: 'border-box',
+                          }}
+                        />
+                        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRejectTargetId(null);
+                              setRejectReason('');
+                            }}
+                            style={{
+                              padding: '6px 10px',
+                              borderRadius: '8px',
+                              border: '1px solid #E5E7EB',
+                              background: '#FFFFFF',
+                              fontSize: '12px',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeclineOrCancel(mtg.id, 'reject', rejectReason)}
+                            style={{
+                              padding: '6px 10px',
+                              borderRadius: '8px',
+                              border: 'none',
+                              background: '#B42318',
+                              color: '#FFFFFF',
+                              fontSize: '12px',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Confirm Decline
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     {(userRole === 'ADMIN' ||
                       (userRole === 'CLIENT_LEADER' &&
@@ -1184,16 +1293,44 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
               />
             </div>
 
+            {hostAdmins.length > 0 && (
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                  Host Admin
+                </label>
+                <select
+                  value={formHostAdminId}
+                  onChange={(e) => setFormHostAdminId(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    border: '1px solid #E5E7EB',
+                    fontSize: '14px',
+                    background: '#FFFFFF',
+                    boxSizing: 'border-box',
+                  }}
+                >
+                  {hostAdmins.map((admin) => (
+                    <option key={admin.id} value={admin.id}>
+                      {admin.fullName}{admin.username ? ` (@${admin.username})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
               <div>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                  Date *
+                  Date * {isClient ? '(Next 7 Days)' : ''}
                 </label>
                 <input
                   type="date"
                   required
                   value={formDate}
                   min={upcomingDays[0]?.iso}
+                  max={isClient ? upcomingDays[upcomingDays.length - 1]?.iso : undefined}
                   onChange={(e) => setFormDate(e.target.value)}
                   style={{
                     width: '100%',
@@ -1230,47 +1367,23 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '10px' }}>
-              <div style={{ minWidth: 0 }}>
-                <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                  Format
-                </label>
-                <select
-                  value="OFFICE_MEETING"
-                  disabled
-                  style={{
-                    width: '100%',
-                    padding: '10px',
-                    borderRadius: '10px',
-                    border: '1px solid #E5E7EB',
-                    fontSize: '13px',
-                    background: '#F9F9FB',
-                    color: '#352618',
-                    fontWeight: 600,
-                    boxSizing: 'border-box',
-                  }}
-                >
-                  <option value="OFFICE_MEETING">Office Meeting (Studio HQ)</option>
-                </select>
-              </div>
-              <div style={{ minWidth: 0 }}>
-                <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                  Office Location
-                </label>
-                <input
-                  type="text"
-                  value={formLocation}
-                  onChange={(e) => setFormLocation(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px',
-                    borderRadius: '10px',
-                    border: '1px solid #E5E7EB',
-                    fontSize: '13px',
-                    boxSizing: 'border-box',
-                  }}
-                />
-              </div>
+            <div>
+              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                Studio Location
+              </label>
+              <input
+                type="text"
+                value={formLocation}
+                onChange={(e) => setFormLocation(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '10px',
+                  borderRadius: '10px',
+                  border: '1px solid #E5E7EB',
+                  fontSize: '13px',
+                  boxSizing: 'border-box',
+                }}
+              />
             </div>
 
             <div>

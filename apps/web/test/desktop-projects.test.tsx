@@ -5,7 +5,7 @@ import { DesktopProjectsView, OFFICIAL_16_FOLDERS } from '../src/components/desk
 import { DesktopBlueprintViewer } from '../src/components/desktop/DesktopBlueprintViewer';
 
 describe('Task 4: Desktop Projects & 16-Folder Vault', () => {
-  it('renders all 16 canonical folders in high-density grid by default', () => {
+  it('opens only Concept folders by default', () => {
     render(<DesktopProjectsView userRole="ADMIN" />);
 
     expect(screen.getByRole('heading', { name: 'Courtyard Villa Luxury Residence' })).toBeInTheDocument();
@@ -14,15 +14,12 @@ describe('Task 4: Desktop Projects & 16-Folder Vault', () => {
     // Check all 16 folders count
     expect(OFFICIAL_16_FOLDERS).toHaveLength(16);
 
-    // Verify key folders from Concept and Construction
+    // The default phase keeps the other folders out of this grid.
     expect(screen.getByText('Site Drawings & Topography')).toBeInTheDocument();
     expect(screen.getByText('Zoning & Space Planning')).toBeInTheDocument();
     expect(screen.getByText('3D Photorealistic CGI Renders')).toBeInTheDocument();
-    expect(screen.getByText('Civil Footing & Columns')).toBeInTheDocument();
-    expect(screen.getByText('Plumbing & Drainage')).toBeInTheDocument();
-    expect(screen.getByText('Flooring & Finishes')).toBeInTheDocument();
-    expect(screen.getByText('Electrical SLD & Conduit')).toBeInTheDocument();
-    expect(screen.getByText('Other Reference & Handover')).toBeInTheDocument();
+    expect(screen.queryByText('Civil Footing & Columns')).not.toBeInTheDocument();
+    expect(screen.queryByText('Other Reference & Handover')).not.toBeInTheDocument();
   });
 
   it('toggles seamlessly between Grid View and Table View', () => {
@@ -67,17 +64,18 @@ describe('Task 4: Desktop Projects & 16-Folder Vault', () => {
     expect(screen.getByText('Other Reference & Handover')).toBeInTheDocument();
     expect(screen.queryByText('Civil Footing & Columns')).not.toBeInTheDocument();
 
-    // Click All Folders tab
-    const allTab = screen.getByTestId('phase-tab-all');
-    fireEvent.click(allTab);
-    expect(screen.getByText('Site Drawings & Topography')).toBeInTheDocument();
-    expect(screen.getByText('Civil Footing & Columns')).toBeInTheDocument();
+    expect(screen.queryByText('All Folders (16)')).not.toBeInTheDocument();
+    fireEvent.click(otherTab);
+    expect(screen.getByText('Other Reference & Handover')).toBeInTheDocument();
+    expect(screen.queryByText('Site Drawings & Topography')).not.toBeInTheDocument();
+    expect(screen.queryByText('Civil Footing & Columns')).not.toBeInTheDocument();
   });
 
   it('filters folders using the search input', () => {
     render(<DesktopProjectsView userRole="ADMIN" />);
 
     const searchInput = screen.getByTestId('folder-search-input');
+    fireEvent.click(screen.getByTestId('phase-tab-construction'));
     fireEvent.change(searchInput, { target: { value: 'Marble' } });
 
     // Flooring folder description contains "marble"

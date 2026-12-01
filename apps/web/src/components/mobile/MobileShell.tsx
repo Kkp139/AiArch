@@ -86,8 +86,7 @@ export const MobileShell: React.FC<MobileShellProps> = ({
 
   const canAccessMeetings =
     user.role === 'ADMIN' ||
-    user.role === 'CLIENT_LEADER' ||
-    user.role === 'CLIENT_VIEWER';
+    (user.role === 'CLIENT_LEADER' && user.allowMeetings !== false);
 
   const showBackButton = isInsideModule ?? activeTab !== 'home';
 

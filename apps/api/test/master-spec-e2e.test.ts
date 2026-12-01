@@ -262,16 +262,20 @@ describe('Master Requirements Specification E2E Audit & Test Suite (Chapters 1-1
       expect(electrical.categoryCode).toBe('13_ELECTRICAL_DRGS');
     });
 
-    it('Naming Router Fallback: routes non-conforming filenames safely to 03_OTHER with warning', () => {
+    it('Naming Router Strict Validation: rejects non-conforming filenames without 03_OTHER fallback', () => {
       const rawUpload = parseFileName('WhatsApp_Image_2026-11-04.jpeg', 'AF');
       expect(rawUpload.matched).toBe(false);
-      expect(rawUpload.categoryCode).toBe('16_OTHER');
-      expect(rawUpload.fallbackToOther).toBe(true);
-      expect(rawUpload.warningMessage).toContain('03_OTHER');
+      expect(rawUpload.categoryCode).toBe('');
+      expect(rawUpload.fallbackToOther).toBe(false);
+      expect(rawUpload.warningMessage).toContain('Invalid file name');
 
       const bareName = parseFileName('floorplan.dwg', 'AF');
       expect(bareName.matched).toBe(false);
-      expect(bareName.fallbackToOther).toBe(true);
+      expect(bareName.fallbackToOther).toBe(false);
+
+      const otherExplicit = parseFileName('AF_OTHER_Ref_Photo.jpeg', 'AF');
+      expect(otherExplicit.matched).toBe(true);
+      expect(otherExplicit.categoryCode).toBe('16_OTHER');
     });
 
     it('Master Download Toggle: VIEW_ONLY strips original download URL; VIEW_AND_DOWNLOAD returns it', () => {

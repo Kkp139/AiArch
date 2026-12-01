@@ -772,6 +772,18 @@
   font-size: 12px;
 }
 
+.mobile-project-folder-group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mobile-project-folder-group h3 {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
 .mobile-project-phase-cards span {
   color: #686869;
 }
