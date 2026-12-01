@@ -20,12 +20,12 @@ describe('Vault Naming Parser & Warning Router', () => {
     expect(r2.categoryCode).toBe('13_ELECTRICAL_DRGS');
   });
 
-  it('flags non-conforming filename with interactive warning message and routes to 03_OTHER', () => {
+  it('rejects non-conforming filename with rename guidance and no fallback to 03_OTHER', () => {
     const result = parseFileName('random_drawing_final.dwg', 'LAP');
     expect(result.matched).toBe(false);
-    expect(result.fallbackToOther).toBe(true);
-    expect(result.categoryCode).toBe('16_OTHER');
-    expect(result.warningMessage).toContain('does not match the standard naming format');
+    expect(result.fallbackToOther).toBe(false);
+    expect(result.categoryCode).toBe('');
+    expect(result.warningMessage).toContain('Required format');
     expect(result.suggestedRename).toBeDefined();
   });
 

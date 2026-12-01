@@ -60,15 +60,16 @@ describe('Comprehensive Architecture Edge-Cases, Boundary & Negative Tests', () 
       expect(civil.categoryCode).toBe('07_CIVIL_DRGS');
     });
 
-    it('Negative: non-conforming file names fallback to 03_OTHER with warning', () => {
+    it('Negative: non-conforming file names are rejected without fallback to 03_OTHER', () => {
       const bad1 = parseFileName('WhatsApp_Image_2026.jpeg', 'AF');
       expect(bad1.matched).toBe(false);
-      expect(bad1.fallbackToOther).toBe(true);
-      expect(bad1.warningMessage).toContain('03_OTHER');
+      expect(bad1.fallbackToOther).toBe(false);
+      expect(bad1.categoryCode).toBe('');
+      expect(bad1.warningMessage).toContain('Required format');
 
       const bad2 = parseFileName('elevation.dwg', 'AF');
       expect(bad2.matched).toBe(false);
-      expect(bad2.fallbackToOther).toBe(true);
+      expect(bad2.fallbackToOther).toBe(false);
     });
 
     it('Negative: file extension whitelist strictly blocks executable/script files', () => {

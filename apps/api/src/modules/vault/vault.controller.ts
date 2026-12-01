@@ -1,10 +1,43 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import path from 'path';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { vaultService } from './vault.service';
 import { isAllowedFileType, parseFileName } from './naming.service';
 import { resolveUserFromRequest, userHasProjectAccess } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
+import { storageService } from '../../services/storage.service';
+
+function getMimeTypeForFile(filePathOrName: string): string {
+  const ext = path.extname(filePathOrName).toLowerCase();
+  switch (ext) {
+    case '.pdf':
+      return 'application/pdf';
+    case '.png':
+      return 'image/png';
+    case '.jpg':
+    case '.jpeg':
+      return 'image/jpeg';
+    case '.webp':
+      return 'image/webp';
+    case '.dwg':
+      return 'image/vnd.dwg';
+    default:
+      return 'application/octet-stream';
+  }
+}
+
+function getDownloadAccess(
+  role: string,
+  projectAccess: 'VIEW_ONLY' | 'VIEW_AND_DOWNLOAD',
+  permissions: Array<{ role: string; accessLevel: 'VIEW_ONLY' | 'VIEW_AND_DOWNLOAD' }>
+) {
+  if (role === 'ADMIN') return 'VIEW_AND_DOWNLOAD';
+  if (role === 'CLIENT_VIEWER' || (role === 'CLIENT_LEADER' && projectAccess === 'VIEW_ONLY')) {
+    return 'VIEW_ONLY';
+  }
+  return permissions.find((permission) => permission.role === role)?.accessLevel ?? 'VIEW_AND_DOWNLOAD';
+}
 
 export async function vaultRoutes(app: FastifyInstance) {
   // Get all documents for a project grouped by folder
@@ -56,10 +89,7 @@ export async function vaultRoutes(app: FastifyInstance) {
       projectStatus: project.status,
       allowClientDownloads: project.allowClientDownloads,
       folders: project.folders.map((f) => {
-        const effectiveAccess =
-          user.role === 'CLIENT_VIEWER'
-            ? 'VIEW_ONLY'
-            : 'VIEW_AND_DOWNLOAD';
+        const effectiveAccess = getDownloadAccess(user.role, project.allowClientDownloads, f.permissions);
 
         return {
           id: f.id,
@@ -101,6 +131,7 @@ export async function vaultRoutes(app: FastifyInstance) {
       folderId: z.string().optional(),
       categoryCode: z.string().optional(),
       fileSizeBytes: z.number().optional().default(1024),
+      createDocument: z.boolean().optional().default(true),
     });
 
     const body = schema.safeParse(request.body);
@@ -108,20 +139,31 @@ export async function vaultRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: 'Valid projectCode and filename required' });
     }
 
-    const { projectCode, filename, fileSizeBytes, folderId, categoryCode } = body.data;
+    const { projectCode, filename, fileSizeBytes, folderId, categoryCode, createDocument } = body.data;
 
     if (fileSizeBytes <= 0) {
       return reply.status(400).send({ error: 'Empty (0 KB) files cannot be uploaded.' });
     }
-    const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;
-    if (fileSizeBytes > MAX_FILE_SIZE_BYTES) {
-      return reply.status(400).send({ error: 'File size exceeds the maximum 50 MB limit.' });
+    const studioSettings = await prisma.studioSetting.findUnique({
+      where: { id: 'singleton' },
+      select: { maxFileSizeMb: true, allowedExtensions: true },
+    });
+    const maxFileSizeMb = studioSettings?.maxFileSizeMb ?? 50;
+    if (fileSizeBytes > maxFileSizeMb * 1024 * 1024) {
+      return reply.status(400).send({ error: `File size exceeds the maximum ${maxFileSizeMb} MB limit.` });
     }
 
     if (!isAllowedFileType(filename)) {
       return reply.status(400).send({
         error: `File type not allowed. Allowed types: .pdf, .dwg, .dxf, .dgn, .jpg, .jpeg, .png, .webp`,
       });
+    }
+    const extension = filename.slice(filename.lastIndexOf('.')).toLowerCase();
+    const configuredExtensions = studioSettings?.allowedExtensions.toLowerCase()
+      .split(',')
+      .map((value) => value.trim().replace(/^\.?/, '.'));
+    if (configuredExtensions && !configuredExtensions.includes(extension)) {
+      return reply.status(400).send({ error: `The studio has disabled uploads for ${extension} files.` });
     }
 
     const project = await prisma.project.findFirst({
@@ -146,20 +188,39 @@ export async function vaultRoutes(app: FastifyInstance) {
     }
 
     const parseResult = parseFileName(filename, project.projectCode);
+    if (!parseResult.matched) {
+      return reply.status(400).send({
+        error: parseResult.warningMessage || 'Invalid filename format.',
+        suggestedRename: parseResult.suggestedRename,
+        namingAudit: parseResult,
+      });
+    }
 
-    // Target folder lookup: explicit folderId, categoryCode, parsed category, or fallback
-    let targetFolder = folderId
-      ? project.folders.find((f) => f.id === folderId)
-      : categoryCode
-      ? project.folders.find((f) => f.categoryCode === categoryCode)
-      : project.folders.find((f) => f.categoryCode === parseResult.categoryCode);
-
+    // Strict filename-based routing: ignore caller-supplied folderId/categoryCode
+    const targetFolder = project.folders.find((f) => f.categoryCode === parseResult.categoryCode);
     if (!targetFolder) {
-      targetFolder = project.folders.find((f) => f.categoryCode === '16_OTHER' || f.categoryCode === '03_OTHER') || project.folders[0];
+      return reply.status(400).send({
+        error: `Target folder "${parseResult.categoryCode}" does not exist in project ${project.projectCode}.`,
+      });
     }
 
     const uploadResult = await vaultService.prepareUpload(project.projectCode, filename);
     const isDwg = filename.toLowerCase().endsWith('.dwg');
+
+    if (!createDocument) {
+      return {
+        success: true,
+        documentId: null,
+        uploadUrl: uploadResult.uploadUrl,
+        fileKey: uploadResult.fileKey,
+        targetFolder: {
+          id: targetFolder.id,
+          categoryCode: targetFolder.categoryCode,
+          folderName: targetFolder.folderName,
+        },
+        namingAudit: parseResult,
+      };
+    }
 
     const document = await prisma.projectDocument.create({
       data: {
@@ -236,21 +297,197 @@ export async function vaultRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
     }
 
-    if (user.role === 'CLIENT_VIEWER') {
+    if (getDownloadAccess(user.role, document.project.allowClientDownloads, document.folder.permissions) === 'VIEW_ONLY') {
       return reply.status(403).send({
-        error: 'Download permission denied: Client Viewers can only view PDF documents.',
+        error: 'Download permission denied: this folder is view-only for your account.',
       });
     }
 
-    const bucket = process.env.S3_BUCKET_NAME || 'afdesign-vault-prod';
-    const downloadUrl = `https://${bucket}.r2.cloudflarestorage.com/${document.originalKey}`;
+    const downloadUrl = `/api/vault/document/${document.id}/content?download=1`;
+    const previewUrl = `/api/vault/document/${document.id}/content`;
 
     return {
       documentId: document.id,
       fileName: document.fileName,
       downloadUrl,
-      previewUrl: document.previewKey ? `https://${bucket}.r2.cloudflarestorage.com/${document.previewKey}` : null,
+      previewUrl,
     };
+  });
+
+  // Upload actual file bytes to local/staging storage
+  app.post('/api/vault/upload-bytes', async (request: FastifyRequest, reply: FastifyReply) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role === 'CLIENT_VIEWER') {
+      return reply.status(403).send({ error: 'Forbidden: Client Viewers cannot upload documents.' });
+    }
+
+    const schema = z.object({
+      fileKey: z.string().min(1),
+      contentBase64: z.string().min(1),
+      projectCode: z.string().min(1),
+      documentId: z.string().optional().nullable(),
+    });
+
+    const body = schema.safeParse(request.body);
+    if (!body.success) {
+      return reply.status(400).send({ error: 'fileKey, projectCode, and contentBase64 are required.' });
+    }
+
+    const { fileKey, contentBase64, projectCode, documentId } = body.data;
+    const rawBase64 = contentBase64.includes(',') ? contentBase64.split(',').pop() || '' : contentBase64;
+    const buffer = Buffer.from(rawBase64, 'base64');
+    if (buffer.length <= 0) {
+      return reply.status(400).send({ error: 'Empty (0 KB) files cannot be uploaded.' });
+    }
+
+    const studioSettings = await prisma.studioSetting.findUnique({
+      where: { id: 'singleton' },
+      select: { maxFileSizeMb: true, allowedExtensions: true },
+    });
+    const maxFileSizeMb = studioSettings?.maxFileSizeMb ?? 50;
+    if (buffer.length > maxFileSizeMb * 1024 * 1024) {
+      return reply.status(400).send({ error: `File size exceeds the maximum ${maxFileSizeMb} MB limit.` });
+    }
+
+    const extension = path.extname(fileKey).toLowerCase();
+    const configuredExtensions = studioSettings?.allowedExtensions
+      .toLowerCase()
+      .split(',')
+      .map((value) => value.trim().replace(/^\.?/, '.'));
+    if (!extension || (configuredExtensions && !configuredExtensions.includes(extension))) {
+      return reply.status(400).send({ error: `The studio has disabled uploads for ${extension || 'unknown'} files.` });
+    }
+
+    const project = await prisma.project.findFirst({
+      where: { OR: [{ id: projectCode }, { projectCode }] },
+    });
+    if (!project) {
+      return reply.status(404).send({ error: `Project '${projectCode}' not found.` });
+    }
+    if (!userHasProjectAccess(user, project.id)) {
+      return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
+    }
+    if (project.status !== 'ACTIVE' && user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Uploads are disabled on inactive projects.' });
+    }
+
+    const cleanName = path.basename(fileKey).replace(/^\d{10,}[_-]/, '');
+    const parseResult = parseFileName(cleanName, project.projectCode);
+    if (!parseResult.matched) {
+      return reply.status(400).send({
+        error: parseResult.warningMessage || 'Invalid filename format.',
+        suggestedRename: parseResult.suggestedRename,
+      });
+    }
+
+    const saved = await storageService.saveFile(fileKey, buffer);
+
+    if (documentId) {
+      await prisma.projectDocument.updateMany({
+        where: { id: documentId, projectId: project.id },
+        data: { fileSizeBytes: BigInt(saved.sizeBytes) },
+      });
+    }
+
+    return {
+      success: true,
+      fileKey,
+      sizeBytes: saved.sizeBytes,
+    };
+  });
+
+  // Stream actual document content for preview or permitted download
+  app.get('/api/vault/document/:id/content', async (
+    request: FastifyRequest<{ Params: { id: string }; Querystring: { download?: string; token?: string } }>,
+    reply: FastifyReply
+  ) => {
+    if (!request.headers.authorization && request.query.token) {
+      request.headers.authorization = `Bearer ${request.query.token}`;
+    }
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+
+    const document = await prisma.projectDocument.findUnique({
+      where: { id: request.params.id },
+      include: {
+        project: true,
+        folder: { include: { permissions: true } },
+      },
+    });
+    if (!document) {
+      return reply.status(404).send({ error: 'Document not found' });
+    }
+    if (!userHasProjectAccess(user, document.projectId)) {
+      return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
+    }
+    const isClient = user.role === 'CLIENT_LEADER' || user.role === 'CLIENT_VIEWER';
+    if (isClient && document.project.status === 'INACTIVE') {
+      return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
+    }
+
+    const isDownload = request.query.download === '1';
+    if (isDownload && getDownloadAccess(user.role, document.project.allowClientDownloads, document.folder.permissions) === 'VIEW_ONLY') {
+      return reply.status(403).send({ error: 'Download permission denied: this folder is view-only for your account.' });
+    }
+
+    const fileBuffer = await storageService.readFile(document.originalKey);
+    if (!fileBuffer) {
+      return reply.status(404).send({ error: 'Document file bytes not found in storage.' });
+    }
+
+    const mimeType = getMimeTypeForFile(document.fileName || document.originalKey);
+    const disposition = isDownload ? 'attachment' : 'inline';
+    reply.header('Content-Type', mimeType);
+    reply.header('Content-Disposition', `${disposition}; filename="${document.fileName}"`);
+    return reply.send(fileBuffer);
+  });
+
+  // Stream stored file by key (used by Verification & Vault previews)
+  app.get('/api/vault/file', async (
+    request: FastifyRequest<{ Querystring: { key?: string; download?: string; token?: string } }>,
+    reply: FastifyReply
+  ) => {
+    if (!request.headers.authorization && request.query.token) {
+      request.headers.authorization = `Bearer ${request.query.token}`;
+    }
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+
+    const key = request.query.key?.trim();
+    if (!key) {
+      return reply.status(400).send({ error: 'Missing file key.' });
+    }
+    if (request.query.download === '1' && user.role === 'CLIENT_VIEWER') {
+      return reply.status(403).send({ error: 'Download permission denied for Client Viewer.' });
+    }
+
+    const keyParts = key.replace(/^\/+/, '').split('/');
+    const maybeProjectCode = keyParts.length >= 2 ? keyParts[1] : null;
+    if (maybeProjectCode && user.role !== 'ADMIN') {
+      const proj = await prisma.project.findFirst({ where: { projectCode: maybeProjectCode } });
+      if (proj && !userHasProjectAccess(user, proj.id)) {
+        return reply.status(403).send({ error: 'Access denied to this project file.' });
+      }
+    }
+
+    const fileBuffer = await storageService.readFile(key);
+    if (!fileBuffer) {
+      return reply.status(404).send({ error: 'File not found in storage.' });
+    }
+
+    const fileName = path.basename(key);
+    const mimeType = getMimeTypeForFile(fileName);
+    const disposition = request.query.download === '1' ? 'attachment' : 'inline';
+    reply.header('Content-Type', mimeType);
+    reply.header('Content-Disposition', `${disposition}; filename="${fileName}"`);
+    return reply.send(fileBuffer);
   });
 
   // Rename Document (Admin & Staff on Active Projects only)

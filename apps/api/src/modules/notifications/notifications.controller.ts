@@ -1,8 +1,30 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { resolveUserFromRequest } from '../../lib/auth-guard';
+import { pushStoreService } from '../../lib/push-store.service';
+
+const pushSubscriptionSchema = z.object({
+  endpoint: z.string().url(),
+  keys: z.object({
+    p256dh: z.string().min(1),
+    auth: z.string().min(1),
+  }),
+});
+
+const unsubscribeSchema = z.object({
+  endpoint: z.string().url(),
+});
 
 export async function notificationRoutes(app: FastifyInstance) {
+  // Expose VAPID public key for Web Push client registration
+  app.get('/api/notifications/vapid-public-key', async (_request: FastifyRequest, reply: FastifyReply) => {
+    const publicKey = process.env.VAPID_PUBLIC_KEY?.trim();
+    if (!publicKey) {
+      return reply.status(503).send({ error: 'Web Push VAPID key not configured' });
+    }
+    return reply.status(200).send({ publicKey });
+  });
   // Get all notifications for the current authenticated user (NO fake auto-seeding)
   app.get('/api/notifications', async (request: FastifyRequest, reply: FastifyReply) => {
     const user = await resolveUserFromRequest(request);
@@ -48,8 +70,8 @@ export async function notificationRoutes(app: FastifyInstance) {
     }
   });
 
-  // Mark single notification as read
-  app.post('/api/notifications/:id/read', async (
+  // Mark single notification as read (supports both POST and PATCH)
+  const markSingleReadHandler = async (
     request: FastifyRequest<{ Params: { id: string } }>,
     reply: FastifyReply
   ) => {
@@ -75,7 +97,10 @@ export async function notificationRoutes(app: FastifyInstance) {
       console.error('Failed to mark notification as read:', err);
       return reply.status(500).send({ error: 'Failed to update notification.' });
     }
-  });
+  };
+
+  app.post('/api/notifications/:id/read', markSingleReadHandler);
+  app.patch('/api/notifications/:id/read', markSingleReadHandler);
 
   const markAllHandler = async (request: FastifyRequest, reply: FastifyReply) => {
     const user = await resolveUserFromRequest(request);
@@ -95,9 +120,11 @@ export async function notificationRoutes(app: FastifyInstance) {
     }
   };
 
-  // Support both read-all and mark-all-read endpoints for compatibility
+  // Support both read-all and mark-all-read endpoints (POST & PATCH) for compatibility
   app.post('/api/notifications/read-all', markAllHandler);
+  app.patch('/api/notifications/read-all', markAllHandler);
   app.post('/api/notifications/mark-all-read', markAllHandler);
+  app.patch('/api/notifications/mark-all-read', markAllHandler);
 
   // Register Web Push subscription for authenticated client device
   app.post('/api/notifications/subscribe', async (request: FastifyRequest, reply: FastifyReply) => {
@@ -106,9 +133,43 @@ export async function notificationRoutes(app: FastifyInstance) {
       return reply.status(401).send({ error: 'Authentication required.' });
     }
 
+    const parsed = pushSubscriptionSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: 'Invalid push subscription payload',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    await pushStoreService.saveSubscription(user.id, parsed.data);
+
     return {
       success: true,
       message: 'Push subscription registered successfully',
+    };
+  });
+
+  // Unregister Web Push subscription for authenticated client device
+  app.delete('/api/notifications/unsubscribe', async (request: FastifyRequest, reply: FastifyReply) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+
+    const parsed = unsubscribeSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: 'Invalid unsubscribe payload',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    const removed = await pushStoreService.removeSubscription(user.id, parsed.data.endpoint);
+
+    return {
+      success: true,
+      removed,
+      message: 'Push subscription removed successfully',
     };
   });
 }

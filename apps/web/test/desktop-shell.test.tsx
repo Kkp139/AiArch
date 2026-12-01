@@ -176,62 +176,46 @@ describe('Desktop Shell & Navigation Foundation', () => {
     });
   });
 
-  describe('3. DesktopTopNav search input and profile dropdown', () => {
-    it('renders global search input and fires onSearchChange', () => {
+  describe('3. DesktopTopNav layout and centered user name action', () => {
+    it('does not render global search bar and renders brand logo button', () => {
       const mockUser = { fullName: 'Farhaz Patel', role: 'ADMIN' as const };
-      const onSearchChange = vi.fn();
 
-      render(
-        <DesktopTopNav
-          user={mockUser}
-          searchValue=""
-          onSearchChange={onSearchChange}
-        />
-      );
+      render(<DesktopTopNav user={mockUser} />);
 
-      const searchInput = screen.getByPlaceholderText(
-        'Search projects, clients, drawings, meetings...'
-      );
-      expect(searchInput).toBeInTheDocument();
-
-      fireEvent.change(searchInput, { target: { value: 'Skyline Penthouse' } });
-      expect(onSearchChange).toHaveBeenCalledWith('Skyline Penthouse');
+      expect(
+        screen.queryByPlaceholderText('Search projects, clients, drawings, meetings...')
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId('desktop-brand-logo-btn')).toBeInTheDocument();
     });
 
-    it('renders user profile and opens dropdown with Change Password, Sign Out, and without demo role switcher', () => {
+    it('renders centered user name button and opens ProfileSlidebar in DesktopShell without demo role switcher', () => {
       const mockUser = { fullName: 'Farhaz Patel', role: 'ADMIN' as const };
       const onChangePassword = vi.fn();
       const onLogout = vi.fn();
 
       render(
-        <DesktopTopNav
+        <DesktopShell
           user={mockUser}
           onChangePassword={onChangePassword}
           onLogout={onLogout}
-        />
+        >
+          <div>Child</div>
+        </DesktopShell>
       );
 
-      // Displays user Full Name only, without (Admin)
-      expect(screen.getByText('Farhaz Patel')).toBeInTheDocument();
+      const userBtn = screen.getByTestId('topbar-user-name-btn');
+      expect(userBtn).toHaveTextContent('Farhaz Patel');
+      fireEvent.click(userBtn);
 
-      // Open profile dropdown
-      const profileBtn = screen.getByTestId('profile-dropdown-btn');
-      fireEvent.click(profileBtn);
-
-      // Verify dropdown content
-      expect(screen.getByTestId('profile-dropdown-menu')).toBeInTheDocument();
       expect(screen.queryByText('Switch Role Simulator')).not.toBeInTheDocument();
-
-      // Click Change Password
-      const changePasswordBtn = screen.getByTestId('profile-change-password-btn');
-      fireEvent.click(changePasswordBtn);
-      expect(onChangePassword).toHaveBeenCalledTimes(1);
-
-      // Re-open and click Logout
-      fireEvent.click(profileBtn);
-      const logoutBtn = screen.getByTestId('profile-logout-btn');
+      const logoutBtn = screen.getByTestId('slidebar-logout-btn');
       fireEvent.click(logoutBtn);
       expect(onLogout).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(userBtn);
+      const changePasswordBtn = screen.getByText('Change Password');
+      fireEvent.click(changePasswordBtn);
+      expect(onChangePassword).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -276,7 +260,7 @@ describe('Desktop Shell & Navigation Foundation', () => {
       );
 
       expect(screen.getByTestId('desktop-shell-root')).toBeInTheDocument();
-      expect(screen.getByTestId('desktop-sidebar')).toBeInTheDocument();
+      expect(screen.queryByTestId('desktop-sidebar')).not.toBeInTheDocument();
       expect(screen.getByTestId('desktop-topnav')).toBeInTheDocument();
       expect(screen.getByTestId('desktop-viewport')).toBeInTheDocument();
       expect(screen.getByTestId('desktop-canvas-container')).toBeInTheDocument();

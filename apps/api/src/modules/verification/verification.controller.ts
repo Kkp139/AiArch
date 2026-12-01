@@ -3,8 +3,10 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { UserRole } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
-import { resolveUserFromRequest } from '../../lib/auth-guard';
+import { resolveUserFromRequest, userHasProjectAccess } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
+import { storageService } from '../../services/storage.service';
+import { parseFileName } from '../vault/naming.service';
 
 export async function verificationRoutes(app: FastifyInstance) {
   // Get All Submissions (Admin and Staff can access; Revision Counter is visible to both!)
@@ -20,6 +22,7 @@ export async function verificationRoutes(app: FastifyInstance) {
     }
 
     const items = await prisma.designVerification.findMany({
+      where: user.role === 'STAFF' ? { projectId: { in: user.assignedProjects.map((assignment) => assignment.projectId) } } : undefined,
       include: {
         project: {
           select: { id: true, projectCode: true, name: true },
@@ -85,7 +88,7 @@ export async function verificationRoutes(app: FastifyInstance) {
 
     const schema = z.object({
       projectId: z.string().min(1),
-      folderId: z.string().min(1),
+      folderId: z.string().optional(),
       drawingTitle: z.string().min(1),
       fileKey: z.string().min(1),
       fileKeys: z.array(z.string().min(1)).optional(),
@@ -100,7 +103,16 @@ export async function verificationRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: body.error.errors[0]?.message || 'Invalid submission data' });
     }
 
-    const { projectId, folderId, drawingTitle, fileKey, fileKeys, previewKey } = body.data;
+    const { projectId, drawingTitle, fileKey, fileKeys, previewKey } = body.data;
+    const project = await prisma.project.findFirst({
+      where: { OR: [{ id: projectId }, { projectCode: projectId }] },
+      include: { folders: true },
+    });
+    if (!project) return reply.status(404).send({ error: 'Project not found.' });
+    if (!userHasProjectAccess(user, project.id) || (user.role === 'STAFF' && project.status !== 'ACTIVE')) {
+      return reply.status(403).send({ error: 'You cannot submit drawings for this project.' });
+    }
+
     const allKeys = fileKeys && fileKeys.length > 0 ? fileKeys : [fileKey];
     const allowedExts = ['.pdf', '.dwg', '.png', '.jpg', '.jpeg'];
     for (const k of allKeys) {
@@ -111,12 +123,30 @@ export async function verificationRoutes(app: FastifyInstance) {
         });
       }
     }
+
+    // Strict filename validation & auto-routing (ignore any caller-supplied folderId)
+    const primaryFileName = path.basename(allKeys[0]).replace(/^\d{10,}[_-]/, '');
+    const parseResult = parseFileName(primaryFileName, project.projectCode);
+    if (!parseResult.matched) {
+      return reply.status(400).send({
+        error: parseResult.warningMessage || 'Invalid filename format.',
+        suggestedRename: parseResult.suggestedRename,
+      });
+    }
+    const resolvedFolder = project.folders.find((f) => f.categoryCode === parseResult.categoryCode);
+    if (!resolvedFolder) {
+      return reply.status(400).send({
+        error: `Target folder "${parseResult.categoryCode}" does not exist in project ${project.projectCode}.`,
+      });
+    }
+    const folderId = resolvedFolder.id;
+
     const storedPreviewKey = allKeys.length > 1 ? JSON.stringify(allKeys) : previewKey;
     const note = body.data.notes || body.data.feedbackNote || null;
 
     const existing = await prisma.designVerification.findFirst({
       where: {
-        projectId,
+        projectId: project.id,
         folderId,
         drawingTitle,
       },
@@ -124,22 +154,26 @@ export async function verificationRoutes(app: FastifyInstance) {
 
     let item;
     if (existing) {
-      item = await prisma.designVerification.update({
-        where: { id: existing.id },
+      if (existing.status === 'APPROVED') return reply.status(409).send({ error: 'Approved drawings are locked.' });
+      const changed = await prisma.designVerification.updateMany({
+        where: { id: existing.id, status: existing.status, revisionNumber: existing.revisionNumber },
         data: {
           fileKey: allKeys[0],
           previewKey: storedPreviewKey,
-          revisionNumber: existing.revisionNumber + 1,
+          submittedBy: user.id,
+          revisionNumber: { increment: 1 },
           status: 'PENDING_REVIEW',
           feedbackNote: note,
           reviewedBy: null,
           reviewedAt: null,
         },
       });
+      if (!changed.count) return reply.status(409).send({ error: 'This submission changed. Refresh and try again.' });
+      item = await prisma.designVerification.findUniqueOrThrow({ where: { id: existing.id } });
     } else {
       item = await prisma.designVerification.create({
         data: {
-          projectId,
+          projectId: project.id,
           folderId,
           drawingTitle,
           fileKey: allKeys[0],
@@ -212,79 +246,132 @@ export async function verificationRoutes(app: FastifyInstance) {
       return reply.status(404).send({ error: 'Verification submission not found.' });
     }
 
-    const updated = await prisma.designVerification.update({
-      where: { id: current.id },
-      data: {
-        status: 'APPROVED',
-        reviewedBy: user.id,
-        reviewedAt: new Date(),
-      },
-    });
-
-    const ext = path.extname(updated.fileKey).toLowerCase() || '.dwg';
-    const isDwg = ext === '.dwg';
-    const mimeType = isDwg
-      ? 'image/vnd.dwg'
-      : ext === '.pdf'
-      ? 'application/pdf'
-      : ext === '.png'
-      ? 'image/png'
-      : ext === '.jpg' || ext === '.jpeg'
-      ? 'image/jpeg'
-      : 'application/octet-stream';
-
-    // Place or replace current approved drawing in ProjectFolder so Vault & Progress Report stay synced
-    const existingDoc = await prisma.projectDocument.findFirst({
-      where: {
-        projectId: updated.projectId,
-        folderId: updated.folderId,
-        fileName: { contains: updated.drawingTitle },
-      },
-    });
-
-    if (existingDoc) {
-      await prisma.projectDocument.update({
-        where: { id: existingDoc.id },
-        data: {
-          originalKey: updated.fileKey,
-          previewKey: updated.previewKey,
-          isDwg,
-          mimeType,
-          isApprovedDrawing: true,
-        },
+    if (current.status !== 'PENDING_REVIEW') {
+      return reply.status(409).send({ error: 'Only drawings pending review can be approved.' });
+    }
+    const updated = await prisma.$transaction(async (tx) => {
+      const changed = await tx.designVerification.updateMany({
+        where: { id: current.id, status: 'PENDING_REVIEW', revisionNumber: current.revisionNumber },
+        data: { status: 'APPROVED', reviewedBy: user.id, reviewedAt: new Date() },
       });
-    } else {
+      if (!changed.count) return null;
+      const updated = await tx.designVerification.findUniqueOrThrow({ where: { id: current.id } });
+
+      const ext = path.extname(updated.fileKey).toLowerCase() || '.dwg';
+      const isDwg = ext === '.dwg';
+      const mimeType = isDwg
+        ? 'image/vnd.dwg'
+        : ext === '.pdf'
+        ? 'application/pdf'
+        : ext === '.png'
+        ? 'image/png'
+        : ext === '.jpg' || ext === '.jpeg'
+        ? 'image/jpeg'
+        : 'application/octet-stream';
+
+      // Place or replace current approved drawing in ProjectFolder so Vault & Progress Report stay synced
       const targetFileName = updated.drawingTitle.toLowerCase().endsWith(ext)
         ? updated.drawingTitle
         : `${updated.drawingTitle}${ext}`;
-
-      await prisma.projectDocument.create({
-        data: {
+      const existingDoc = await tx.projectDocument.findFirst({
+        where: {
           projectId: updated.projectId,
           folderId: updated.folderId,
           fileName: targetFileName,
-          originalKey: updated.fileKey,
-          previewKey: updated.previewKey,
-          fileSizeBytes: BigInt(5000000),
-          mimeType,
-          isDwg,
           isApprovedDrawing: true,
-          uploadedBy: updated.submittedBy || user.id,
         },
       });
-    }
+
+      const storedSize = await storageService.getFileSize(updated.fileKey);
+      if (existingDoc) {
+        await tx.projectDocument.update({
+          where: { id: existingDoc.id },
+          data: {
+            originalKey: updated.fileKey,
+            previewKey: updated.previewKey,
+            ...(storedSize ? { fileSizeBytes: BigInt(storedSize) } : {}),
+            isDwg,
+            mimeType,
+            isApprovedDrawing: true,
+          },
+        });
+      } else {
+        await tx.projectDocument.create({
+          data: {
+            projectId: updated.projectId,
+            folderId: updated.folderId,
+            fileName: targetFileName,
+            originalKey: updated.fileKey,
+            previewKey: updated.previewKey,
+            fileSizeBytes: BigInt(storedSize ?? 5000000),
+            mimeType,
+            isDwg,
+            isApprovedDrawing: true,
+            uploadedBy: updated.submittedBy || user.id,
+          },
+        });
+      }
+      return updated;
+    });
+    if (!updated) return reply.status(409).send({ error: 'This submission changed. Refresh and try again.' });
 
     try {
+      const notifTargets = new Map<string, { title: string; message: string; deepLink: string }>();
       if (updated.submittedBy && updated.submittedBy !== user.id) {
-        await prisma.notification.create({
-          data: {
-            recipientId: updated.submittedBy,
+        notifTargets.set(updated.submittedBy, {
+          title: `Drawing Approved: ${updated.drawingTitle}`,
+          message: `${user.fullName} approved ${updated.drawingTitle} (Rev ${updated.revisionNumber}) and published it to the Project Vault.`,
+          deepLink: '/verification',
+        });
+      }
+
+      const projectRecord = await prisma.project.findUnique({
+        where: { id: updated.projectId },
+        select: { status: true, name: true },
+      });
+
+      const [activeAdmins, assignedClients] = await Promise.all([
+        prisma.user.findMany({
+          where: { role: UserRole.ADMIN, status: 'ACTIVE' },
+          select: { id: true },
+        }),
+        projectRecord?.status === 'ACTIVE'
+          ? prisma.projectAssignment.findMany({
+              where: {
+                projectId: updated.projectId,
+                user: {
+                  role: { in: [UserRole.CLIENT_LEADER, UserRole.CLIENT_VIEWER] },
+                  status: 'ACTIVE',
+                },
+              },
+              select: { userId: true },
+            })
+          : Promise.resolve([]),
+      ]);
+
+      for (const recipientId of [
+        ...activeAdmins.map((a) => a.id),
+        ...assignedClients.map((c) => c.userId),
+      ]) {
+        if (recipientId !== user.id && !notifTargets.has(recipientId)) {
+          notifTargets.set(recipientId, {
+            title: `Approved Drawing Published: ${updated.drawingTitle}`,
+            message: `${updated.drawingTitle} is now available in ${projectRecord?.name || 'Project'} Vault.`,
+            deepLink: '/projects',
+          });
+        }
+      }
+
+      if (notifTargets.size > 0) {
+        await prisma.notification.createMany({
+          data: Array.from(notifTargets.entries()).map(([recipientId, n]) => ({
+            recipientId,
             projectId: updated.projectId,
             category: 'VERIFICATION',
-            title: `Drawing Approved: ${updated.drawingTitle}`,
-            message: `${user.fullName} approved ${updated.drawingTitle} (Rev ${updated.revisionNumber}) and published it to the Project Vault.`,
-            deepLink: '/verification',
-          },
+            title: n.title,
+            message: n.message,
+            deepLink: n.deepLink,
+          })),
         });
       }
     } catch (err) {
@@ -343,8 +430,9 @@ export async function verificationRoutes(app: FastifyInstance) {
       return reply.status(404).send({ error: 'Verification submission not found.' });
     }
 
-    const updated = await prisma.designVerification.update({
-      where: { id: current.id },
+    if (current.status === 'APPROVED') return reply.status(409).send({ error: 'Approved drawings are locked.' });
+    const changed = await prisma.designVerification.updateMany({
+      where: { id: current.id, status: current.status, revisionNumber: current.revisionNumber },
       data: {
         status: 'REVISION_REQUIRED',
         feedbackNote: feedbackNote.trim(),
@@ -352,6 +440,8 @@ export async function verificationRoutes(app: FastifyInstance) {
         reviewedAt: new Date(),
       },
     });
+    if (!changed.count) return reply.status(409).send({ error: 'This submission changed. Refresh and try again.' });
+    const updated = await prisma.designVerification.findUniqueOrThrow({ where: { id: current.id } });
 
     try {
       if (updated.submittedBy && updated.submittedBy !== user.id) {

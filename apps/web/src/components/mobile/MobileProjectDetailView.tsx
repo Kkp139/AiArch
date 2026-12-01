@@ -536,54 +536,54 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
           )}
         </div>
       ) : (
-        /* Flat List View across all 16 Folders */
         <div className="figma-project-list-container">
-          {[
-            ...conceptFiltered.map((f) => ({ ...f, phase: 'concept' as const, phaseLabel: 'Concept' })),
-            ...constructionFiltered.map((f) => ({
-              ...f,
-              phase: 'construction' as const,
-              phaseLabel: 'Construction',
-            })),
-            ...otherFiltered.map((f) => ({ ...f, phase: 'other' as const, phaseLabel: 'Other' })),
-          ].map((folder) => {
-            const Icon = folder.icon;
-            const count = getCountForFolder(folder);
-            return (
-              <div
-                key={folder.categoryCode}
-                className="figma-project-list-row"
-                onClick={() => onSelectCategory(folder.phase, folder.name)}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
+          {([
+            { phase: 'concept', label: 'Concept Design', folders: conceptFiltered },
+            { phase: 'construction', label: 'Construction Design', folders: constructionFiltered },
+            { phase: 'other', label: 'Other / Reference', folders: otherFiltered },
+          ] as const).filter((group) => group.folders.length > 0).map((group) => (
+            <section key={group.phase} className="mobile-project-folder-group">
+              <h3>{group.label}</h3>
+              {group.folders.map((folder) => {
+                const Icon = folder.icon;
+                const count = getCountForFolder(folder);
+                return (
                   <div
-                    style={{
-                      width: '38px',
-                      height: '38px',
-                      borderRadius: '10px',
-                      background: '#352618',
-                      color: '#FFFFFF',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                    }}
+                    key={folder.categoryCode}
+                    className="figma-project-list-row"
+                    onClick={() => onSelectCategory(group.phase, folder.name)}
                   >
-                    <Icon size={18} />
-                  </div>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: '14px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
-                      {folder.name}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
+                      <div
+                        style={{
+                          width: '38px',
+                          height: '38px',
+                          borderRadius: '10px',
+                          background: '#352618',
+                          color: '#FFFFFF',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Icon size={18} />
+                      </div>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '14px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
+                          {folder.name}
+                        </div>
+                        <div style={{ fontSize: '12px', color: '#686869' }}>
+                          {count} {count === 1 ? 'file' : 'files'}
+                        </div>
+                      </div>
                     </div>
-                    <div style={{ fontSize: '12px', color: '#686869' }}>
-                      {folder.phaseLabel} • {count} {count === 1 ? 'file' : 'files'}
-                    </div>
+                    <ChevronRight size={18} color="#979798" style={{ flexShrink: 0 }} />
                   </div>
-                </div>
-                <ChevronRight size={18} color="#979798" style={{ flexShrink: 0 }} />
-              </div>
-            );
-          })}
+                );
+              })}
+            </section>
+          ))}
         </div>
       )}
     </div>

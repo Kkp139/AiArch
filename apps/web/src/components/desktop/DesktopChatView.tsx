@@ -33,14 +33,9 @@ export interface DesktopChatViewProps {
   threads?: ProjectThread[];
   activeProjectCode?: string;
   messages?: ChatMessageItem[];
+  loadError?: string;
   onSelectThread?: (projectCode: string) => void;
-  onSendMessage?:
-    | ((payload: {
-        text: string;
-        attachmentUrl?: string;
-        attachmentName?: string;
-      }) => Promise<void> | void)
-    | ((text: string, attachmentUrl?: string) => Promise<void> | void);
+  onSendMessage?: (text: string, attachmentUrl?: string, attachmentName?: string) => Promise<void> | void;
   getAuthHeaders?: () => Record<string, string>;
 }
 
@@ -52,6 +47,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
   threads,
   activeProjectCode,
   messages,
+  loadError,
   onSelectThread,
   onSendMessage,
   getAuthHeaders,
@@ -101,7 +97,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
       if (isRestricted || !code) return;
       setLoadingMessages(true);
       try {
-        const res = await fetch(`/api/chat/${encodeURIComponent(code)}`, {
+        const res = await fetch(`/api/chat/projects/${encodeURIComponent(code)}/messages`, {
           headers: authHeaders(),
         });
         if (!res.ok) {
@@ -115,8 +111,8 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
             id: String(m.id),
             senderName: m.senderName || m.sender?.fullName || 'Studio Member',
             senderRole: (m.senderRole || m.sender?.role || 'ADMIN') as UserRole,
-            text: m.text || m.message || '',
-            attachmentUrl: m.attachmentUrl,
+            text: m.messageText || m.text || m.message || '',
+            attachmentUrl: m.attachmentKey || m.attachmentUrl,
             attachmentName: m.attachmentName,
             createdAt: m.createdAt || new Date().toISOString(),
           })),
@@ -204,7 +200,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
   const handleSend = async (e?: React.FormEvent | React.MouseEvent) => {
     if (e && e.preventDefault) e.preventDefault();
     const cleanText = draftText.trim();
-    if (!selectedCode) return;
+    if (!selectedCode || sending) return;
     if (!cleanText && !pendingAttachment) return;
 
     setSending(true);
@@ -215,24 +211,15 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
       attachmentName: pendingAttachment?.name,
     };
 
-    setDraftText('');
-    setPendingAttachment(null);
-
     try {
       if (onSendMessage) {
-        try {
-          await (onSendMessage as any)(
-            cleanText || (pendingAttachment ? `Shared attachment: ${pendingAttachment.name}` : ''),
-            pendingAttachment?.url,
-          );
-        } catch {
-          await (onSendMessage as any)(payload);
-        }
+        if (payload.attachmentName) await onSendMessage(payload.text, payload.attachmentUrl, payload.attachmentName);
+        else await onSendMessage(payload.text, payload.attachmentUrl);
       } else {
-        const res = await fetch(`/api/chat/${encodeURIComponent(selectedCode)}`, {
+        const res = await fetch(`/api/chat/projects/${encodeURIComponent(selectedCode)}/messages`, {
           method: 'POST',
           headers: authHeaders(),
-          body: JSON.stringify(payload),
+          body: JSON.stringify({ messageText: payload.text, attachmentKey: payload.attachmentUrl }),
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
@@ -240,8 +227,9 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
         }
         await fetchThreadMessages(selectedCode);
       }
+      setDraftText('');
+      setPendingAttachment(null);
     } catch (err: any) {
-      setDraftText(cleanText);
       setBanner({ type: 'error', text: err?.message || 'Message failed to send.' });
     } finally {
       setSending(false);
@@ -252,6 +240,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
 
   return (
     <div>
+      {loadError && <div className="desk-banner error" role="alert">{loadError}</div>}
       {banner && (
         <div className={`desk-banner ${banner.type}`}>
           <span>{banner.text}</span>
@@ -614,7 +603,6 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                 type="submit"
                 className="desk-btn"
                 data-testid="chat-send-btn"
-                onClick={handleSend}
                 disabled={sending || (!draftText.trim() && !pendingAttachment)}
                 style={{
                   background: '#BF935A',

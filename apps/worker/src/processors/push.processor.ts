@@ -1,3 +1,5 @@
+import webpush from 'web-push';
+
 export interface PushSubscriptionData {
   endpoint: string;
   keys: {
@@ -16,7 +18,32 @@ export interface PushPayload {
   attempt: number;
 }
 
+export interface PushProcessorOptions {
+  sendNotification?: (
+    subscription: PushSubscriptionData,
+    payload: string
+  ) => Promise<unknown>;
+  onExpiredSubscription?: (
+    recipientId: string,
+    endpoint: string
+  ) => Promise<void> | void;
+  throwOnTransientError?: boolean;
+}
+
 export const MAX_PUSH_RETRIES = 3;
+
+export function configureVapid(): boolean {
+  const publicKey = process.env.VAPID_PUBLIC_KEY?.trim();
+  const privateKey = process.env.VAPID_PRIVATE_KEY?.trim();
+  const subject = process.env.VAPID_SUBJECT?.trim() || 'mailto:admin@pronex-archai.local';
+
+  if (!publicKey || !privateKey) {
+    return false;
+  }
+
+  webpush.setVapidDetails(subject, publicKey, privateKey);
+  return true;
+}
 
 /**
  * Calculates exponential backoff delays for 1+3 retries:
@@ -62,35 +89,78 @@ export function sanitizePushPayload(rawText: string, projectCode: string): strin
 
 /**
  * Push Processor execution handler:
- * Simulates or sends web push with retry tracking.
+ * Dispatches web push via `web-push` with VAPID, handles 410/404 expired
+ * subscription cleanup, and supports BullMQ retry/backoff for transient errors.
  * Ensures in-app notifications are never duplicated.
  */
-export async function processPushJob(payload: PushPayload): Promise<{
+export async function processPushJob(
+  payload: PushPayload,
+  options?: PushProcessorOptions
+): Promise<{
   success: boolean;
+  expired: boolean;
   attempt: number;
   nextRetryDelayMs: number | null;
   deliveredText: string;
 }> {
   const deliveredText = sanitizePushPayload(payload.rawBody, payload.projectCode);
 
+  if (!payload.subscription?.endpoint) {
+    const nextRetryDelayMs = calculateNextRetryDelay(payload.attempt + 1);
+    return {
+      success: false,
+      expired: false,
+      attempt: payload.attempt,
+      nextRetryDelayMs,
+      deliveredText,
+    };
+  }
+
+  const sendFn =
+    options?.sendNotification ??
+    ((sub: PushSubscriptionData, body: string) => webpush.sendNotification(sub, body));
+
   try {
-    // In production, web-push.sendNotification(...) is invoked here.
-    if (!payload.subscription?.endpoint) {
-      throw new Error('No push subscription found for recipient');
-    }
+    await sendFn(
+      payload.subscription,
+      JSON.stringify({
+        title: payload.title,
+        body: deliveredText,
+        projectCode: payload.projectCode,
+        inAppNotificationId: payload.inAppNotificationId,
+      })
+    );
 
     return {
       success: true,
+      expired: false,
       attempt: payload.attempt,
       nextRetryDelayMs: null,
       deliveredText,
     };
   } catch (err: any) {
+    const statusCode = err?.statusCode ?? err?.status;
+    if (statusCode === 410 || statusCode === 404) {
+      await options?.onExpiredSubscription?.(payload.recipientId, payload.subscription.endpoint);
+      return {
+        success: false,
+        expired: true,
+        attempt: payload.attempt,
+        nextRetryDelayMs: null,
+        deliveredText,
+      };
+    }
+
+    if (options?.throwOnTransientError) {
+      throw err;
+    }
+
     const nextAttempt = payload.attempt + 1;
     const nextRetryDelayMs = calculateNextRetryDelay(nextAttempt);
 
     return {
       success: false,
+      expired: false,
       attempt: payload.attempt,
       nextRetryDelayMs,
       deliveredText,

@@ -368,7 +368,7 @@ export const MobileMoreMenu: React.FC<MobileMoreMenuProps> = ({
               <Megaphone size={17} />,
               'Announcements',
               'Studio circulars & notices',
-              () => onNavigateTab('announcement')
+              () => onNavigateTab('announcements')
             )}
             {renderMenuItem(
               <ShieldCheck size={17} />,

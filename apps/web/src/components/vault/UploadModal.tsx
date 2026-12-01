@@ -1,5 +1,10 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Upload, X, Check, Edit2 } from 'lucide-react';
+import { AlertTriangle, Upload, X, Edit2 } from 'lucide-react';
+import {
+  FILENAME_FORMAT_HINT,
+  getFilenameFormatExample,
+  parseDrawingFilename,
+} from '../../utils/drawingNaming';
 
 export interface UploadResult {
   file: File;
@@ -14,82 +19,12 @@ export interface UploadModalProps {
   onUpload: (result: UploadResult) => void;
 }
 
-// Map short category codes to official 16 Appendix A folder names
-const CATEGORY_MAP: Record<string, string> = {
-  ARCH_PLANS: '01_ARCHITECTURAL_PLANS',
-  SITE: '01_SITE_DRGS',
-  SITE_DRGS: '01_SITE_DRGS',
-  SITEDRGS: '01_SITE_DRGS',
-  SITE_CTX: '01_SITE_DRGS',
-  ZON_DIAG: '02_ZONING_PLANNING',
-  ZONING: '02_ZONING_PLANNING',
-  ZONING_PLANNING: '02_ZONING_PLANNING',
-  SPACE: '03_SPACE_OBJECT_DESIGN',
-  SKETCH: '03_SPACE_OBJECT_DESIGN',
-  MASS_STD: '03_SPACE_OBJECT_DESIGN',
-  SPACE_OBJECT_DESIGN: '03_SPACE_OBJECT_DESIGN',
-  COMPLETE_SET: '04_COMPLETE_SET_DRGS',
-  PRES_DCK: '04_COMPLETE_SET_DRGS',
-  COMPLETE_SET_DRGS: '04_COMPLETE_SET_DRGS',
-  MATERIAL_SELECTION: '05_MATERIAL_SELECTION',
-  MOOD_BRD: '05_MATERIAL_SELECTION',
-  MATERIALS: '05_MATERIAL_SELECTION',
-  '3D_IMAGES': '06_3D_IMAGES',
-  RENDERS: '06_3D_IMAGES',
-  CIVIL: '07_CIVIL_DRGS',
-  CIVILDRGS: '07_CIVIL_DRGS',
-  STRUCT_DWG: '07_CIVIL_DRGS',
-  LAND_CIV: '07_CIVIL_DRGS',
-  CIVIL_DRGS: '07_CIVIL_DRGS',
-  PLUMBING: '08_PLUMBING_DRGS',
-  PLUMBINGDRGS: '08_PLUMBING_DRGS',
-  PLUMB_SAN: '08_PLUMBING_DRGS',
-  PLUMBING_DRGS: '08_PLUMBING_DRGS',
-  FIRE: '09_FIRE_DRGS',
-  FIREDRGS: '09_FIRE_DRGS',
-  PERMITS: '09_FIRE_DRGS',
-  FIRE_DRGS: '09_FIRE_DRGS',
-  HVAC: '10_HVAC_DRGS',
-  HVACDRGS: '10_HVAC_DRGS',
-  HVAC_DUCT: '10_HVAC_DRGS',
-  HVAC_DRGS: '10_HVAC_DRGS',
-  FLOORING: '11_FLOORING_DRGS',
-  FLOORINGDRGS: '11_FLOORING_DRGS',
-  FLOORING_DRGS: '11_FLOORING_DRGS',
-  CEILING: '12_CEILING_DRGS',
-  CEILINGDRGS: '12_CEILING_DRGS',
-  CEILING_DRGS: '12_CEILING_DRGS',
-  ELECTRICAL: '13_ELECTRICAL_DRGS',
-  ELECTRICALDRGS: '13_ELECTRICAL_DRGS',
-  ELEC_LAY: '13_ELECTRICAL_DRGS',
-  ELECTRICAL_DRGS: '13_ELECTRICAL_DRGS',
-  WALL_ELEVATION: '14_WALL_ELEVATION',
-  WALLELEVATION: '14_WALL_ELEVATION',
-  INT_DET: '14_WALL_ELEVATION',
-  ELEMENTS: '15_ELEMENT_DRGS',
-  ELEMENTDRGS: '15_ELEMENT_DRGS',
-  BOQ: '15_ELEMENT_DRGS',
-  ELEMENT_DRGS: '15_ELEMENT_DRGS',
-  OTHER: '03_OTHER',
-};
-
-// Check standard naming format: [Project]_[Category]_[SubCategory]_[FileName].[ext]
-export function checkNamingConvention(filename: string): { matches: boolean; routedCategory: string } {
-  const parts = filename.split('_');
-  if (parts.length >= 4) {
-    const twoPartCode = `${parts[1]}_${parts[2]}`.toUpperCase();
-    const singleCode = parts[1].toUpperCase();
-    const folder =
-      CATEGORY_MAP[twoPartCode] ||
-      CATEGORY_MAP[singleCode] ||
-      (singleCode.startsWith('0') ? singleCode : null);
-    if (folder) {
-      return { matches: true, routedCategory: folder };
-    }
-    // If 4 parts but unrecognized code, can route to structured code or other
-    return { matches: true, routedCategory: '01_SITE_DRGS' };
-  }
-  return { matches: false, routedCategory: '03_OTHER' };
+export function checkNamingConvention(
+  filename: string,
+  projectCode?: string
+): { matches: boolean; routedCategory: string } {
+  const res = parseDrawingFilename(filename, projectCode);
+  return { matches: res.valid, routedCategory: res.categoryCode };
 }
 
 export function UploadModal({ projectCode, isOpen, onClose, onUpload }: UploadModalProps) {
@@ -97,21 +32,25 @@ export function UploadModal({ projectCode, isOpen, onClose, onUpload }: UploadMo
   const [currentFileName, setCurrentFileName] = useState('');
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameInputValue, setRenameInputValue] = useState('');
-  const [warningDismissed, setWarningDismissed] = useState(false);
 
   if (!isOpen) return null;
 
-  const { matches, routedCategory } = checkNamingConvention(currentFileName);
-  const showWarning = !!selectedFile && !matches && !warningDismissed;
+  const { valid: matches, categoryCode: routedCategory, suggestedRename } = parseDrawingFilename(
+    currentFileName,
+    projectCode
+  );
+  const showWarning = !!selectedFile && !matches;
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
       setSelectedFile(file);
       setCurrentFileName(file.name);
-      setRenameInputValue(`${projectCode}_ARCH_PLANS_GroundFloor_v1.${file.name.split('.').pop()}`);
-      setIsRenaming(false);
-      setWarningDismissed(false);
+      const parsed = parseDrawingFilename(file.name, projectCode);
+      setRenameInputValue(
+        parsed.suggestedRename || `${projectCode}_SITE_Main_GroundFloor_v1.${file.name.split('.').pop() || 'pdf'}`
+      );
+      setIsRenaming(!parsed.valid);
     }
   };
 
@@ -122,22 +61,12 @@ export function UploadModal({ projectCode, isOpen, onClose, onUpload }: UploadMo
     }
   };
 
-  const handleProceedToOther = () => {
-    if (!selectedFile) return;
-    onUpload({
-      file: selectedFile,
-      finalFileName: currentFileName,
-      routedCategory: '03_OTHER',
-    });
-    onClose();
-  };
-
   const handleUploadConforming = () => {
-    if (!selectedFile) return;
+    if (!selectedFile || !matches || !routedCategory) return;
     onUpload({
       file: selectedFile,
       finalFileName: currentFileName,
-      routedCategory: routedCategory || '01_ARCHITECTURAL_PLANS',
+      routedCategory,
     });
     onClose();
   };
@@ -207,66 +136,57 @@ export function UploadModal({ projectCode, isOpen, onClose, onUpload }: UploadMo
               fontSize: '13px',
             }}
           />
+          <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '8px', lineHeight: 1.4 }}>
+            Format: <code>{FILENAME_FORMAT_HINT}</code>
+            <br />
+            Example: <code>{getFilenameFormatExample(projectCode)}</code>
+          </p>
         </div>
 
-        {/* Non-conforming Warning Modal Banner */}
+        {/* Non-conforming Blocking Error Banner */}
         {showWarning && (
           <div
             style={{
-              backgroundColor: 'rgba(245, 158, 11, 0.1)',
-              border: '1px solid var(--accent-amber)',
+              backgroundColor: 'rgba(239, 68, 68, 0.1)',
+              border: '1px solid #EF4444',
               borderRadius: 'var(--radius-md)',
               padding: '16px',
               marginBottom: '20px',
             }}
           >
             <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
-              <AlertTriangle size={20} color="var(--accent-amber)" style={{ flexShrink: 0, marginTop: '2px' }} />
+              <AlertTriangle size={20} color="#EF4444" style={{ flexShrink: 0, marginTop: '2px' }} />
               <div>
                 <p style={{ fontSize: '13px', color: 'var(--text-primary)', fontWeight: 600, marginBottom: '4px' }}>
-                  Naming Convention Warning
+                  Upload Blocked: Invalid Filename
                 </p>
                 <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px', lineHeight: 1.4 }}>
                   The filename <strong>"{currentFileName}"</strong> does not match the standard naming format:{' '}
-                  <code>[Project]_[Category]_[SubCategory]_[FileName]</code>.
+                  <code>{FILENAME_FORMAT_HINT}</code>.
                 </p>
                 <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
-                  Please rename your file, otherwise it will store in <strong>03_OTHER</strong> folder.
+                  Rename your file to match a valid category (e.g. <code>{suggestedRename}</code>, or use{' '}
+                  <code>OTHER</code> for miscellaneous files) before uploading.
                 </p>
 
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                  <button
-                    onClick={() => setIsRenaming(true)}
-                    style={{
-                      padding: '6px 14px',
-                      backgroundColor: 'var(--accent-gold)',
-                      color: '#0d0f12',
-                      borderRadius: 'var(--radius-sm)',
-                      fontSize: '12px',
-                      fontWeight: 600,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                    }}
-                  >
-                    <Edit2 size={13} />
-                    <span>Rename Now</span>
-                  </button>
-
-                  <button
-                    onClick={handleProceedToOther}
-                    style={{
-                      padding: '6px 14px',
-                      backgroundColor: 'var(--bg-tertiary)',
-                      color: 'var(--text-secondary)',
-                      border: '1px solid var(--border-subtle)',
-                      borderRadius: 'var(--radius-sm)',
-                      fontSize: '12px',
-                    }}
-                  >
-                    Upload to 03_OTHER
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsRenaming(true)}
+                  style={{
+                    padding: '6px 14px',
+                    backgroundColor: 'var(--accent-gold)',
+                    color: '#0d0f12',
+                    borderRadius: 'var(--radius-sm)',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <Edit2 size={13} />
+                  <span>Rename Now</span>
+                </button>
               </div>
             </div>
           </div>
@@ -284,7 +204,7 @@ export function UploadModal({ projectCode, isOpen, onClose, onUpload }: UploadMo
             }}
           >
             <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>
-              Format: [Project]_[Category]_[SubCategory]_[Name]
+              Format: {FILENAME_FORMAT_HINT}
             </label>
             <div style={{ display: 'flex', gap: '8px' }}>
               <input
@@ -303,6 +223,7 @@ export function UploadModal({ projectCode, isOpen, onClose, onUpload }: UploadMo
                 }}
               />
               <button
+                type="button"
                 onClick={handleApplyRename}
                 style={{
                   padding: '8px 14px',
@@ -322,6 +243,7 @@ export function UploadModal({ projectCode, isOpen, onClose, onUpload }: UploadMo
         {/* Bottom Action Footer */}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
           <button
+            type="button"
             onClick={onClose}
             style={{
               padding: '8px 16px',
@@ -334,6 +256,7 @@ export function UploadModal({ projectCode, isOpen, onClose, onUpload }: UploadMo
 
           {selectedFile && !showWarning && (
             <button
+              type="button"
               onClick={handleUploadConforming}
               style={{
                 padding: '8px 20px',

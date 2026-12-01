@@ -122,7 +122,11 @@ function MainApp() {
   const [verifications, setVerifications] = useState<VerificationItem[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [meetings, setMeetings] = useState<ScheduledMeeting[]>([]);
-  const [chatMessages, setChatMessages] = useState<ChatMessageItem[]>([]);
+  const [chatMessagesByProject, setChatMessagesByProject] = useState<Record<string, ChatMessageItem[]>>({});
+  const [chatHistoryError, setChatHistoryError] = useState<{ code: string; message: string } | null>(null);
+  const chatThreadKey = JSON.stringify([user?.id, selectedProjectCode]);
+  const chatMessages = chatMessagesByProject[chatThreadKey] ?? [];
+  const chatLoadError = chatHistoryError?.code === selectedProjectCode ? chatHistoryError.message : undefined;
   const [notifications, setNotifications] = useState<InAppNotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [attendanceStatus, setAttendanceStatus] = useState<any>(null);
@@ -182,6 +186,19 @@ function MainApp() {
   // Fetch Payments
   const fetchPayments = useCallback(async () => {
     if (!user || user.role === 'STAFF') return;
+    if (user.role !== 'ADMIN' && !selectedProjectCode) return;
+    if (user.role === 'CLIENT_VIEWER' || user.role === 'CLIENT_LEADER') {
+      const activeProj = projects.find((p) => p.projectCode === selectedProjectCode);
+      const allowedByProject = activeProj
+        ? user.role === 'CLIENT_LEADER'
+          ? activeProj.showPricingClientLeader !== false
+          : activeProj.showPricingClientViewer === true
+        : Boolean(user.showPricing);
+      if (!user.showPricing || !allowedByProject) {
+        setPayments([]);
+        return;
+      }
+    }
     try {
       const url = user.role === 'ADMIN'
         ? '/api/payments'
@@ -194,7 +211,13 @@ function MainApp() {
     } catch (err) {
       console.error('Failed to load payments', err);
     }
-  }, [getAuthHeaders, user, selectedProjectCode]);
+  }, [getAuthHeaders, user, selectedProjectCode, projects]);
+
+  useEffect(() => {
+    if (user && user.role !== 'STAFF' && selectedProjectCode) {
+      fetchPayments();
+    }
+  }, [user, selectedProjectCode, fetchPayments]);
 
   // Fetch Meetings
   const fetchMeetings = useCallback(async () => {
@@ -242,20 +265,51 @@ function MainApp() {
   }, [getAuthHeaders, user]);
 
   // Fetch Chat Messages
-  const fetchChat = useCallback(async () => {
-    if (!user || user.role === 'STAFF' || user.role === 'CLIENT_VIEWER' || !selectedProjectCode) return;
+  const fetchChat = useCallback(async (signal: AbortSignal) => {
+    if (!selectedProjectCode) return;
     try {
       const res = await fetch(`/api/chat/projects/${encodeURIComponent(selectedProjectCode)}/messages`, {
-        headers: getAuthHeaders(),
+        headers: getAuthHeaders(), signal,
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data)) setChatMessages(data);
+      if (!res.ok) {
+        const error = await res.json().catch(() => null);
+        throw new Error(error?.error || 'Unable to load chat messages.');
       }
-    } catch (err) {
-      console.error('Failed to load chat messages', err);
+      const data = await res.json();
+      if (!Array.isArray(data)) throw new Error('Invalid chat history response.');
+      if (signal.aborted) return;
+      setChatHistoryError(null);
+      setChatMessagesByProject((previous) => {
+        const messages = new Map<string, ChatMessageItem>(data.map((message) => [message.id, message]));
+        for (const message of previous[chatThreadKey] ?? []) {
+          const saved = messages.get(message.id);
+          messages.set(message.id, saved ? { ...saved, attachmentName: message.attachmentName ?? saved.attachmentName } : message);
+        }
+        return { ...previous, [chatThreadKey]: [...messages.values()] };
+      });
+    } catch (error) {
+      if (!signal.aborted) setChatHistoryError({
+        code: selectedProjectCode,
+        message: error instanceof Error ? error.message : 'Unable to load chat messages.',
+      });
     }
-  }, [getAuthHeaders, user, selectedProjectCode]);
+  }, [getAuthHeaders, selectedProjectCode, chatThreadKey]);
+
+  const chatIsOpen = activeDesktopModule === 'chats' || mobileSubModule === 'chat';
+  useEffect(() => {
+    if (!chatIsOpen || !selectedProjectCode || (user?.role !== 'ADMIN' && user?.role !== 'CLIENT_LEADER')) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = async () => {
+      await fetchChat(controller.signal);
+      if (!controller.signal.aborted) timer = setTimeout(refresh, 10000);
+    };
+    void refresh();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [chatIsOpen, fetchChat, selectedProjectCode, user?.role, user?.id]);
 
   // Fetch Notifications
   const fetchNotifications = useCallback(async () => {
@@ -306,11 +360,10 @@ function MainApp() {
       fetchMeetings(),
       fetchAttendance(),
       fetchTargets(),
-      fetchChat(),
       fetchNotifications(),
       fetchCounts(),
     ]);
-  }, [fetchProjects, fetchVerifications, fetchPayments, fetchMeetings, fetchAttendance, fetchTargets, fetchChat, fetchNotifications, fetchCounts]);
+  }, [fetchProjects, fetchVerifications, fetchPayments, fetchMeetings, fetchAttendance, fetchTargets, fetchNotifications, fetchCounts]);
 
   useEffect(() => {
     if (user && token) {
@@ -328,14 +381,6 @@ function MainApp() {
         transports: ['websocket', 'polling'],
       });
       socketRef.current = socket;
-
-      if (selectedProjectCode) {
-        socket.emit('join:project', { projectCode: selectedProjectCode });
-      }
-
-      socket.on('chat:message', (newMsg: ChatMessageItem) => {
-        setChatMessages((prev) => [...prev, newMsg]);
-      });
 
       socket.on('notification:new', (notif: InAppNotificationItem) => {
         setNotifications((prev) => [notif, ...prev]);
@@ -384,6 +429,7 @@ function MainApp() {
       }).catch(() => {});
 
       if (notif.category === 'MEETING' || notif.deepLink === '/meetings') {
+        if (user?.role !== 'ADMIN' && user?.role !== 'CLIENT_LEADER') return;
         setActiveDesktopModule('meetings');
         setMobileTab('meetings');
         setMobileSubModule(null);
@@ -393,31 +439,58 @@ function MainApp() {
       } else if (notif.category === 'VERIFICATION') {
         setActiveDesktopModule('verification');
         setMobileSubModule('verification');
+      } else if (notif.category === 'CHAT') {
+        setActiveDesktopModule('chats');
+        setMobileSubModule('chat');
+      } else if (notif.category === 'ANNOUNCEMENT') {
+        setActiveDesktopModule('announcements');
+        setMobileSubModule('announcements');
+      } else if (notif.category === 'POLICY') {
+        setActiveDesktopModule('policies');
+        setMobileSubModule('policies');
+      } else if (notif.category === 'TARGET') {
+        setActiveDesktopModule('targets');
+        setMobileSubModule('targets');
       }
     } catch (err) {
       console.error('Notification click handler error', err);
     }
   };
 
-  // Chat message sender
-  const handleSendChatMessage = async (payload: { text: string; attachmentUrl?: string; attachmentName?: string }) => {
-    if (!selectedProjectCode) return;
-    try {
-      const res = await fetch(`/api/chat/projects/${encodeURIComponent(selectedProjectCode)}/messages`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
-          messageText: payload.text,
-          attachmentKey: payload.attachmentUrl,
-          attachmentName: payload.attachmentName,
-        }),
-      });
-      if (res.ok) {
-        await fetchChat();
-      }
-    } catch (err) {
-      console.error('Failed to send chat message', err);
+  const submitVerificationAction = async (path: string, payload?: object) => {
+    const headers = getAuthHeaders();
+    if (!payload) delete headers['Content-Type'];
+    const response = await fetch('/api/verification/' + path, {
+      method: 'POST',
+      headers,
+      body: payload ? JSON.stringify(payload) : undefined,
+    });
+    if (!response.ok) {
+      const failure = await response.json().catch(() => null);
+      throw new Error(failure?.error || 'Verification could not be updated.');
     }
+    await fetchVerifications();
+  };
+
+  // Chat message sender
+  const handleSendChatMessage = async (text: string, attachmentUrl?: string, attachmentName?: string) => {
+    if (!selectedProjectCode) throw new Error('Select a project before sending a message.');
+    const code = selectedProjectCode;
+    const res = await fetch(`/api/chat/projects/${encodeURIComponent(code)}/messages`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ messageText: text, attachmentKey: attachmentUrl }),
+    });
+    if (!res.ok) {
+      const error = await res.json().catch(() => null);
+      throw new Error(error?.error || `Unable to send message (${res.status}).`);
+    }
+    const message: ChatMessageItem = await res.json();
+    setChatMessagesByProject((previous) => {
+      const thread = previous[chatThreadKey] ?? [];
+      if (thread.some((item) => item.id === message.id)) return previous;
+      return { ...previous, [chatThreadKey]: [...thread, { ...message, attachmentName }] };
+    });
   };
 
   if (!user) {
@@ -510,6 +583,7 @@ function MainApp() {
           userRole={user.role}
           projects={filteredProjects}
           selectedProjectCode={selectedProjectCode}
+          allowClientDownloads={selectedProject?.allowClientDownloads}
           onSelectProject={(code) => setSelectedProjectCode(code)}
           onCreateProject={() => setIsCreateProjectOpen(true)}
           onRefreshProjects={fetchProjects}
@@ -616,19 +690,27 @@ function MainApp() {
           getAuthHeaders={getAuthHeaders}
           onRefresh={fetchPayments}
           onCreatePayment={async (payload) => {
-            await fetch('/api/payments', {
+            const res = await fetch('/api/payments', {
               method: 'POST',
               headers: getAuthHeaders(),
               body: JSON.stringify(payload),
             });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              throw new Error(err.error || 'Failed to record payment');
+            }
             await fetchPayments();
           }}
           onEditPayment={async (id, payload) => {
-            await fetch(`/api/payments/${id}`, {
+            const res = await fetch(`/api/payments/${id}`, {
               method: 'PATCH',
               headers: getAuthHeaders(),
               body: JSON.stringify(payload),
             });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              throw new Error(err.error || 'Failed to update payment');
+            }
             await fetchPayments();
           }}
           onSubmitDiscrepancy={async (id, note) => {
@@ -650,30 +732,9 @@ function MainApp() {
           items={verifications}
           getAuthHeaders={getAuthHeaders}
           onRefresh={fetchVerifications}
-          onApprove={async (id, notes) => {
-            await fetch(`/api/verification/${id}/approve`, {
-              method: 'POST',
-              headers: getAuthHeaders(),
-              body: JSON.stringify({ notes }),
-            });
-            await fetchVerifications();
-          }}
-          onRequestRevision={async (id, notes) => {
-            await fetch(`/api/verification/${id}/revision`, {
-              method: 'POST',
-              headers: getAuthHeaders(),
-              body: JSON.stringify({ notes }),
-            });
-            await fetchVerifications();
-          }}
-          onSubmitVerification={async (payload) => {
-            await fetch('/api/verification/submit', {
-              method: 'POST',
-              headers: getAuthHeaders(),
-              body: JSON.stringify(payload),
-            });
-            await fetchVerifications();
-          }}
+          onApprove={(id) => submitVerificationAction(encodeURIComponent(id) + '/approve')}
+          onRequestRevision={(id, notes) => submitVerificationAction(encodeURIComponent(id) + '/revision', { notes })}
+          onSubmitVerification={(payload) => submitVerificationAction('submit', payload)}
         />
       )}
 
@@ -723,6 +784,7 @@ function MainApp() {
           projects={projects}
           activeProjectCode={selectedProjectCode}
           messages={chatMessages}
+          loadError={chatLoadError}
           onSelectThread={(code) => setSelectedProjectCode(code)}
           onSendMessage={handleSendChatMessage}
           getAuthHeaders={getAuthHeaders}
@@ -765,26 +827,9 @@ function MainApp() {
               projects={projects}
               projectCode={selectedProjectCode}
               authHeaders={getAuthHeaders()}
-              onApprove={async (id) => {
-                await fetch(`/api/verification/${id}/approve`, { method: 'POST', headers: getAuthHeaders() });
-                await fetchVerifications();
-              }}
-              onRequestRevision={async (id, notes) => {
-                await fetch(`/api/verification/${id}/revision`, {
-                  method: 'POST',
-                  headers: getAuthHeaders(),
-                  body: JSON.stringify({ notes }),
-                });
-                await fetchVerifications();
-              }}
-              onSubmitVerification={async (payload) => {
-                await fetch('/api/verification/submit', {
-                  method: 'POST',
-                  headers: getAuthHeaders(),
-                  body: JSON.stringify(payload),
-                });
-                await fetchVerifications();
-              }}
+              onApprove={(id) => submitVerificationAction(encodeURIComponent(id) + '/approve')}
+              onRequestRevision={(id, notes) => submitVerificationAction(encodeURIComponent(id) + '/revision', { notes })}
+              onSubmitVerification={(payload) => submitVerificationAction('submit', payload)}
               onRefresh={fetchVerifications}
               onBack={() => setMobileSubModule(null)}
             />
@@ -816,11 +861,11 @@ function MainApp() {
             />
           )}
 
-          {mobileSubModule === 'attendance' && (
+          {(mobileSubModule === 'attendance' || mobileSubModule === 'updates') && (
             <MobileAttendanceView
               userRole={user.role}
               userFullName={user.fullName}
-              mode={desktopAttendanceMode}
+              mode={mobileSubModule === 'updates' ? 'updates' : desktopAttendanceMode}
               projects={projects}
               authHeaders={getAuthHeaders()}
               onBack={() => setMobileSubModule(null)}
@@ -835,11 +880,10 @@ function MainApp() {
               projectName={selectedProject.name}
               availableProjects={projects}
               messages={chatMessages}
+              loadError={chatLoadError}
               authHeaders={getAuthHeaders()}
               onSelectProject={setSelectedProjectCode}
-              onSendMessage={async (t, u, n) => {
-                await handleSendChatMessage({ text: t, attachmentUrl: u, attachmentName: n });
-              }}
+              onSendMessage={handleSendChatMessage}
               onBack={() => setMobileSubModule(null)}
             />
           )}
@@ -1132,6 +1176,7 @@ function MainApp() {
       {/* Global Modals & Sheets */}
       <MobileNotificationsSheet
         isOpen={isNotificationsOpen}
+        isMobile={!isDesktop}
         onClose={() => setIsNotificationsOpen(false)}
         notifications={notifications}
         unreadCount={unreadCount}
@@ -1163,7 +1208,13 @@ function MainApp() {
         drawing={activeDrawing}
         onClose={() => setActiveDrawing(null)}
         projectName={selectedProject.name}
-        phaseName={activePhase === 'concept' ? 'Concept Design' : 'Construction Drawings'}
+        phaseName={
+          activePhase === 'concept'
+            ? 'Concept Design'
+            : activePhase === 'construction'
+              ? 'Construction Drawings'
+              : 'Other Reference'
+        }
         folderName={activeFolderName}
         userRole={user.role}
         allowClientDownloads={selectedProject.allowClientDownloads}

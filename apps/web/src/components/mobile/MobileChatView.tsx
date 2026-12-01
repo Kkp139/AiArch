@@ -25,6 +25,7 @@ export interface MobileChatViewProps {
   getAuthHeaders?: AuthHeadersInput;
   onSelectProject?: (projectCode: string) => void;
   onSendMessage?: (text: string, attachmentUrl?: string, attachmentName?: string) => Promise<void> | void;
+  loadError?: string;
   onBack: () => void;
 }
 
@@ -41,6 +42,7 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
   getAuthHeaders,
   onSelectProject,
   onSendMessage,
+  loadError,
   onBack,
 }) => {
   const [activeProjectCode, setActiveProjectCode] = useState(
@@ -70,7 +72,7 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
   }, [projectCode, availableProjects]);
 
   const fetchMessages = useCallback(async () => {
-    if (!activeProjectCode) return;
+    if (!activeProjectCode || (userRole !== 'ADMIN' && userRole !== 'CLIENT_LEADER')) return;
     setLoading(true);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
@@ -98,7 +100,7 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [activeProjectCode, authHeaders, getAuthHeaders]);
+  }, [activeProjectCode, authHeaders, getAuthHeaders, userRole]);
 
   useEffect(() => {
     if (!propMessages) {
@@ -167,7 +169,7 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputText.trim() && !attachedFile) return;
+    if (sending || !activeProjectCode || (!inputText.trim() && !attachedFile)) return;
 
     setSending(true);
     setErrorMsg(null);
@@ -201,8 +203,8 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
       }
       setInputText('');
       setAttachedFile(null);
-    } catch {
-      setErrorMsg('Network error sending message.');
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'Network error sending message.');
     } finally {
       setSending(false);
     }
@@ -313,7 +315,7 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
         </div>
       ) : (
         <>
-          {errorMsg && (
+          {(errorMsg || loadError) && (
             <div
               style={{
                 margin: '10px 16px 0 16px',
@@ -330,7 +332,7 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
                 wordBreak: 'break-word',
               }}
             >
-              <span>{errorMsg}</span>
+              <span role="alert">{errorMsg || loadError}</span>
               <button
                 type="button"
                 onClick={() => setErrorMsg(null)}

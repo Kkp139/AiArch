@@ -44,7 +44,7 @@ export async function meetingRoutes(app: FastifyInstance) {
     if (!user) {
       return reply.status(401).send({ error: 'Authentication required.' });
     }
-    if (user.role === 'STAFF') {
+    if (!isRoleAllowedToRequestMeeting(user.role)) {
       return reply.status(403).send({ error: 'Access denied.' });
     }
     const admins = await prisma.user.findMany({
@@ -59,7 +59,7 @@ export async function meetingRoutes(app: FastifyInstance) {
     return { admins };
   });
 
-  // Get all meetings (Admin, Client Leader, and Client Viewer read-only; Staff gets 403)
+  // Get meetings for Admin and Client Leader accounts
   app.get('/api/meetings', async (
     request: FastifyRequest<{ Querystring: { projectCode?: string; date?: string } }>,
     reply: FastifyReply
@@ -69,8 +69,8 @@ export async function meetingRoutes(app: FastifyInstance) {
       return reply.status(401).send({ error: 'Authentication required. Please sign in to access consultations.' });
     }
 
-    if (user.role !== 'ADMIN' && user.role !== 'CLIENT_LEADER' && user.role !== 'CLIENT_VIEWER') {
-      return reply.status(403).send({ error: 'Access denied: Staff accounts are not authorized to access consultation meetings.' });
+    if (!isRoleAllowedToRequestMeeting(user.role)) {
+      return reply.status(403).send({ error: 'Access denied: Only Studio Admins and Client Leaders can access consultation meetings.' });
     }
 
     const { projectCode, date } = request.query;
@@ -348,7 +348,7 @@ export async function meetingRoutes(app: FastifyInstance) {
                 projectId: primaryProject?.id,
                 category: 'MEETING',
                 title: `Meeting Scheduled: ${meetingAgenda}`,
-                message: `${user.fullName} scheduled an Office Meeting on ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
+                message: `${user.fullName} scheduled a Meeting on ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
                 deepLink: '/meetings',
               },
             });
@@ -373,7 +373,7 @@ export async function meetingRoutes(app: FastifyInstance) {
                   projectId: primaryProject?.id,
                   category: 'MEETING',
                   title: `Meeting Confirmed: ${meetingAgenda}`,
-                  message: `Studio scheduled an Office Meeting on ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
+                  message: `Studio scheduled a Meeting on ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
                   deepLink: '/meetings',
                 },
               });
@@ -394,7 +394,7 @@ export async function meetingRoutes(app: FastifyInstance) {
               projectId: primaryProject?.id,
               category: 'MEETING',
               title: `New Meeting Request for ${hostAdminUser.fullName}: ${meetingAgenda}`,
-              message: `${user.fullName} requested an Office Meeting with ${hostAdminUser.fullName} on ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
+              message: `${user.fullName} requested a Meeting with ${hostAdminUser.fullName} on ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
               deepLink: '/meetings',
             })),
           });

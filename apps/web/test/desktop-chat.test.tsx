@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { DesktopChatView, ProjectThread } from '../src/components/desktop/DesktopChatView';
 
 describe('Task 8: DesktopChatView (2-Pane Real-Time Chat)', () => {
@@ -42,17 +42,17 @@ describe('Task 8: DesktopChatView (2-Pane Real-Time Chat)', () => {
     expect(screen.getByTestId('chat-threads-pane')).toBeInTheDocument();
     expect(screen.getByTestId('chat-thread-AF-VILLA')).toBeInTheDocument();
     expect(screen.getByTestId('chat-thread-AF-INN')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/Search project threads/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search conversations')).toBeInTheDocument();
 
     // Right Pane: Active conversation
     expect(screen.getByTestId('chat-conversation-pane')).toBeInTheDocument();
-    expect(screen.getByText('Courtyard Villa (AF-VILLA)')).toBeInTheDocument();
+    expect(within(screen.getByTestId('chat-conversation-pane')).getByText('Courtyard Villa')).toBeInTheDocument();
     expect(screen.getByTestId('chat-messages-container')).toBeInTheDocument();
     expect(screen.getByTestId('chat-input-textarea')).toBeInTheDocument();
     expect(screen.getByTestId('chat-send-btn')).toBeInTheDocument();
   });
 
-  it('allows sending a text message and clears input', () => {
+  it('allows sending a text message and clears input after success', async () => {
     const adminUser = { fullName: 'Farhaz Patel', role: 'ADMIN' as const };
     const onSendMessage = vi.fn();
 
@@ -74,7 +74,26 @@ describe('Task 8: DesktopChatView (2-Pane Real-Time Chat)', () => {
 
     expect(onSendMessage).toHaveBeenCalledTimes(1);
     expect(onSendMessage).toHaveBeenCalledWith('Please review the travertine sample.', undefined);
-    expect(input).toHaveValue('');
+    await waitFor(() => expect(input).toHaveValue(''));
+  });
+
+  it('keeps a draft and sends only once when the request fails', async () => {
+    const onSendMessage = vi.fn().mockRejectedValue(new Error('Unable to send message (413).'));
+    render(
+      <DesktopChatView
+        user={{ fullName: 'Studio Admin', role: 'ADMIN' }}
+        threads={mockThreads}
+        activeProjectCode="AF-VILLA"
+        messages={[]}
+        onSendMessage={onSendMessage}
+      />
+    );
+    const input = screen.getByTestId('chat-input-textarea');
+    fireEvent.change(input, { target: { value: 'Please review the drawing.' } });
+    fireEvent.click(screen.getByTestId('chat-send-btn'));
+    expect(await screen.findByText('Unable to send message (413).')).toBeInTheDocument();
+    expect(input).toHaveValue('Please review the drawing.');
+    expect(onSendMessage).toHaveBeenCalledTimes(1);
   });
 
   it('switches active thread when user clicks a different project', () => {
@@ -107,7 +126,7 @@ describe('Task 8: DesktopChatView (2-Pane Real-Time Chat)', () => {
     );
 
     expect(screen.getByTestId('chat-conversation-pane')).toBeInTheDocument();
-    expect(screen.getByText('Courtyard Villa (AF-VILLA)')).toBeInTheDocument();
+    expect(within(screen.getByTestId('chat-conversation-pane')).getByText('Courtyard Villa')).toBeInTheDocument();
   });
 
   it('STAFF role is strictly forbidden from accessing real-time chat', () => {

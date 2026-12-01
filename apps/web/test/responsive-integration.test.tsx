@@ -91,8 +91,9 @@ describe('Task 10: ResponsiveShell Integration & Universal Switching', () => {
         mobileContent={<div>Mobile</div>}
       />
     );
-    // Desktop renders studio name text
-    expect(screen.getAllByText('A&F Design').length).toBeGreaterThan(0);
+    // Desktop renders studio logo and centered user name
+    expect(screen.getByAltText(/a&f design/i)).toBeInTheDocument();
+    expect(screen.getByTestId('topbar-user-name-btn')).toHaveTextContent('Farhaz Patel');
     unmount();
 
     // Mobile
@@ -106,6 +107,6 @@ describe('Task 10: ResponsiveShell Integration & Universal Switching', () => {
       />
     );
     // Mobile renders studio logo with alt text
-    expect(screen.getByAltText(/asf design/i)).toBeInTheDocument();
+    expect(screen.getByAltText(/a&f design/i)).toBeInTheDocument();
   });
 });

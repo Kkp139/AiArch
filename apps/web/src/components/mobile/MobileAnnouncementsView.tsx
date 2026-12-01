@@ -10,6 +10,7 @@ import {
   Clock,
   Loader2,
   Ban,
+  Pencil,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { AnnouncementItem, StudioPolicyItem } from '../../pages/Announcements/AnnouncementsPolicies';
@@ -65,10 +66,12 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
   const [audienceFilter, setAudienceFilter] = useState<'ALL_AUDIENCES' | 'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS'>('ALL_AUDIENCES');
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  // Create Modal
+  // Create / Edit Modal
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [titleInput, setTitleInput] = useState('');
   const [bodyInput, setBodyInput] = useState('');
+  const [attachmentUrlInput, setAttachmentUrlInput] = useState('');
   const [audienceInput, setAudienceInput] = useState<
     'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS'
   >('ALL');
@@ -121,20 +124,26 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
       const isAnnouncement = activeTab === 'announcements';
-      const endpoint = isAnnouncement ? '/api/announcements' : '/api/policies';
+      const baseEndpoint = isAnnouncement ? '/api/announcements' : '/api/policies';
+      const endpoint = editingId ? `${baseEndpoint}/${encodeURIComponent(editingId)}` : baseEndpoint;
+      const attachmentsPayload = attachmentUrlInput.trim()
+        ? [{ url: attachmentUrlInput.trim(), name: 'Attachment' }]
+        : undefined;
       const payload = isAnnouncement
         ? {
             title: titleInput.trim(),
             body: bodyInput.trim(),
             audience: audienceInput,
+            ...(attachmentsPayload ? { attachments: attachmentsPayload } : {}),
           }
         : {
             title: titleInput.trim(),
             content: bodyInput.trim(),
+            ...(attachmentsPayload ? { attachments: attachmentsPayload } : {}),
           };
 
       const res = await fetch(endpoint, {
-        method: 'POST',
+        method: editingId ? 'PATCH' : 'POST',
         headers,
         body: JSON.stringify(payload),
       });
@@ -142,20 +151,26 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setShowCreateModal(false);
+        setEditingId(null);
         setTitleInput('');
         setBodyInput('');
+        setAttachmentUrlInput('');
         setBanner({
           type: 'success',
-          message: isAnnouncement
-            ? 'Announcement published and recipients notified.'
-            : 'Studio policy published.',
+          message: editingId
+            ? isAnnouncement
+              ? 'Announcement updated.'
+              : 'Studio policy updated.'
+            : isAnnouncement
+              ? 'Announcement published and recipients notified.'
+              : 'Studio policy published.',
         });
         await fetchContent();
       } else {
-        setBanner({ type: 'error', message: data.error || 'Failed to publish item.' });
+        setBanner({ type: 'error', message: data.error || 'Failed to save item.' });
       }
     } catch {
-      setBanner({ type: 'error', message: 'Network error publishing item.' });
+      setBanner({ type: 'error', message: 'Network error saving item.' });
     } finally {
       setSubmitting(false);
     }
@@ -290,7 +305,13 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
           {userRole === 'ADMIN' && (
             <button
               type="button"
-              onClick={() => setShowCreateModal(true)}
+              onClick={() => {
+                setEditingId(null);
+                setTitleInput('');
+                setBodyInput('');
+                setAttachmentUrlInput('');
+                setShowCreateModal(true);
+              }}
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -444,6 +465,33 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                     </span>
                     {userRole === 'ADMIN' && (
                       <div style={{ display: 'flex', gap: '8px' }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingId(ann.id);
+                            setTitleInput(ann.title || '');
+                            setBodyInput(ann.body || '');
+                            setAudienceInput((ann.audience as any) || 'ALL');
+                            const firstAtt = Array.isArray((ann as any).attachments) ? (ann as any).attachments[0] : undefined;
+                            setAttachmentUrlInput(typeof firstAtt === 'string' ? firstAtt : firstAtt?.url || '');
+                            setShowCreateModal(true);
+                          }}
+                          style={{
+                            border: 'none',
+                            background: '#F4EFEB',
+                            color: '#352618',
+                            borderRadius: '6px',
+                            padding: '4px 8px',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                          }}
+                        >
+                          <Pencil size={11} /> Edit
+                        </button>
                         {!ann.isWithdrawn && (
                           <button
                             type="button"
@@ -590,6 +638,35 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                     </button>
                   )}
 
+                  {userRole === 'ADMIN' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingId(pol.id);
+                        setTitleInput(pol.title || '');
+                        setBodyInput((pol as any).content || (pol as any).body || '');
+                        const firstAtt = Array.isArray((pol as any).attachments) ? (pol as any).attachments[0] : undefined;
+                        setAttachmentUrlInput(typeof firstAtt === 'string' ? firstAtt : firstAtt?.url || '');
+                        setShowCreateModal(true);
+                      }}
+                      style={{
+                        border: 'none',
+                        background: '#F4EFEB',
+                        color: '#352618',
+                        borderRadius: '8px',
+                        padding: '6px 10px',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                    >
+                      <Pencil size={11} /> Edit
+                    </button>
+                  )}
+
                   {userRole === 'ADMIN' && !pol.isWithdrawn && (
                     <button
                       type="button"
@@ -644,11 +721,20 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800 }}>
-                {activeTab === 'announcements' ? 'Publish Announcement' : 'Publish Studio Policy'}
+                {editingId
+                  ? activeTab === 'announcements'
+                    ? 'Edit Announcement'
+                    : 'Edit Studio Policy'
+                  : activeTab === 'announcements'
+                    ? 'Publish Announcement'
+                    : 'Publish Studio Policy'}
               </h3>
               <button
                 type="button"
-                onClick={() => setShowCreateModal(false)}
+                onClick={() => {
+                  setShowCreateModal(false);
+                  setEditingId(null);
+                }}
                 style={{ background: '#F5F5F7', border: 'none', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer' }}
               >
                 <X size={16} />
@@ -722,6 +808,26 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
               />
             </div>
 
+            <div>
+              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                Attachment URL / Key (Optional)
+              </label>
+              <input
+                type="text"
+                placeholder="https://... or vault file key"
+                value={attachmentUrlInput}
+                onChange={(e) => setAttachmentUrlInput(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: '10px',
+                  border: '1px solid #E5E7EB',
+                  fontSize: '13px',
+                  boxSizing: 'border-box',
+                }}
+              />
+            </div>
+
             <button
               type="submit"
               disabled={submitting}
@@ -736,7 +842,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                 cursor: 'pointer',
               }}
             >
-              {submitting ? 'Publishing...' : 'Publish Now'}
+              {submitting ? 'Saving...' : editingId ? 'Save Changes' : 'Publish Now'}
             </button>
           </form>
         </div>

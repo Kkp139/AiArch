@@ -9,6 +9,7 @@ import {
   X,
   ShieldX,
   Loader2,
+  Pencil,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
@@ -81,6 +82,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const [newTitle, setNewTitle] = useState('');
   const [newDueDate, setNewDueDate] = useState(new Date().toISOString().split('T')[0]);
@@ -158,6 +160,26 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
     );
   }
 
+  const openEditModal = (item: ReminderItem) => {
+    const dueRaw = item.dueAt || item.dueDate || '';
+    const parsed = dueRaw ? new Date(dueRaw) : new Date();
+    const safeDate = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+    const yyyy = safeDate.getFullYear();
+    const mm = String(safeDate.getMonth() + 1).padStart(2, '0');
+    const dd = String(safeDate.getDate()).padStart(2, '0');
+    const hh = String(safeDate.getHours()).padStart(2, '0');
+    const min = String(safeDate.getMinutes()).padStart(2, '0');
+
+    setEditingId(item.id);
+    setNewTitle(item.title || '');
+    setNewNotes(item.notes || '');
+    setNewPriority(item.priority || 'NORMAL');
+    setNewProjectId(item.projectId || '');
+    setNewDueDate(`${yyyy}-${mm}-${dd}`);
+    setNewDueTime(`${hh}:${min}`);
+    setShowAddModal(true);
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newDueDate) return;
@@ -171,8 +193,9 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
     setBanner(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
-      const res = await fetch('/api/reminders', {
-        method: 'POST',
+      const url = editingId ? `/api/reminders/${encodeURIComponent(editingId)}` : '/api/reminders';
+      const res = await fetch(url, {
+        method: editingId ? 'PATCH' : 'POST',
         headers,
         body: JSON.stringify({
           title: newTitle.trim(),
@@ -185,17 +208,18 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setShowAddModal(false);
+        setEditingId(null);
         setNewTitle('');
         setNewNotes('');
         setNewProjectId('');
         setNewPriority('NORMAL');
-        setBanner({ type: 'success', message: 'Reminder added.' });
+        setBanner({ type: 'success', message: editingId ? 'Reminder updated.' : 'Reminder added.' });
         await fetchReminders();
       } else {
-        setBanner({ type: 'error', message: data.error || 'Could not create reminder.' });
+        setBanner({ type: 'error', message: data.error || 'Could not save reminder.' });
       }
     } catch {
-      setBanner({ type: 'error', message: 'Network error creating reminder.' });
+      setBanner({ type: 'error', message: 'Network error saving reminder.' });
     } finally {
       setSubmitting(false);
     }
@@ -289,7 +313,14 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
 
           <button
             type="button"
-            onClick={() => setShowAddModal(true)}
+            onClick={() => {
+              setEditingId(null);
+              setNewTitle('');
+              setNewNotes('');
+              setNewProjectId('');
+              setNewPriority('NORMAL');
+              setShowAddModal(true);
+            }}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -491,22 +522,38 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleDelete(item.id)}
-                  aria-label="Delete reminder"
-                  style={{
-                    background: '#FEF3F2',
-                    border: 'none',
-                    borderRadius: '8px',
-                    padding: '6px',
-                    color: '#B42318',
-                    cursor: 'pointer',
-                    flexShrink: 0,
-                  }}
-                >
-                  <Trash2 size={14} />
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(item)}
+                    aria-label="Edit reminder"
+                    style={{
+                      background: '#F4EFEB',
+                      border: 'none',
+                      borderRadius: '8px',
+                      padding: '6px',
+                      color: '#352618',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Pencil size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(item.id)}
+                    aria-label="Delete reminder"
+                    style={{
+                      background: '#FEF3F2',
+                      border: 'none',
+                      borderRadius: '8px',
+                      padding: '6px',
+                      color: '#B42318',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
               </div>
             );
           })
@@ -540,10 +587,15 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800 }}>New Reminder</h3>
+              <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800 }}>
+                {editingId ? 'Edit Reminder' : 'New Reminder'}
+              </h3>
               <button
                 type="button"
-                onClick={() => setShowAddModal(false)}
+                onClick={() => {
+                  setShowAddModal(false);
+                  setEditingId(null);
+                }}
                 style={{ background: '#F5F5F7', border: 'none', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer' }}
               >
                 <X size={16} />
@@ -699,7 +751,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
                 cursor: 'pointer',
               }}
             >
-              {submitting ? 'Saving...' : 'Save Reminder'}
+              {submitting ? 'Saving...' : editingId ? 'Update Reminder' : 'Save Reminder'}
             </button>
           </form>
         </div>

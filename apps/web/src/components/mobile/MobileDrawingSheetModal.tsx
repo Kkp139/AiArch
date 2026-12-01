@@ -87,7 +87,8 @@ export const MobileDrawingSheetModal: React.FC<MobileDrawingSheetModalProps> = (
 
   const isApproved = drawing.status === 'Approved';
   const isClient = userRole === 'CLIENT_LEADER' || userRole === 'CLIENT_VIEWER';
-  const downloadAllowed = !isClient || allowClientDownloads !== 'VIEW_ONLY';
+  const downloadAllowed =
+    userRole !== 'CLIENT_VIEWER' && (!isClient || allowClientDownloads !== 'VIEW_ONLY');
   const displayPreview = previewUrl || (!drawing.isDwg ? resolvedUrl : null);
 
   const handleOpenExternal = () => {

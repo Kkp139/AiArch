@@ -89,6 +89,11 @@ describe('Task 7: Desktop Master-Detail Drawing Verification', () => {
     const titleInput = screen.getByTestId('input-submit-title');
     fireEvent.change(titleInput, { target: { value: 'Reflected Ceiling Cove Detailing' } });
 
+    const modal = screen.getByTestId('staff-submit-drawing-modal');
+    const fileInput = modal.querySelector('input[type="file"]') as HTMLInputElement;
+    const pdfFile = new File(['%PDF-1.4'], 'AF-VILLA_CEILING_Cove_Detailing.pdf', { type: 'application/pdf' });
+    fireEvent.change(fileInput, { target: { files: [pdfFile] } });
+
     const confirmBtn = screen.getByTestId('confirm-staff-submit-btn');
     fireEvent.click(confirmBtn);
 

@@ -1,5 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
+  FILENAME_FORMAT_HINT,
+  getFilenameFormatExample,
+  parseDrawingFilename,
+} from '../../utils/drawingNaming';
+import {
   ChevronLeft,
   ShieldCheck,
   CheckCircle2,
@@ -250,8 +255,8 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
         message: 'Drawing approved and stamped for Vault release.',
       });
       await refreshQueue();
-    } catch {
-      setBanner({ type: 'error', message: 'Network error approving drawing.' });
+    } catch (error) {
+      setBanner({ type: 'error', message: error instanceof Error ? error.message : 'Network error approving drawing.' });
     } finally {
       setProcessingId(null);
     }
@@ -292,8 +297,8 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
         message: 'Revision feedback sent to architect.',
       });
       await refreshQueue();
-    } catch {
-      setBanner({ type: 'error', message: 'Network error submitting revision feedback.' });
+    } catch (error) {
+      setBanner({ type: 'error', message: error instanceof Error ? error.message : 'Network error submitting revision feedback.' });
     } finally {
       setProcessingId(null);
     }
@@ -302,10 +307,10 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
   const handleStaffSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const matchedProj = projects.find((p) => p.projectCode === submitProjectCode) || projects[0];
-    if (!matchedProj || !selectedFolderId || !drawingTitle.trim()) {
+    if (!matchedProj || !drawingTitle.trim()) {
       setBanner({
         type: 'error',
-        message: 'Please choose a project, folder, and enter the drawing title.',
+        message: 'Please choose a project and enter the drawing title.',
       });
       return;
     }
@@ -319,6 +324,11 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
       const ext = `.${f.name.split('.').pop()?.toLowerCase() || ''}`;
       if (!['.pdf', '.dwg', '.png', '.jpg', '.jpeg'].includes(ext)) {
         setBanner({ type: 'error', message: 'Only PDF, DWG, PNG, and JPG files are allowed.' });
+        return;
+      }
+      const parsed = parseDrawingFilename(f.name, matchedProj.projectCode);
+      if (!parsed.valid) {
+        setBanner({ type: 'error', message: parsed.errorMessage || 'Invalid filename format.' });
         return;
       }
     }
@@ -336,8 +346,8 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
           body: JSON.stringify({
             projectCode: matchedProj.projectCode,
             filename: f.name,
-            folderId: selectedFolderId,
             fileSizeBytes: f.size,
+            createDocument: false,
           }),
         });
         if (!uploadRes.ok) {
@@ -347,11 +357,34 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
           return;
         }
         const upData = await uploadRes.json();
-        uploadedKeys.push(
-          upData.document?.fileKey ||
-          upData.fileKey ||
-          `verification/${matchedProj.projectCode}/${Date.now()}_${f.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`
-        );
+        const targetKey = upData.document?.fileKey || upData.fileKey;
+        if (!targetKey) {
+          setBanner({ type: 'error', message: `Upload key missing for ${f.name}.` });
+          setIsSubmitting(false);
+          return;
+        }
+        const contentBase64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error(`Failed to read ${f.name}`));
+          reader.readAsDataURL(f);
+        });
+        const bytesRes = await fetch('/api/vault/upload-bytes', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            fileKey: targetKey,
+            projectCode: matchedProj.projectCode,
+            contentBase64,
+          }),
+        });
+        if (!bytesRes.ok) {
+          const bytesErr = await bytesRes.json().catch(() => ({}));
+          setBanner({ type: 'error', message: bytesErr.error || `Failed to store file bytes for ${f.name}.` });
+          setIsSubmitting(false);
+          return;
+        }
+        uploadedKeys.push(targetKey);
       }
 
       const fileKey = uploadedKeys[0];
@@ -390,8 +423,8 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
         message: 'Drawing submitted to Admin verification queue.',
       });
       await refreshQueue();
-    } catch {
-      setBanner({ type: 'error', message: 'Network error submitting verification sheet.' });
+    } catch (error) {
+      setBanner({ type: 'error', message: error instanceof Error ? error.message : 'Network error submitting verification sheet.' });
     } finally {
       setIsSubmitting(false);
     }
@@ -874,30 +907,6 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Target Folder *
-              </label>
-              <select
-                value={selectedFolderId}
-                onChange={(e) => setSelectedFolderId(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '10px',
-                  borderRadius: '10px',
-                  border: '1px solid #E5E7EB',
-                  fontSize: '13px',
-                  background: '#FFFFFF',
-                }}
-              >
-                {folders.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.folderName}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                 Drawing Sheet Title *
               </label>
               <input
@@ -921,17 +930,46 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                 Attach Files (PDF, DWG, PNG, JPG — Multiple allowed) *
               </label>
+              <div
+                style={{
+                  fontSize: '11px',
+                  color: '#4A4A4C',
+                  background: '#F9F8F5',
+                  border: '1px solid #E5E0D5',
+                  borderRadius: '8px',
+                  padding: '8px 10px',
+                  marginBottom: '8px',
+                  lineHeight: 1.4,
+                }}
+                data-testid="mobile-verification-filename-hint"
+              >
+                <div>
+                  <strong>Auto-routed by filename:</strong> <code>{FILENAME_FORMAT_HINT}</code>
+                </div>
+                <div>
+                  Example: <code>{getFilenameFormatExample(submitProjectCode || projects[0]?.projectCode)}</code>
+                </div>
+              </div>
               <input
                 type="file"
                 accept=".pdf,.dwg,.png,.jpg,.jpeg"
                 multiple
+                data-testid="mobile-verification-file-input"
                 onChange={(e) => {
                   const incoming = Array.from(e.target.files || []);
-                  const valid = incoming.filter((f) =>
-                    ['.pdf', '.dwg', '.png', '.jpg', '.jpeg'].includes(`.${f.name.split('.').pop()?.toLowerCase() || ''}`)
-                  );
-                  if (valid.length < incoming.length) {
-                    setBanner({ type: 'error', message: 'Only PDF, DWG, PNG, and JPG files are allowed.' });
+                  const activeProjCode = submitProjectCode || projects[0]?.projectCode;
+                  const valid: File[] = [];
+                  for (const f of incoming) {
+                    if (!['.pdf', '.dwg', '.png', '.jpg', '.jpeg'].includes(`.${f.name.split('.').pop()?.toLowerCase() || ''}`)) {
+                      setBanner({ type: 'error', message: 'Only PDF, DWG, PNG, and JPG files are allowed.' });
+                      continue;
+                    }
+                    const parsed = parseDrawingFilename(f.name, activeProjCode);
+                    if (!parsed.valid) {
+                      setBanner({ type: 'error', message: parsed.errorMessage || 'Invalid filename format.' });
+                      continue;
+                    }
+                    valid.push(f);
                   }
                   if (valid.length > 0) setSelectedFiles((prev) => [...prev, ...valid]);
                   e.target.value = '';

@@ -24,10 +24,10 @@ export interface MobileSettingsViewProps {
 }
 
 interface GovernanceSettings {
-  requireDeviceApproval: boolean;
-  requireDrawingVerification: boolean;
-  maxUploadSizeMb: number;
-  dailyUpdateMode: 'SLOT_GATED' | 'FLEXIBLE';
+  firmName: string;
+  maxFileSizeMb: number;
+  allowedExtensions: string;
+  updateTriggerMode: 'FIXED_SLOTS' | 'INTERVAL';
 }
 
 export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
@@ -44,10 +44,10 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
   });
 
   const [govSettings, setGovSettings] = useState<GovernanceSettings>({
-    requireDeviceApproval: true,
-    requireDrawingVerification: true,
-    maxUploadSizeMb: 50,
-    dailyUpdateMode: 'SLOT_GATED',
+    firmName: 'A&F Design',
+    maxFileSizeMb: 50,
+    allowedExtensions: '.pdf,.dwg,.dxf,.dgn,.jpg,.jpeg,.png,.webp',
+    updateTriggerMode: 'FIXED_SLOTS',
   });
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -63,10 +63,10 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
         const data = await res.json();
         const cfg = data.settings || data;
         setGovSettings({
-          requireDeviceApproval: cfg.requireDeviceApproval ?? true,
-          requireDrawingVerification: cfg.requireDrawingVerification ?? true,
-          maxUploadSizeMb: Number(cfg.maxUploadSizeMb) || 50,
-          dailyUpdateMode: cfg.dailyUpdateMode === 'FLEXIBLE' ? 'FLEXIBLE' : 'SLOT_GATED',
+          firmName: cfg.firmName || 'A&F Design',
+          maxFileSizeMb: Number(cfg.maxFileSizeMb) || 50,
+          allowedExtensions: cfg.allowedExtensions || '.pdf,.dwg,.dxf,.dgn,.jpg,.jpeg,.png,.webp',
+          updateTriggerMode: cfg.updateTriggerMode === 'INTERVAL' ? 'INTERVAL' : 'FIXED_SLOTS',
         });
       }
     } catch {
@@ -95,7 +95,6 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
 
   const handleSaveGovernance = async (patch: Partial<GovernanceSettings>) => {
     const updated = { ...govSettings, ...patch };
-    setGovSettings(updated);
     setSaving(true);
     setBanner(null);
     try {
@@ -106,6 +105,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
         body: JSON.stringify(patch),
       });
       if (res.ok) {
+        setGovSettings(updated);
         setBanner({ type: 'success', message: 'Studio governance policy saved.' });
       } else {
         const err = await res.json().catch(() => ({}));
@@ -258,33 +258,34 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
               {(loading || saving) && <Loader2 size={15} className="animate-spin" color="#352618" />}
             </div>
 
-            <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px', cursor: 'pointer' }}>
-              <span>Require Admin Device Approval</span>
+            <div>
+              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                Studio / Firm Name
+              </label>
               <input
-                type="checkbox"
-                checked={govSettings.requireDeviceApproval}
-                onChange={(e) => handleSaveGovernance({ requireDeviceApproval: e.target.checked })}
-                style={{ width: '18px', height: '18px', accentColor: '#352618' }}
+                type="text"
+                disabled={saving || loading}
+                value={govSettings.firmName}
+                onChange={(e) => setGovSettings((prev) => ({ ...prev, firmName: e.target.value }))}
+                style={{
+                  width: '100%',
+                  padding: '10px',
+                  borderRadius: '10px',
+                  border: '1px solid #E5E7EB',
+                  fontSize: '13px',
+                  boxSizing: 'border-box',
+                }}
               />
-            </label>
-
-            <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px', cursor: 'pointer' }}>
-              <span>Require Drawing Verification Gate</span>
-              <input
-                type="checkbox"
-                checked={govSettings.requireDrawingVerification}
-                onChange={(e) => handleSaveGovernance({ requireDrawingVerification: e.target.checked })}
-                style={{ width: '18px', height: '18px', accentColor: '#352618' }}
-              />
-            </label>
+            </div>
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                 Max Upload Size Limit (MB)
               </label>
               <select
-                value={govSettings.maxUploadSizeMb}
-                onChange={(e) => handleSaveGovernance({ maxUploadSizeMb: Number(e.target.value) })}
+                disabled={saving || loading}
+                value={govSettings.maxFileSizeMb}
+                onChange={(e) => handleSaveGovernance({ maxFileSizeMb: Number(e.target.value) })}
                 style={{
                   width: '100%',
                   padding: '10px',
@@ -294,6 +295,9 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
                   background: '#FFFFFF',
                 }}
               >
+                {![25, 50, 100, 250].includes(govSettings.maxFileSizeMb) && (
+                  <option value={govSettings.maxFileSizeMb}>{govSettings.maxFileSizeMb} MB</option>
+                )}
                 <option value={25}>25 MB</option>
                 <option value={50}>50 MB (Default)</option>
                 <option value={100}>100 MB</option>
@@ -303,11 +307,12 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Daily Update Clock-Out Trigger
+                Daily Work Update Trigger
               </label>
               <select
-                value={govSettings.dailyUpdateMode}
-                onChange={(e) => handleSaveGovernance({ dailyUpdateMode: e.target.value as any })}
+                disabled={saving || loading}
+                value={govSettings.updateTriggerMode}
+                onChange={(e) => handleSaveGovernance({ updateTriggerMode: e.target.value === 'INTERVAL' ? 'INTERVAL' : 'FIXED_SLOTS' })}
                 style={{
                   width: '100%',
                   padding: '10px',
@@ -317,10 +322,53 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
                   background: '#FFFFFF',
                 }}
               >
-                <option value="SLOT_GATED">Hard Gate (12:00 &amp; 17:30 Slots Required)</option>
-                <option value="FLEXIBLE">Flexible Single Update</option>
+                <option value="FIXED_SLOTS">Fixed slots</option>
+                <option value="INTERVAL">Recurring interval</option>
               </select>
             </div>
+            <div>
+              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                Allowed Drawing Extensions
+              </label>
+              <input
+                type="text"
+                disabled={saving || loading}
+                value={govSettings.allowedExtensions}
+                onChange={(e) => setGovSettings((prev) => ({ ...prev, allowedExtensions: e.target.value }))}
+                placeholder=".pdf,.dwg,.dxf,.dgn,.jpg,.jpeg,.png,.webp"
+                style={{
+                  width: '100%',
+                  padding: '10px',
+                  borderRadius: '10px',
+                  border: '1px solid #E5E7EB',
+                  fontSize: '13px',
+                  boxSizing: 'border-box',
+                }}
+              />
+            </div>
+
+            <button
+              type="button"
+              disabled={saving || loading}
+              onClick={() =>
+                handleSaveGovernance({
+                  firmName: govSettings.firmName.trim() || 'A&F Design',
+                  allowedExtensions: govSettings.allowedExtensions.trim(),
+                })
+              }
+              style={{
+                padding: '10px 14px',
+                borderRadius: '10px',
+                border: 'none',
+                background: '#352618',
+                color: '#FFFFFF',
+                fontSize: '13px',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              {saving ? 'Saving...' : 'Save Studio Governance'}
+            </button>
           </div>
         )}
 

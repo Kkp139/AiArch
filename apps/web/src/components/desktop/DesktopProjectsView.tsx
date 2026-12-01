@@ -1,6 +1,11 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { UserRole } from '../../context/AuthContext';
 import type { ProjectSummary } from '../../App';
+import {
+  FILENAME_FORMAT_HINT,
+  getFilenameFormatExample,
+  parseDrawingFilename,
+} from '../../utils/drawingNaming';
 import {
   LucideIcon,
   FolderKanban,
@@ -24,6 +29,11 @@ import {
   ArrowRight,
   MapPin,
   TrendingUp,
+  Upload,
+  Pencil,
+  Trash2,
+  Check,
+  X,
 } from 'lucide-react';
 import { DesktopBlueprintViewer, BlueprintSheet } from './DesktopBlueprintViewer';
 import './desktop.css';
@@ -68,6 +78,7 @@ export interface DesktopProjectsViewProps {
   projectName?: string;
   projects?: ProjectSummary[];
   selectedProjectCode?: string;
+  allowClientDownloads?: string;
   onSelectProject?: (code: string) => void;
   onCreateProject?: (project?: any) => void;
   onRefreshProjects?: () => Promise<void> | void;
@@ -86,8 +97,10 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   projectName: propProjectName,
   projects = [],
   selectedProjectCode,
+  allowClientDownloads,
   onSelectProject,
   onCreateProject,
+  onRefreshProjects,
   onNavigateProgress,
   authHeaders,
   initialView,
@@ -113,11 +126,18 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   // Folders & documents state
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
   const [phaseViewMode, setPhaseViewMode] = useState<'grid' | 'list'>('grid');
-  const [activePhaseFilter, setActivePhaseFilter] = useState<'ALL' | 'CONCEPT' | 'CONSTRUCTION' | 'OTHER'>('ALL');
+  const [activePhaseFilter, setActivePhaseFilter] = useState<VaultFolder['phase']>('CONCEPT');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFolder, setSelectedFolder] = useState<VaultFolder | null>(null);
   const [activeBlueprintSheet, setActiveBlueprintSheet] = useState<BlueprintSheet | null>(null);
   const [liveFolderDocs, setLiveFolderDocs] = useState<Record<string, BlueprintSheet[]>>({});
+  const [folderDbIds, setFolderDbIds] = useState<Record<string, string>>({});
+  const [isUploading, setIsUploading] = useState(false);
+  const [vaultBanner, setVaultBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameText, setRenameText] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (selectedProjectCode && stage === 'directory') {
@@ -131,6 +151,10 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   const activeProject = projects.find((p) => p.projectCode === activeCode);
   const activeName = propProjectName || activeProject?.name || (isTestEnv ? 'Courtyard Villa Luxury Residence' : 'Select a Project');
   const canInspectProject = activeProject?.status === 'ACTIVE' || Boolean(propProjectCode && !activeProject) || isTestEnv;
+  const canManageVault = (userRole === 'ADMIN' || userRole === 'STAFF') && activeProject?.status !== 'INACTIVE';
+  const effectiveAllowClientDownloads = allowClientDownloads || activeProject?.allowClientDownloads || 'VIEW_AND_DOWNLOAD';
+  const isClientRole = userRole === 'CLIENT_LEADER' || userRole === 'CLIENT_VIEWER';
+  const canDownloadVault = userRole !== 'CLIENT_VIEWER' && (!isClientRole || effectiveAllowClientDownloads !== 'VIEW_ONLY');
 
   const resolveHeaders = useCallback((): Record<string, string> => {
     if (typeof authHeaders === 'function') return authHeaders();
@@ -139,50 +163,194 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
     return token ? { Authorization: `Bearer ${token}` } : {};
   }, [authHeaders]);
 
+  const loadProjectDetails = useCallback(async () => {
+    if (isTestEnv || !activeCode || !canInspectProject || activeProject?.status === 'INACTIVE' || stage === 'directory') return;
+    try {
+      const res = await fetch(`/api/projects/${encodeURIComponent(activeCode)}`, {
+        headers: resolveHeaders(),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!Array.isArray(data.folders)) return;
+      const map: Record<string, BlueprintSheet[]> = {};
+      const dbIds: Record<string, string> = {};
+      for (const folder of data.folders) {
+        const cat = folder.categoryCode || '';
+        if (cat && folder.id) dbIds[cat] = folder.id;
+        const docs = Array.isArray(folder.documents) ? folder.documents : [];
+        map[cat] = docs.map((d: any) => ({
+          id: d.id,
+          title: d.title || d.fileName || 'Untitled Sheet',
+          code: d.documentCode || '',
+          projectCode: activeCode,
+          revision: d.revisionNumber ? `Rev 0${d.revisionNumber}` : 'Rev 01',
+          category: folder.folderName || cat,
+          scale: d.scale || 'NTS',
+          sheetSize: d.sheetSize || 'A1',
+          status:
+            d.verificationStatus === 'APPROVED'
+              ? 'Approved'
+              : d.verificationStatus === 'REVISION_REQUIRED'
+              ? 'Revision Required'
+              : 'In Review',
+          date: d.createdAt ? String(d.createdAt).slice(0, 10) : '',
+          uploadedBy: d.uploader?.fullName || 'Studio Member',
+          previewUrl: d.previewKey ? `/api/vault/file?key=${encodeURIComponent(d.previewKey)}` : null,
+          isDwg: Boolean(d.isDwg),
+          fileSizeBytes: d.fileSizeBytes,
+        }));
+      }
+      setLiveFolderDocs(map);
+      setFolderDbIds(dbIds);
+    } catch {
+      // Keep empty live map on network error
+    }
+  }, [activeCode, activeProject?.status, canInspectProject, stage, isTestEnv, resolveHeaders]);
+
   // Fetch live project details (folders + documents) when inspecting a project
   useEffect(() => {
-    if (isTestEnv || !activeCode || !canInspectProject || activeProject?.status === 'INACTIVE' || stage === 'directory') return;
-    let cancelled = false;
-    const loadProjectDetails = async () => {
-      try {
-        const res = await fetch(`/api/projects/${encodeURIComponent(activeCode)}`, {
-          headers: resolveHeaders(),
-        });
-        if (!res.ok || cancelled) return;
-        const data = await res.json();
-        if (cancelled || !Array.isArray(data.folders)) return;
-        const map: Record<string, BlueprintSheet[]> = {};
-        for (const folder of data.folders) {
-          const cat = folder.categoryCode || '';
-          const docs = Array.isArray(folder.documents) ? folder.documents : [];
-          map[cat] = docs.map((d: any) => ({
-            id: d.id,
-            title: d.title || d.fileName || 'Untitled Sheet',
-            code: d.documentCode || '',
-            revision: d.revisionNumber ? `Rev 0${d.revisionNumber}` : 'Rev 01',
-            category: folder.folderName || cat,
-            scale: d.scale || 'NTS',
-            sheetSize: d.sheetSize || 'A1',
-            status:
-              d.verificationStatus === 'APPROVED'
-                ? 'Approved'
-                : d.verificationStatus === 'REVISION_REQUIRED'
-                ? 'Revision Required'
-                : 'In Review',
-            date: d.createdAt ? String(d.createdAt).slice(0, 10) : '',
-            uploadedBy: d.uploader?.fullName || 'Studio Member',
-          }));
-        }
-        setLiveFolderDocs(map);
-      } catch {
-        // Keep empty live map on network error
-      }
-    };
     void loadProjectDetails();
-    return () => {
-      cancelled = true;
-    };
-  }, [activeCode, activeProject?.status, canInspectProject, stage, isTestEnv, resolveHeaders]);
+  }, [loadProjectDetails]);
+
+  const handleVaultUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !activeCode || !selectedFolder) return;
+    const parsedName = parseDrawingFilename(file.name, activeCode);
+    if (!parsedName.valid) {
+      setVaultBanner({
+        type: 'error',
+        text: parsedName.errorMessage || 'Invalid filename format.',
+      });
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+    setIsUploading(true);
+    setVaultBanner(null);
+    try {
+      const headers = { ...resolveHeaders(), 'Content-Type': 'application/json' };
+      const presignRes = await fetch('/api/vault/presigned-upload', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          projectCode: activeCode,
+          filename: file.name,
+          fileSizeBytes: file.size,
+        }),
+      });
+      const presignData = await presignRes.json().catch(() => ({}));
+      if (!presignRes.ok) {
+        throw new Error(presignData.error || 'Upload rejected by studio validation.');
+      }
+
+      const contentBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read selected file.'));
+        reader.readAsDataURL(file);
+      });
+
+      if (presignData.fileKey && contentBase64) {
+        const bytesRes = await fetch('/api/vault/upload-bytes', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            fileKey: presignData.fileKey,
+            contentBase64,
+            projectCode: activeCode,
+            documentId: presignData.document?.id,
+          }),
+        });
+        if (!bytesRes.ok) {
+          const bytesErr = await bytesRes.json().catch(() => ({}));
+          throw new Error(bytesErr.error || 'Failed to persist uploaded drawing bytes.');
+        }
+      }
+
+      setVaultBanner({
+        type: 'success',
+        text: `Uploaded "${file.name}" to ${presignData.targetFolder?.folderName || selectedFolder.name}.`,
+      });
+      await loadProjectDetails();
+      await onRefreshProjects?.();
+    } catch (err: any) {
+      setVaultBanner({ type: 'error', text: err?.message || 'Drawing upload failed.' });
+    } finally {
+      setIsUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleVaultRename = async (docId: string) => {
+    const nextName = renameText.trim();
+    if (!nextName) return;
+    setVaultBanner(null);
+    try {
+      const headers = { ...resolveHeaders(), 'Content-Type': 'application/json' };
+      const res = await fetch(`/api/vault/document/${encodeURIComponent(docId)}/rename`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ fileName: nextName }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Rename failed.');
+      }
+      setRenamingId(null);
+      setRenameText('');
+      setVaultBanner({ type: 'success', text: 'Document renamed.' });
+      await loadProjectDetails();
+    } catch (err: any) {
+      setVaultBanner({ type: 'error', text: err?.message || 'Unable to rename document.' });
+    }
+  };
+
+  const handleVaultDelete = async (docId: string) => {
+    setVaultBanner(null);
+    try {
+      const res = await fetch(`/api/vault/document/${encodeURIComponent(docId)}`, {
+        method: 'DELETE',
+        headers: resolveHeaders(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Delete failed.');
+      }
+      setConfirmDeleteId(null);
+      setVaultBanner({ type: 'success', text: 'Document deleted from folder.' });
+      await loadProjectDetails();
+      await onRefreshProjects?.();
+    } catch (err: any) {
+      setVaultBanner({ type: 'error', text: err?.message || 'Unable to delete document.' });
+    }
+  };
+
+  const handleBlueprintDownload = async (sheet: BlueprintSheet) => {
+    if (!canDownloadVault) {
+      setVaultBanner({ type: 'error', text: 'Downloads are disabled for your role on this project.' });
+      return;
+    }
+    setVaultBanner(null);
+    try {
+      const res = await fetch(`/api/vault/document/${encodeURIComponent(sheet.id)}/content?download=1`, {
+        headers: resolveHeaders(),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Download blocked by project permissions.');
+      }
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = sheet.title || `${sheet.code || 'drawing'}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(blobUrl);
+    } catch (err: any) {
+      setVaultBanner({ type: 'error', text: err?.message || 'Unable to download drawing.' });
+    }
+  };
 
   // Filtered directory projects
   const filteredDirectoryProjects = projects.filter((p) => {
@@ -223,7 +391,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   });
 
   const filteredFolders = foldersWithCounts.filter((folder) => {
-    const matchesPhase = activePhaseFilter === 'ALL' || folder.phase === activePhaseFilter;
+    const matchesPhase = folder.phase === activePhaseFilter;
     const matchesSearch =
       folder.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       folder.description.toLowerCase().includes(searchQuery.toLowerCase());
@@ -565,21 +733,10 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                 <span>Progress Report</span>
               </button>
             )}
-            <button
-              type="button"
-              className="desk-btn desk-btn-primary"
-              onClick={() => {
-                setActivePhaseFilter('ALL');
-                setStage('folders');
-              }}
-            >
-              <LayoutGrid size={15} />
-              <span>All 16 Folders</span>
-            </button>
           </div>
         </div>
 
-        {/* 2 Large Visual Phase Cards (Figma 283:7934) */}
+        {/* Phase overview cards and grouped list (Figma 283:7934) */}
         {phaseViewMode === 'list' ? (
           <div className="desk-phase-cards-grid">
             {(['CONCEPT', 'CONSTRUCTION', 'OTHER'] as const).map((phase) => (
@@ -648,6 +805,14 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               <ChevronRight size={18} className="desk-folder-arrow" />
             </div>
           </div>
+          <button type="button" className="desk-btn desk-btn-secondary desk-phase-other-link" onClick={() => {
+            setActivePhaseFilter('OTHER');
+            setStage('folders');
+          }}>
+            <FolderKanban size={16} />
+            Other / Reference
+            <ChevronRight size={16} />
+          </button>
         </div>
         )}
       </div>
@@ -740,14 +905,6 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
             <div className="desk-phase-tabs" data-testid="phase-tabs">
               <button
                 type="button"
-                className={`desk-phase-tab ${activePhaseFilter === 'ALL' ? 'active' : ''}`}
-                onClick={() => setActivePhaseFilter('ALL')}
-                data-testid="phase-tab-all"
-              >
-                All Folders (16)
-              </button>
-              <button
-                type="button"
                 className={`desk-phase-tab ${activePhaseFilter === 'CONCEPT' ? 'active' : ''}`}
                 onClick={() => setActivePhaseFilter('CONCEPT')}
                 data-testid="phase-tab-concept"
@@ -776,7 +933,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               <Search size={16} style={{ color: 'var(--desk-text-muted)' }} />
               <input
                 type="text"
-                placeholder="Filter 16 folders..."
+                placeholder="Search this phase"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 aria-label="Filter folders"
@@ -880,11 +1037,21 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
       ) : (
         /* Folder Drawing Sheets View */
         <div className="desk-folder-detail-view" data-testid="folder-sheets-view">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pdf,.dwg,.dxf,.dgn,.jpg,.jpeg,.png,.webp"
+            onChange={handleVaultUpload}
+            style={{ display: 'none' }}
+          />
           <div className="desk-folder-detail-top">
             <button
               type="button"
               className="desk-btn desk-btn-secondary"
-              onClick={() => setSelectedFolder(null)}
+              onClick={() => {
+                setSelectedFolder(null);
+                setVaultBanner(null);
+              }}
               data-testid="back-to-vault-btn"
             >
               <ChevronLeft size={16} />
@@ -892,8 +1059,55 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
             </button>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
               <span className="desk-badge-count">{folderSheets.length} Sheets Available</span>
+              {canManageVault && (
+                <button
+                  type="button"
+                  className="desk-btn desk-btn-primary"
+                  disabled={isUploading}
+                  onClick={() => fileInputRef.current?.click()}
+                  data-testid="vault-folder-upload-btn"
+                >
+                  <Upload size={15} />
+                  <span>{isUploading ? 'Uploading...' : 'Upload Drawing'}</span>
+                </button>
+              )}
             </div>
           </div>
+
+          {canManageVault && (
+            <div
+              style={{
+                fontSize: '12px',
+                color: '#4A4A4C',
+                backgroundColor: '#F9F8F5',
+                border: '1px solid #E5E0D5',
+                borderRadius: '8px',
+                padding: '8px 12px',
+                marginBottom: '12px',
+              }}
+              data-testid="vault-filename-hint"
+            >
+              <strong>Auto-routed by filename:</strong> <code>{FILENAME_FORMAT_HINT}</code> — Example:{' '}
+              <code>{getFilenameFormatExample(activeCode)}</code>
+            </div>
+          )}
+
+          {vaultBanner && (
+            <div
+              style={{
+                padding: '10px 14px',
+                borderRadius: 10,
+                marginBottom: 12,
+                fontSize: 13,
+                fontWeight: 600,
+                background: vaultBanner.type === 'success' ? '#ECFDF3' : '#FEF3F2',
+                color: vaultBanner.type === 'success' ? '#027A48' : '#B42318',
+                border: `1px solid ${vaultBanner.type === 'success' ? '#ABEFC6' : '#FECDCA'}`,
+              }}
+            >
+              {vaultBanner.text}
+            </div>
+          )}
 
           {folderSheets.length === 0 ? (
             <div className="desk-empty-card" style={{ padding: '40px 24px', textAlign: 'center' }}>
@@ -906,20 +1120,131 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
           ) : (
             <div className="desk-project-drawing-list">
               {folderSheets.map((sheet) => (
-                <button
+                <div
                   key={sheet.id}
-                  type="button"
                   className="desk-project-drawing-row"
-                  onClick={() => setActiveBlueprintSheet(sheet)}
-                  data-testid={`inspect-blueprint-${sheet.id}`}
+                  style={{ display: 'flex', alignItems: 'center', gap: 10 }}
                 >
-                  <span className="desk-table-icon"><FileText size={16} /></span>
-                  <span className="desk-project-drawing-label" data-testid={`sheet-row-${sheet.id}`}>
-                    <strong>{sheet.title}</strong>
-                    {sheet.code && <small>{sheet.code}</small>}
-                  </span>
-                  <ChevronRight size={16} aria-hidden="true" />
-                </button>
+                  {renamingId === sheet.id ? (
+                    <div
+                      style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8 }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <input
+                        type="text"
+                        value={renameText}
+                        onChange={(e) => setRenameText(e.target.value)}
+                        placeholder="New file name (e.g. Plan_Rev2.pdf)"
+                        style={{
+                          flex: 1,
+                          padding: '6px 10px',
+                          borderRadius: 8,
+                          border: '1px solid #D0D5DD',
+                          fontSize: 13,
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="desk-btn desk-btn-primary"
+                        onClick={() => handleVaultRename(sheet.id)}
+                        title="Save Name"
+                      >
+                        <Check size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="desk-btn desk-btn-secondary"
+                        onClick={() => {
+                          setRenamingId(null);
+                          setRenameText('');
+                        }}
+                        title="Cancel Rename"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setActiveBlueprintSheet(sheet)}
+                        data-testid={`inspect-blueprint-${sheet.id}`}
+                        style={{
+                          flex: 1,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          background: 'transparent',
+                          border: 'none',
+                          padding: 0,
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                          color: 'inherit',
+                        }}
+                      >
+                        <span className="desk-table-icon"><FileText size={16} /></span>
+                        <span className="desk-project-drawing-label" data-testid={`sheet-row-${sheet.id}`}>
+                          <strong>{sheet.title}</strong>
+                          {sheet.code && <small>{sheet.code}</small>}
+                        </span>
+                        <ChevronRight size={16} aria-hidden="true" style={{ marginLeft: 'auto' }} />
+                      </button>
+
+                      {canManageVault && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          {confirmDeleteId === sheet.id ? (
+                            <>
+                              <button
+                                type="button"
+                                className="desk-btn desk-btn-primary"
+                                onClick={() => handleVaultDelete(sheet.id)}
+                                style={{ background: '#B42318', borderColor: '#B42318', padding: '5px 10px', fontSize: 12 }}
+                              >
+                                Confirm Delete
+                              </button>
+                              <button
+                                type="button"
+                                className="desk-btn desk-btn-secondary"
+                                onClick={() => setConfirmDeleteId(null)}
+                                style={{ padding: '5px 10px', fontSize: 12 }}
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                className="desk-btn desk-btn-secondary"
+                                title="Rename Drawing"
+                                onClick={() => {
+                                  setRenamingId(sheet.id);
+                                  setRenameText(sheet.title);
+                                  setConfirmDeleteId(null);
+                                }}
+                                style={{ padding: '6px 8px' }}
+                              >
+                                <Pencil size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                className="desk-btn desk-btn-secondary"
+                                title="Delete Drawing"
+                                onClick={() => {
+                                  setConfirmDeleteId(sheet.id);
+                                  setRenamingId(null);
+                                }}
+                                style={{ padding: '6px 8px', color: '#B42318' }}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
               ))}
             </div>
           )}
@@ -930,10 +1255,10 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
       {activeBlueprintSheet && (
         <DesktopBlueprintViewer
           sheet={activeBlueprintSheet}
+          userRole={userRole}
+          canDownload={canDownloadVault}
           onClose={() => setActiveBlueprintSheet(null)}
-          onDownload={() =>
-            alert(`Downloading High-Resolution Blueprint: ${activeBlueprintSheet.code}.dwg`)
-          }
+          onDownload={() => handleBlueprintDownload(activeBlueprintSheet)}
         />
       )}
     </div>

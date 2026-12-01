@@ -808,7 +808,10 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
       {/* Modal: Create Target (Admin only) */}
       {isCreateOpen && (
         <div className="desktop-modal-backdrop" data-testid="targets-create-modal">
-          <div className="desktop-modal-box" style={{ maxWidth: '580px' }}>
+          <div
+            className="desktop-modal-box"
+            style={{ maxWidth: '580px', maxHeight: '90vh', overflowY: 'auto' }}
+          >
             <div className="desktop-modal-header">
               <h3 className="desktop-modal-title">Create Studio Target</h3>
               <button

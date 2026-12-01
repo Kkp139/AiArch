@@ -137,16 +137,23 @@ export function isAllowedFileType(filename: string): boolean {
 
 /**
  * Parses filename using standard format: [ProjectName]_[Category]_[SubCategory]_[FileName]
- * If invalid, outputs interactive warning and fallback to 03_OTHER.
+ * Strict validation: invalid filenames are rejected (no automatic fallback to 03_OTHER / 16_OTHER).
  */
 export function parseFileName(filename: string, projectCode: string): ParseResult {
-  const nameWithoutExt = path.basename(filename, path.extname(filename));
-  const parts = nameWithoutExt.split('_');
+  const ext = path.extname(filename);
+  const nameWithoutExt = path.basename(filename, ext);
+  const parts = nameWithoutExt.split('_').map((p) => p.trim());
 
-  // Format requires at least 4 parts: [Project]_[Category]_[SubCategory]_[FileName]
-  if (parts.length >= 4) {
-    const rawCategory = parts[1].toLowerCase().replace(/[^a-z0-9]/g, '');
-    const mappedCategory = CATEGORY_MAP[rawCategory];
+  // Format requires at least 4 non-empty parts: [Project]_[Category]_[SubCategory]_[FileName]
+  if (parts.length >= 4 && parts[0] && parts[1] && parts[2] && parts.slice(3).join('_')) {
+    const singleCategory = parts[1].toLowerCase().replace(/[^a-z0-9]/g, '');
+    const twoPartCategory =
+      parts.length >= 5 && parts[3] && parts.slice(4).join('_')
+        ? `${parts[1]}_${parts[2]}`.toLowerCase().replace(/[^a-z0-9_]/g, '')
+        : '';
+
+    const mappedCategory =
+      (twoPartCategory ? CATEGORY_MAP[twoPartCategory] : undefined) || CATEGORY_MAP[singleCategory];
 
     if (mappedCategory) {
       return {
@@ -157,15 +164,16 @@ export function parseFileName(filename: string, projectCode: string): ParseResul
     }
   }
 
-  // Does not match standard naming format
-  const sanitizedBase = nameWithoutExt.replace(/[^a-zA-Z0-9]/g, '');
-  const suggested = `${projectCode}_General_Main_${sanitizedBase || 'Drawing'}${path.extname(filename)}`;
+  // Does not match standard naming format — block upload and return rename guidance
+  const sanitizedBase = nameWithoutExt.replace(/[^a-zA-Z0-9]/g, '') || 'Drawing';
+  const safeProj = (projectCode || 'PROJ').replace(/\s+/g, '');
+  const suggested = `${safeProj}_SITE_Main_${sanitizedBase}${ext || '.pdf'}`;
 
   return {
     matched: false,
-    categoryCode: '16_OTHER',
-    fallbackToOther: true,
-    warningMessage: `The file name "${filename}" does not match the standard naming format: [ProjectName]_[Category]_[SubCategory]_[FileName]. Would you like to rename it now? If you proceed without renaming, this file will automatically be stored in 03_OTHER.`,
+    categoryCode: '',
+    fallbackToOther: false,
+    warningMessage: `Invalid file name "${filename}". Required format: [ProjectCode]_[Category]_[SubCategory]_[FileName]${ext || '.pdf'} (e.g. ${safeProj}_SITE_Main_Plan.pdf, or use OTHER for miscellaneous: ${safeProj}_OTHER_Ref_Notes.pdf).`,
     suggestedRename: suggested,
   };
 }

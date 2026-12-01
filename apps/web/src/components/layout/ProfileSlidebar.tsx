@@ -1,3 +1,4 @@
+import { RightDrawer } from './RightDrawer';
 import React, { useState, useEffect } from 'react';
 import {
   X,
@@ -70,14 +71,8 @@ export const ProfileSlidebar: React.FC<ProfileSlidebarProps> = ({
       setConfirmDelete(false);
       setIsDeleting(false);
       setDeleteError(null);
-      return;
     }
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -98,37 +93,7 @@ export const ProfileSlidebar: React.FC<ProfileSlidebarProps> = ({
   };
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 1300,
-        backgroundColor: 'rgba(12, 12, 13, 0.42)',
-        backdropFilter: 'blur(3px)',
-        display: 'flex',
-        justifyContent: 'flex-end',
-      }}
-      onClick={onClose}
-      data-testid="profile-slidebar-overlay"
-    >
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label="Profile & Account Menu"
-        data-testid="profile-slidebar"
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: isMobile ? '86vw' : '360px',
-          maxWidth: '380px',
-          height: '100%',
-          backgroundColor: '#FFFFFF',
-          boxShadow: '-12px 0 36px rgba(12, 12, 13, 0.16)',
-          display: 'flex',
-          flexDirection: 'column',
-          boxSizing: 'border-box',
-          overflowY: 'auto',
-        }}
-      >
+    <RightDrawer onClose={onClose} isMobile={isMobile} label="Profile & Account Menu" testId="profile-slidebar">
         {/* Header */}
         <div
           style={{
@@ -418,8 +383,7 @@ export const ProfileSlidebar: React.FC<ProfileSlidebarProps> = ({
             </button>
           </div>
         )}
-      </aside>
-    </div>
+    </RightDrawer>
   );
 };
 

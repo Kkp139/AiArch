@@ -1,8 +1,10 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
+import { UserRole } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { resolveUserFromRequest, userHasProjectAccess } from '../../lib/auth-guard';
 import { getSocketIO } from '../../gateway/socket.gateway';
+import { notificationQueueService } from '../../lib/queue.service';
 
 function formatAttachmentUrl(attachmentKey: string | null | undefined): string | undefined {
   if (!attachmentKey) return undefined;
@@ -76,7 +78,10 @@ export async function chatRoutes(app: FastifyInstance) {
   });
 
   // Send Chat Message (Broadcasts via Socket.io if active)
-  app.post('/api/chat/projects/:projectCode/messages', async (
+  app.post('/api/chat/projects/:projectCode/messages', {
+    // Data URLs encode binary attachments as base64, adding about one-third to their size.
+    bodyLimit: 14 * 1024 * 1024,
+  }, async (
     request: FastifyRequest<{ Params: { projectCode: string } }>,
     reply: FastifyReply
   ) => {
@@ -150,6 +155,64 @@ export async function chatRoutes(app: FastifyInstance) {
     if (io) {
       io.to(`project:${project.id}`).emit('new_message', formattedMessage);
       io.to(`project:${project.projectCode}`).emit('new_message', formattedMessage);
+    }
+
+    // Notify all other active Admins and assigned active Client Leaders (no sender, no Staff/Client Viewer, no inactive client alerts)
+    try {
+      const [activeAdmins, assignedLeaders] = await Promise.all([
+        prisma.user.findMany({
+          where: { role: UserRole.ADMIN, status: 'ACTIVE' },
+          select: { id: true },
+        }),
+        project.status === 'ACTIVE'
+          ? prisma.projectAssignment.findMany({
+              where: {
+                projectId: project.id,
+                user: { role: UserRole.CLIENT_LEADER, status: 'ACTIVE' },
+              },
+              select: { userId: true },
+            })
+          : Promise.resolve([]),
+      ]);
+
+      const recipientIds = Array.from(
+        new Set([
+          ...activeAdmins.map((a) => a.id),
+          ...assignedLeaders.map((l) => l.userId),
+        ])
+      ).filter((id) => id !== user.id);
+
+      if (recipientIds.length > 0) {
+        const preview = body.data.messageText.trim()
+          ? body.data.messageText.trim().slice(0, 100)
+          : 'Sent an attachment';
+        const title = `New message in ${project.name}`;
+        const bodyText = `${user.fullName}: ${preview}`;
+
+        await prisma.notification.createMany({
+          data: recipientIds.map((recipientId) => ({
+            recipientId,
+            projectId: project.id,
+            category: 'CHAT',
+            title,
+            message: bodyText,
+            deepLink: '/chat',
+          })),
+        });
+
+        await Promise.all(
+          recipientIds.map((recipientId) =>
+            notificationQueueService.enqueuePushNotification({
+              recipientId,
+              title,
+              rawBody: bodyText,
+              projectCode: project.projectCode,
+            })
+          )
+        );
+      }
+    } catch (err) {
+      console.error('[Chat] Failed to send chat notifications:', err);
     }
 
     return formattedMessage;
