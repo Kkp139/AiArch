@@ -69,7 +69,8 @@ describe('LoginPage Component Tests', () => {
     });
 
     expect(screen.getByDisplayValue(/Raj Patel/i)).toBeInTheDocument();
-    expect(screen.getByDisplayValue(/\+91 98251 99887/i)).toBeInTheDocument();
+    expect(screen.getByText('+91')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('9825199887')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Send OTP/i })).toBeInTheDocument();
   });
 });

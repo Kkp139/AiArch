@@ -15,6 +15,7 @@ import {
 import { sendInvitationEmail } from '../../lib/email.service';
 import { resolveUserFromRequest, generateSessionToken } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
+import { normalizeIndianMobile, INDIAN_MOBILE_ERROR } from '../../utils/phone';
 
 export async function authRoutes(app: FastifyInstance) {
   // Step 1: Login endpoint (Universal WhatsApp OTP for ALL roles, including ADMIN)
@@ -43,6 +44,7 @@ export async function authRoutes(app: FastifyInstance) {
                 id: true,
                 projectCode: true,
                 name: true,
+                status: true,
                 showPricingClientLeader: true,
                 showPricingClientViewer: true,
                 allowClientMeetings: true,
@@ -72,6 +74,15 @@ export async function authRoutes(app: FastifyInstance) {
 
     if (user.approvalPending) {
       return reply.status(403).send({ error: 'Your account access is pending administrator approval.' });
+    }
+
+    if (user.role !== 'ADMIN') {
+      const activeProjects = user.assignedProjects.filter((ap) => ap.project.status === 'ACTIVE');
+      if (activeProjects.length === 0) {
+        return reply.status(403).send({
+          error: 'No active projects are assigned to your account. Please contact your studio administrator.',
+        });
+      }
     }
 
     // MANDATORY USER REQUIREMENT:
@@ -112,25 +123,30 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: 'Valid mobile number and session token are required' });
     }
 
+    const normalizedMobile = normalizeIndianMobile(body.data.mobile);
+    if (!normalizedMobile) {
+      return reply.status(400).send({ error: INDIAN_MOBILE_ERROR });
+    }
+
     const sessionData = verifyTempToken(body.data.tempToken);
     if (!sessionData) {
       return reply.status(401).send({ error: 'Session expired. Please sign in again.' });
     }
 
-    // Update session mobile if provided
-    sessionData.mobile = body.data.mobile;
+    // Update session mobile with normalized Indian E.164 format
+    sessionData.mobile = normalizedMobile;
 
     // In dev / mock mode, OTP is fixed to '123456'; also save to otpStore
     const otp = process.env.NODE_ENV === 'production' && process.env.WHATSAPP_ENABLE_MOCK !== 'true'
-      ? generateOtp(body.data.mobile)
+      ? generateOtp(normalizedMobile)
       : '123456';
 
-    generateOtp(body.data.mobile); // ensure active record in store
+    generateOtp(normalizedMobile); // ensure active record in store
 
     const isProd = process.env.NODE_ENV === 'production';
     return {
       success: true,
-      message: `A 6-digit verification code has been dispatched to WhatsApp on ${body.data.mobile}.`,
+      message: `A 6-digit verification code has been dispatched to WhatsApp on ${normalizedMobile}.`,
       ...(isProd ? {} : { debugOtp: otp }),
     };
   });
@@ -179,6 +195,19 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.status(404).send({ error: 'User account not found.' });
     }
 
+    if (dbUser.role !== 'ADMIN') {
+      const activeAssigned = dbUser.assignedProjects.filter((ap) => ap.project.status === 'ACTIVE');
+      if (activeAssigned.length === 0) {
+        return reply.status(403).send({
+          error: 'No active projects are assigned to your account. Please contact your studio administrator.',
+        });
+      }
+    }
+
+    const visibleProjects = dbUser.role === 'ADMIN'
+      ? dbUser.assignedProjects
+      : dbUser.assignedProjects.filter((p) => p.project.status === 'ACTIVE');
+
     // Generate cryptographically signed session token
     const token = generateSessionToken({ id: dbUser.id, role: dbUser.role });
 
@@ -187,7 +216,7 @@ export async function authRoutes(app: FastifyInstance) {
       ? true
       : dbUser.role === 'STAFF'
       ? false
-      : dbUser.assignedProjects.some(p =>
+      : visibleProjects.some(p =>
           dbUser.role === 'CLIENT_LEADER' ? p.project.showPricingClientLeader : p.project.showPricingClientViewer
         );
 
@@ -196,7 +225,7 @@ export async function authRoutes(app: FastifyInstance) {
       ? true
       : dbUser.role === 'STAFF'
       ? false
-      : dbUser.assignedProjects.some(p => p.project.allowClientMeetings);
+      : visibleProjects.some(p => p.project.allowClientMeetings);
 
     return {
       success: true,
@@ -211,7 +240,7 @@ export async function authRoutes(app: FastifyInstance) {
         approvalPending: dbUser.approvalPending,
         showPricing: canSeePricing,
         allowMeetings: canAccessMeetings,
-        assignedProjects: dbUser.assignedProjects.map(p => ({
+        assignedProjects: visibleProjects.map(p => ({
           id: p.project.id,
           projectCode: p.project.projectCode,
           name: p.project.name,
@@ -304,6 +333,7 @@ export async function authRoutes(app: FastifyInstance) {
         mobile: u.mobile,
         email: u.email,
         status: u.status,
+        accountStatus: u.status === 'DEACTIVATED' ? 'DISABLED' : u.setupToken ? 'INVITE_PENDING' : 'ACTIVE',
         approvalPending: u.approvalPending,
         setupToken: u.setupToken,
         assignedProjects: u.assignedProjects.map(p => ({
@@ -379,6 +409,10 @@ export async function authRoutes(app: FastifyInstance) {
     }
 
     const { fullName, role, mobile, email, assignedProjectIds } = body.data;
+    const normalizedMobile = normalizeIndianMobile(mobile);
+    if (!normalizedMobile) {
+      return reply.status(400).send({ error: INDIAN_MOBILE_ERROR });
+    }
     
     // Auto-generate username if not entered
     let username = body.data.username ? body.data.username.trim().toLowerCase() : '';
@@ -406,7 +440,7 @@ export async function authRoutes(app: FastifyInstance) {
         username,
         fullName: fullName.trim(),
         role,
-        mobile: mobile.trim(),
+        mobile: normalizedMobile,
         email: email?.trim(),
         passwordHash: temporaryHash,
         setupToken,
@@ -631,6 +665,68 @@ export async function authRoutes(app: FastifyInstance) {
     return {
       success: true,
       message: 'Password updated successfully.',
+    };
+  });
+
+  // Update user profile details (fullName / mobile) - Admin Only
+  app.patch('/api/auth/users/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Only Admins can edit user details.' });
+    }
+
+    const schema = z.object({
+      fullName: z.string().trim().min(2, 'Full Name must be at least 2 characters').optional(),
+      mobile: z.string().optional(),
+    });
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid user payload' });
+    }
+
+    const updateData: any = {};
+    if (parsed.data.fullName !== undefined) {
+      updateData.fullName = parsed.data.fullName;
+    }
+    if (parsed.data.mobile !== undefined) {
+      const normalized = normalizeIndianMobile(parsed.data.mobile);
+      if (!normalized) {
+        return reply.status(400).send({ error: INDIAN_MOBILE_ERROR });
+      }
+      updateData.mobile = normalized;
+    }
+
+    const targetUser = await prisma.user.findUnique({ where: { id: request.params.id } });
+    if (!targetUser || targetUser.setupToken?.startsWith('SOFT_DELETED')) {
+      return reply.status(404).send({ error: 'User not found' });
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: targetUser.id },
+      data: updateData,
+    });
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'UPDATE_USER_PROFILE',
+      entityType: 'USER',
+      entityId: updated.id,
+      oldData: { fullName: targetUser.fullName, mobile: targetUser.mobile },
+      newData: { fullName: updated.fullName, mobile: updated.mobile },
+    });
+
+    return {
+      success: true,
+      user: {
+        id: updated.id,
+        fullName: updated.fullName,
+        mobile: updated.mobile,
+      },
     };
   });
 

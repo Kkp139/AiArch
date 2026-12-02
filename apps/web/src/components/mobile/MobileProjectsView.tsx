@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
-import { Search, FolderKanban, Plus, ChevronLeft, Loader2 } from 'lucide-react';
+import { Search, FolderKanban, Plus, ChevronLeft, Loader2, Pencil, Power, Trash2 } from 'lucide-react';
 import { ProjectSummary } from '../../App';
 import { UserRole } from '../../context/AuthContext';
 import { MobileViewToggle } from './MobileViewToggle';
+import { ProjectEditModal } from '../projects/ProjectEditModal';
 
 export interface MobileProjectsViewProps {
   projects: ProjectSummary[];
   userRole?: UserRole;
+  authHeaders?: Record<string, string>;
+  onRefreshProjects?: () => Promise<void> | void;
   canCreateProject?: boolean;
   selectedProjectCode?: string;
   isLoading?: boolean;
@@ -22,6 +25,8 @@ export interface MobileProjectsViewProps {
 export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
   projects,
   userRole,
+  authHeaders,
+  onRefreshProjects,
   canCreateProject,
   isLoading = false,
   onSelectProject,
@@ -34,12 +39,15 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
 }) => {
   const [internalViewMode, setInternalViewMode] = useState<'grid' | 'list'>('grid');
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+  const [editTarget, setEditTarget] = useState<{ project: ProjectSummary; mode: 'edit' | 'delete' } | null>(null);
 
+  const isAdmin = userRole === 'ADMIN';
   const viewMode = propViewMode ?? internalViewMode;
   const setViewMode = propOnViewModeChange ?? setInternalViewMode;
 
   const showCreateButton = Boolean(
-    (canCreateProject ?? userRole === 'ADMIN') && (onCreateProjectClick || onCreateProject)
+    (canCreateProject ?? isAdmin) && (onCreateProjectClick || onCreateProject)
   );
   const handleCreate = onCreateProjectClick || onCreateProject;
   const handleSelect = (proj: ProjectSummary) => {
@@ -51,11 +59,33 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
     }
   };
 
+  const handleToggleStatus = async (e: React.MouseEvent, project: ProjectSummary) => {
+    e.stopPropagation();
+    if (!authHeaders) return;
+    const nextStatus = project.status === 'INACTIVE' ? 'ACTIVE' : 'INACTIVE';
+    try {
+      const res = await fetch(`/api/projects/${project.id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (res.ok && onRefreshProjects) {
+        await onRefreshProjects();
+      }
+    } catch {}
+  };
+
   const query = searchQuery.trim().toLowerCase();
-  const filtered = projects.filter((project) => project.status === 'ACTIVE' &&
-    [project.name, project.projectCode, project.siteLocation, project.category]
-      .some((value) => value?.toLowerCase().includes(query))
-  );
+  const filtered = projects.filter((project) => {
+    const statusOk = isAdmin
+      ? statusFilter === 'ALL'
+        ? true
+        : project.status === statusFilter
+      : project.status === 'ACTIVE';
+    const textOk = [project.name, project.projectCode, project.siteLocation, project.category]
+      .some((value) => value?.toLowerCase().includes(query));
+    return statusOk && textOk;
+  });
 
   return (
     <div style={{ flex: 1, paddingBottom: '120px', boxSizing: 'border-box', overflowX: 'hidden' }}>
@@ -128,6 +158,30 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
 
           <MobileViewToggle viewMode={viewMode} onViewModeChange={setViewMode} />
         </div>
+
+        {isAdmin && (
+          <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+            {(['ALL', 'ACTIVE', 'INACTIVE'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setStatusFilter(tab)}
+                style={{
+                  padding: '5px 12px',
+                  borderRadius: '999px',
+                  border: statusFilter === tab ? '1px solid #BF935A' : '1px solid #E5DFD5',
+                  backgroundColor: statusFilter === tab ? '#BF935A' : '#FFFFFF',
+                  color: statusFilter === tab ? '#FFFFFF' : '#352618',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {tab === 'ALL' ? 'All' : tab === 'ACTIVE' ? 'Active' : 'Inactive'}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Loading / Empty / Data states */}
@@ -180,10 +234,46 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
       ) : viewMode === 'grid' ? (
         <div className="figma-project-grid-container mobile-project-tiles">
           {filtered.map((project) => (
-            <button key={project.id} type="button" className="figma-project-grid-card" onClick={() => handleSelect(project)}>
-              <span className="figma-card-icon-wrap"><img src="/assets/projects/figma-project-tile.svg" alt="" width={16} height={16} /></span>
-              <span className="figma-project-title">{project.name}</span>
-            </button>
+            <div key={project.id} style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className="figma-project-grid-card"
+                style={{ width: '100%', opacity: project.status === 'INACTIVE' ? 0.72 : 1 }}
+                onClick={() => handleSelect(project)}
+              >
+                <span className="figma-card-icon-wrap"><img src="/assets/projects/figma-project-tile.svg" alt="" width={16} height={16} /></span>
+                <span className="figma-project-title">{project.name}</span>
+                {project.status === 'INACTIVE' && (
+                  <span style={{ fontSize: '10px', fontWeight: 700, color: '#B42318', marginTop: '2px' }}>Inactive</span>
+                )}
+              </button>
+              {isAdmin && authHeaders && (
+                <div style={{ position: 'absolute', top: '8px', right: '8px', display: 'flex', gap: '4px' }}>
+                  <button
+                    type="button"
+                    aria-label={`Edit ${project.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEditTarget({ project, mode: 'edit' });
+                    }}
+                    style={{
+                      width: '26px',
+                      height: '26px',
+                      borderRadius: '7px',
+                      border: '1px solid #E5DFD5',
+                      backgroundColor: '#FFFFFF',
+                      color: '#352618',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Pencil size={12} />
+                  </button>
+                </div>
+              )}
+            </div>
           ))}
         </div>
       ) : (
@@ -192,19 +282,82 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
             const completion = project.completionPercentage ?? ((project.populatedFolders ?? 0) / 16) * 100;
             const percent = Math.round(Math.min(100, Math.max(0, completion)));
             return (
-              <button key={project.id} type="button" className="figma-project-list-row" onClick={() => handleSelect(project)}>
-                <span className="mobile-project-list-heading">
-                  <span className="mobile-project-list-icon"><img src="/assets/projects/figma-project-list.svg" alt="" width={24} height={24} /></span>
-                  <span className="mobile-project-list-name">{project.name}</span>
+              <div
+                key={project.id}
+                className="figma-project-list-row"
+                role="button"
+                tabIndex={0}
+                onClick={() => handleSelect(project)}
+                style={{ opacity: project.status === 'INACTIVE' ? 0.72 : 1, cursor: 'pointer' }}
+              >
+                <span className="mobile-project-list-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span className="mobile-project-list-icon"><img src="/assets/projects/figma-project-list.svg" alt="" width={24} height={24} /></span>
+                    <span className="mobile-project-list-name">{project.name}</span>
+                    {project.status === 'INACTIVE' && (
+                      <span style={{ fontSize: '10px', fontWeight: 700, padding: '2px 6px', borderRadius: '999px', background: '#FEF3F2', color: '#B42318' }}>
+                        Inactive
+                      </span>
+                    )}
+                  </span>
+                  {isAdmin && authHeaders && (
+                    <span style={{ display: 'inline-flex', gap: '6px' }}>
+                      <button
+                        type="button"
+                        aria-label={`Edit ${project.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditTarget({ project, mode: 'edit' });
+                        }}
+                        style={{ padding: '4px 6px', borderRadius: '6px', border: '1px solid #E5DFD5', background: '#FFFFFF', color: '#352618' }}
+                      >
+                        <Pencil size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={project.status === 'INACTIVE' ? `Activate ${project.name}` : `Deactivate ${project.name}`}
+                        onClick={(e) => handleToggleStatus(e, project)}
+                        style={{ padding: '4px 6px', borderRadius: '6px', border: '1px solid #E5DFD5', background: '#FFFFFF', color: project.status === 'INACTIVE' ? '#027A48' : '#B54708' }}
+                      >
+                        <Power size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${project.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditTarget({ project, mode: 'delete' });
+                        }}
+                        style={{ padding: '4px 6px', borderRadius: '6px', border: '1px solid #FECDCA', background: '#FEF3F2', color: '#B42318' }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </span>
+                  )}
                 </span>
                 <span className="mobile-project-list-progress"><span>Project progress</span><strong>{percent}%</strong></span>
                 <span className="mobile-project-list-track" aria-hidden="true">
                   <span style={{ width: `${percent}%` }} />
                 </span>
-              </button>
+              </div>
             );
           })}
         </div>
+      )}
+
+      {editTarget && authHeaders && (
+        <ProjectEditModal
+          project={editTarget.project}
+          initialMode={editTarget.mode}
+          authHeaders={authHeaders}
+          onClose={() => setEditTarget(null)}
+          onSaved={async () => {
+            if (onRefreshProjects) await onRefreshProjects();
+          }}
+          onDeleted={async () => {
+            if (onRefreshProjects) await onRefreshProjects();
+          }}
+        />
       )}
     </div>
   );

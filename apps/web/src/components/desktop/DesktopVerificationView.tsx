@@ -3,10 +3,10 @@ import { UserRole } from '../../context/AuthContext';
 import { VerificationItem, VerificationStatus } from '../../pages/Verification/VerificationList';
 import type { ProjectSummary } from '../../App';
 import {
-  FILENAME_FORMAT_HINT,
-  getFilenameFormatExample,
-  parseDrawingFilename,
+  buildRoutedDrawingFilename,
+  DRAWING_FOLDER_CATALOG,
 } from '../../utils/drawingNaming';
+import { DrawingCategoryPicker } from '../verification/DrawingCategoryPicker';
 import {
   ShieldAlert,
   CheckCircle2,
@@ -251,9 +251,11 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
   });
 
   // Modals
+  const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [isRevisionModalOpen, setIsRevisionModalOpen] = useState(false);
   const [revisionFeedback, setRevisionFeedback] = useState('');
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
+  const [resubmittingItem, setResubmittingItem] = useState<VerificationItem | null>(null);
 
   // Submit Drawing Form (Staff)
   const defaultProject = useMemo(
@@ -263,6 +265,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
   const [selectedProjectId, setSelectedProjectId] = useState(defaultProject?.id || '');
   const [projectFolders, setProjectFolders] = useState<FolderOption[]>([]);
   const [selectedFolderId, setSelectedFolderId] = useState('');
+  const [selectedCategoryCode, setSelectedCategoryCode] = useState('01_SITE_DRGS');
   const [newTitle, setNewTitle] = useState('');
   const [newCategory, setNewCategory] = useState(STANDARD_CATEGORIES[0]);
   const [newRevision, setNewRevision] = useState(1);
@@ -334,7 +337,49 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
     setSelectedItem(item);
     setSelectedRevision(item.revisionLabel || `Rev 0${item.revisionNumber}`);
     setRotationDeg(0);
+    setZoomLevel(100);
     setActionError(null);
+  };
+
+  const openReviewModal = (item: VerificationItem) => {
+    handleSelectDrawing(item);
+    setIsReviewModalOpen(true);
+  };
+
+  const openCreateDesignModal = () => {
+    setResubmittingItem(null);
+    setNewTitle('');
+    setNewRevision(1);
+    setNewFileKey('');
+    setSelectedFiles([]);
+    setFileError(null);
+    setNewStaffNotes('');
+    setIsSubmitModalOpen(true);
+  };
+
+  const openResubmitModal = (item: VerificationItem) => {
+    setResubmittingItem(item);
+    const matchingProject = projects.find(
+      (p) => p.id === item.projectId || (item.projectCode && p.projectCode === item.projectCode)
+    );
+    if (matchingProject) {
+      setSelectedProjectId(matchingProject.id);
+    }
+    const matchingFolder = DRAWING_FOLDER_CATALOG.find(
+      (f) => f.name === item.category || f.token === item.category
+    );
+    if (matchingFolder) {
+      setSelectedCategoryCode(matchingFolder.id);
+      setNewCategory(matchingFolder.name);
+    }
+    setNewTitle(item.drawingTitle);
+    setNewRevision((item.revisionNumber || 1) + 1);
+    setNewFileKey('');
+    setSelectedFiles([]);
+    setFileError(null);
+    setNewStaffNotes('');
+    setIsReviewModalOpen(false);
+    setIsSubmitModalOpen(true);
   };
 
   const handleApproveSeal = async () => {
@@ -452,12 +497,17 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
         setActionBusy(true);
         const results: string[] = [];
         for (const f of selectedFiles) {
+          const routedFilename = buildRoutedDrawingFilename(
+            f.name,
+            matchedProj.projectCode,
+            selectedCategoryCode
+          );
           const uploadRes = await fetch('/api/vault/presigned-upload', {
             method: 'POST',
             headers: getAuthHeaders(),
             body: JSON.stringify({
               projectCode: matchedProj.projectCode,
-              filename: f.name,
+              filename: routedFilename,
               fileSizeBytes: f.size,
               createDocument: false,
             }),
@@ -563,6 +613,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
       setSelectedRevision(`Rev 0${newDrawing.revisionNumber}`);
     }
     setIsSubmitModalOpen(false);
+    setResubmittingItem(null);
     setNewTitle('');
     setNewFileKey('');
     setSelectedFiles([]);
@@ -578,22 +629,67 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
     switch (status) {
       case 'APPROVED':
         return (
-          <span className="desk-status-pill approved" data-testid="status-pill-approved">
-            <CheckCircle2 size={12} /> Approved & Sealed
+          <span
+            className="desk-status-pill approved"
+            data-testid="status-pill-approved"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '4px 10px',
+              borderRadius: '999px',
+              fontSize: '12px',
+              fontWeight: 600,
+              background: '#ECFDF3',
+              color: '#027A48',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Approved
           </span>
         );
       case 'PENDING_APPROVAL':
       case 'PENDING_REVIEW':
         return (
-          <span className="desk-status-pill pending" data-testid="status-pill-pending">
-            <AlertCircle size={12} /> Pending Review
+          <span
+            className="desk-status-pill pending"
+            data-testid="status-pill-pending"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '4px 10px',
+              borderRadius: '999px',
+              fontSize: '12px',
+              fontWeight: 600,
+              background: '#FEF3C7',
+              color: '#B45309',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Pending
           </span>
         );
       case 'REVISION_REQUIRED':
       case 'REVISION_REQUESTED':
         return (
-          <span className="desk-status-pill revision" data-testid="status-pill-revision">
-            <RotateCcw size={12} /> Revision Required
+          <span
+            className="desk-status-pill revision"
+            data-testid="status-pill-revision"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '4px 10px',
+              borderRadius: '999px',
+              fontSize: '12px',
+              fontWeight: 600,
+              background: '#FEE4E2',
+              color: '#B42318',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Revise
           </span>
         );
       default:
@@ -603,15 +699,15 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
 
   const statusTabs: { key: StatusFilter; label: string; count: number; testId: string }[] = [
     { key: 'ALL', label: 'All', count: counts.total, testId: 'status-tab-all' },
-    { key: 'PENDING', label: 'Pending Review', count: counts.pending, testId: 'status-tab-pending' },
+    { key: 'PENDING', label: 'Pending', count: counts.pending, testId: 'status-tab-pending' },
+    { key: 'REVISION', label: 'Revise', count: counts.revision, testId: 'status-tab-revision' },
     { key: 'APPROVED', label: 'Approved', count: counts.approved, testId: 'status-tab-approved' },
-    { key: 'REVISION', label: 'Revision Required', count: counts.revision, testId: 'status-tab-revision' },
   ];
 
   return (
     <div className="desk-verification-view" data-testid="desktop-verification-view">
-      {/* Top Action Header */}
-      <div className="desk-verification-header" style={{ justifyContent: 'flex-end' }}>
+      {/* Top Action Header (Figma 940:39591) */}
+      <div className="desk-verification-header" style={{ justifyContent: 'flex-end', marginBottom: '16px' }}>
         <div className="desk-header-actions" style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
           {onRefresh && (
             <button
@@ -625,28 +721,34 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
               <span>Refresh</span>
             </button>
           )}
-          {isStaff && (
-            <button
-              type="button"
-              className="desk-btn desk-btn-primary"
-              onClick={() => setIsSubmitModalOpen(true)}
-              data-testid="staff-submit-drawing-btn"
-            >
-              <Plus size={16} />
-              <span>Submit Drawing for Verification</span>
-            </button>
-          )}
+          <button
+            type="button"
+            className="desk-btn desk-btn-primary"
+            onClick={openCreateDesignModal}
+            data-testid="staff-submit-drawing-btn"
+            style={{
+              background: '#BF935A',
+              borderColor: '#BF935A',
+              color: '#FFFFFF',
+              borderRadius: '10px',
+              padding: '10px 18px',
+              fontWeight: 600,
+            }}
+          >
+            <Plus size={16} />
+            <span>Create</span>
+          </button>
         </div>
       </div>
 
-      {/* Figma 920:23149 Verification Overview KPI Strip */}
+      {/* Figma 940:39591 Verification Overview KPI Strip */}
       <div
         data-testid="verification-overview-kpis"
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
           gap: '16px',
-          marginBottom: '18px',
+          marginBottom: '20px',
         }}
       >
         <div
@@ -662,8 +764,8 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
         >
           <div
             style={{
-              width: '52px',
-              height: '52px',
+              width: '48px',
+              height: '48px',
               borderRadius: '999px',
               background: '#F9F4EF',
               display: 'flex',
@@ -673,11 +775,11 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
               flexShrink: 0,
             }}
           >
-            <FolderOpen size={24} />
+            <FolderOpen size={22} />
           </div>
           <div>
             <div style={{ fontSize: '13px', fontWeight: 500, color: '#4A4A4C' }}>Total Requests</div>
-            <div style={{ fontSize: '28px', fontWeight: 600, color: '#1D1D1F', lineHeight: 1.2 }}>
+            <div style={{ fontSize: '26px', fontWeight: 700, color: '#1D1D1F', lineHeight: 1.2 }}>
               {counts.total}
             </div>
             <div style={{ fontSize: '12px', color: '#686869' }}>Across all statuses</div>
@@ -697,22 +799,22 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
         >
           <div
             style={{
-              width: '52px',
-              height: '52px',
+              width: '48px',
+              height: '48px',
               borderRadius: '999px',
-              background: '#FBF3E7',
+              background: '#FEF3C7',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#916325',
+              color: '#B45309',
               flexShrink: 0,
             }}
           >
-            <Hourglass size={24} />
+            <Hourglass size={22} />
           </div>
           <div>
-            <div style={{ fontSize: '13px', fontWeight: 500, color: '#4A4A4C' }}>Pending Review</div>
-            <div style={{ fontSize: '28px', fontWeight: 600, color: '#916325', lineHeight: 1.2 }}>
+            <div style={{ fontSize: '13px', fontWeight: 500, color: '#4A4A4C' }}>Pending</div>
+            <div style={{ fontSize: '26px', fontWeight: 700, color: '#B45309', lineHeight: 1.2 }}>
               {counts.pending}
             </div>
             <div style={{ fontSize: '12px', color: '#686869' }}>Awaiting review</div>
@@ -732,14 +834,14 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
         >
           <div
             style={{
-              width: '52px',
-              height: '52px',
+              width: '48px',
+              height: '48px',
               borderRadius: '999px',
-              background: '#FBE6E8',
+              background: '#FEE4E2',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#DF3344',
+              color: '#B42318',
               flexShrink: 0,
             }}
           >
@@ -747,7 +849,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
           </div>
           <div>
             <div style={{ fontSize: '13px', fontWeight: 500, color: '#4A4A4C' }}>Revision Required</div>
-            <div style={{ fontSize: '28px', fontWeight: 600, color: '#DF3344', lineHeight: 1.2 }}>
+            <div style={{ fontSize: '26px', fontWeight: 700, color: '#B42318', lineHeight: 1.2 }}>
               {counts.revision}
             </div>
             <div style={{ fontSize: '12px', color: '#686869' }}>Returned with feedback</div>
@@ -767,25 +869,25 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
         >
           <div
             style={{
-              width: '52px',
-              height: '52px',
+              width: '48px',
+              height: '48px',
               borderRadius: '999px',
-              background: '#EFF8F1',
+              background: '#ECFDF3',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#248A3D',
+              color: '#027A48',
               flexShrink: 0,
             }}
           >
-            <FileCheck2 size={24} />
+            <CheckCircle2 size={22} />
           </div>
           <div>
-            <div style={{ fontSize: '13px', fontWeight: 500, color: '#4A4A4C' }}>Approved & Sealed</div>
-            <div style={{ fontSize: '28px', fontWeight: 600, color: '#248A3D', lineHeight: 1.2 }}>
+            <div style={{ fontSize: '13px', fontWeight: 500, color: '#4A4A4C' }}>Approved</div>
+            <div style={{ fontSize: '26px', fontWeight: 700, color: '#027A48', lineHeight: 1.2 }}>
               {counts.approved}
             </div>
-            <div style={{ fontSize: '12px', color: '#686869' }}>Ready for project vault</div>
+            <div style={{ fontSize: '12px', color: '#686869' }}>Approved &amp; sealed</div>
           </div>
         </div>
       </div>
@@ -903,530 +1005,676 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
         </div>
       )}
 
-      {/* 3-Column Master-Detail Layout: Left Queue (300px) + Center Viewport (Flex) + Right Inspector (400px) */}
-      <div className="desk-verif-master-detail" data-testid="master-detail-split">
-        {/* 1. Left Queue Panel: Drawings Awaiting Verification */}
-        <div className="desk-verif-queue" data-testid="verification-queue-column">
-          <div className="desk-queue-header">
-            <span style={{ fontWeight: 700, fontSize: '13.5px' }}>Verification Queue</span>
-            <span className="desk-badge-count">{filteredQueue.length}</span>
+      {/* Figma 940:39591 Verification Submissions Table */}
+      <div
+        data-testid="verification-table-card"
+        style={{
+          background: '#FFFFFF',
+          borderRadius: '16px',
+          border: '1px solid #E9E9EB',
+          overflow: 'hidden',
+        }}
+      >
+        <div
+          style={{
+            padding: '16px 20px',
+            borderBottom: '1px solid #E9E9EB',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div>
+            <div style={{ fontSize: '15px', fontWeight: 700, color: '#1D1D1F' }}>
+              Pending verifications
+            </div>
+            <div style={{ fontSize: '12px', color: '#686869', marginTop: '2px' }}>
+              Drawings awaiting approval
+            </div>
           </div>
-
-          <div className="desk-queue-list">
-            {filteredQueue.length === 0 ? (
-              <div
-                data-testid="verification-empty-queue"
-                style={{
-                  padding: '32px 16px',
-                  textAlign: 'center',
-                  color: '#686869',
-                  fontSize: '13px',
-                }}
-              >
-                <FolderOpen size={28} style={{ color: '#BF935A', margin: '0 auto 10px' }} />
-                <div style={{ fontWeight: 600, color: '#1D1D1F', marginBottom: '4px' }}>
-                  No drawings in queue
-                </div>
-                <div>
-                  {searchQuery || statusFilter !== 'ALL'
-                    ? 'Try clearing your search or switching status tabs.'
-                    : 'Submitted drawings awaiting verification will appear here.'}
-                </div>
-              </div>
-            ) : (
-              filteredQueue.map((item) => {
-                const isSelected = selectedItem?.id === item.id;
-                return (
-                  <div
-                    key={item.id}
-                    className={`desk-queue-item ${isSelected ? 'active' : ''}`}
-                    onClick={() => handleSelectDrawing(item)}
-                    data-testid={`queue-item-${item.id}`}
-                  >
-                    <div className="desk-queue-item-top">
-                      <span className="desk-rev-tag">
-                        {item.revisionLabel || `Rev 0${item.revisionNumber}`}
-                      </span>
-                      {getStatusBadge(item.status)}
-                    </div>
-                    <div className="desk-queue-item-title">{item.drawingTitle}</div>
-                    <div className="desk-queue-item-meta">
-                      <span>{item.projectName || item.projectCode || item.category}</span>
-                    </div>
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        marginTop: '6px',
-                        fontSize: '11.5px',
-                        color: '#686869',
-                      }}
-                    >
-                      <span>{item.submittedBy || 'Studio Architect'}</span>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        <Calendar size={11} />
-                        {formatShortDate(item.submittedAt)}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
+          <span
+            style={{
+              fontSize: '12px',
+              fontWeight: 600,
+              color: '#695132',
+              background: '#F9F4EF',
+              padding: '4px 10px',
+              borderRadius: '999px',
+            }}
+          >
+            {filteredQueue.length} {filteredQueue.length === 1 ? 'submission' : 'submissions'}
+          </span>
         </div>
 
-        {/* 2. Center CAD/PDF Blueprint Viewport with Revision Selector */}
-        <div className="desk-verif-viewport" data-testid="verification-canvas-column">
-          {/* Viewport Top Toolbar with Revision Selector */}
-          <div className="desk-verif-toolbar">
-            <div className="desk-rev-selector-group">
-              <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--desk-text-muted)' }}>
-                Active Revision:
-              </span>
-              <button
-                type="button"
-                className={`desk-rev-btn ${selectedRevision === 'Rev 01' ? 'active' : ''}`}
-                onClick={() => setSelectedRevision('Rev 01')}
-                data-testid="rev-select-01"
-              >
-                Rev 01
-              </button>
-              <button
-                type="button"
-                className={`desk-rev-btn ${selectedRevision === 'Rev 02' ? 'active' : ''}`}
-                onClick={() => setSelectedRevision('Rev 02')}
-                data-testid="rev-select-02"
-              >
-                Rev 02
-              </button>
-              {(selectedItem?.revisionNumber ?? 0) >= 3 && (
-                <button
-                  type="button"
-                  className={`desk-rev-btn ${selectedRevision === 'Rev 03' ? 'active' : ''}`}
-                  onClick={() => setSelectedRevision('Rev 03')}
-                  data-testid="rev-select-03"
-                >
-                  Rev 03
-                </button>
-              )}
+        {filteredQueue.length === 0 ? (
+          <div
+            data-testid="verification-empty-queue"
+            style={{
+              padding: '48px 20px',
+              textAlign: 'center',
+              color: '#686869',
+              fontSize: '13px',
+            }}
+          >
+            <FolderOpen size={32} style={{ color: '#BF935A', margin: '0 auto 10px' }} />
+            <div style={{ fontWeight: 600, color: '#1D1D1F', marginBottom: '4px', fontSize: '15px' }}>
+              No drawings in queue
             </div>
-
-            <div className="desk-zoom-tools">
-              <button
-                type="button"
-                className="desk-toolbar-btn"
-                onClick={() => setZoomLevel((z) => Math.max(z - 25, 50))}
-                title="Zoom Out"
-              >
-                <ZoomOut size={15} />
-              </button>
-              <span style={{ fontSize: '12px', fontFamily: 'var(--font-mono)' }}>{zoomLevel}%</span>
-              <button
-                type="button"
-                className="desk-toolbar-btn"
-                onClick={() => setZoomLevel((z) => Math.min(z + 25, 250))}
-                title="Zoom In"
-              >
-                <ZoomIn size={15} />
-              </button>
-              <button
-                type="button"
-                className="desk-toolbar-btn"
-                onClick={() => {
-                  setZoomLevel(100);
-                  setRotationDeg(0);
-                }}
-                title="Fit to screen"
-              >
-                <Maximize2 size={14} />
-              </button>
-              <button
-                type="button"
-                className="desk-toolbar-btn"
-                onClick={() => setRotationDeg((r) => (r + 90) % 360)}
-                title="Rotate drawing"
-              >
-                <RotateCw size={14} />
-              </button>
+            <div>
+              {searchQuery || statusFilter !== 'ALL'
+                ? 'Try clearing your search or switching status tabs.'
+                : 'Submitted drawings awaiting verification will appear here.'}
             </div>
           </div>
-
-          {/* High-Resolution Blueprint CAD Viewport */}
-          <div className="desk-verif-canvas-wrap">
-            {!selectedItem ? (
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  height: '100%',
-                  minHeight: '360px',
-                  color: '#686869',
-                  textAlign: 'center',
-                  padding: '32px',
-                }}
-              >
-                <FolderOpen size={40} style={{ color: '#BF935A', marginBottom: '12px' }} />
-                <div style={{ fontSize: '16px', fontWeight: 600, color: '#1D1D1F' }}>
-                  No Drawing Selected
-                </div>
-                <p style={{ fontSize: '13.5px', maxWidth: '340px', marginTop: '6px' }}>
-                  Select a submission from the verification queue to inspect the drawing sheet and
-                  record your review decision.
-                </p>
-              </div>
-            ) : (
-              <div
-                className="desk-verif-paper"
-                style={{
-                  transform: `scale(${zoomLevel / 100}) rotate(${rotationDeg}deg)`,
-                  transformOrigin: 'center center',
-                }}
-              >
-                <div className="desk-cad-border">
-                  <div className="desk-cad-grid-pattern" />
-                  <div className="desk-cad-drawing-content">
-                    <div className="desk-cad-watermark">
-                      A&F DESIGN STUDIO • {selectedItem.category.toUpperCase()}
-                    </div>
-
-                    {/* Official Architectural Seal Stamp Display (when Approved) */}
-                    {selectedItem.status === 'APPROVED' && (
-                      <div className="desk-official-seal" data-testid="official-studio-seal">
-                        <div className="seal-outer-circle">
-                          <div className="seal-inner-circle">
-                            <Stamp size={28} />
-                            <div className="seal-text-title">A&F DESIGN STUDIO</div>
-                            <div className="seal-text-sub">APPROVED FOR CONSTRUCTION</div>
-                            <div className="seal-text-date">
-                              SEAL: ARCH-IND-2026 • {new Date().toISOString().split('T')[0]}
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13.5px' }}>
+              <thead>
+                <tr
+                  style={{
+                    background: '#FAFAFB',
+                    borderBottom: '1px solid #E9E9EB',
+                    textAlign: 'left',
+                    color: '#686869',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                  }}
+                >
+                  <th style={{ padding: '12px 20px' }}>Drawing / Document</th>
+                  <th style={{ padding: '12px 16px' }}>Project</th>
+                  <th style={{ padding: '12px 16px' }}>Submitted By</th>
+                  <th style={{ padding: '12px 16px' }}>Submission Date</th>
+                  <th style={{ padding: '12px 16px' }}>Status</th>
+                  <th style={{ padding: '12px 20px', textAlign: 'right' }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredQueue.map((item) => {
+                  const revision = isRevisionStatus(item.status);
+                  const pending = isPendingStatus(item.status);
+                  return (
+                    <tr
+                      key={item.id}
+                      data-testid={`queue-item-${item.id}`}
+                      onClick={() => openReviewModal(item)}
+                      style={{
+                        borderBottom: '1px solid #F0F0F2',
+                        cursor: 'pointer',
+                        transition: 'background 0.15s ease',
+                      }}
+                    >
+                      <td style={{ padding: '14px 20px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                          <div
+                            style={{
+                              width: '36px',
+                              height: '36px',
+                              borderRadius: '10px',
+                              background: '#F9F4EF',
+                              color: '#BF935A',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <FolderOpen size={17} />
+                          </div>
+                          <div>
+                            <div style={{ fontWeight: 600, color: '#1D1D1F' }}>{item.drawingTitle}</div>
+                            <div style={{ fontSize: '12px', color: '#686869', marginTop: '2px' }}>
+                              {item.revisionLabel || `Rev 0${item.revisionNumber}`} • {item.category}
                             </div>
                           </div>
                         </div>
-                      </div>
-                    )}
+                      </td>
+                      <td style={{ padding: '14px 16px', color: '#4A4A4C', fontWeight: 500 }}>
+                        {item.projectName || item.projectCode || '—'}
+                      </td>
+                      <td style={{ padding: '14px 16px', color: '#4A4A4C' }}>
+                        {item.submittedBy || 'Studio Architect'}
+                      </td>
+                      <td style={{ padding: '14px 16px', color: '#686869', whiteSpace: 'nowrap' }}>
+                        {formatShortDate(item.submittedAt)}
+                      </td>
+                      <td style={{ padding: '14px 16px' }}>{getStatusBadge(item.status)}</td>
+                      <td
+                        style={{ padding: '14px 20px', textAlign: 'right', whiteSpace: 'nowrap' }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                          <button
+                            type="button"
+                            onClick={() => openReviewModal(item)}
+                            title="Preview & Details"
+                            data-testid={`preview-btn-${item.id}`}
+                            style={{
+                              width: '34px',
+                              height: '34px',
+                              borderRadius: '8px',
+                              border: '1px solid #E9E9EB',
+                              background: '#FFFFFF',
+                              color: '#4A4A4C',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Eye size={15} />
+                          </button>
 
-                    {selectedItem.previewKey ? (
-                      <img
-                        src={selectedItem.previewKey}
-                        alt={selectedItem.drawingTitle}
-                        style={{
-                          maxWidth: '100%',
-                          maxHeight: '340px',
-                          objectFit: 'contain',
-                          borderRadius: '6px',
-                          position: 'relative',
-                          zIndex: 1,
-                        }}
-                      />
-                    ) : (
-                      <div className="desk-cad-schematic-mock">
-                        <div className="desk-cad-axis-x" />
-                        <div className="desk-cad-axis-y" />
-                        <div className="desk-cad-room room-living">{selectedItem.drawingTitle}</div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Blueprint Title Block */}
-                  <div className="desk-cad-title-block">
-                    <div className="title-block-row header">
-                      <span>A&F DESIGN</span>
-                      <span>{selectedItem.projectCode || projectCode}</span>
-                    </div>
-                    <div className="title-block-row">
-                      <span>STATUS: {selectedItem.status}</span>
-                      <span>
-                        REV: {selectedRevision} • {getFileFormatLabel(selectedItem.fileKey)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
+                          {isStaff && revision ? (
+                            <button
+                              type="button"
+                              onClick={() => openResubmitModal(item)}
+                              data-testid={`row-resubmit-btn-${item.id}`}
+                              style={{
+                                padding: '7px 14px',
+                                borderRadius: '8px',
+                                border: 'none',
+                                background: '#BF935A',
+                                color: '#FFFFFF',
+                                fontSize: '12.5px',
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Resubmit
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => openReviewModal(item)}
+                              data-testid={`row-review-btn-${item.id}`}
+                              style={{
+                                padding: '7px 14px',
+                                borderRadius: '8px',
+                                border: isAdmin && pending ? 'none' : '1px solid #E9E9EB',
+                                background: isAdmin && pending ? '#BF935A' : '#FFFFFF',
+                                color: isAdmin && pending ? '#FFFFFF' : '#1D1D1F',
+                                fontSize: '12.5px',
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {isAdmin && pending ? 'Review' : 'View'}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-        </div>
-
-        {/* 3. Right Inspector Panel (400px persistent width) */}
-        <div className="desk-verif-inspector" data-testid="verification-inspector-column">
-          <div className="desk-inspector-header">
-            <span style={{ fontWeight: 700, fontSize: '14px' }}>File Details & Inspector</span>
-            {selectedItem ? getStatusBadge(selectedItem.status) : null}
-          </div>
-
-          {!selectedItem ? (
-            <div
-              style={{
-                padding: '40px 20px',
-                textAlign: 'center',
-                color: '#686869',
-                fontSize: '13.5px',
-              }}
-            >
-              Select a drawing from the queue to view file metadata, technical checklist, and
-              approval controls.
-            </div>
-          ) : (
-            <>
-              <div className="desk-inspector-scroll">
-                <div className="desk-meta-group">
-                  <span className="desk-meta-label">Drawing Sheet Title</span>
-                  <span className="desk-meta-value" style={{ fontWeight: 600 }}>
-                    {selectedItem.drawingTitle}
-                  </span>
-                </div>
-
-                {(selectedItem.projectName || selectedItem.projectCode) && (
-                  <div className="desk-meta-group">
-                    <span className="desk-meta-label">Project</span>
-                    <span className="desk-meta-value">
-                      {selectedItem.projectName || selectedItem.projectCode}
-                    </span>
-                  </div>
-                )}
-
-                <div className="desk-meta-group">
-                  <span className="desk-meta-label">Vault Category</span>
-                  <span className="desk-meta-value">{selectedItem.category}</span>
-                </div>
-
-                <div className="desk-meta-group">
-                  <span className="desk-meta-label">Uploaded By & Date</span>
-                  <span className="desk-meta-value">
-                    {selectedItem.submittedBy || 'Studio Architect'} •{' '}
-                    {formatShortDate(selectedItem.submittedAt)}
-                  </span>
-                </div>
-
-                <div className="desk-meta-group">
-                  <span className="desk-meta-label">File Format & Revision</span>
-                  <span className="desk-meta-value">
-                    {getFileFormatLabel(selectedItem.fileKey)} •{' '}
-                    {selectedItem.revisionLabel || `Rev ${selectedItem.revisionNumber}`}
-                  </span>
-                  {selectedItem.fileKey && (
-                    <a
-                      href={`/api/vault/file?key=${encodeURIComponent(selectedItem.fileKey)}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={async (e) => {
-                        if (!getAuthHeaders || isTestEnv) return;
-                        e.preventDefault();
-                        try {
-                          const res = await fetch(
-                            `/api/vault/file?key=${encodeURIComponent(selectedItem.fileKey!)}`,
-                            { headers: getAuthHeaders() },
-                          );
-                          if (!res.ok) throw new Error('Unable to open attached file');
-                          const blob = await res.blob();
-                          const blobUrl = URL.createObjectURL(blob);
-                          window.open(blobUrl, '_blank', 'noopener,noreferrer');
-                        } catch (err: any) {
-                          setActionError(err?.message || 'Unable to open attached file');
-                        }
-                      }}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        marginTop: '6px',
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        color: '#695132',
-                        textDecoration: 'underline',
-                      }}
-                    >
-                      <ExternalLink size={12} />
-                      <span>Open Attached Drawing</span>
-                    </a>
-                  )}
-                </div>
-
-                {selectedItem.reviewedBy && (
-                  <div className="desk-meta-group">
-                    <span className="desk-meta-label">Reviewed By</span>
-                    <span className="desk-meta-value">
-                      {selectedItem.reviewedBy}
-                      {selectedItem.reviewedAt ? ` • ${formatShortDate(selectedItem.reviewedAt)}` : ''}
-                    </span>
-                  </div>
-                )}
-
-                {selectedItem.feedbackNote && (
-                  <div className="desk-feedback-box">
-                    <span className="feedback-label">Revision Instructions:</span>
-                    <p className="feedback-text">{selectedItem.feedbackNote}</p>
-                  </div>
-                )}
-
-                {/* Verification Checklist */}
-                <div className="desk-checklist-box">
-                  <span className="desk-meta-label" style={{ marginBottom: '10px', display: 'block' }}>
-                    Architectural Technical Checklist
-                  </span>
-                  <label className="desk-checklist-item">
-                    <input
-                      type="checkbox"
-                      checked={checklist.gridAlignment}
-                      onChange={(e) => setChecklist({ ...checklist, gridAlignment: e.target.checked })}
-                    />
-                    <span>Grid & Centerline Coordinates Verified</span>
-                  </label>
-                  <label className="desk-checklist-item">
-                    <input
-                      type="checkbox"
-                      checked={checklist.dimensionsVerified}
-                      onChange={(e) =>
-                        setChecklist({ ...checklist, dimensionsVerified: e.target.checked })
-                      }
-                    />
-                    <span>Dimension Strings & Datum Levels Reconciled</span>
-                  </label>
-                  <label className="desk-checklist-item">
-                    <input
-                      type="checkbox"
-                      checked={checklist.wallOpeningsChecked}
-                      onChange={(e) =>
-                        setChecklist({ ...checklist, wallOpeningsChecked: e.target.checked })
-                      }
-                    />
-                    <span>Fenestration & Lintel Heights Checked</span>
-                  </label>
-                  <label className="desk-checklist-item">
-                    <input
-                      type="checkbox"
-                      checked={checklist.mepClearance}
-                      onChange={(e) => setChecklist({ ...checklist, mepClearance: e.target.checked })}
-                    />
-                    <span>MEP Sleeve & Plumbing Route Clearance</span>
-                  </label>
-                  <label className="desk-checklist-item">
-                    <input
-                      type="checkbox"
-                      checked={checklist.codeCompliance}
-                      onChange={(e) => setChecklist({ ...checklist, codeCompliance: e.target.checked })}
-                    />
-                    <span>Municipal Fire & NBC Code Compliant</span>
-                  </label>
-                </div>
-
-                {/* Figma 921:23750 Document View / Download Quick Actions */}
-                {selectedItem.fileKey && (
-                  <div style={{ display: 'flex', gap: '10px', marginTop: '12px' }}>
-                    <a
-                      href={selectedItem.previewKey || selectedItem.fileKey}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="desk-btn desk-btn-secondary"
-                      style={{ flex: 1, justifyContent: 'center', textDecoration: 'none' }}
-                    >
-                      <Eye size={15} />
-                      <span>View</span>
-                    </a>
-                    <a
-                      href={selectedItem.fileKey}
-                      download
-                      className="desk-btn desk-btn-primary"
-                      style={{ flex: 1, justifyContent: 'center', textDecoration: 'none' }}
-                    >
-                      <Download size={15} />
-                      <span>Download</span>
-                    </a>
-                  </div>
-                )}
-
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '8px',
-                    marginTop: '14px',
-                    fontSize: '12px',
-                    color: '#686869',
-                  }}
-                >
-                  <Info size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
-                  <span>
-                    Approving applies the official studio seal and publishes the drawing to the
-                    Project Vault.
-                  </span>
-                </div>
-              </div>
-
-              {/* Admin Action Bar (Apply Studio Seal / Request Revision) */}
-              {isAdmin && (
-                <div className="desk-inspector-actions" data-testid="admin-action-bar">
-                  <button
-                    type="button"
-                    className="desk-btn desk-btn-primary"
-                    onClick={handleApproveSeal}
-                    disabled={actionBusy}
-                    data-testid="approve-seal-btn"
-                    title="Apply Official Architectural Seal"
-                  >
-                    <Stamp size={16} />
-                    <span>Approve & Apply Studio Seal</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="desk-btn desk-btn-secondary"
-                    onClick={() => setIsRevisionModalOpen(true)}
-                    disabled={actionBusy}
-                    data-testid="request-revision-btn"
-                    title="Request Technical Revision"
-                  >
-                    <RotateCcw size={15} />
-                    <span>Request Revision</span>
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
+        )}
       </div>
 
-      {/* Revision Modal Dialog (Figma 923:24289) */}
-      {isRevisionModalOpen && (
-        <div className="desk-modal-overlay" data-testid="revision-modal">
-          <div className="desk-modal-dialog" style={{ maxWidth: '490px', borderRadius: '20px' }}>
-            <div className="desk-modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div
-                  style={{
-                    width: '40px',
-                    height: '40px',
-                    borderRadius: '12px',
-                    background: '#FBE6E8',
-                    color: '#DF3344',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <RotateCcw size={20} />
-                </div>
-                <h2 className="desk-modal-title">Send for Revision</h2>
-              </div>
+      {/* Figma 940:39776 Drawing Review Modal */}
+      {isReviewModalOpen && selectedItem && (
+        <div
+          className="desk-modal-overlay"
+          data-testid="drawing-review-modal"
+          onClick={() => setIsReviewModalOpen(false)}
+        >
+          <div
+            className="desk-modal-dialog"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              maxWidth: '960px',
+              width: '94vw',
+              borderRadius: '20px',
+              padding: 0,
+              overflow: 'hidden',
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
+            {/* Modal Top Title */}
+            <div
+              style={{
+                padding: '18px 24px',
+                borderBottom: '1px solid #E9E9EB',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <h2 className="desk-modal-title" style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>
+                Drawing Review
+              </h2>
               <button
                 type="button"
                 className="desk-btn-close"
-                onClick={() => setIsRevisionModalOpen(false)}
+                onClick={() => setIsReviewModalOpen(false)}
+                aria-label="Close Drawing Review"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleConfirmRevision} className="desk-modal-body">
-              <p style={{ fontSize: '13px', color: '#636372', marginBottom: '12px' }}>
-                The submitter will be notified to make changes on{' '}
-                <strong>{selectedItem?.drawingTitle}</strong> ({selectedRevision}).
-              </p>
+            <div style={{ padding: '20px 24px', overflowY: 'auto' }}>
+              {/* Drawing Summary Banner */}
+              <div
+                style={{
+                  background: '#FAF6EE',
+                  borderRadius: '14px',
+                  padding: '14px 18px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  marginBottom: '20px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                  <div
+                    style={{
+                      width: '40px',
+                      height: '40px',
+                      borderRadius: '10px',
+                      background: '#FFFFFF',
+                      color: '#BF935A',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <FolderOpen size={19} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '15px', fontWeight: 700, color: '#1D1D1F' }}>
+                      {selectedItem.drawingTitle}
+                    </div>
+                    <div style={{ fontSize: '12.5px', color: '#686869' }}>
+                      {selectedItem.projectName || selectedItem.projectCode || 'Studio Project'} •{' '}
+                      {selectedItem.category}
+                    </div>
+                  </div>
+                </div>
+                {getStatusBadge(selectedItem.status)}
+              </div>
 
+              {/* 2-Column Body: Drawing Preview + File Details */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)',
+                  gap: '20px',
+                  alignItems: 'start',
+                }}
+              >
+                {/* Left: Drawing Preview */}
+                <div
+                  style={{
+                    border: '1px solid #E9E9EB',
+                    borderRadius: '14px',
+                    background: '#FAFAFB',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div
+                    style={{
+                      padding: '10px 14px',
+                      borderBottom: '1px solid #E9E9EB',
+                      background: '#FFFFFF',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <span style={{ fontSize: '13px', fontWeight: 600, color: '#1D1D1F' }}>
+                      Drawing preview
+                    </span>
+                    <div className="desk-zoom-tools" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <button
+                        type="button"
+                        className="desk-toolbar-btn"
+                        onClick={() => setZoomLevel((z) => Math.max(z - 25, 50))}
+                        title="Zoom Out"
+                      >
+                        <ZoomOut size={14} />
+                      </button>
+                      <span style={{ fontSize: '12px', fontFamily: 'var(--font-mono)' }}>{zoomLevel}%</span>
+                      <button
+                        type="button"
+                        className="desk-toolbar-btn"
+                        onClick={() => setZoomLevel((z) => Math.min(z + 25, 250))}
+                        title="Zoom In"
+                      >
+                        <ZoomIn size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="desk-toolbar-btn"
+                        onClick={() => {
+                          setZoomLevel(100);
+                          setRotationDeg(0);
+                        }}
+                        title="Fit to screen"
+                      >
+                        <Maximize2 size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="desk-toolbar-btn"
+                        onClick={() => setRotationDeg((r) => (r + 90) % 360)}
+                        title="Rotate drawing"
+                      >
+                        <RotateCw size={14} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      padding: '20px',
+                      minHeight: '320px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      overflow: 'auto',
+                      position: 'relative',
+                    }}
+                  >
+                    <div
+                      className="desk-verif-paper"
+                      style={{
+                        transform: `scale(${zoomLevel / 100}) rotate(${rotationDeg}deg)`,
+                        transformOrigin: 'center center',
+                        width: '100%',
+                      }}
+                    >
+                      <div className="desk-cad-border">
+                        <div className="desk-cad-grid-pattern" />
+                        <div className="desk-cad-drawing-content">
+                          <div className="desk-cad-watermark">
+                            A&F DESIGN STUDIO • {selectedItem.category.toUpperCase()}
+                          </div>
+
+                          {selectedItem.status === 'APPROVED' && (
+                            <div className="desk-official-seal" data-testid="official-studio-seal">
+                              <div className="seal-outer-circle">
+                                <div className="seal-inner-circle">
+                                  <Stamp size={28} />
+                                  <div className="seal-text-title">A&F DESIGN STUDIO</div>
+                                  <div className="seal-text-sub">APPROVED FOR CONSTRUCTION</div>
+                                  <div className="seal-text-date">
+                                    SEAL: ARCH-IND-2026 • {new Date().toISOString().split('T')[0]}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          {selectedItem.previewKey ? (
+                            <img
+                              src={selectedItem.previewKey}
+                              alt={selectedItem.drawingTitle}
+                              style={{
+                                maxWidth: '100%',
+                                maxHeight: '300px',
+                                objectFit: 'contain',
+                                borderRadius: '6px',
+                                position: 'relative',
+                                zIndex: 1,
+                              }}
+                            />
+                          ) : (
+                            <div className="desk-cad-schematic-mock">
+                              <div className="desk-cad-axis-x" />
+                              <div className="desk-cad-axis-y" />
+                              <div className="desk-cad-room room-living">{selectedItem.drawingTitle}</div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right: File Details & Review Decision */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <div
+                    style={{
+                      border: '1px solid #E9E9EB',
+                      borderRadius: '14px',
+                      padding: '16px',
+                      background: '#FFFFFF',
+                    }}
+                  >
+                    <div style={{ fontSize: '14px', fontWeight: 700, color: '#1D1D1F', marginBottom: '12px' }}>
+                      File Details
+                    </div>
+                    <div style={{ display: 'grid', gap: '10px', fontSize: '13px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+                        <span style={{ color: '#686869' }}>Name</span>
+                        <span style={{ color: '#1D1D1F', fontWeight: 600, textAlign: 'right' }}>
+                          {selectedItem.drawingTitle}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+                        <span style={{ color: '#686869' }}>Uploaded by</span>
+                        <span style={{ color: '#1D1D1F', fontWeight: 500, textAlign: 'right' }}>
+                          {selectedItem.submittedBy || 'Studio Architect'}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+                        <span style={{ color: '#686869' }}>Uploaded on</span>
+                        <span style={{ color: '#1D1D1F', fontWeight: 500, textAlign: 'right' }}>
+                          {formatShortDate(selectedItem.submittedAt)}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+                        <span style={{ color: '#686869' }}>File Format</span>
+                        <span style={{ color: '#1D1D1F', fontWeight: 500, textAlign: 'right' }}>
+                          {getFileFormatLabel(selectedItem.fileKey)} •{' '}
+                          {selectedItem.revisionLabel || `Rev 0${selectedItem.revisionNumber}`}
+                        </span>
+                      </div>
+                      {selectedItem.reviewedBy && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+                          <span style={{ color: '#686869' }}>Reviewed by</span>
+                          <span style={{ color: '#1D1D1F', fontWeight: 500, textAlign: 'right' }}>
+                            {selectedItem.reviewedBy}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {selectedItem.feedbackNote && (
+                      <div
+                        style={{
+                          marginTop: '14px',
+                          padding: '10px 12px',
+                          borderRadius: '10px',
+                          background: '#FAF6EE',
+                          fontSize: '12.5px',
+                          color: '#695132',
+                        }}
+                      >
+                        <div style={{ fontWeight: 700, marginBottom: '4px' }}>Admin feedback</div>
+                        <div>{selectedItem.feedbackNote}</div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Review decision */}
+                  {isAdmin && (
+                    <div
+                      data-testid="admin-action-bar"
+                      style={{
+                        border: '1px solid #E9E9EB',
+                        borderRadius: '14px',
+                        padding: '16px',
+                        background: '#FFFFFF',
+                      }}
+                    >
+                      <div style={{ fontSize: '14px', fontWeight: 700, color: '#1D1D1F', marginBottom: '12px' }}>
+                        Review decision
+                      </div>
+                      <div style={{ display: 'flex', gap: '10px' }}>
+                        <button
+                          type="button"
+                          className="desk-btn desk-btn-secondary"
+                          onClick={() => setIsRevisionModalOpen(true)}
+                          disabled={actionBusy}
+                          data-testid="request-revision-btn"
+                          style={{
+                            flex: 1,
+                            justifyContent: 'center',
+                            borderColor: '#FECDCA',
+                            color: '#B42318',
+                            background: '#FEF3F2',
+                          }}
+                        >
+                          <RotateCcw size={15} />
+                          <span>Send for Revision</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="desk-btn desk-btn-primary"
+                          onClick={handleApproveSeal}
+                          disabled={actionBusy}
+                          data-testid="approve-seal-btn"
+                          style={{
+                            flex: 1,
+                            justifyContent: 'center',
+                            background: '#027A48',
+                            borderColor: '#027A48',
+                            color: '#FFFFFF',
+                          }}
+                        >
+                          <CheckCircle2 size={15} />
+                          <span>Approve</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {isStaff && isRevisionStatus(selectedItem.status) && (
+                    <button
+                      type="button"
+                      className="desk-btn desk-btn-primary"
+                      onClick={() => openResubmitModal(selectedItem)}
+                      data-testid="resubmit-drawing-btn"
+                      style={{
+                        width: '100%',
+                        justifyContent: 'center',
+                        background: '#BF935A',
+                        borderColor: '#BF935A',
+                        color: '#FFFFFF',
+                        padding: '12px',
+                        borderRadius: '10px',
+                      }}
+                    >
+                      <RotateCcw size={15} />
+                      <span>Resubmit Drawing</span>
+                    </button>
+                  )}
+
+                  {/* View & Download */}
+                  {selectedItem.fileKey && (
+                    <div style={{ display: 'flex', gap: '10px' }}>
+                      <a
+                        href={`/api/vault/file?key=${encodeURIComponent(selectedItem.fileKey)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={async (e) => {
+                          if (!getAuthHeaders || isTestEnv) return;
+                          e.preventDefault();
+                          try {
+                            const res = await fetch(
+                              `/api/vault/file?key=${encodeURIComponent(selectedItem.fileKey!)}`,
+                              { headers: getAuthHeaders() },
+                            );
+                            if (!res.ok) throw new Error('Unable to open attached file');
+                            const blob = await res.blob();
+                            const blobUrl = URL.createObjectURL(blob);
+                            window.open(blobUrl, '_blank', 'noopener,noreferrer');
+                          } catch (err: any) {
+                            setActionError(err?.message || 'Unable to open attached file');
+                          }
+                        }}
+                        className="desk-btn desk-btn-secondary"
+                        style={{ flex: 1, justifyContent: 'center', textDecoration: 'none' }}
+                      >
+                        <Eye size={15} />
+                        <span>View</span>
+                      </a>
+                      <a
+                        href={`/api/vault/file?key=${encodeURIComponent(selectedItem.fileKey)}`}
+                        download
+                        className="desk-btn desk-btn-primary"
+                        style={{
+                          flex: 1,
+                          justifyContent: 'center',
+                          textDecoration: 'none',
+                          background: '#BF935A',
+                          borderColor: '#BF935A',
+                        }}
+                      >
+                        <Download size={15} />
+                        <span>Download</span>
+                      </a>
+                    </div>
+                  )}
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '8px',
+                      fontSize: '12px',
+                      color: '#686869',
+                    }}
+                  >
+                    <Info size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
+                    <span>
+                      Approving applies the official studio seal and publishes the drawing to the
+                      Project Vault.
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Send for Revision Modal Dialog (Figma 940:40133) */}
+      {isRevisionModalOpen && (
+        <div className="desk-modal-overlay" data-testid="revision-modal">
+          <div className="desk-modal-dialog" style={{ maxWidth: '460px', borderRadius: '20px' }}>
+            <div className="desk-modal-header" style={{ flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '10px', paddingBottom: '8px', borderBottom: 'none' }}>
+              <div
+                style={{
+                  width: '48px',
+                  height: '48px',
+                  borderRadius: '14px',
+                  background: '#FBE6E8',
+                  color: '#DF3344',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <RotateCcw size={22} />
+              </div>
+              <h2 className="desk-modal-title" style={{ margin: 0 }}>Send for Revision</h2>
+              <p style={{ fontSize: '13px', color: '#636372', margin: 0 }}>
+                The submitter will be notified to make changes on{' '}
+                <strong>{selectedItem?.drawingTitle}</strong>.
+              </p>
+            </div>
+
+            <form onSubmit={handleConfirmRevision} className="desk-modal-body">
               <div className="desk-form-group">
-                <label>Technical Revision Notes & Required Fixes</label>
+                <label>Feedback</label>
                 <textarea
                   className="desk-form-textarea"
                   rows={4}
@@ -1438,11 +1686,12 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
                 />
               </div>
 
-              <div className="desk-modal-footer">
+              <div className="desk-modal-footer" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <button
                   type="button"
                   className="desk-btn desk-btn-secondary"
                   onClick={() => setIsRevisionModalOpen(false)}
+                  style={{ justifyContent: 'center' }}
                 >
                   Cancel
                 </button>
@@ -1450,10 +1699,10 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
                   type="submit"
                   className="desk-btn desk-btn-primary"
                   disabled={actionBusy}
-                  style={{ background: '#DF3344', borderColor: '#DF3344' }}
+                  style={{ background: '#DF3344', borderColor: '#DF3344', justifyContent: 'center' }}
                   data-testid="submit-revision-btn"
                 >
-                  Submit Revision Request
+                  Revision
                 </button>
               </div>
             </form>
@@ -1461,16 +1710,21 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
         </div>
       )}
 
-      {/* Staff Submit Drawing Centered Modal Dialog */}
+      {/* Figma 973:20372 Create Design / Resubmit Modal Dialog */}
       {isSubmitModalOpen && (
         <div className="desk-modal-overlay" data-testid="staff-submit-drawing-modal">
-          <div className="desk-modal-dialog">
+          <div className="desk-modal-dialog" style={{ maxWidth: '520px', borderRadius: '20px' }}>
             <div className="desk-modal-header">
-              <h2 className="desk-modal-title">Submit Drawing for Verification</h2>
+              <h2 className="desk-modal-title">
+                {resubmittingItem ? 'Resubmit Design' : 'Create Design'}
+              </h2>
               <button
                 type="button"
                 className="desk-btn-close"
-                onClick={() => setIsSubmitModalOpen(false)}
+                onClick={() => {
+                  setIsSubmitModalOpen(false);
+                  setResubmittingItem(null);
+                }}
               >
                 <X size={18} />
               </button>
@@ -1479,7 +1733,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
             <form onSubmit={handleStaffSubmitDrawing} className="desk-modal-body">
               {projects.length > 0 && (
                 <div className="desk-form-group">
-                  <label>Project</label>
+                  <label>Project *</label>
                   <select
                     className="desk-form-input"
                     value={selectedProjectId}
@@ -1496,11 +1750,24 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
               )}
 
               <div className="desk-form-group">
-                <label>Drawing Sheet Title</label>
+                <label>Design category *</label>
+                <DrawingCategoryPicker
+                  value={selectedCategoryCode}
+                  onChange={(folder) => {
+                    setSelectedCategoryCode(folder.id);
+                    setNewCategory(folder.name);
+                    const matchedFolder = projectFolders.find((pf) => pf.categoryCode === folder.id);
+                    if (matchedFolder) setSelectedFolderId(matchedFolder.id);
+                  }}
+                />
+              </div>
+
+              <div className="desk-form-group">
+                <label>Design Name</label>
                 <input
                   type="text"
                   className="desk-form-input"
-                  placeholder="e.g. Reflected False Ceiling Cove Details"
+                  placeholder="Site plan"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
                   required
@@ -1509,66 +1776,74 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
               </div>
 
               <div className="desk-form-group">
-                <label>Drawing Attachments (PDF, DWG, PNG, JPG — Multiple allowed) *</label>
-                <div
+                <label>Attachments</label>
+                <label
                   style={{
-                    fontSize: '12px',
-                    color: '#4A4A4C',
-                    backgroundColor: '#F9F8F5',
-                    border: '1px solid #E5E0D5',
-                    borderRadius: '8px',
-                    padding: '8px 10px',
-                    marginBottom: '8px',
-                    lineHeight: 1.4,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    padding: '12px 14px',
+                    borderRadius: '12px',
+                    border: '1px solid #E5E7EB',
+                    background: '#FFFFFF',
+                    cursor: 'pointer',
                   }}
-                  data-testid="verification-filename-hint"
                 >
-                  <div>
-                    <strong>Auto-routed by filename:</strong> <code>{FILENAME_FORMAT_HINT}</code>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <div
+                      style={{
+                        width: '34px',
+                        height: '34px',
+                        borderRadius: '8px',
+                        background: '#FAF6EE',
+                        color: '#BF935A',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <FolderOpen size={17} />
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F' }}>
+                        Add attachment
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#686869' }}>
+                        Photos or PDF · Up to 10 MB (PDF, DWG, PNG, JPG)
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    Example:{' '}
-                    <code>
-                      {getFilenameFormatExample(
-                        projects.find((p) => p.id === selectedProjectId)?.projectCode || projectCode
-                      )}
-                    </code>
-                  </div>
-                </div>
-                <input
-                  type="file"
-                  accept=".pdf,.dwg,.png,.jpg,.jpeg"
-                  multiple
-                  className="desk-form-input"
-                  data-testid="verification-file-input"
-                  onChange={(e) => {
-                    const incoming = Array.from(e.target.files || []);
-                    setFileError(null);
-                    const activeProjCode =
-                      projects.find((p) => p.id === selectedProjectId)?.projectCode || projectCode;
-                    const valid: File[] = [];
-                    for (const f of incoming) {
-                      const ext = `.${f.name.split('.').pop()?.toLowerCase() || ''}`;
-                      if (!['.pdf', '.dwg', '.png', '.jpg', '.jpeg'].includes(ext)) {
-                        setFileError('Only PDF, DWG, PNG, and JPG files are allowed.');
-                        continue;
+                  <Plus size={18} style={{ color: '#4A4A4C', flexShrink: 0 }} />
+                  <input
+                    type="file"
+                    accept=".pdf,.dwg,.png,.jpg,.jpeg"
+                    multiple
+                    data-testid="verification-file-input"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const incoming = Array.from(e.target.files || []);
+                      setFileError(null);
+                      const valid: File[] = [];
+                      for (const f of incoming) {
+                        const ext = `.${f.name.split('.').pop()?.toLowerCase() || ''}`;
+                        if (!['.pdf', '.dwg', '.png', '.jpg', '.jpeg'].includes(ext)) {
+                          setFileError('Only PDF, DWG, PNG, and JPG files are allowed.');
+                          continue;
+                        }
+                        valid.push(f);
                       }
-                      const parsed = parseDrawingFilename(f.name, activeProjCode);
-                      if (!parsed.valid) {
-                        setFileError(parsed.errorMessage || 'Invalid filename format.');
-                        continue;
+                      if (valid.length > 0) {
+                        setSelectedFiles((prev) => [...prev, ...valid]);
+                        setNewFileKey(valid[0].name);
                       }
-                      valid.push(f);
-                    }
-                    if (valid.length > 0) {
-                      setSelectedFiles((prev) => [...prev, ...valid]);
-                      setNewFileKey(valid[0].name);
-                    }
-                    e.target.value = '';
-                  }}
-                />
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
                 {selectedFiles.length > 0 && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
                     {selectedFiles.map((f, idx) => (
                       <span
                         key={`${f.name}-${idx}`}
@@ -1576,7 +1851,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: '6px',
-                          padding: '4px 10px',
+                          padding: '5px 10px',
                           borderRadius: '8px',
                           background: '#ECFDF3',
                           color: '#027A48',
@@ -1598,50 +1873,42 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
                   </div>
                 )}
                 {fileError && (
-                  <div style={{ fontSize: '12px', color: '#B42318', marginTop: '4px', fontWeight: 600 }}>
+                  <div style={{ fontSize: '12px', color: '#B42318', marginTop: '6px', fontWeight: 600 }}>
                     {fileError}
                   </div>
                 )}
               </div>
 
               <div className="desk-form-group">
-                <label>Revision Number</label>
-                <input
-                  type="number"
-                  className="desk-form-input"
-                  min={1}
-                  max={99}
-                  value={newRevision}
-                  onChange={(e) => setNewRevision(Number(e.target.value))}
-                />
-              </div>
-
-              <div className="desk-form-group">
-                <label>Staff Submitter Notes</label>
+                <label>Notes (Optional)</label>
                 <textarea
                   className="desk-form-textarea"
                   rows={3}
-                  placeholder="Checked against structural consultant revisions dated Nov 3..."
+                  placeholder="Add any notes for review..."
                   value={newStaffNotes}
                   onChange={(e) => setNewStaffNotes(e.target.value)}
                 />
               </div>
 
-              <div className="desk-modal-footer">
-                <button
-                  type="button"
-                  className="desk-btn desk-btn-secondary"
-                  onClick={() => setIsSubmitModalOpen(false)}
-                >
-                  Cancel
-                </button>
+              <div className="desk-modal-footer" style={{ paddingTop: '6px' }}>
                 <button
                   type="submit"
                   className="desk-btn desk-btn-primary"
                   disabled={actionBusy}
                   data-testid="confirm-staff-submit-btn"
+                  style={{
+                    width: '100%',
+                    justifyContent: 'center',
+                    background: '#BF935A',
+                    borderColor: '#BF935A',
+                    color: '#FFFFFF',
+                    padding: '12px 16px',
+                    borderRadius: '10px',
+                    fontSize: '14px',
+                    fontWeight: 600,
+                  }}
                 >
-                  Submit for Verification
+                  {resubmittingItem ? 'Resubmit for Verification' : 'Submit for Verification'}
                 </button>
               </div>
             </form>

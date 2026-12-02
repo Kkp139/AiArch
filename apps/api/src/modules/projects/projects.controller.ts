@@ -57,16 +57,8 @@ export async function projectRoutes(app: FastifyInstance) {
       where.id = { in: assignedIds };
     }
 
-    if (isClient) {
+    if (user.role !== 'ADMIN') {
       where.status = 'ACTIVE';
-    } else if (user.role === 'STAFF') {
-      if (requestedStatus === 'INACTIVE') {
-        where.status = 'INACTIVE';
-      } else if (requestedStatus === 'ALL') {
-        // Staff retains read-only access to assigned inactive projects
-      } else {
-        where.status = 'ACTIVE';
-      }
     } else {
       // ADMIN: filter when explicitly requested; otherwise return all projects for lifecycle management
       if (requestedStatus === 'ACTIVE' || requestedStatus === 'INACTIVE') {
@@ -83,6 +75,9 @@ export async function projectRoutes(app: FastifyInstance) {
               select: { documents: true },
             },
           },
+        },
+        assignments: {
+          select: { userId: true },
         },
         _count: {
           select: { documents: true },
@@ -126,6 +121,7 @@ export async function projectRoutes(app: FastifyInstance) {
         folderCount: p.folders.length,
         completionPercentage: progress.percentage,
         populatedFolders: populatedCount,
+        assignedUserIds: user.role === 'ADMIN' ? p.assignments.map((a) => a.userId) : undefined,
       };
     });
 
@@ -592,6 +588,9 @@ export async function projectRoutes(app: FastifyInstance) {
     const updated = await prisma.project.update({
       where: { id: request.params.id },
       data: { status: body.data.status },
+      include: {
+        assignments: { select: { userId: true } },
+      },
     });
 
     await recordAuditLog({
@@ -605,10 +604,197 @@ export async function projectRoutes(app: FastifyInstance) {
       newData: { status: updated.status },
     });
 
+    if (updated.status === 'ACTIVE' && currentProject.status !== 'ACTIVE' && updated.assignments.length > 0) {
+      await prisma.notification.createMany({
+        data: updated.assignments
+          .filter((a) => a.userId !== user.id)
+          .map((a) => ({
+            recipientId: a.userId,
+            projectId: updated.id,
+            category: 'PROJECT_UPDATE',
+            title: `Project Reactivated: ${updated.name}`,
+            message: `${updated.name} (${updated.projectCode}) is now active again.`,
+            deepLink: `/projects/${updated.projectCode}`,
+          })),
+      });
+    }
+
     return {
       success: true,
       projectId: updated.id,
       status: updated.status,
+    };
+  });
+
+  // Edit Project Details (Admin only)
+  app.patch('/api/projects/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Only Admins can edit project details.' });
+    }
+
+    const schema = z.object({
+      name: z.string().trim().min(1, 'Project name is required').optional(),
+      category: z.string().trim().min(1, 'Category is required').optional(),
+      siteLocation: z.string().trim().optional(),
+      totalAgreedFee: z.number().min(0, 'Total fee cannot be negative').optional(),
+      advancePaymentReceived: z.number().min(0, 'Advance payment cannot be negative').optional(),
+      status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
+      assignedUserIds: z.array(z.string()).optional(),
+      showPricingClientLeader: z.boolean().optional(),
+      showPricingClientViewer: z.boolean().optional(),
+      allowClientMeetings: z.boolean().optional(),
+      allowClientDownloads: z.enum(['VIEW_ONLY', 'VIEW_AND_DOWNLOAD']).optional(),
+    });
+
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: parsed.error.issues[0]?.message || 'Invalid project update payload' });
+    }
+
+    const currentProject = await prisma.project.findUnique({
+      where: { id: request.params.id },
+      include: { assignments: { select: { userId: true } } },
+    });
+
+    if (!currentProject) {
+      return reply.status(404).send({ error: 'Project not found' });
+    }
+
+    const nextFee = parsed.data.totalAgreedFee ?? Number(currentProject.totalAgreedFee);
+    const nextAdvance = parsed.data.advancePaymentReceived ?? Number(currentProject.advancePaymentReceived);
+    if (nextAdvance > nextFee) {
+      return reply.status(400).send({ error: 'Advance payment cannot exceed total agreed fee.' });
+    }
+
+    const { assignedUserIds, ...scalarFields } = parsed.data;
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const proj = await tx.project.update({
+        where: { id: request.params.id },
+        data: scalarFields,
+      });
+
+      if (assignedUserIds !== undefined) {
+        await tx.projectAssignment.deleteMany({ where: { projectId: proj.id } });
+        if (assignedUserIds.length > 0) {
+          await tx.projectAssignment.createMany({
+            data: Array.from(new Set(assignedUserIds)).map((userId) => ({
+              projectId: proj.id,
+              userId,
+            })),
+            skipDuplicates: true,
+          });
+        }
+      }
+
+      return proj;
+    });
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'UPDATE_PROJECT',
+      entityType: 'PROJECT',
+      entityId: updated.id,
+      oldData: {
+        name: currentProject.name,
+        category: currentProject.category,
+        siteLocation: currentProject.siteLocation,
+        status: currentProject.status,
+        totalAgreedFee: Number(currentProject.totalAgreedFee),
+        advancePaymentReceived: Number(currentProject.advancePaymentReceived),
+      },
+      newData: {
+        name: updated.name,
+        category: updated.category,
+        siteLocation: updated.siteLocation,
+        status: updated.status,
+        totalAgreedFee: Number(updated.totalAgreedFee),
+        advancePaymentReceived: Number(updated.advancePaymentReceived),
+      },
+    });
+
+    // Notify assigned users if project is ACTIVE
+    const finalAssignedIds = assignedUserIds ?? currentProject.assignments.map((a) => a.userId);
+    if (updated.status === 'ACTIVE' && finalAssignedIds.length > 0) {
+      const recipients = Array.from(new Set(finalAssignedIds)).filter((id) => id !== user.id);
+      if (recipients.length > 0) {
+        await prisma.notification.createMany({
+          data: recipients.map((recipientId) => ({
+            recipientId,
+            projectId: updated.id,
+            category: 'PROJECT_UPDATE',
+            title: `Project Updated: ${updated.name}`,
+            message: `Project details for ${updated.name} (${updated.projectCode}) were updated.`,
+            deepLink: `/projects/${updated.projectCode}`,
+          })),
+        });
+      }
+    }
+
+    return {
+      success: true,
+      project: {
+        id: updated.id,
+        projectCode: updated.projectCode,
+        name: updated.name,
+        category: updated.category,
+        siteLocation: updated.siteLocation,
+        status: updated.status,
+        totalAgreedFee: Number(updated.totalAgreedFee),
+        advancePaymentReceived: Number(updated.advancePaymentReceived),
+        allowClientDownloads: updated.allowClientDownloads,
+        showPricingClientLeader: updated.showPricingClientLeader,
+        showPricingClientViewer: updated.showPricingClientViewer,
+        allowClientMeetings: updated.allowClientMeetings,
+        assignedUserIds: finalAssignedIds,
+      },
+    };
+  });
+
+  // Delete Project Permanently (Admin only - cascades all related records)
+  app.delete('/api/projects/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Only Admins can delete projects.' });
+    }
+
+    const currentProject = await prisma.project.findUnique({
+      where: { id: request.params.id },
+      select: { id: true, projectCode: true, name: true, category: true, status: true },
+    });
+
+    if (!currentProject) {
+      return reply.status(404).send({ error: 'Project not found' });
+    }
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'DELETE_PROJECT',
+      entityType: 'PROJECT',
+      entityId: currentProject.id,
+      oldData: currentProject,
+      newData: { deleted: true },
+    });
+
+    await prisma.project.delete({
+      where: { id: request.params.id },
+    });
+
+    return {
+      success: true,
+      deletedProjectId: currentProject.id,
+      projectCode: currentProject.projectCode,
     };
   });
 

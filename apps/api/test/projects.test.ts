@@ -63,4 +63,75 @@ describe('Project Lifecycle & Inactive Safeguards', () => {
 
     await app.close();
   });
+
+  it('HTTP 401, 403 & 400: enforces RBAC and validation on PATCH /api/projects/:id and DELETE /api/projects/:id', async () => {
+    const { buildApp } = await import('../src/server');
+    const app = await buildApp();
+
+    // 1. Unauthenticated -> 401
+    const unauthPatch = await app.inject({
+      method: 'PATCH',
+      url: '/api/projects/proj-123',
+      payload: { name: 'Updated Name' },
+    });
+    expect(unauthPatch.statusCode).toBe(401);
+
+    const unauthDelete = await app.inject({
+      method: 'DELETE',
+      url: '/api/projects/proj-123',
+    });
+    expect(unauthDelete.statusCode).toBe(401);
+
+    // 2. Non-Admin (Staff) -> 403
+    const forbiddenPatch = await app.inject({
+      method: 'PATCH',
+      url: '/api/projects/proj-123',
+      headers: { authorization: 'Bearer mock-staff-token' },
+      payload: { name: 'Updated Name' },
+    });
+    expect(forbiddenPatch.statusCode).toBe(403);
+
+    const forbiddenDelete = await app.inject({
+      method: 'DELETE',
+      url: '/api/projects/proj-123',
+      headers: { authorization: 'Bearer mock-staff-token' },
+    });
+    expect(forbiddenDelete.statusCode).toBe(403);
+
+    // 3. Admin validation edge cases -> 400
+    const emptyName = await app.inject({
+      method: 'PATCH',
+      url: '/api/projects/proj-123',
+      headers: { authorization: 'Bearer mock-admin-token' },
+      payload: { name: '   ' },
+    });
+    expect(emptyName.statusCode).toBe(400);
+
+    const negativeFee = await app.inject({
+      method: 'PATCH',
+      url: '/api/projects/proj-123',
+      headers: { authorization: 'Bearer mock-admin-token' },
+      payload: { totalAgreedFee: -500 },
+    });
+    expect(negativeFee.statusCode).toBe(400);
+
+    await app.close();
+  });
+
+  it('non-Admin GET /api/projects?status=INACTIVE never leaks inactive projects', async () => {
+    const { buildApp } = await import('../src/server');
+    const app = await buildApp();
+
+    const staffRes = await app.inject({
+      method: 'GET',
+      url: '/api/projects?status=INACTIVE',
+      headers: { authorization: 'Bearer mock-staff-token' },
+    });
+    expect(staffRes.statusCode).toBe(200);
+    const staffProjects = JSON.parse(staffRes.body);
+    expect(Array.isArray(staffProjects)).toBe(true);
+    expect(staffProjects.every((p: any) => p.status === 'ACTIVE')).toBe(true);
+
+    await app.close();
+  });
 });

@@ -295,7 +295,7 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
       />
     );
     expect(screen.getByText('Design Verification')).toBeInTheDocument();
-    expect(screen.getByText(/Submit Drawing/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Submit Drawing/i })).toBeInTheDocument();
   });
 
   it('enforces Client Leader role permissions and request actions', () => {

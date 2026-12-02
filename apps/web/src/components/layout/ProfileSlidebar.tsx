@@ -28,6 +28,7 @@ export interface ProfileSlidebarProps {
   };
   onNavigate?: (target: string, subTab?: string) => void;
   onOpenProfile?: () => void;
+  onOpenAbout?: () => void;
   onChangePassword?: () => void;
   onContactSupport?: () => void;
   onDeleteAccount?: () => Promise<void> | void;
@@ -56,6 +57,7 @@ export const ProfileSlidebar: React.FC<ProfileSlidebarProps> = ({
   user,
   onNavigate,
   onOpenProfile,
+  onOpenAbout,
   onChangePassword,
   onContactSupport,
   onDeleteAccount,
@@ -191,18 +193,6 @@ export const ProfileSlidebar: React.FC<ProfileSlidebarProps> = ({
           {isAdmin && onNavigate && (
             <>
               <div style={{ height: '1px', backgroundColor: '#F0ECE6', margin: '6px 4px' }} />
-              <div
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.6px',
-                  color: '#86868B',
-                  padding: '4px 10px 2px',
-                }}
-              >
-                Governance &amp; Admin
-              </div>
               <SlidebarItem
                 icon={<Users size={17} />}
                 label="User Management"
@@ -214,35 +204,31 @@ export const ProfileSlidebar: React.FC<ProfileSlidebarProps> = ({
               />
               <SlidebarItem
                 icon={<Settings size={17} />}
-                label="Settings & Audit"
+                label="Settings"
                 onClick={() => {
                   onClose();
                   onNavigate('settings', 'studio');
                 }}
                 testId="slidebar-settings-btn"
               />
-              {isMobile && (
-                <>
-                  <SlidebarItem
-                    icon={<Smartphone size={17} />}
-                    label="Device Approvals"
-                    onClick={() => {
-                      onClose();
-                      onNavigate('devices');
-                    }}
-                    testId="slidebar-devices-btn"
-                  />
-                  <SlidebarItem
-                    icon={<Activity size={17} />}
-                    label="Activity Log"
-                    onClick={() => {
-                      onClose();
-                      onNavigate('activity');
-                    }}
-                    testId="slidebar-activity-btn"
-                  />
-                </>
-              )}
+              <SlidebarItem
+                icon={<Smartphone size={17} />}
+                label="Device Approvals"
+                onClick={() => {
+                  onClose();
+                  onNavigate(isMobile ? 'devices' : 'settings', 'devices');
+                }}
+                testId="slidebar-devices-btn"
+              />
+              <SlidebarItem
+                icon={<Activity size={17} />}
+                label="Activity Log"
+                onClick={() => {
+                  onClose();
+                  onNavigate(isMobile ? 'activity' : 'settings', 'audit');
+                }}
+                testId="slidebar-activity-btn"
+              />
             </>
           )}
 
@@ -260,13 +246,17 @@ export const ProfileSlidebar: React.FC<ProfileSlidebarProps> = ({
             />
           )}
 
-          {isMobile && onNavigate && (
+          {(onOpenAbout || onNavigate) && (
             <SlidebarItem
               icon={<Info size={17} />}
               label="About App"
               onClick={() => {
                 onClose();
-                onNavigate('about');
+                if (onOpenAbout) {
+                  onOpenAbout();
+                } else if (onNavigate) {
+                  onNavigate('about');
+                }
               }}
               testId="slidebar-about-btn"
             />

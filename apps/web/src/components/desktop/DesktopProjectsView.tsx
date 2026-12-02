@@ -32,10 +32,12 @@ import {
   Upload,
   Pencil,
   Trash2,
+  Power,
   Check,
   X,
 } from 'lucide-react';
 import { DesktopBlueprintViewer, BlueprintSheet } from './DesktopBlueprintViewer';
+import { ProjectEditModal } from '../projects/ProjectEditModal';
 import './desktop.css';
 
 export interface VaultFolder {
@@ -89,7 +91,7 @@ export interface DesktopProjectsViewProps {
 }
 
 type ProjectStage = 'directory' | 'phases' | 'folders';
-type DirectoryStatusFilter = 'ALL' | 'COMPLETED';
+type DirectoryStatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE' | 'COMPLETED';
 
 export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   userRole = 'ADMIN',
@@ -122,6 +124,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   const [dirSearch, setDirSearch] = useState('');
   const [dirViewMode, setDirViewMode] = useState<'grid' | 'table'>('grid');
   const [dirPage, setDirPage] = useState(1);
+  const [editTarget, setEditTarget] = useState<{ project: ProjectSummary; mode: 'edit' | 'delete' } | null>(null);
 
   // Folders & documents state
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
@@ -354,8 +357,15 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
 
   // Filtered directory projects
   const filteredDirectoryProjects = projects.filter((p) => {
-    const statusMatch = p.status === 'ACTIVE' &&
-      (dirStatusFilter === 'ALL' || (p.completionPercentage || 0) >= 100);
+    const statusMatch = isAdmin
+      ? dirStatusFilter === 'ALL'
+        ? true
+        : dirStatusFilter === 'ACTIVE'
+        ? p.status === 'ACTIVE'
+        : dirStatusFilter === 'INACTIVE'
+        ? p.status === 'INACTIVE'
+        : (p.completionPercentage || 0) >= 100
+      : p.status === 'ACTIVE' && (dirStatusFilter === 'ALL' || (p.completionPercentage || 0) >= 100);
     const q = dirSearch.trim().toLowerCase();
     const textMatch =
       !q ||
@@ -365,6 +375,24 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
       (p.category || '').toLowerCase().includes(q);
     return statusMatch && textMatch;
   });
+
+  const handleToggleProjectStatus = async (e: React.MouseEvent, project: ProjectSummary) => {
+    e.stopPropagation();
+    const nextStatus = project.status === 'INACTIVE' ? 'ACTIVE' : 'INACTIVE';
+    try {
+      const res = await fetch(`/api/projects/${project.id}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...resolveHeaders(),
+        },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (res.ok && onRefreshProjects) {
+        await onRefreshProjects();
+      }
+    } catch {}
+  };
 
   const pageSize = 8;
   const totalPages = Math.max(1, Math.ceil(filteredDirectoryProjects.length / pageSize));
@@ -432,14 +460,10 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   // ===========================================================================
   // STAGE 1: PROJECTS DIRECTORY (Figma 283:6289 & 283:8235)
   // ===========================================================================
-  if (stage === 'directory' || !canInspectProject || activeProject?.status === 'INACTIVE') {
+  if (stage === 'directory' || !canInspectProject || (!isAdmin && activeProject?.status === 'INACTIVE')) {
     return (
       <div className="desk-projects-view" data-testid="desktop-projects-directory">
-        <div className="desk-projects-header">
-          <div>
-            <h1 className="desk-page-title">Projects</h1>
-            <p className="desk-page-subtitle">Manage and track your architecture projects in one place.</p>
-          </div>
+        <div className="desk-projects-header" style={{ justifyContent: 'flex-end' }}>
           <div className="desk-header-actions">
             {isAdmin && onCreateProject && (
               <button
@@ -458,11 +482,17 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
         {/* Filter Tabs, Search & Grid/Table Toggle */}
         <div className="desk-vault-controls">
           <div className="desk-phase-tabs">
-            {(
-              [
-                { id: 'ALL', label: 'All Projects' },
-                { id: 'COMPLETED', label: 'Completed' },
-              ] as const
+            {(isAdmin
+              ? ([
+                  { id: 'ALL', label: 'All Projects' },
+                  { id: 'ACTIVE', label: 'Active' },
+                  { id: 'INACTIVE', label: 'Inactive' },
+                  { id: 'COMPLETED', label: 'Completed' },
+                ] as const)
+              : ([
+                  { id: 'ALL', label: 'All Projects' },
+                  { id: 'COMPLETED', label: 'Completed' },
+                ] as const)
             ).map((tab) => (
               <button
                 key={tab.id}
@@ -551,9 +581,99 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                     }
                   }}
                 >
-                  <div className="desk-project-dir-top">
+                  <div className="desk-project-dir-top" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div className="desk-folder-icon-box">
                       <FolderKanban size={20} />
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      {p.status === 'INACTIVE' && (
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            padding: '2px 8px',
+                            borderRadius: '999px',
+                            backgroundColor: '#FEF3F2',
+                            color: '#B42318',
+                            border: '1px solid #FECDCA',
+                          }}
+                        >
+                          Inactive
+                        </span>
+                      )}
+                      {isAdmin && (
+                        <>
+                          <button
+                            type="button"
+                            title="Edit Project"
+                            aria-label={`Edit ${p.name}`}
+                            data-testid={`edit-project-btn-${p.projectCode}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditTarget({ project: p, mode: 'edit' });
+                            }}
+                            style={{
+                              width: '28px',
+                              height: '28px',
+                              borderRadius: '8px',
+                              border: '1px solid #E5DFD5',
+                              background: '#FFFFFF',
+                              color: '#352618',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            title={p.status === 'INACTIVE' ? 'Activate Project' : 'Deactivate Project'}
+                            aria-label={p.status === 'INACTIVE' ? `Activate ${p.name}` : `Deactivate ${p.name}`}
+                            data-testid={`toggle-project-status-btn-${p.projectCode}`}
+                            onClick={(e) => handleToggleProjectStatus(e, p)}
+                            style={{
+                              width: '28px',
+                              height: '28px',
+                              borderRadius: '8px',
+                              border: '1px solid #E5DFD5',
+                              background: '#FFFFFF',
+                              color: p.status === 'INACTIVE' ? '#027A48' : '#B54708',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Power size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            title="Delete Project"
+                            aria-label={`Delete ${p.name}`}
+                            data-testid={`delete-project-btn-${p.projectCode}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditTarget({ project: p, mode: 'delete' });
+                            }}
+                            style={{
+                              width: '28px',
+                              height: '28px',
+                              borderRadius: '8px',
+                              border: '1px solid #FECDCA',
+                              background: '#FEF3F2',
+                              color: '#B42318',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -637,17 +757,81 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                       </td>
                       <td>{p.documentCount || 0} Sheets</td>
                       <td>
-                        <button
-                          type="button"
-                          className="desk-btn-row-open"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenProject(p.projectCode);
-                          }}
-                        >
-                          <span>Open</span>
-                          <ArrowRight size={13} />
-                        </button>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          {isAdmin && (
+                            <>
+                              <button
+                                type="button"
+                                title="Edit Project"
+                                aria-label={`Edit ${p.name}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditTarget({ project: p, mode: 'edit' });
+                                }}
+                                style={{
+                                  padding: '5px 8px',
+                                  borderRadius: '8px',
+                                  border: '1px solid #E5DFD5',
+                                  background: '#FFFFFF',
+                                  color: '#352618',
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                }}
+                              >
+                                <Pencil size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                title={p.status === 'INACTIVE' ? 'Activate' : 'Deactivate'}
+                                onClick={(e) => handleToggleProjectStatus(e, p)}
+                                style={{
+                                  padding: '5px 8px',
+                                  borderRadius: '8px',
+                                  border: '1px solid #E5DFD5',
+                                  background: '#FFFFFF',
+                                  color: p.status === 'INACTIVE' ? '#027A48' : '#B54708',
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                }}
+                              >
+                                <Power size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                title="Delete Project"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditTarget({ project: p, mode: 'delete' });
+                                }}
+                                style={{
+                                  padding: '5px 8px',
+                                  borderRadius: '8px',
+                                  border: '1px solid #FECDCA',
+                                  background: '#FEF3F2',
+                                  color: '#B42318',
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                }}
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            className="desk-btn-row-open"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenProject(p.projectCode);
+                            }}
+                          >
+                            <span>Open</span>
+                            <ArrowRight size={13} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -678,6 +862,21 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               Next
             </button>
           </div>
+        )}
+
+        {editTarget && (
+          <ProjectEditModal
+            project={editTarget.project}
+            initialMode={editTarget.mode}
+            authHeaders={resolveHeaders()}
+            onClose={() => setEditTarget(null)}
+            onSaved={async () => {
+              if (onRefreshProjects) await onRefreshProjects();
+            }}
+            onDeleted={async () => {
+              if (onRefreshProjects) await onRefreshProjects();
+            }}
+          />
         )}
       </div>
     );

@@ -308,7 +308,7 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
       expect(screen.queryByTestId('master-detail-split')).not.toBeInTheDocument();
     });
 
-    it('Admin Workflow: 3-pane master detail view, official studio seal approval, and revision modal', () => {
+    it('Admin Workflow: Figma table view, Drawing Review modal with official studio seal approval, and revision modal', () => {
       const onApprove = vi.fn();
       const onRequestRevision = vi.fn();
 
@@ -320,11 +320,13 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
         />
       );
 
-      // 3-Pane structure
-      expect(screen.getByTestId('master-detail-split')).toBeInTheDocument();
-      expect(screen.getByTestId('verification-queue-column')).toBeInTheDocument();
-      expect(screen.getByTestId('verification-canvas-column')).toBeInTheDocument();
-      expect(screen.getByTestId('verification-inspector-column')).toBeInTheDocument();
+      // Table & KPI structure
+      expect(screen.getByTestId('verification-overview-kpis')).toBeInTheDocument();
+      expect(screen.getByTestId('verification-table-card')).toBeInTheDocument();
+
+      // Open Drawing Review modal
+      fireEvent.click(screen.getByTestId('row-review-btn-ver-101'));
+      expect(screen.getByTestId('drawing-review-modal')).toBeInTheDocument();
 
       // Approve with Studio Seal
       const approveBtn = screen.getByTestId('approve-seal-btn');

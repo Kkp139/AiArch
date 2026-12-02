@@ -71,6 +71,7 @@ export interface ProjectSummary {
   folderCount: number;
   completionPercentage: number;
   populatedFolders: number;
+  assignedUserIds?: string[];
 }
 
 export interface PaymentRecord {
@@ -809,6 +810,18 @@ function MainApp() {
           onProjectsRefresh={fetchProjects}
         />
       )}
+
+      {activeDesktopModule === 'profile' && (
+        <div style={{ maxWidth: '720px', margin: '0 auto' }}>
+          <MobileProfileView
+            user={user}
+            projects={projects}
+            onChangePassword={() => setIsChangePasswordOpen(true)}
+            onLogout={logout}
+            onBack={() => setActiveDesktopModule('dashboard')}
+          />
+        </div>
+      )}
     </div>
   );
 
@@ -846,6 +859,18 @@ function MainApp() {
               authHeaders={getAuthHeaders()}
               onCreatePayment={async (p) => {
                 await fetch('/api/payments', { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(p) });
+                await fetchPayments();
+              }}
+              onUpdatePayment={async (id, payload) => {
+                const res = await fetch(`/api/payments/${id}`, {
+                  method: 'PATCH',
+                  headers: getAuthHeaders(),
+                  body: JSON.stringify(payload),
+                });
+                if (!res.ok) {
+                  const err = await res.json().catch(() => ({}));
+                  throw new Error(err.error || 'Failed to update payment');
+                }
                 await fetchPayments();
               }}
               onSubmitDiscrepancy={async (id, note) => {
@@ -1010,6 +1035,9 @@ function MainApp() {
               {(mobileProjectStep === 'list' || !mobileSelectedProject) && (
                 <MobileProjectsView
                   projects={projects}
+                  userRole={user.role}
+                  authHeaders={getAuthHeaders()}
+                  onRefreshProjects={fetchProjects}
                   selectedProjectCode={selectedProjectCode}
                   onSelectProject={(proj) => setSelectedProjectCode(proj.projectCode)}
                   onOpenProjectDetail={(code) => {

@@ -1,5 +1,12 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Loader2 } from 'lucide-react';
+import { IndianPhoneInput } from '../../components/common/IndianPhoneInput';
+import {
+  extractIndianTenDigits,
+  formatIndianE164,
+  INDIAN_MOBILE_ERROR,
+  isValidIndianTenDigits,
+} from '../../utils/phone';
 
 interface ConfirmDetailsFormProps {
   initialFullName: string;
@@ -17,17 +24,22 @@ export const ConfirmDetailsForm: React.FC<ConfirmDetailsFormProps> = ({
   onSuccess,
 }) => {
   const [fullName, setFullName] = useState(initialFullName || '');
-  const [mobile, setMobile] = useState(initialMobile || '');
+  const [mobile, setMobile] = useState(() => extractIndianTenDigits(initialMobile || ''));
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName.trim() || !mobile.trim()) {
-      setErrorMessage('Please enter both your name and WhatsApp mobile number.');
+    if (!fullName.trim()) {
+      setErrorMessage('Please enter your full name.');
+      return;
+    }
+    if (!isValidIndianTenDigits(mobile)) {
+      setErrorMessage(INDIAN_MOBILE_ERROR);
       return;
     }
 
+    const formattedMobile = formatIndianE164(mobile);
     setIsLoading(true);
     setErrorMessage(null);
 
@@ -38,7 +50,7 @@ export const ConfirmDetailsForm: React.FC<ConfirmDetailsFormProps> = ({
         body: JSON.stringify({
           tempToken,
           fullName: fullName.trim(),
-          mobile: mobile.trim(),
+          mobile: formattedMobile,
         }),
       });
 
@@ -51,7 +63,7 @@ export const ConfirmDetailsForm: React.FC<ConfirmDetailsFormProps> = ({
 
       onSuccess({
         fullName: fullName.trim(),
-        mobile: mobile.trim(),
+        mobile: formattedMobile,
         debugOtp: data.debugOtp,
       });
     } catch (err: any) {
@@ -107,18 +119,13 @@ export const ConfirmDetailsForm: React.FC<ConfirmDetailsFormProps> = ({
           <label className="form-label" htmlFor="confirm-phone-number">
             Phone Number
           </label>
-          <div className="form-input-container">
-            <input
-              id="confirm-phone-number"
-              type="tel"
-              className="form-input"
-              placeholder="+91 98251 99887"
-              value={mobile}
-              readOnly
-              style={{ backgroundColor: '#f3f4f6', cursor: 'default' }}
-              required
-            />
-          </div>
+          <IndianPhoneInput
+            id="confirm-phone-number"
+            value={mobile}
+            onChange={setMobile}
+            disabled={isLoading}
+            required
+          />
         </div>
 
         <button

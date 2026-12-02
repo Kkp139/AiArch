@@ -33,8 +33,16 @@ export async function notificationRoutes(app: FastifyInstance) {
     }
 
     try {
+      const whereClause: any = { recipientId: user.id };
+      if (user.role !== 'ADMIN') {
+        whereClause.OR = [
+          { projectId: null },
+          { project: { status: 'ACTIVE' } },
+        ];
+      }
+
       const dbNotifications = await prisma.notification.findMany({
-        where: { recipientId: user.id },
+        where: whereClause,
         orderBy: { createdAt: 'desc' },
         take: 100,
         include: {

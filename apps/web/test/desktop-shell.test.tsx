@@ -97,7 +97,7 @@ describe('Desktop Shell & Navigation Foundation', () => {
       expect(screen.getByText('Chats')).toBeInTheDocument();
       expect(screen.getByText('Reminders')).toBeInTheDocument();
       expect(screen.getByText('Policies')).toBeInTheDocument();
-      expect(screen.getByText('Settings & Audit')).toBeInTheDocument();
+      expect(screen.getByText('Settings')).toBeInTheDocument();
     });
 
     it('STAFF role: renders exactly 8 navigation links with Payments, Meetings, and Settings strictly hidden', () => {

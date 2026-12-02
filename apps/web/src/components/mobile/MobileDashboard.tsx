@@ -99,6 +99,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
     // STAFF
     return [
       { id: 'projects', label: 'Projects', icon: FolderKanban, count: getMetricCount(metrics?.projectsCount) },
+      { id: 'progress', label: 'Progress Report', icon: TrendingUp },
       { id: 'attendance', label: 'Attendance', icon: Clock },
       { id: 'updates', label: 'Updates', icon: CalendarCheck },
       { id: 'targets', label: 'Targets', icon: Target, count: getMetricCount(metrics?.targetsCount) },

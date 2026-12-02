@@ -12,35 +12,37 @@ describe('Task 7: Desktop Master-Detail Drawing Verification', () => {
     expect(screen.queryByTestId('master-detail-split')).not.toBeInTheDocument();
   });
 
-  it('renders 3-pane master-detail split layout for ADMIN', () => {
+  it('renders Figma verification table layout for ADMIN', () => {
     render(<DesktopVerificationView userRole="ADMIN" />);
 
     expect(screen.getByTestId('desktop-verification-view')).toBeInTheDocument();
-    expect(screen.getByTestId('master-detail-split')).toBeInTheDocument();
-    expect(screen.getByTestId('verification-queue-column')).toBeInTheDocument();
-    expect(screen.getByTestId('verification-canvas-column')).toBeInTheDocument();
-    expect(screen.getByTestId('verification-inspector-column')).toBeInTheDocument();
+    expect(screen.getByTestId('verification-overview-kpis')).toBeInTheDocument();
+    expect(screen.getByTestId('verification-table-card')).toBeInTheDocument();
+    expect(screen.getByTestId('queue-item-ver-101')).toBeInTheDocument();
   });
 
-  it('updates selected drawing when clicking an item in the verification queue', () => {
+  it('opens Drawing Review modal when clicking a row or Review button', () => {
     render(<DesktopVerificationView userRole="ADMIN" />);
 
     const item2 = screen.getByTestId('queue-item-ver-102');
     fireEvent.click(item2);
 
+    expect(screen.getByTestId('drawing-review-modal')).toBeInTheDocument();
     expect(
       screen.getAllByText('Courtyard Reflecting Pool Hydraulic Drainage Sump Section').length
     ).toBeGreaterThan(0);
   });
 
-  it('ADMIN can approve drawing and apply official studio architectural seal', () => {
+  it('ADMIN can approve drawing inside Drawing Review modal and apply official studio seal', () => {
     const onApprove = vi.fn();
     render(<DesktopVerificationView userRole="ADMIN" onApprove={onApprove} />);
 
-    // Initially ver-101 is pending
+    // Open Drawing Review modal for ver-101
+    fireEvent.click(screen.getByTestId('row-review-btn-ver-101'));
+    expect(screen.getByTestId('drawing-review-modal')).toBeInTheDocument();
     expect(screen.queryByTestId('official-studio-seal')).not.toBeInTheDocument();
 
-    // Click Approve & Apply Studio Seal button
+    // Click Approve button inside modal
     const approveBtn = screen.getByTestId('approve-seal-btn');
     fireEvent.click(approveBtn);
 
@@ -49,11 +51,14 @@ describe('Task 7: Desktop Master-Detail Drawing Verification', () => {
     expect(screen.getByText('APPROVED FOR CONSTRUCTION')).toBeInTheDocument();
   });
 
-  it('ADMIN can request revision via centered modal dialog', () => {
+  it('ADMIN can request revision via Drawing Review modal and centered Send for Revision modal', () => {
     const onRequestRevision = vi.fn();
     render(<DesktopVerificationView userRole="ADMIN" onRequestRevision={onRequestRevision} />);
 
-    // Click Request Revision button
+    // Open Drawing Review modal for ver-101
+    fireEvent.click(screen.getByTestId('row-review-btn-ver-101'));
+
+    // Click Send for Revision button
     const revisionBtn = screen.getByTestId('request-revision-btn');
     fireEvent.click(revisionBtn);
 
@@ -73,6 +78,17 @@ describe('Task 7: Desktop Master-Detail Drawing Verification', () => {
       'Adjust column centerlines along grid axis C-4'
     );
     expect(screen.queryByTestId('revision-modal')).not.toBeInTheDocument();
+  });
+
+  it('STAFF can resubmit a revision-required drawing via pre-filled Resubmit Design modal', () => {
+    render(<DesktopVerificationView userRole="STAFF" />);
+
+    fireEvent.click(screen.getByTestId('row-resubmit-btn-ver-104'));
+    expect(screen.getByTestId('staff-submit-drawing-modal')).toBeInTheDocument();
+    expect(screen.getByText('Resubmit Design')).toBeInTheDocument();
+    expect(screen.getByTestId('input-submit-title')).toHaveValue(
+      'Master Bedroom Smoked Oak Wardrobe Joinery Details'
+    );
   });
 
   it('STAFF can submit a new drawing for technical verification', () => {

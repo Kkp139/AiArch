@@ -522,14 +522,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
   return (
     <div className="desktop-view-container" data-testid="desktop-targets-container">
       {/* Header Bar */}
-      <div className="desktop-view-header">
-        <div>
-          <h1 className="desktop-view-title">Targets</h1>
-          <p className="desktop-view-subtitle">
-            Set clear goals and keep your studio moving forward.
-          </p>
-        </div>
-
+      <div className="desktop-view-header" style={{ justifyContent: 'flex-end' }}>
         <div className="desktop-header-action-group">
           {getAuthHeaders && (
             <button

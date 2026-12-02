@@ -254,7 +254,7 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
       tone: 'blue' as const,
       cta: 'View Meetings',
       icon: CalendarDays,
-      visible: isAdmin || user.role === 'CLIENT_LEADER',
+      visible: isAdmin || (user.role === 'CLIENT_LEADER' && user.allowMeetings !== false),
     },
     {
       id: 'payments',

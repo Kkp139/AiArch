@@ -17,6 +17,8 @@ import {
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
+import { IndianPhoneInput } from '../common/IndianPhoneInput';
+import { formatIndianE164, INDIAN_MOBILE_ERROR, isValidIndianTenDigits } from '../../utils/phone';
 
 export interface MobileUserDirectoryItem {
   id: string;
@@ -128,10 +130,15 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName.trim() || mobile.trim().length < 10) {
-      setBanner({ type: 'error', message: 'Full Name and valid Mobile Number (min 10 digits) are required.' });
+    if (!fullName.trim()) {
+      setBanner({ type: 'error', message: 'Full Name is required.' });
       return;
     }
+    if (!isValidIndianTenDigits(mobile)) {
+      setBanner({ type: 'error', message: INDIAN_MOBILE_ERROR });
+      return;
+    }
+    const formattedMobile = formatIndianE164(mobile);
     setSubmitting(true);
     setBanner(null);
     try {
@@ -141,7 +148,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
         headers,
         body: JSON.stringify({
           fullName: fullName.trim(),
-          mobile: mobile.trim(),
+          mobile: formattedMobile,
           username: username.trim() ? username.trim().toLowerCase() : undefined,
           email: email.trim() || undefined,
           role,
@@ -488,13 +495,10 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
               onChange={(e) => setFullName(e.target.value)}
               style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '14px', boxSizing: 'border-box' }}
             />
-            <input
-              type="tel"
-              required
-              placeholder="Mobile Number (+91...) *"
+            <IndianPhoneInput
               value={mobile}
-              onChange={(e) => setMobile(e.target.value)}
-              style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '14px', boxSizing: 'border-box' }}
+              onChange={setMobile}
+              required
             />
 
             <div>

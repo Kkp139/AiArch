@@ -942,7 +942,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                 type="search"
                 value={rosterSearch}
                 onChange={(e) => setRosterSearch(e.target.value)}
-                placeholder="Search staff by name or username..."
+                placeholder="Search by staff name, in time, out time, or status..."
                 style={{
                   width: '100%',
                   padding: '10px 12px',
@@ -974,7 +974,19 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                   .filter((st) => {
                     const q = rosterSearch.trim().toLowerCase();
                     if (!q) return true;
-                    return st.fullName.toLowerCase().includes(q) || st.username.toLowerCase().includes(q);
+                    const statusLabel =
+                      st.todayStatus === 'CLOCKED_IN'
+                        ? 'clocked in present'
+                        : st.todayStatus === 'CLOCKED_OUT'
+                        ? 'clocked out present'
+                        : st.todayStatus === 'ON_LEAVE'
+                        ? 'on leave'
+                        : 'not clocked in absent';
+                    return (
+                      st.fullName.toLowerCase().includes(q) ||
+                      st.username.toLowerCase().includes(q) ||
+                      statusLabel.includes(q)
+                    );
                   })
                   .map((st) => {
                     const statusStyle =

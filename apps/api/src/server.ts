@@ -1,3 +1,9 @@
+import path from 'path';
+import dotenv from 'dotenv';
+dotenv.config({ path: path.resolve(__dirname, '../../../.env.local') });
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
+dotenv.config();
+
 import Fastify, { FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 

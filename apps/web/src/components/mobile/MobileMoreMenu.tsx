@@ -307,9 +307,6 @@ export const MobileMoreMenu: React.FC<MobileMoreMenuProps> = ({
               border: '1px solid rgba(0,0,0,0.04)',
             }}
           >
-            <div style={{ padding: '12px 16px 6px', fontSize: '11px', fontWeight: 800, color: '#686869' }}>
-              ADMIN GOVERNANCE
-            </div>
             {renderMenuItem(
               <Users size={17} />,
               'User Directory',

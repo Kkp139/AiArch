@@ -115,6 +115,60 @@ const CATEGORY_MAP: Record<string, string> = {
   '16_other': '16_OTHER',
 };
 
+export interface DrawingFolderOption {
+  id: string;
+  code: string;
+  name: string;
+  phase: 'CONCEPT' | 'CONSTRUCTION' | 'OTHER';
+  token: string;
+}
+
+export const DRAWING_FOLDER_CATALOG: DrawingFolderOption[] = [
+  { id: '01_SITE_DRGS', code: '01', name: 'Site Drawings & Topography', phase: 'CONCEPT', token: 'SITE' },
+  { id: '02_ZONING_PLANNING', code: '02', name: 'Zoning & Space Planning', phase: 'CONCEPT', token: 'ZONING' },
+  { id: '03_SPACE_OBJECT_DESIGN', code: '03', name: 'Space & Object Studies', phase: 'CONCEPT', token: 'SPACE' },
+  { id: '04_COMPLETE_SET_DRGS', code: '04', name: 'Complete Architectural Package', phase: 'CONCEPT', token: 'COMPLETESET' },
+  { id: '05_MATERIAL_SELECTION', code: '05', name: 'Material Selection & Moodboards', phase: 'CONCEPT', token: 'MATERIALS' },
+  { id: '06_3D_IMAGES', code: '06', name: '3D Photorealistic CGI Renders', phase: 'CONCEPT', token: '3DIMAGES' },
+  { id: '07_CIVIL_DRGS', code: '07', name: 'Civil Footing & Columns', phase: 'CONSTRUCTION', token: 'CIVIL' },
+  { id: '08_PLUMBING_DRGS', code: '08', name: 'Plumbing & Drainage', phase: 'CONSTRUCTION', token: 'PLUMBING' },
+  { id: '09_FIRE_DRGS', code: '09', name: 'Fire Hydrant & Safety', phase: 'CONSTRUCTION', token: 'FIRE' },
+  { id: '10_HVAC_DRGS', code: '10', name: 'HVAC Ducting & Chilled Water', phase: 'CONSTRUCTION', token: 'HVAC' },
+  { id: '11_FLOORING_DRGS', code: '11', name: 'Flooring & Finishes', phase: 'CONSTRUCTION', token: 'FLOORING' },
+  { id: '12_CEILING_DRGS', code: '12', name: 'Reflected Ceiling & Lighting', phase: 'CONSTRUCTION', token: 'CEILING' },
+  { id: '13_ELECTRICAL_DRGS', code: '13', name: 'Electrical SLD & Conduit', phase: 'CONSTRUCTION', token: 'ELECTRICAL' },
+  { id: '14_WALL_ELEVATION', code: '14', name: 'Wall Elevations & Sections', phase: 'CONSTRUCTION', token: 'ELEVATION' },
+  { id: '15_ELEMENT_DRGS', code: '15', name: 'Joinery & Element Details', phase: 'CONSTRUCTION', token: 'ELEMENTS' },
+  { id: '16_OTHER', code: '16', name: 'Other Reference & Handover', phase: 'OTHER', token: 'OTHER' },
+];
+
+/**
+ * Converts any user-selected filename (e.g. "Kirti Oct 2026.pdf") into the backend's
+ * expected [ProjectCode]_[CategoryToken]_Sheet_[OriginalName].[ext] routing format.
+ */
+export function buildRoutedDrawingFilename(
+  originalFilename: string,
+  projectCode: string,
+  folderIdOrToken: string
+): string {
+  const safeProj = (projectCode || 'PROJ').trim().replace(/\s+/g, '');
+  const folder =
+    DRAWING_FOLDER_CATALOG.find(
+      (f) => f.id === folderIdOrToken || f.token.toLowerCase() === folderIdOrToken.toLowerCase()
+    ) || DRAWING_FOLDER_CATALOG[0];
+
+  const dotIdx = originalFilename.lastIndexOf('.');
+  const ext = dotIdx > 0 ? originalFilename.slice(dotIdx).toLowerCase() : '.pdf';
+  const rawBase = dotIdx > 0 ? originalFilename.slice(0, dotIdx) : originalFilename;
+  const sanitizedBase =
+    rawBase
+      .trim()
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'Drawing';
+
+  return `${safeProj}_${folder.token}_Sheet_${sanitizedBase}${ext}`;
+}
+
 export function getFilenameFormatExample(projectCode?: string): string {
   const safeProj = (projectCode || 'AF-VILLA').replace(/\s+/g, '');
   return `${safeProj}_SITE_Main_Plan.pdf (or ${safeProj}_OTHER_Ref_Notes.pdf for 03 Other)`;

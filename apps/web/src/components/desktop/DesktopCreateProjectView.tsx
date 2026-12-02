@@ -188,7 +188,7 @@ export const DesktopCreateProjectView: React.FC<DesktopCreateProjectViewProps> =
   };
 
   return (
-    <div data-testid="desktop-create-project-view" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+    <div data-testid="desktop-create-project-view" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
       {/* Breadcrumb */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#686869' }}>
         <button
@@ -262,21 +262,21 @@ export const DesktopCreateProjectView: React.FC<DesktopCreateProjectViewProps> =
       >
         <div
           style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1fr) 320px',
+            display: 'flex',
+            flexDirection: 'column',
           }}
         >
           {/* Left Main Form */}
-          <div style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
+          <div style={{ padding: '16px 22px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
             {/* Section 01: Project Information */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   borderBottom: '1px solid #F2EFEA',
-                  paddingBottom: '10px',
+                  paddingBottom: '6px',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '15px', fontWeight: 700, color: '#1D1D1F' }}>
@@ -351,26 +351,23 @@ export const DesktopCreateProjectView: React.FC<DesktopCreateProjectViewProps> =
                 <label>Project Description</label>
                 <textarea
                   className="desk-form-textarea"
-                  rows={3}
+                  rows={2}
                   placeholder="Outline the project vision, scope, and key objectives..."
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                 />
-                <div style={{ fontSize: '11.5px', color: '#86868B', marginTop: '4px' }}>
-                  A short brief helps your team understand what you&apos;re building.
-                </div>
               </div>
             </div>
 
             {/* Section 02: Finance & Client */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   borderBottom: '1px solid #F2EFEA',
-                  paddingBottom: '10px',
+                  paddingBottom: '6px',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '15px', fontWeight: 700, color: '#1D1D1F' }}>
@@ -530,115 +527,16 @@ export const DesktopCreateProjectView: React.FC<DesktopCreateProjectViewProps> =
             <div style={{ fontSize: '11.5px', color: '#86868B', paddingTop: '6px', borderTop: '1px solid #F2EFEA' }}>
               Your project code will be assigned automatically if not customized, along with 16 standard architecture folders.
             </div>
-          </div>
-
-          {/* Right Cover Image Panel (Figma Project Identity) */}
-          <div
-            style={{
-              background: '#FAF7F2',
-              borderLeft: '1px solid #EAE7E3',
-              padding: '24px 22px',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              gap: '20px',
-            }}
-          >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.8px', color: '#9E743F', textTransform: 'uppercase' }}>
-                Project Identity
-              </div>
-              <div>
-                <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 700, color: '#1D1D1F' }}>Cover Image</h3>
-                <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#686869', lineHeight: 1.45 }}>
-                  Give your project a visual identity with a render, photograph, or concept sketch.
-                </p>
-              </div>
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".png,.jpg,.jpeg,.svg,.webp"
-                style={{ display: 'none' }}
-                onChange={(e) => handleCoverSelect(e.target.files?.[0] || null)}
-              />
-
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                style={{
-                  border: '1.5px dashed #D9D0C3',
-                  borderRadius: '14px',
-                  background: '#FFFFFF',
-                  padding: coverPreview ? '10px' : '28px 16px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  textAlign: 'center',
-                  gap: '8px',
-                  cursor: 'pointer',
-                  minHeight: '190px',
-                }}
-              >
-                {coverPreview ? (
-                  <>
-                    <img
-                      src={coverPreview}
-                      alt={coverFileName || 'Project Cover'}
-                      style={{ width: '100%', height: '140px', objectFit: 'cover', borderRadius: '10px' }}
-                    />
-                    <span style={{ fontSize: '11.5px', color: '#686869', fontWeight: 600 }}>
-                      {coverFileName} (Click to change)
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <div
-                      style={{
-                        width: '38px',
-                        height: '38px',
-                        borderRadius: '50%',
-                        background: '#FAF7F2',
-                        border: '1px solid #EAE4DA',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        color: '#9E743F',
-                      }}
-                    >
-                      <Upload size={17} />
-                    </div>
-                    <div style={{ fontSize: '13px', fontWeight: 700, color: '#1D1D1F' }}>Upload Project Image</div>
-                    <div style={{ fontSize: '11.5px', color: '#86868B' }}>Drag and drop, or browse files</div>
-                    <span
-                      style={{
-                        marginTop: '4px',
-                        padding: '6px 14px',
-                        borderRadius: '8px',
-                        border: '1px solid #E5DFD5',
-                        background: '#FFFFFF',
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        color: '#1D1D1F',
-                      }}
-                    >
-                      Choose Image
-                    </span>
-                    <div style={{ fontSize: '11px', color: '#9E9EA4', marginTop: '2px' }}>PNG, JPG up to 2 MB</div>
-                  </>
-                )}
-              </div>
-
-              <div style={{ paddingTop: '6px', borderTop: '1px solid #EAE4DA' }}>
-                <div style={{ fontSize: '12px', fontWeight: 700, color: '#1D1D1F' }}>A considered first impression</div>
-                <div style={{ fontSize: '11.5px', color: '#86868B', marginTop: '3px', lineHeight: 1.45 }}>
-                  Your cover appears in the project directory and overview. A landscape image works best.
-                </div>
-              </div>
-            </div>
-
             {/* Bottom Action Buttons */}
-            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', paddingTop: '10px' }}>
+            <div
+              style={{
+                display: 'flex',
+                gap: '10px',
+                justifyContent: 'flex-end',
+                paddingTop: '12px',
+                borderTop: '1px solid #F2EFEA',
+              }}
+            >
               <button
                 type="button"
                 onClick={onCancel}

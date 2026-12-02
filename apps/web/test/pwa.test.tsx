@@ -6,6 +6,7 @@ import path from 'path';
 import { PwaOfflineBanner } from '../src/components/pwa/PwaOfflineBanner';
 import { PwaInstallPrompt } from '../src/components/pwa/PwaInstallPrompt';
 import { purgePwaSessionCache } from '../src/pwa/registerServiceWorker';
+import { resetPwaInstallForTests } from '../src/pwa/usePwaInstall';
 
 describe('PWA Architecture & Specification Suite', () => {
   const publicDir = path.resolve(__dirname, '../public');
@@ -43,6 +44,8 @@ describe('PWA Architecture & Specification Suite', () => {
       expect(manifestContent.scope).toBe('/');
       expect(manifestContent.display).toBe('standalone');
       expect(manifestContent.orientation).toBe('any');
+      expect(manifestContent.launch_handler).toEqual({ client_mode: ['focus-existing', 'auto'] });
+      expect(manifestContent.handle_links).toBe('preferred');
 
       // Luxury Branding Theme
       expect(manifestContent.theme_color).toBe('#BF935A');
@@ -158,6 +161,8 @@ describe('PWA Architecture & Specification Suite', () => {
   describe('4. PWA UI Components', () => {
     beforeEach(() => {
       vi.useFakeTimers();
+      resetPwaInstallForTests();
+      localStorage.clear();
     });
 
     afterEach(() => {
@@ -193,13 +198,40 @@ describe('PWA Architecture & Specification Suite', () => {
       Object.assign(event, {
         preventDefault: vi.fn(),
         prompt: vi.fn().mockResolvedValue({ outcome: 'accepted' }),
+        userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' }),
       });
 
       act(() => {
         window.dispatchEvent(event);
       });
 
-      expect(screen.getByText(/Install A&F Design App/i)).toBeInTheDocument();
+      expect(screen.getByText(/Install a&f design Portal/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Install App/i })).toBeInTheDocument();
+    });
+
+    it('PwaInstallPrompt renders on MacBook Safari and opens Add to Dock guide', () => {
+      vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15'
+      );
+
+      render(<PwaInstallPrompt />);
+      expect(screen.getByText(/Install a&f design Portal/i)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /Install App/i }));
+      expect(screen.getByText(/Install on MacBook \(Safari\)/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/Add to Dock/i).length).toBeGreaterThan(0);
+    });
+
+    it('PwaInstallPrompt renders on iOS Safari and opens Add to Home Screen guide', () => {
+      vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
+      );
+
+      render(<PwaInstallPrompt />);
+      expect(screen.getByText(/Install a&f design Portal/i)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /Install App/i }));
+      expect(screen.getByText(/Install on iPhone \/ iPad/i)).toBeInTheDocument();
     });
   });
 });

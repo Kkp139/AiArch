@@ -7,7 +7,8 @@ import { OtpVerificationForm } from './OtpVerificationForm';
 import { SetupPasswordForm } from './SetupPasswordForm';
 import { useAuth } from '../../context/AuthContext';
 import { useResponsive } from '../../hooks/useResponsive';
-import { ArrowRight, X, ShieldCheck, Headphones, Users } from 'lucide-react';
+import { usePwaInstall } from '../../pwa/usePwaInstall';
+import { ArrowRight, X, ShieldCheck, Headphones, Users, Download } from 'lucide-react';
 
 type AuthStep = 'SIGN_IN' | 'CONFIRM_DETAILS' | 'VERIFY_OTP' | 'SETUP_PASSWORD';
 type InfoModalTopic = 'help' | 'privacy' | 'team' | null;
@@ -37,6 +38,7 @@ const INFO_MODAL_CONTENT: Record<Exclude<InfoModalTopic, null>, { title: string;
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
   const { isMobile } = useResponsive();
+  const { canShowInstallButton, triggerInstall } = usePwaInstall();
   const initialSetupToken =
     typeof window !== 'undefined' && window.location.pathname === '/setup-password'
       ? new URLSearchParams(window.location.search).get('token') || ''
@@ -236,11 +238,37 @@ export const LoginPage: React.FC = () => {
               }}
             />
 
-            <div style={{ position: 'relative', zIndex: 2 }}>
-              <img src="/assets/auth/asf_logo.svg" alt="asf design" style={{ height: '38px', width: 'auto' }} />
-              <div style={{ fontSize: '12px', fontWeight: 500, letterSpacing: '0.08em', color: '#B9B9BA', marginTop: '6px' }}>
-                ARCHITECTURE &amp; INTERIORS
+            <div style={{ position: 'relative', zIndex: 2, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px' }}>
+              <div>
+                <img src="/assets/auth/asf_logo.svg" alt="asf design" style={{ height: '38px', width: 'auto' }} />
+                <div style={{ fontSize: '12px', fontWeight: 500, letterSpacing: '0.08em', color: '#B9B9BA', marginTop: '6px' }}>
+                  ARCHITECTURE &amp; INTERIORS
+                </div>
               </div>
+              {canShowInstallButton && (
+                <button
+                  type="button"
+                  onClick={triggerInstall}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '7px 12px',
+                    borderRadius: '999px',
+                    border: '1px solid rgba(191, 147, 90, 0.55)',
+                    backgroundColor: 'rgba(12, 12, 13, 0.72)',
+                    backdropFilter: 'blur(8px)',
+                    color: '#FFFFFF',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <Download size={13} color="#BF935A" />
+                  <span>Install App</span>
+                </button>
+              )}
             </div>
 
             <div style={{ position: 'relative', zIndex: 2 }}>
@@ -331,15 +359,40 @@ export const LoginPage: React.FC = () => {
                 className="form-logo-img"
               />
             </div>
-            <button
-              type="button"
-              className="form-help-link"
-              style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
-              onClick={() => setInfoModal('help')}
-            >
-              <span>Need help?</span>
-              <ArrowRight size={14} />
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              {canShowInstallButton && (
+                <button
+                  type="button"
+                  onClick={triggerInstall}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '6px 12px',
+                    borderRadius: '999px',
+                    border: '1px solid #E5DFD5',
+                    backgroundColor: '#FAF8F5',
+                    color: '#352618',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <Download size={13} color="#BF935A" />
+                  <span>Install App</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="form-help-link"
+                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+                onClick={() => setInfoModal('help')}
+              >
+                <span>Need help?</span>
+                <ArrowRight size={14} />
+              </button>
+            </div>
           </div>
 
           <div style={{ marginBottom: '12px' }}>

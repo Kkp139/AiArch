@@ -15,9 +15,22 @@ import {
   Power,
   Trash2,
   X,
+  Download,
+  Database,
+  Send,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import type { ProjectSummary } from '../../App';
+import { purgePwaSessionCache } from '../../pwa/registerServiceWorker';
+import { usePwaInstall } from '../../pwa/usePwaInstall';
+import { IndianPhoneInput } from '../common/IndianPhoneInput';
+import { InvitationSharePanel } from '../common/InvitationSharePanel';
+import {
+  extractIndianTenDigits,
+  formatIndianE164,
+  INDIAN_MOBILE_ERROR,
+  isValidIndianTenDigits,
+} from '../../utils/phone';
 
 export type GovernanceTab = 'users' | 'studio' | 'audit' | 'devices';
 
@@ -37,6 +50,8 @@ interface ManagedUserItem {
   email?: string;
   role: UserRole;
   status: 'ACTIVE' | 'DEACTIVATED' | 'PENDING_APPROVAL';
+  accountStatus?: 'ACTIVE' | 'INVITE_PENDING' | 'DISABLED';
+  setupToken?: string | null;
   approvalPending?: boolean;
   assignedProjectIds: string[];
   createdAt?: string;
@@ -82,6 +97,11 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
   const isAdmin = userRole === 'ADMIN';
 
   const [activeTab, setActiveTab] = useState<GovernanceTab>(initialTab);
+  const { canShowInstallButton, triggerInstall } = usePwaInstall();
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
   const [loading, setLoading] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(
@@ -105,10 +125,14 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
     setupLink: string;
     invitationTemplate?: string;
     emailSent?: boolean;
+    recipientMobile?: string;
+    recipientName?: string;
   } | null>(null);
 
-  // Edit User Modal (role + assigned projects)
+  // Edit User Modal (profile + role + assigned projects)
   const [editUserTarget, setEditUserTarget] = useState<ManagedUserItem | null>(null);
+  const [editUserFullName, setEditUserFullName] = useState<string>('');
+  const [editUserMobile, setEditUserMobile] = useState<string>('');
   const [editUserRole, setEditUserRole] = useState<UserRole>('STAFF');
   const [editUserProjectIds, setEditUserProjectIds] = useState<string[]>([]);
 
@@ -234,8 +258,9 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
     return users.filter((u) => {
-      if (userStatusFilter === 'PENDING' && !u.approvalPending) return false;
-      if (userStatusFilter === 'ACTIVE' && (u.status !== 'ACTIVE' || u.approvalPending)) {
+      const isPending = u.status !== 'DEACTIVATED' && (Boolean(u.approvalPending) || Boolean(u.setupToken));
+      if (userStatusFilter === 'PENDING' && !isPending) return false;
+      if (userStatusFilter === 'ACTIVE' && (u.status !== 'ACTIVE' || isPending)) {
         return false;
       }
       if (userStatusFilter === 'DEACTIVATED' && u.status !== 'DEACTIVATED') return false;
@@ -263,25 +288,113 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
 
   if (!isAdmin) {
     return (
-      <div className="desk-restricted-card">
-        <div className="desk-restricted-icon-box">
-          <Lock size={28} />
+      <div className="desk-settings-container" style={{ maxWidth: '680px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div className="desk-card" style={{ padding: '24px' }}>
+          <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#0C0C0D', margin: '0 0 6px 0' }}>
+            Preferences &amp; App Storage
+          </h2>
+          <p style={{ fontSize: '13px', color: '#686869', margin: '0 0 18px 0' }}>
+            Manage your A&amp;F Design Portal app installation and offline storage cache.
+          </p>
+
+          {banner && (
+            <div
+              style={{
+                padding: '10px 14px',
+                borderRadius: '10px',
+                marginBottom: '14px',
+                fontSize: '13px',
+                fontWeight: 600,
+                backgroundColor: banner.type === 'success' ? '#ECFDF3' : '#FEF3F2',
+                color: banner.type === 'success' ? '#027A48' : '#B42318',
+              }}
+            >
+              {banner.text}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {canShowInstallButton && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '14px 16px',
+                  borderRadius: '14px',
+                  border: '1px solid rgba(191, 147, 90, 0.25)',
+                  backgroundColor: '#FAF8F5',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <Download size={18} color="#BF935A" />
+                  <div>
+                    <div style={{ fontSize: '14px', fontWeight: 700, color: '#0C0C0D' }}>Install App</div>
+                    <div style={{ fontSize: '12px', color: '#686869' }}>
+                      Install A&amp;F Design Portal on this device for direct app launch
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="desk-btn desk-btn-gold"
+                  onClick={triggerInstall}
+                >
+                  Install App
+                </button>
+              </div>
+            )}
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '14px 16px',
+                borderRadius: '14px',
+                border: '1px solid #EFECE6',
+                backgroundColor: '#FFFFFF',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <Database size={18} color="#352618" />
+                <div>
+                  <div style={{ fontSize: '14px', fontWeight: 700, color: '#0C0C0D' }}>Offline Storage</div>
+                  <div style={{ fontSize: '12px', color: '#686869' }}>Purge cached static assets</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="desk-btn desk-btn-secondary"
+                onClick={async () => {
+                  try {
+                    await purgePwaSessionCache();
+                    setBanner({ type: 'success', text: 'Offline PWA cache cleared successfully.' });
+                  } catch {
+                    setBanner({ type: 'error', text: 'Unable to clear offline cache.' });
+                  }
+                }}
+              >
+                Clear Cache
+              </button>
+            </div>
+          </div>
         </div>
-        <h2 className="desk-restricted-title">Admin Governance Restricted</h2>
-        <p className="desk-restricted-desc">
-          Studio governance, user provisioning, device security, and audit logs are reserved for
-          Studio Admin accounts.
-        </p>
       </div>
     );
   }
 
   const handleInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteFullName.trim() || !inviteMobile.trim()) {
-      setBanner({ type: 'error', text: 'Full Name and Mobile Number are required.' });
+    if (!inviteFullName.trim()) {
+      setBanner({ type: 'error', text: 'Full Name is required.' });
       return;
     }
+    if (!isValidIndianTenDigits(inviteMobile)) {
+      setBanner({ type: 'error', text: INDIAN_MOBILE_ERROR });
+      return;
+    }
+    const formattedMobile = formatIndianE164(inviteMobile);
     setSubmitting(true);
     setBanner(null);
     try {
@@ -291,7 +404,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
         body: JSON.stringify({
           fullName: inviteFullName.trim(),
           username: inviteUsername.trim() || undefined,
-          mobile: inviteMobile.trim(),
+          mobile: formattedMobile,
           email: inviteEmail.trim() || undefined,
           role: inviteRole,
           assignedProjectIds: inviteProjects,
@@ -305,6 +418,8 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
         setupLink: data.setupLink || '',
         invitationTemplate: data.invitationTemplate,
         emailSent: data.emailSent,
+        recipientMobile: formattedMobile,
+        recipientName: inviteFullName.trim(),
       });
       setInviteFullName('');
       setInviteUsername('');
@@ -422,12 +537,61 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
     }
   };
 
-  const handleSaveUserEdit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editUserTarget) return;
+  const handleResendInvite = async (target: ManagedUserItem) => {
     setSubmitting(true);
     setBanner(null);
     try {
+      const res = await fetch(`/api/auth/users/${target.id}/resend-invite`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to generate invitation link');
+      }
+      setGeneratedInvite({
+        setupLink: data.setupLink || '',
+        invitationTemplate: data.invitationTemplate,
+        emailSent: data.emailSent,
+        recipientMobile: target.mobile,
+        recipientName: target.fullName,
+      });
+      setShowInviteModal(true);
+      await loadTabData('users');
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Unable to resend invitation.' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSaveUserEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editUserTarget) return;
+    if (!editUserFullName.trim()) {
+      setBanner({ type: 'error', text: 'Full Name is required.' });
+      return;
+    }
+    if (!isValidIndianTenDigits(editUserMobile)) {
+      setBanner({ type: 'error', text: INDIAN_MOBILE_ERROR });
+      return;
+    }
+    setSubmitting(true);
+    setBanner(null);
+    try {
+      const profileRes = await fetch(`/api/auth/users/${editUserTarget.id}`, {
+        method: 'PATCH',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          fullName: editUserFullName.trim(),
+          mobile: formatIndianE164(editUserMobile),
+        }),
+      });
+      if (!profileRes.ok && profileRes.status !== 404) {
+        const err = await profileRes.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to update user profile');
+      }
       const roleRes = await fetch(`/api/auth/users/${editUserTarget.id}/role`, {
         method: 'PATCH',
         headers: authHeaders(),
@@ -593,10 +757,10 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
             <div className="desk-pill-tabs">
               {(
                 [
-                  { id: 'ALL', label: 'All Accounts' },
+                  { id: 'ALL', label: 'All' },
                   { id: 'ACTIVE', label: 'Active' },
-                  { id: 'PENDING', label: 'Pending Approval' },
-                  { id: 'DEACTIVATED', label: 'Deactivated' },
+                  { id: 'PENDING', label: 'Invite Pending' },
+                  { id: 'DEACTIVATED', label: 'Disabled' },
                 ] as const
               ).map((f) => (
                 <button
@@ -671,29 +835,39 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                         </td>
                         <td>{u.assignedProjectIds.length} projects</td>
                         <td>
-                          <span
-                            className={`desk-pill ${
-                              u.approvalPending
-                                ? 'amber'
-                                : u.status === 'DEACTIVATED'
-                                  ? 'red'
-                                  : 'green'
-                            }`}
-                          >
-                            {u.approvalPending ? 'PENDING APPROVAL' : u.status}
-                          </span>
+                          {(() => {
+                            const isPending = u.status !== 'DEACTIVATED' && (Boolean(u.approvalPending) || Boolean(u.setupToken));
+                            return (
+                              <span
+                                className={`desk-pill ${
+                                  u.status === 'DEACTIVATED'
+                                    ? 'red'
+                                    : isPending
+                                      ? 'amber'
+                                      : 'green'
+                                }`}
+                              >
+                                {u.status === 'DEACTIVATED'
+                                  ? 'DISABLED'
+                                  : isPending
+                                    ? 'INVITE PENDING'
+                                    : 'ACTIVE'}
+                              </span>
+                            );
+                          })()}
                         </td>
                         <td>
                           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-                            {u.approvalPending && (
+                            {u.status !== 'DEACTIVATED' && (Boolean(u.approvalPending) || Boolean(u.setupToken)) && (
                               <button
                                 type="button"
                                 className="desk-btn desk-btn-sm desk-btn-primary"
                                 disabled={submitting}
-                                onClick={() => void handleApproveUser(u)}
+                                onClick={() => void handleResendInvite(u)}
+                                data-testid={`resend-invite-btn-${u.id}`}
                               >
-                                <CheckCircle2 size={13} />
-                                <span>Approve</span>
+                                <Send size={13} />
+                                <span>Resend Invite</span>
                               </button>
                             )}
                             <button
@@ -701,6 +875,8 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                               className="desk-btn desk-btn-sm desk-btn-secondary"
                               onClick={() => {
                                 setEditUserTarget(u);
+                                setEditUserFullName(u.fullName);
+                                setEditUserMobile(extractIndianTenDigits(u.mobile));
                                 setEditUserRole(u.role);
                                 setEditUserProjectIds(u.assignedProjectIds);
                               }}
@@ -993,46 +1169,12 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
             <form onSubmit={handleInviteSubmit}>
               <div className="desk-modal-body">
                 {generatedInvite ? (
-                  <div
-                    style={{
-                      padding: 16,
-                      borderRadius: 12,
-                      background: 'var(--bg-canvas)',
-                      border: '1px solid var(--brand-gold)',
-                    }}
-                  >
-                    <div style={{ fontWeight: 700, marginBottom: 6 }}>
-                      Single-Use Invitation Ready
-                    </div>
-                    <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--text-secondary)' }}>
-                      Share this private onboarding link with the user so they can set their
-                      password:
-                    </p>
-                    <div
-                      style={{
-                        padding: 10,
-                        background: 'var(--bg-surface)',
-                        borderRadius: 8,
-                        fontSize: 12,
-                        wordBreak: 'break-all',
-                        marginBottom: 10,
-                      }}
-                    >
-                      {generatedInvite.setupLink || generatedInvite.invitationTemplate}
-                    </div>
-                    <button
-                      type="button"
-                      className="desk-btn desk-btn-sm desk-btn-primary"
-                      onClick={() =>
-                        void handleCopyText(
-                          generatedInvite.invitationTemplate || generatedInvite.setupLink,
-                        )
-                      }
-                    >
-                      <Copy size={13} />
-                      <span>Copy Invitation Details</span>
-                    </button>
-                  </div>
+                  <InvitationSharePanel
+                    setupLink={generatedInvite.setupLink}
+                    invitationTemplate={generatedInvite.invitationTemplate || generatedInvite.setupLink}
+                    recipientMobile={generatedInvite.recipientMobile}
+                    recipientName={generatedInvite.recipientName}
+                  />
                 ) : (
                   <>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -1049,12 +1191,10 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                       </div>
                       <div className="desk-form-group">
                         <label>Mobile Number</label>
-                        <input
-                          type="text"
-                          className="desk-form-input"
-                          placeholder="+91 98XXXXXXXX"
+                        <IndianPhoneInput
                           value={inviteMobile}
-                          onChange={(e) => setInviteMobile(e.target.value)}
+                          onChange={setInviteMobile}
+                          data-testid="invite-mobile-input"
                           required
                         />
                       </div>
@@ -1164,6 +1304,26 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
             </div>
             <form onSubmit={handleSaveUserEdit}>
               <div className="desk-modal-body">
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                  <div className="desk-form-group">
+                    <label>Full Name</label>
+                    <input
+                      type="text"
+                      className="desk-form-input"
+                      value={editUserFullName}
+                      onChange={(e) => setEditUserFullName(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="desk-form-group">
+                    <label>Mobile Number</label>
+                    <IndianPhoneInput
+                      value={editUserMobile}
+                      onChange={setEditUserMobile}
+                      required
+                    />
+                  </div>
+                </div>
                 <div className="desk-form-group">
                   <label>Role</label>
                   <select

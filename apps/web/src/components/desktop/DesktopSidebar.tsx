@@ -73,7 +73,7 @@ export function getSidebarNavItems(
       { id: 'chats', label: 'Chats', icon: MessageSquare, section: 'communication' },
       { id: 'reminders', label: 'Reminders', icon: CalendarClock, section: 'communication' },
       { id: 'policies', label: 'Policies', icon: BookOpen, section: 'communication' },
-      { id: 'settings', label: 'Settings & Audit', icon: Settings, section: 'governance' },
+      { id: 'settings', label: 'Settings', icon: Settings, section: 'governance' },
     ];
   }
 
@@ -161,7 +161,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
     return (
       <div className="desktop-sidebar-section">
         <div className="desktop-sidebar-section-header">
-          <span className="desktop-sidebar-section-title">{title}</span>
+          {title && <span className="desktop-sidebar-section-title">{title}</span>}
           <div className="desktop-sidebar-section-line" />
         </div>
         {items.map((item) => {
@@ -226,7 +226,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
       <nav className="desktop-sidebar-nav" aria-label="Main Navigation">
         {renderSection('Projects & Operations', operationsItems)}
         {renderSection('Communication & Resources', communicationItems)}
-        {renderSection('Governance', governanceItems)}
+        {renderSection('', governanceItems)}
       </nav>
 
       {/* Bottom Support Card (Figma 928:30801) */}

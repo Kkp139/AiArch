@@ -764,12 +764,22 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
     }
   };
 
-  const filteredStaff = effectiveStaffList.filter(
-    (st) =>
-      st.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      st.role.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (st.location || '').toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredStaff = effectiveStaffList.filter((st) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    const statusLabel =
+      st.status === 'PRESENT' || st.status === 'ON_SITE'
+        ? 'present'
+        : st.status === 'LEAVE'
+        ? 'leave'
+        : 'absent';
+    return (
+      st.name.toLowerCase().includes(q) ||
+      (st.clockInTime || '').toLowerCase().includes(q) ||
+      (st.clockOutTime || '').toLowerCase().includes(q) ||
+      statusLabel.includes(q)
+    );
+  });
 
   const filteredRegularizations = effectiveRegularizationQueue.filter((req) => {
     if (regFilterType !== 'ALL' && (req.requestType || 'REGULARIZATION') !== regFilterType) {
@@ -1830,31 +1840,29 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
               <Search size={16} className="desktop-search-icon" />
               <input
                 type="text"
-                placeholder="Search staff by name, role, or site..."
+                placeholder="Search by staff name, in time, out time, or status..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="desktop-search-input"
               />
             </div>
-            <span className="desktop-table-count">{filteredStaff.length} Architects &amp; Engineers</span>
+            <span className="desktop-table-count">{filteredStaff.length} Staff Members</span>
           </div>
 
           <table className="desktop-data-table">
             <thead>
               <tr>
                 <th>Staff Name</th>
-                <th>Role</th>
                 <th>In Time</th>
                 <th>Out Time</th>
                 <th>Total Hr</th>
-                <th>Location</th>
                 <th>Status</th>
               </tr>
             </thead>
             <tbody>
               {filteredStaff.length === 0 ? (
                 <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', padding: '28px', color: '#686869' }}>
+                  <td colSpan={5} style={{ textAlign: 'center', padding: '28px', color: '#686869' }}>
                     {isLoading ? 'Loading studio roster...' : 'No staff records match your search.'}
                   </td>
                 </tr>
@@ -1866,9 +1874,6 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                         <div className="desktop-avatar-circle">{st.avatar}</div>
                         <span className="desktop-cell-primary">{st.name}</span>
                       </div>
-                    </td>
-                    <td>
-                      <span className="desktop-cell-secondary">{st.role}</span>
                     </td>
                     <td>
                       <div className="desktop-time-cell">
@@ -1885,14 +1890,9 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                       </span>
                     </td>
                     <td>
-                      <div className="desktop-location-cell">
-                        <MapPin size={13} color="#BF935A" />
-                        <span>{st.location || 'Studio HQ'}</span>
-                      </div>
-                    </td>
-                    <td>
-                      {st.status === 'PRESENT' && <span className="desktop-pill-confirmed">Present</span>}
-                      {st.status === 'ON_SITE' && <span className="desktop-pill-pending">On Site</span>}
+                      {(st.status === 'PRESENT' || st.status === 'ON_SITE') && (
+                        <span className="desktop-pill-confirmed">Present</span>
+                      )}
                       {st.status === 'LEAVE' && <span className="desktop-pill-revision">Leave</span>}
                       {st.status === 'ABSENT' && <span className="desktop-pill-revision">Absent</span>}
                     </td>
@@ -1922,7 +1922,6 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                 <th>In Time</th>
                 <th>Out Time</th>
                 <th>Total Hr</th>
-                <th>Location</th>
                 <th>Work Updates</th>
                 <th>Status</th>
               </tr>
@@ -1930,7 +1929,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             <tbody>
               {staffSessions.length === 0 ? (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', padding: '28px', color: '#686869' }}>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: '28px', color: '#686869' }}>
                     {isAdmin
                       ? (isLoading ? 'Loading attendance log...' : 'No staff attendance sessions recorded yet.')
                       : 'Full studio attendance log is available to Admin users.'}
@@ -1951,7 +1950,6 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                     <td style={{ fontWeight: 600, color: '#352618' }}>
                       {formatTotalHours(sess.clockInAt, sess.clockOutAt)}
                     </td>
-                    <td>{sess.clockInAddress}</td>
                     <td>
                       <span>{sess.dailyUpdates.length} submitted</span>
                       {sess.pendingUpdates.length > 0 && (
@@ -2217,11 +2215,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             <div style={{ display: 'flex', gap: '20px', marginBottom: '20px', fontSize: '13px', color: '#686869', flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#248A3D' }} />
-                <span>Present · not on site</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#695132' }} />
-                <span>On site · present</span>
+                <span>Present</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#DF3344' }} />
@@ -2234,6 +2228,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
               {weeklySummary.days.map((day) => {
                 const maxH = 160;
                 const unit = maxH / weeklySummary.totalMembers;
+                const presentTotal = day.studioPresent + day.onSiteCount;
                 return (
                   <div key={`${day.label}-${day.dateNum}`} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
                     <div
@@ -2247,16 +2242,13 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                         overflow: 'hidden',
                         background: '#F9FAFB',
                       }}
-                      title={`${day.label} ${day.dateNum}: ${day.studioPresent} Studio, ${day.onSiteCount} On-Site, ${day.absentCount} Absent`}
+                      title={`${day.label} ${day.dateNum}: ${presentTotal} Present, ${day.absentCount} Absent`}
                     >
                       {day.absentCount > 0 && (
                         <div style={{ height: `${Math.round(day.absentCount * unit)}px`, background: '#DF3344' }} />
                       )}
-                      {day.onSiteCount > 0 && (
-                        <div style={{ height: `${Math.round(day.onSiteCount * unit)}px`, background: '#695132' }} />
-                      )}
-                      {day.studioPresent > 0 && (
-                        <div style={{ height: `${Math.round(day.studioPresent * unit)}px`, background: '#248A3D' }} />
+                      {presentTotal > 0 && (
+                        <div style={{ height: `${Math.round(presentTotal * unit)}px`, background: '#248A3D' }} />
                       )}
                     </div>
                     <span style={{ fontSize: '12px', color: '#4A4A4C', fontWeight: 500 }}>
@@ -2268,7 +2260,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             </div>
 
             <p style={{ margin: '14px 0 0', fontSize: '13px', color: '#686869' }}>
-              On-site attendance is part of present. Present + absent = total staff.
+              Present + Absent = Total Staff.
             </p>
           </div>
 
@@ -2280,21 +2272,6 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
               <p style={{ margin: 0, fontSize: '13px', color: '#686869' }}>
                 Key attendance highlights for your team.
               </p>
-            </div>
-
-            <div style={{ background: '#F9F4EF', borderRadius: '12px', padding: '18px', display: 'flex', alignItems: 'center', gap: '16px' }}>
-              <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <MapPin size={22} color="#695132" />
-              </div>
-              <div>
-                <p style={{ margin: '0 0 2px', fontSize: '13px', fontWeight: 600, color: '#695132' }}>Most On Site</p>
-                <p style={{ margin: '0 0 2px', fontSize: '17px', fontWeight: 600, color: '#1D1D1F' }}>
-                  {weeklySummary.topOnSite ? weeklySummary.topOnSite[0] : 'No site visits logged'}
-                </p>
-                <p style={{ margin: 0, fontSize: '13px', color: '#686869' }}>
-                  {weeklySummary.topOnSite ? `${weeklySummary.topOnSite[1]} sessions` : '—'}
-                </p>
-              </div>
             </div>
 
             <div style={{ background: '#F9F4EF', borderRadius: '12px', padding: '18px', display: 'flex', alignItems: 'center', gap: '16px' }}>
@@ -2327,16 +2304,10 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             </div>
             <div className="desktop-modal-body">
               <p style={{ margin: '0 0 8px', fontSize: '14px', color: '#4A4A4C' }}>
-                <strong>Role:</strong> {auditTarget.role}
-              </p>
-              <p style={{ margin: '0 0 8px', fontSize: '14px', color: '#4A4A4C' }}>
-                <strong>Status:</strong> {auditTarget.status}
-              </p>
-              <p style={{ margin: '0 0 8px', fontSize: '14px', color: '#4A4A4C' }}>
-                <strong>Clock In:</strong> {auditTarget.clockInTime || 'Not Clocked In'}
+                <strong>Status:</strong> {auditTarget.status === 'ON_SITE' ? 'PRESENT' : auditTarget.status}
               </p>
               <p style={{ margin: 0, fontSize: '14px', color: '#4A4A4C' }}>
-                <strong>Location:</strong> {auditTarget.location || 'Studio HQ'}
+                <strong>Clock In:</strong> {auditTarget.clockInTime || 'Not Clocked In'}
               </p>
             </div>
             <div className="desktop-modal-footer">

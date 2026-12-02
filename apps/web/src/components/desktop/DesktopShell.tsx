@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { X, Headphones, Mail, Phone, CheckCircle2 } from 'lucide-react';
+import { X, Headphones, Mail, Phone, CheckCircle2, Info, ShieldCheck, Download } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { InAppNotificationItem } from '../layout/Shell';
 import { ProfileSlidebar } from '../layout/ProfileSlidebar';
+import { usePwaInstall } from '../../pwa/usePwaInstall';
 import { DesktopTopNav } from './DesktopTopNav';
 import './desktop.css';
 
@@ -68,6 +69,8 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
   };
 
   const [isSupportOpen, setIsSupportOpen] = useState(false);
+  const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const { canShowInstallButton, triggerInstall } = usePwaInstall();
   const [supportSubject, setSupportSubject] = useState('');
   const [supportMessage, setSupportMessage] = useState('');
   const [supportSubmitted, setSupportSubmitted] = useState(false);
@@ -121,6 +124,8 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
         onClose={closeSlidebar}
         user={user}
         onNavigate={(mod, subTab) => onSelectModule?.(mod, subTab)}
+        onOpenProfile={() => onSelectModule?.('profile')}
+        onOpenAbout={() => setIsAboutOpen(true)}
         onChangePassword={onChangePassword}
         onContactSupport={handleOpenSupport}
         onDeleteAccount={onDeleteAccount}
@@ -234,6 +239,92 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
                   Send Support Request
                 </button>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* About App Dialog */}
+      {isAboutOpen && (
+        <div
+          className="desk-modal-overlay"
+          onClick={() => setIsAboutOpen(false)}
+          data-testid="desktop-about-modal"
+        >
+          <div className="desk-modal-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="desk-modal-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div className="desk-soft-icon-box" style={{ width: '38px', height: '38px' }}>
+                  <Info size={18} />
+                </div>
+                <div>
+                  <h2 className="desk-modal-title">{studioName} Studio Portal</h2>
+                  <div style={{ fontSize: '12px', color: 'var(--desk-text-secondary)' }}>
+                    Architecture &amp; Interior Studio Collaboration Workspace
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="desk-btn-close"
+                onClick={() => setIsAboutOpen(false)}
+                aria-label="Close about dialog"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="desk-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '12px',
+                  padding: '12px 14px',
+                  borderRadius: '12px',
+                  background: '#FAF8F5',
+                  border: '1px solid #EFECE6',
+                }}
+              >
+                <img src="/favicon.svg" alt={studioName} style={{ width: '36px', height: '32px', borderRadius: '8px' }} />
+                <div>
+                  <div style={{ fontSize: '14px', fontWeight: 700, color: '#0C0C0D' }}>
+                    {studioName} Portal • v2.4.0
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#686869' }}>
+                    Unified Desktop, Tablet &amp; Mobile Progressive Web App
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: '#4B5563' }}>
+                <ShieldCheck size={16} color="#BF935A" />
+                <span>End-to-end role-based blueprint vault, approvals &amp; project tracking.</span>
+              </div>
+            </div>
+
+            <div className="desk-modal-footer">
+              {canShowInstallButton && (
+                <button
+                  type="button"
+                  className="desk-btn desk-btn-gold"
+                  onClick={() => {
+                    setIsAboutOpen(false);
+                    triggerInstall();
+                  }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                >
+                  <Download size={14} />
+                  <span>Install App</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="desk-btn desk-btn-secondary"
+                onClick={() => setIsAboutOpen(false)}
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>

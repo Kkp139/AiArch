@@ -7,9 +7,11 @@ import {
   Calendar,
   Check,
   CheckCheck,
+  Download,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { InAppNotificationItem } from '../layout/Shell';
+import { usePwaInstall } from '../../pwa/usePwaInstall';
 import './desktop.css';
 
 export interface DesktopTopNavProps {
@@ -50,6 +52,7 @@ export const DesktopTopNav: React.FC<DesktopTopNavProps> = ({
 }) => {
   const [internalSearch, setInternalSearch] = useState(searchValue);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const { canShowInstallButton, triggerInstall } = usePwaInstall();
 
   const notifRef = useRef<HTMLDivElement>(null);
 
@@ -186,8 +189,34 @@ export const DesktopTopNav: React.FC<DesktopTopNavProps> = ({
         <ChevronDown size={15} color="#686869" />
       </button>
 
-      {/* Right Action Icons: Notifications */}
-      <div className="desktop-topnav-actions" style={{ justifySelf: 'end' }}>
+      {/* Right Action Icons: Install App & Notifications */}
+      <div className="desktop-topnav-actions" style={{ justifySelf: 'end', display: 'flex', alignItems: 'center', gap: '10px' }}>
+        {canShowInstallButton && (
+          <button
+            type="button"
+            onClick={triggerInstall}
+            title="Install A&F Design App"
+            aria-label="Install App"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '7px 13px',
+              borderRadius: '999px',
+              border: '1px solid #E5DFD5',
+              backgroundColor: '#FAF8F5',
+              color: '#352618',
+              fontSize: '12.5px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <Download size={14} color="#BF935A" />
+            <span>Install App</span>
+          </button>
+        )}
+
         {/* Notifications Popover */}
         <div className="desktop-notifications-wrapper" ref={notifRef}>
           <button

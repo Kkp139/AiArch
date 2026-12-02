@@ -9,9 +9,11 @@ import {
   CheckCircle2,
   X,
   Loader2,
+  Download,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { purgePwaSessionCache } from '../../pwa/registerServiceWorker';
+import { usePwaInstall } from '../../pwa/usePwaInstall';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
 
 export interface MobileSettingsViewProps {
@@ -42,6 +44,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
     if (typeof window === 'undefined') return false;
     return window.localStorage.getItem('af_theme') === 'dark';
   });
+  const { canShowInstallButton, triggerInstall } = usePwaInstall();
 
   const [govSettings, setGovSettings] = useState<GovernanceSettings>({
     firmName: 'A&F Design',
@@ -368,6 +371,46 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
               }}
             >
               {saving ? 'Saving...' : 'Save Studio Governance'}
+            </button>
+          </div>
+        )}
+
+        {/* Install App */}
+        {canShowInstallButton && (
+          <div
+            style={{
+              background: '#FFFFFF',
+              borderRadius: '18px',
+              padding: '16px',
+              border: '1px solid rgba(191, 147, 90, 0.25)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <Download size={18} color="#BF935A" />
+              <div>
+                <div style={{ fontSize: '14px', fontWeight: 700, color: '#0C0C0D' }}>Install App</div>
+                <div style={{ fontSize: '12px', color: '#686869' }}>Add A&amp;F Design to your device</div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={triggerInstall}
+              style={{
+                padding: '8px 14px',
+                borderRadius: '10px',
+                border: 'none',
+                background: '#BF935A',
+                color: '#FFFFFF',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              Install App
             </button>
           </div>
         )}
