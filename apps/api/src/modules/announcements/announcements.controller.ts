@@ -1,13 +1,129 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import path from 'path';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { AnnouncementAudience, UserRole } from '@prisma/client';
 import { resolveUserFromRequest } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
-import { getAudiencesForRole } from './announcements.service';
+import {
+  getAudiencesForRole,
+  isValidAnnouncementFileKey,
+  MAX_ANNOUNCEMENT_ATTACHMENTS,
+  MAX_ATTACHMENT_SIZE_BYTES,
+  resolveAllowedAttachmentMime,
+  sanitizeStoredAttachments,
+} from './announcements.service';
 import { notificationQueueService } from '../../lib/queue.service';
+import { storageService } from '../../services/storage.service';
+
+const attachmentItemSchema = z.object({
+  key: z.string().refine(isValidAnnouncementFileKey, {
+    message: 'External URLs are not permitted. Please upload PDF, PNG, JPG, or JPEG files.',
+  }),
+  name: z.string().min(1, 'Attachment filename is required').max(255),
+  mimeType: z.enum(['application/pdf', 'image/png', 'image/jpeg']),
+  sizeBytes: z.number().int().positive('Empty (0 KB) attachments are not permitted').max(
+    MAX_ATTACHMENT_SIZE_BYTES,
+    'Attachment exceeds the 10 MB size limit',
+  ),
+});
+
+const attachmentsArraySchema = z
+  .array(attachmentItemSchema)
+  .max(MAX_ANNOUNCEMENT_ATTACHMENTS, `You can attach at most ${MAX_ANNOUNCEMENT_ATTACHMENTS} files.`);
 
 export async function announcementRoutes(app: FastifyInstance) {
+
+  // 0a. Upload Announcement / Policy Attachment (Admin only, PDF/PNG/JPG/JPEG, max 10 MB, non-empty)
+  app.post(
+    '/api/announcements/upload',
+    { bodyLimit: 15 * 1024 * 1024 },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const user = await resolveUserFromRequest(request);
+      if (!user) {
+        return reply.status(401).send({ error: 'Authentication required.' });
+      }
+      if (user.role !== UserRole.ADMIN) {
+        return reply.status(403).send({ error: 'Access denied: Only studio Admins can upload attachments.' });
+      }
+
+      const uploadSchema = z.object({
+        filename: z.string().min(1, 'Filename is required').max(255),
+        mimeType: z.string().optional(),
+        contentBase64: z.string().min(1, 'File content is required'),
+      });
+
+      const parsed = uploadSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid upload payload.' });
+      }
+
+      const { filename, mimeType, contentBase64 } = parsed.data;
+      const resolvedMime = resolveAllowedAttachmentMime(filename, mimeType);
+      if (!resolvedMime) {
+        return reply.status(400).send({
+          error: 'Unsupported file type. Only PDF, PNG, JPG, and JPEG files are allowed.',
+        });
+      }
+
+      const rawBase64 = contentBase64.includes(',') ? contentBase64.split(',').pop() || '' : contentBase64;
+      const buffer = Buffer.from(rawBase64, 'base64');
+      if (buffer.length <= 0) {
+        return reply.status(400).send({ error: 'Empty (0 KB) files cannot be uploaded.' });
+      }
+      if (buffer.length > MAX_ATTACHMENT_SIZE_BYTES) {
+        return reply.status(400).send({ error: 'File size exceeds the maximum 10 MB limit.' });
+      }
+
+      const safeBaseName = path.basename(filename).replace(/[^a-zA-Z0-9._-]/g, '_');
+      const fileKey = `announcements/${Date.now()}_${safeBaseName}`;
+      const saved = await storageService.saveFile(fileKey, buffer);
+
+      return {
+        success: true,
+        attachment: {
+          key: fileKey,
+          name: path.basename(filename),
+          mimeType: resolvedMime,
+          sizeBytes: saved.sizeBytes,
+        },
+      };
+    },
+  );
+
+  // 0b. Stream / Download Announcement or Policy Attachment (Authenticated users)
+  app.get(
+    '/api/announcements/file',
+    async (
+      request: FastifyRequest<{ Querystring: { key?: string; download?: string; token?: string } }>,
+      reply: FastifyReply,
+    ) => {
+      if (!request.headers.authorization && request.query.token) {
+        request.headers.authorization = `Bearer ${request.query.token}`;
+      }
+      const user = await resolveUserFromRequest(request);
+      if (!user) {
+        return reply.status(401).send({ error: 'Authentication required.' });
+      }
+
+      const key = request.query.key?.trim();
+      if (!key || !isValidAnnouncementFileKey(key)) {
+        return reply.status(400).send({ error: 'Invalid or missing attachment key.' });
+      }
+
+      const fileBuffer = await storageService.readFile(key);
+      if (!fileBuffer) {
+        return reply.status(404).send({ error: 'Attachment file not found in storage.' });
+      }
+
+      const fileName = path.basename(key).replace(/^\d{10,}_/, '');
+      const mimeType = resolveAllowedAttachmentMime(key) || 'application/octet-stream';
+      const disposition = request.query.download === '1' ? 'attachment' : 'inline';
+      reply.header('Content-Type', mimeType);
+      reply.header('Content-Disposition', `${disposition}; filename="${fileName}"`);
+      return reply.send(fileBuffer);
+    },
+  );
 
   // 1. List Announcements for authenticated user based on audience
   app.get('/api/announcements', async (request: FastifyRequest, reply: FastifyReply) => {
@@ -35,7 +151,7 @@ export async function announcementRoutes(app: FastifyInstance) {
       title: a.title,
       body: a.body,
       audience: a.audience,
-      attachments: a.attachments,
+      attachments: sanitizeStoredAttachments(a.attachments),
       isWithdrawn: a.isWithdrawn,
       publisherName: a.publisherName,
       publisherRole: a.publisherRole,
@@ -58,7 +174,7 @@ export async function announcementRoutes(app: FastifyInstance) {
       title: z.string().min(2, 'Title is required (min 2 characters)'),
       body: z.string().optional(),
       audience: z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS']).optional().default('ALL'),
-      attachments: z.array(z.any()).optional().default([]),
+      attachments: attachmentsArraySchema.optional().default([]),
     });
 
     const parsed = schema.safeParse(request.body);
@@ -196,7 +312,7 @@ export async function announcementRoutes(app: FastifyInstance) {
       title: z.string().min(2).optional(),
       body: z.string().nullable().optional(),
       audience: z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS']).optional(),
-      attachments: z.array(z.any()).optional(),
+      attachments: attachmentsArraySchema.optional(),
       isWithdrawn: z.boolean().optional(),
     });
 
@@ -286,7 +402,7 @@ export async function announcementRoutes(app: FastifyInstance) {
       id: p.id,
       title: p.title,
       content: p.content,
-      attachments: p.attachments,
+      attachments: sanitizeStoredAttachments(p.attachments),
       isWithdrawn: p.isWithdrawn,
       publisherName: p.publisherName,
       createdAt: p.createdAt,
@@ -309,7 +425,7 @@ export async function announcementRoutes(app: FastifyInstance) {
     const schema = z.object({
       title: z.string().min(2, 'Policy title is required'),
       content: z.string().optional(),
-      attachments: z.array(z.any()).optional().default([]),
+      attachments: attachmentsArraySchema.optional().default([]),
     });
 
     const parsed = schema.safeParse(request.body);
@@ -427,7 +543,7 @@ export async function announcementRoutes(app: FastifyInstance) {
     const schema = z.object({
       title: z.string().min(2).optional(),
       content: z.string().nullable().optional(),
-      attachments: z.array(z.any()).optional(),
+      attachments: attachmentsArraySchema.optional(),
       isWithdrawn: z.boolean().optional(),
     });
 

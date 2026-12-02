@@ -18,8 +18,20 @@ import {
   ChevronRight,
   ArrowRight,
   X,
+  Upload,
+  Download,
+  Trash2,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
+import {
+  ALLOWED_ATTACHMENT_ACCEPT,
+  formatAttachmentSize,
+  MAX_ANNOUNCEMENT_ATTACHMENTS,
+  normalizeStoredAttachments,
+  openOrDownloadAnnouncementAttachment,
+  StoredAnnouncementAttachment,
+  uploadAnnouncementAttachment,
+} from '../../utils/announcementAttachments';
 
 export interface AnnouncementItem {
   id: string;
@@ -92,20 +104,6 @@ function getAudienceLabel(audience: string): string {
   return AUDIENCE_LABELS[audience] || audience.replace(/_/g, ' ');
 }
 
-function normalizeAttachments(attachments: any): Array<{ label: string; url: string }> {
-  if (!attachments) return [];
-  const list = Array.isArray(attachments) ? attachments : [attachments];
-  return list
-    .map((att: any) =>
-      typeof att === 'string'
-        ? { label: 'Attachment', url: att }
-        : att?.url
-          ? { label: att.label || 'Open Attachment', url: att.url }
-          : null,
-    )
-    .filter(Boolean) as Array<{ label: string; url: string }>;
-}
-
 function formatDisplayDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
@@ -164,14 +162,17 @@ export function AnnouncementsPolicies({
   const [annTitle, setAnnTitle] = useState('');
   const [annBody, setAnnBody] = useState('');
   const [annAudience, setAnnAudience] = useState<AnnouncementAudienceValue>('ALL');
-  const [annAttachmentUrl, setAnnAttachmentUrl] = useState('');
+  const [annAttachments, setAnnAttachments] = useState<StoredAnnouncementAttachment[]>([]);
 
   // Create / Edit Policy Modal
   const [policyModalMode, setPolicyModalMode] = useState<'create' | 'edit' | null>(null);
   const [editingPolicyId, setEditingPolicyId] = useState<string | null>(null);
   const [polTitle, setPolTitle] = useState('');
   const [polContent, setPolContent] = useState('');
-  const [polAttachmentUrl, setPolAttachmentUrl] = useState('');
+  const [polAttachments, setPolAttachments] = useState<StoredAnnouncementAttachment[]>([]);
+
+  const [uploadingAttachments, setUploadingAttachments] = useState(false);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
 
   // Withdraw confirmation modal
   const [withdrawTarget, setWithdrawTarget] = useState<{
@@ -285,7 +286,8 @@ export function AnnouncementsPolicies({
     setAnnTitle('');
     setAnnBody('');
     setAnnAudience('ALL');
-    setAnnAttachmentUrl('');
+    setAnnAttachments([]);
+    setAttachmentError(null);
   };
 
   const openEditAnnouncement = (item: AnnouncementItem) => {
@@ -297,8 +299,44 @@ export function AnnouncementsPolicies({
       ? item.audience
       : 'ALL') as AnnouncementAudienceValue;
     setAnnAudience(validAudience);
-    const firstAttachment = normalizeAttachments(item.attachments)[0];
-    setAnnAttachmentUrl(firstAttachment?.url || '');
+    setAnnAttachments(normalizeStoredAttachments(item.attachments));
+    setAttachmentError(null);
+  };
+
+  const handleUploadFiles = async (
+    fileList: FileList | null,
+    current: StoredAnnouncementAttachment[],
+    setter: React.Dispatch<React.SetStateAction<StoredAnnouncementAttachment[]>>,
+  ) => {
+    if (!fileList || fileList.length === 0) return;
+    setAttachmentError(null);
+    const remainingSlots = MAX_ANNOUNCEMENT_ATTACHMENTS - current.length;
+    if (remainingSlots <= 0) {
+      setAttachmentError(`Maximum ${MAX_ANNOUNCEMENT_ATTACHMENTS} attachments allowed.`);
+      return;
+    }
+
+    const filesToUpload = Array.from(fileList).slice(0, remainingSlots);
+    if (fileList.length > remainingSlots) {
+      setAttachmentError(
+        `Only ${remainingSlots} more file(s) can be added (maximum ${MAX_ANNOUNCEMENT_ATTACHMENTS} attachments).`,
+      );
+    }
+
+    setUploadingAttachments(true);
+    try {
+      const headers = resolveHeaders(authHeaders);
+      const uploaded: StoredAnnouncementAttachment[] = [];
+      for (const file of filesToUpload) {
+        const att = await uploadAnnouncementAttachment(file, headers);
+        uploaded.push(att);
+      }
+      setter((prev) => [...prev, ...uploaded].slice(0, MAX_ANNOUNCEMENT_ATTACHMENTS));
+    } catch (err: any) {
+      setAttachmentError(err?.message || 'Unable to upload attachment.');
+    } finally {
+      setUploadingAttachments(false);
+    }
   };
 
   const handleSaveAnnouncement = async (e: React.FormEvent) => {
@@ -307,9 +345,6 @@ export function AnnouncementsPolicies({
     setSubmitting(true);
     setBanner(null);
     try {
-      const attachments = annAttachmentUrl.trim()
-        ? [{ label: 'Reference Attachment', url: annAttachmentUrl.trim() }]
-        : [];
       const isEdit = announcementModalMode === 'edit' && editingAnnouncementId;
       const url = isEdit ? `/api/announcements/${editingAnnouncementId}` : '/api/announcements';
       const method = isEdit ? 'PATCH' : 'POST';
@@ -321,7 +356,7 @@ export function AnnouncementsPolicies({
           title: annTitle.trim(),
           body: annBody.trim() || (isEdit ? null : undefined),
           audience: annAudience,
-          attachments,
+          attachments: annAttachments,
         }),
       });
       if (!res.ok) {
@@ -346,7 +381,8 @@ export function AnnouncementsPolicies({
     setEditingPolicyId(null);
     setPolTitle('');
     setPolContent('');
-    setPolAttachmentUrl('');
+    setPolAttachments([]);
+    setAttachmentError(null);
   };
 
   const openEditPolicy = (item: StudioPolicyItem) => {
@@ -354,8 +390,8 @@ export function AnnouncementsPolicies({
     setEditingPolicyId(item.id);
     setPolTitle(item.title);
     setPolContent(item.content || '');
-    const firstAttachment = normalizeAttachments(item.attachments)[0];
-    setPolAttachmentUrl(firstAttachment?.url || '');
+    setPolAttachments(normalizeStoredAttachments(item.attachments));
+    setAttachmentError(null);
   };
 
   const handleSavePolicy = async (e: React.FormEvent) => {
@@ -364,9 +400,6 @@ export function AnnouncementsPolicies({
     setSubmitting(true);
     setBanner(null);
     try {
-      const attachments = polAttachmentUrl.trim()
-        ? [{ label: 'Policy Document', url: polAttachmentUrl.trim() }]
-        : [];
       const isEdit = policyModalMode === 'edit' && editingPolicyId;
       const url = isEdit ? `/api/policies/${editingPolicyId}` : '/api/policies';
       const method = isEdit ? 'PATCH' : 'POST';
@@ -377,7 +410,7 @@ export function AnnouncementsPolicies({
         body: JSON.stringify({
           title: polTitle.trim(),
           content: polContent.trim() || (isEdit ? null : undefined),
-          attachments,
+          attachments: polAttachments,
         }),
       });
       if (!res.ok) {
@@ -427,6 +460,28 @@ export function AnnouncementsPolicies({
     }
   };
 
+  const handleDeleteAnnouncement = async (item: AnnouncementItem) => {
+    if (!window.confirm(`Delete announcement "${item.title}" permanently?`)) return;
+    setSubmitting(true);
+    setBanner(null);
+    try {
+      const res = await fetch(`/api/announcements/${item.id}`, {
+        method: 'DELETE',
+        headers: resolveHeaders(authHeaders),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to delete announcement');
+      }
+      setBanner({ type: 'success', text: 'Announcement deleted.' });
+      await fetchAll();
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Unable to delete announcement.' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleAcknowledgePolicy = async (policy: StudioPolicyItem) => {
     setSubmitting(true);
     setBanner(null);
@@ -455,27 +510,169 @@ export function AnnouncementsPolicies({
     }
   };
 
+  const handleOpenOrDownloadAttachment = async (
+    att: StoredAnnouncementAttachment,
+    download = false,
+  ) => {
+    try {
+      await openOrDownloadAnnouncementAttachment(att, resolveHeaders(authHeaders), download);
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Unable to load attachment.' });
+    }
+  };
+
   const renderAttachments = (attachments: any) => {
-    const normalized = normalizeAttachments(attachments);
+    const normalized = normalizeStoredAttachments(attachments);
     if (normalized.length === 0) return null;
     return (
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
-        {normalized.map((att, idx) => (
-          <a
-            key={`${att.url}-${idx}`}
-            href={att.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="desk-btn desk-btn-sm desk-btn-secondary"
-            style={{ textDecoration: 'none' }}
+        {normalized.map((att) => (
+          <div
+            key={att.key}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              background: '#F8F6F2',
+              border: '1px solid var(--desk-border)',
+              borderRadius: 8,
+              padding: '4px 8px',
+            }}
           >
-            <ExternalLink size={13} />
-            <span>{att.label}</span>
-          </a>
+            <button
+              type="button"
+              className="desk-btn desk-btn-sm desk-btn-secondary"
+              style={{ border: 'none', background: 'transparent', padding: '2px 4px' }}
+              onClick={() => void handleOpenOrDownloadAttachment(att, false)}
+              title={`Open ${att.name}`}
+            >
+              <Paperclip size={13} />
+              <span>{att.name}</span>
+              {att.sizeBytes > 0 && (
+                <span style={{ color: 'var(--desk-text-muted)', fontSize: 11 }}>
+                  ({formatAttachmentSize(att.sizeBytes)})
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              className="desk-btn desk-btn-sm desk-btn-secondary"
+              style={{ border: 'none', background: 'transparent', padding: '2px 4px' }}
+              onClick={() => void handleOpenOrDownloadAttachment(att, true)}
+              title={`Download ${att.name}`}
+            >
+              <Download size={13} />
+            </button>
+          </div>
         ))}
       </div>
     );
   };
+
+  const renderAttachmentUploader = (
+    list: StoredAnnouncementAttachment[],
+    setter: React.Dispatch<React.SetStateAction<StoredAnnouncementAttachment[]>>,
+    inputId: string,
+  ) => (
+    <div className="desk-form-group">
+      <label>
+        Attachments (Optional — Max {MAX_ANNOUNCEMENT_ATTACHMENTS} files, PDF/PNG/JPG/JPEG, up to 10 MB each)
+      </label>
+      <label
+        htmlFor={inputId}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 8,
+          padding: '12px 14px',
+          border: '1.5px dashed var(--desk-border-strong, #D4CEC3)',
+          borderRadius: 10,
+          background: '#FAF8F5',
+          cursor:
+            uploadingAttachments || list.length >= MAX_ANNOUNCEMENT_ATTACHMENTS
+              ? 'not-allowed'
+              : 'pointer',
+          opacity: list.length >= MAX_ANNOUNCEMENT_ATTACHMENTS ? 0.6 : 1,
+          fontSize: 13,
+          fontWeight: 600,
+          color: 'var(--desk-text-primary)',
+        }}
+      >
+        <Upload size={15} />
+        <span>
+          {uploadingAttachments
+            ? 'Uploading...'
+            : list.length >= MAX_ANNOUNCEMENT_ATTACHMENTS
+              ? `Maximum ${MAX_ANNOUNCEMENT_ATTACHMENTS} files attached`
+              : `Click to upload files (${list.length}/${MAX_ANNOUNCEMENT_ATTACHMENTS})`}
+        </span>
+      </label>
+      <input
+        id={inputId}
+        type="file"
+        accept={ALLOWED_ATTACHMENT_ACCEPT}
+        multiple
+        disabled={uploadingAttachments || list.length >= MAX_ANNOUNCEMENT_ATTACHMENTS}
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          void handleUploadFiles(e.target.files, list, setter);
+          e.target.value = '';
+        }}
+      />
+      {attachmentError && (
+        <div style={{ color: '#B42318', fontSize: 12, marginTop: 6 }}>{attachmentError}</div>
+      )}
+      {list.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+          {list.map((att) => (
+            <div
+              key={att.key}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                padding: '6px 10px',
+                background: '#F8F6F2',
+                border: '1px solid var(--desk-border)',
+                borderRadius: 8,
+                fontSize: 12.5,
+              }}
+            >
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  minWidth: 0,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <Paperclip size={13} />
+                <span>{att.name}</span>
+                {att.sizeBytes > 0 && (
+                  <span style={{ color: 'var(--desk-text-muted)' }}>
+                    ({formatAttachmentSize(att.sizeBytes)})
+                  </span>
+                )}
+              </span>
+              <button
+                type="button"
+                className="desk-btn-close"
+                aria-label={`Remove ${att.name}`}
+                onClick={() => setter((prev) => prev.filter((item) => item.key !== att.key))}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div>
@@ -717,7 +914,7 @@ export function AnnouncementsPolicies({
           ) : (
             <div className="desk-list-stack">
               {filteredAnnouncements.map((item) => {
-                const attachments = normalizeAttachments(item.attachments);
+                const attachments = normalizeStoredAttachments(item.attachments);
                 return (
                   <div
                     key={item.id}
@@ -843,6 +1040,17 @@ export function AnnouncementsPolicies({
                               </button>
                             </>
                           )}
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              className="desk-btn desk-btn-sm desk-btn-danger-outline"
+                              onClick={() => void handleDeleteAnnouncement(item)}
+                              title="Delete announcement"
+                            >
+                              <Trash2 size={13} />
+                              <span>Delete</span>
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -895,7 +1103,7 @@ export function AnnouncementsPolicies({
                   </thead>
                   <tbody>
                     {paginatedPolicies.map((pol) => {
-                      const attachments = normalizeAttachments(pol.attachments);
+                      const attachments = normalizeStoredAttachments(pol.attachments);
                       return (
                         <tr key={pol.id} style={{ opacity: pol.isWithdrawn ? 0.65 : 1 }}>
                           <td>
@@ -952,10 +1160,15 @@ export function AnnouncementsPolicies({
                           </td>
                           <td>
                             {attachments.length > 0 ? (
-                              <a
-                                href={attachments[0].url}
-                                target="_blank"
-                                rel="noopener noreferrer"
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (attachments.length === 1) {
+                                    void handleOpenOrDownloadAttachment(attachments[0], false);
+                                  } else {
+                                    setViewingPolicy(pol);
+                                  }
+                                }}
                                 style={{
                                   display: 'inline-flex',
                                   alignItems: 'center',
@@ -963,7 +1176,10 @@ export function AnnouncementsPolicies({
                                   fontSize: 13.5,
                                   fontWeight: 500,
                                   color: 'var(--desk-gold-dark)',
-                                  textDecoration: 'none',
+                                  background: 'transparent',
+                                  border: 'none',
+                                  padding: 0,
+                                  cursor: 'pointer',
                                 }}
                               >
                                 <Paperclip size={14} />
@@ -971,7 +1187,7 @@ export function AnnouncementsPolicies({
                                   {attachments.length}{' '}
                                   {attachments.length === 1 ? 'File' : 'Files'}
                                 </span>
-                              </a>
+                              </button>
                             ) : (
                               <span style={{ fontSize: 13, color: 'var(--desk-text-muted)' }}>
                                 None
@@ -1277,16 +1493,11 @@ export function AnnouncementsPolicies({
                     onChange={(e) => setAnnBody(e.target.value)}
                   />
                 </div>
-                <div className="desk-form-group">
-                  <label>Attachment Link (Optional)</label>
-                  <input
-                    type="url"
-                    className="desk-form-input"
-                    placeholder="https://..."
-                    value={annAttachmentUrl}
-                    onChange={(e) => setAnnAttachmentUrl(e.target.value)}
-                  />
-                </div>
+                {renderAttachmentUploader(
+                  annAttachments,
+                  setAnnAttachments,
+                  'desk-ann-attachment-upload',
+                )}
               </div>
               <div className="desk-modal-footer">
                 <button
@@ -1296,7 +1507,11 @@ export function AnnouncementsPolicies({
                 >
                   Cancel
                 </button>
-                <button type="submit" className="desk-btn desk-btn-primary" disabled={submitting}>
+                <button
+                  type="submit"
+                  className="desk-btn desk-btn-primary"
+                  disabled={submitting || uploadingAttachments}
+                >
                   {submitting
                     ? 'Saving...'
                     : announcementModalMode === 'edit'
@@ -1349,16 +1564,11 @@ export function AnnouncementsPolicies({
                     required
                   />
                 </div>
-                <div className="desk-form-group">
-                  <label>Policy Document URL (Optional)</label>
-                  <input
-                    type="url"
-                    className="desk-form-input"
-                    placeholder="https://..."
-                    value={polAttachmentUrl}
-                    onChange={(e) => setPolAttachmentUrl(e.target.value)}
-                  />
-                </div>
+                {renderAttachmentUploader(
+                  polAttachments,
+                  setPolAttachments,
+                  'desk-pol-attachment-upload',
+                )}
               </div>
               <div className="desk-modal-footer">
                 <button
@@ -1368,7 +1578,11 @@ export function AnnouncementsPolicies({
                 >
                   Cancel
                 </button>
-                <button type="submit" className="desk-btn desk-btn-primary" disabled={submitting}>
+                <button
+                  type="submit"
+                  className="desk-btn desk-btn-primary"
+                  disabled={submitting || uploadingAttachments}
+                >
                   {submitting
                     ? 'Saving...'
                     : policyModalMode === 'edit'

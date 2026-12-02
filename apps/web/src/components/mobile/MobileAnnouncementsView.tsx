@@ -11,10 +11,22 @@ import {
   Loader2,
   Ban,
   Pencil,
+  Paperclip,
+  Upload,
+  Download,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { AnnouncementItem, StudioPolicyItem } from '../../pages/Announcements/AnnouncementsPolicies';
 import { AuthHeadersInput, formatShortDate, resolveAuthHeaders } from './mobileAuth';
+import {
+  ALLOWED_ATTACHMENT_ACCEPT,
+  formatAttachmentSize,
+  MAX_ANNOUNCEMENT_ATTACHMENTS,
+  normalizeStoredAttachments,
+  openOrDownloadAnnouncementAttachment,
+  StoredAnnouncementAttachment,
+  uploadAnnouncementAttachment,
+} from '../../utils/announcementAttachments';
 
 export interface MobileAnnouncementsViewProps {
   userRole: UserRole;
@@ -71,7 +83,9 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
   const [editingId, setEditingId] = useState<string | null>(null);
   const [titleInput, setTitleInput] = useState('');
   const [bodyInput, setBodyInput] = useState('');
-  const [attachmentUrlInput, setAttachmentUrlInput] = useState('');
+  const [attachmentsInput, setAttachmentsInput] = useState<StoredAnnouncementAttachment[]>([]);
+  const [uploadingAttachments, setUploadingAttachments] = useState(false);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [audienceInput, setAudienceInput] = useState<
     'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS'
   >('ALL');
@@ -126,20 +140,17 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
       const isAnnouncement = activeTab === 'announcements';
       const baseEndpoint = isAnnouncement ? '/api/announcements' : '/api/policies';
       const endpoint = editingId ? `${baseEndpoint}/${encodeURIComponent(editingId)}` : baseEndpoint;
-      const attachmentsPayload = attachmentUrlInput.trim()
-        ? [{ url: attachmentUrlInput.trim(), name: 'Attachment' }]
-        : undefined;
       const payload = isAnnouncement
         ? {
             title: titleInput.trim(),
             body: bodyInput.trim(),
             audience: audienceInput,
-            ...(attachmentsPayload ? { attachments: attachmentsPayload } : {}),
+            attachments: attachmentsInput,
           }
         : {
             title: titleInput.trim(),
             content: bodyInput.trim(),
-            ...(attachmentsPayload ? { attachments: attachmentsPayload } : {}),
+            attachments: attachmentsInput,
           };
 
       const res = await fetch(endpoint, {
@@ -154,7 +165,8 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
         setEditingId(null);
         setTitleInput('');
         setBodyInput('');
-        setAttachmentUrlInput('');
+        setAttachmentsInput([]);
+        setAttachmentError(null);
         setBanner({
           type: 'success',
           message: editingId
@@ -262,7 +274,123 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
     }
   };
 
+  const handleUploadFiles = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    setAttachmentError(null);
+    const remainingSlots = MAX_ANNOUNCEMENT_ATTACHMENTS - attachmentsInput.length;
+    if (remainingSlots <= 0) {
+      setAttachmentError(`Maximum ${MAX_ANNOUNCEMENT_ATTACHMENTS} attachments allowed.`);
+      return;
+    }
+
+    const filesToUpload = Array.from(fileList).slice(0, remainingSlots);
+    if (fileList.length > remainingSlots) {
+      setAttachmentError(
+        `Only ${remainingSlots} more file(s) can be added (maximum ${MAX_ANNOUNCEMENT_ATTACHMENTS} attachments).`,
+      );
+    }
+
+    setUploadingAttachments(true);
+    try {
+      const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
+      const uploaded: StoredAnnouncementAttachment[] = [];
+      for (const file of filesToUpload) {
+        const att = await uploadAnnouncementAttachment(file, headers);
+        uploaded.push(att);
+      }
+      setAttachmentsInput((prev) => [...prev, ...uploaded].slice(0, MAX_ANNOUNCEMENT_ATTACHMENTS));
+    } catch (err: any) {
+      setAttachmentError(err?.message || 'Unable to upload attachment.');
+    } finally {
+      setUploadingAttachments(false);
+    }
+  };
+
+  const handleOpenOrDownloadAttachment = async (
+    att: StoredAnnouncementAttachment,
+    download = false,
+  ) => {
+    try {
+      const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
+      await openOrDownloadAnnouncementAttachment(att, headers, download);
+    } catch (err: any) {
+      setBanner({ type: 'error', message: err?.message || 'Unable to load attachment.' });
+    }
+  };
+
+  const renderMobileAttachments = (raw: unknown) => {
+    const list = normalizeStoredAttachments(raw);
+    if (list.length === 0) return null;
+    return (
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
+        {list.map((att) => (
+          <div
+            key={att.key}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              background: '#F4EFEA',
+              borderRadius: '8px',
+              padding: '4px 8px',
+              fontSize: '11px',
+              color: '#352618',
+              maxWidth: '100%',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => void handleOpenOrDownloadAttachment(att, false)}
+              style={{
+                border: 'none',
+                background: 'transparent',
+                color: '#352618',
+                fontSize: '11px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                padding: 0,
+              }}
+            >
+              <Paperclip size={11} />
+              <span style={{ maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {att.name}
+              </span>
+              {att.sizeBytes > 0 && (
+                <span style={{ color: '#686869', fontWeight: 500 }}>
+                  ({formatAttachmentSize(att.sizeBytes)})
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleOpenOrDownloadAttachment(att, true)}
+              aria-label={`Download ${att.name}`}
+              style={{
+                border: 'none',
+                background: 'transparent',
+                color: '#352618',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                padding: '2px',
+              }}
+            >
+              <Download size={12} />
+            </button>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  const visiblePolicies =
+    userRole === 'ADMIN' ? policies : policies.filter((p) => !p.isWithdrawn);
+
   const filteredAnnouncements = announcements.filter((ann) => {
+    if (userRole !== 'ADMIN' && ann.isWithdrawn) return false;
     if (audienceFilter !== 'ALL_AUDIENCES' && ann.audience !== audienceFilter) return false;
     return true;
   });
@@ -309,7 +437,8 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                 setEditingId(null);
                 setTitleInput('');
                 setBodyInput('');
-                setAttachmentUrlInput('');
+                setAttachmentsInput([]);
+                setAttachmentError(null);
                 setShowCreateModal(true);
               }}
               style={{
@@ -458,6 +587,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                       {ann.body}
                     </p>
                   )}
+                  {renderMobileAttachments((ann as any).attachments)}
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '11px', color: '#686869' }}>
                     <span>
@@ -472,8 +602,8 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                             setTitleInput(ann.title || '');
                             setBodyInput(ann.body || '');
                             setAudienceInput((ann.audience as any) || 'ALL');
-                            const firstAtt = Array.isArray((ann as any).attachments) ? (ann as any).attachments[0] : undefined;
-                            setAttachmentUrlInput(typeof firstAtt === 'string' ? firstAtt : firstAtt?.url || '');
+                            setAttachmentsInput(normalizeStoredAttachments((ann as any).attachments));
+                            setAttachmentError(null);
                             setShowCreateModal(true);
                           }}
                           style={{
@@ -536,7 +666,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
               ))
             )}
           </>
-        ) : policies.length === 0 ? (
+        ) : visiblePolicies.length === 0 ? (
           <div
             style={{
               background: '#FFFFFF',
@@ -554,7 +684,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
             </p>
           </div>
         ) : (
-          policies.map((pol) => (
+          visiblePolicies.map((pol) => (
             <div
               key={pol.id}
               style={{
@@ -612,6 +742,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                   {pol.content}
                 </p>
               )}
+              {renderMobileAttachments((pol as any).attachments)}
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                 <span style={{ fontSize: '11px', color: '#686869' }}>
@@ -645,8 +776,8 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                         setEditingId(pol.id);
                         setTitleInput(pol.title || '');
                         setBodyInput((pol as any).content || (pol as any).body || '');
-                        const firstAtt = Array.isArray((pol as any).attachments) ? (pol as any).attachments[0] : undefined;
-                        setAttachmentUrlInput(typeof firstAtt === 'string' ? firstAtt : firstAtt?.url || '');
+                        setAttachmentsInput(normalizeStoredAttachments((pol as any).attachments));
+                        setAttachmentError(null);
                         setShowCreateModal(true);
                       }}
                       style={{
@@ -810,27 +941,117 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Attachment URL / Key (Optional)
+                Attachments (Optional — Max {MAX_ANNOUNCEMENT_ATTACHMENTS}, PDF/PNG/JPG/JPEG, 10 MB max)
+              </label>
+              <label
+                htmlFor="mobile-ann-pol-upload"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  padding: '12px',
+                  borderRadius: '10px',
+                  border: '1.5px dashed #D4CEC3',
+                  background: '#FAF8F5',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  color: '#352618',
+                  cursor:
+                    uploadingAttachments || attachmentsInput.length >= MAX_ANNOUNCEMENT_ATTACHMENTS
+                      ? 'not-allowed'
+                      : 'pointer',
+                  opacity: attachmentsInput.length >= MAX_ANNOUNCEMENT_ATTACHMENTS ? 0.6 : 1,
+                }}
+              >
+                <Upload size={15} />
+                <span>
+                  {uploadingAttachments
+                    ? 'Uploading...'
+                    : attachmentsInput.length >= MAX_ANNOUNCEMENT_ATTACHMENTS
+                      ? `Maximum ${MAX_ANNOUNCEMENT_ATTACHMENTS} files attached`
+                      : `Upload files (${attachmentsInput.length}/${MAX_ANNOUNCEMENT_ATTACHMENTS})`}
+                </span>
               </label>
               <input
-                type="text"
-                placeholder="https://... or vault file key"
-                value={attachmentUrlInput}
-                onChange={(e) => setAttachmentUrlInput(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '10px 12px',
-                  borderRadius: '10px',
-                  border: '1px solid #E5E7EB',
-                  fontSize: '13px',
-                  boxSizing: 'border-box',
+                id="mobile-ann-pol-upload"
+                type="file"
+                accept={ALLOWED_ATTACHMENT_ACCEPT}
+                multiple
+                disabled={uploadingAttachments || attachmentsInput.length >= MAX_ANNOUNCEMENT_ATTACHMENTS}
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  void handleUploadFiles(e.target.files);
+                  e.target.value = '';
                 }}
               />
+              {attachmentError && (
+                <div style={{ color: '#B42318', fontSize: '12px', marginTop: '6px' }}>
+                  {attachmentError}
+                </div>
+              )}
+              {attachmentsInput.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '8px' }}>
+                  {attachmentsInput.map((att) => (
+                    <div
+                      key={att.key}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        padding: '6px 10px',
+                        borderRadius: '8px',
+                        background: '#F4EFEA',
+                        fontSize: '12px',
+                        color: '#352618',
+                      }}
+                    >
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          minWidth: 0,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        <Paperclip size={12} />
+                        <span>{att.name}</span>
+                        {att.sizeBytes > 0 && (
+                          <span style={{ color: '#686869' }}>
+                            ({formatAttachmentSize(att.sizeBytes)})
+                          </span>
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${att.name}`}
+                        onClick={() =>
+                          setAttachmentsInput((prev) => prev.filter((item) => item.key !== att.key))
+                        }
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          color: '#B42318',
+                          cursor: 'pointer',
+                          padding: '2px',
+                          display: 'inline-flex',
+                        }}
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || uploadingAttachments}
               style={{
                 background: '#352618',
                 color: '#FFFFFF',

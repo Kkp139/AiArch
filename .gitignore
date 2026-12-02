@@ -27,3 +27,9 @@ scratch/
 
 .vercel
 .env*
+
+# Temporary Playwright CLI / report artifacts & local test storage
+.playwright-cli/
+playwright-report/
+test-results/
+storage/

@@ -160,5 +160,120 @@ describe('Announcements & Studio Policies System (Master Spec Section 9)', () =>
       expect(notificationQueueService.getEnqueuedPushJobs()).toHaveLength(2);
     });
   });
+
+  describe('Announcement & Policy Attachment Upload & Validation', () => {
+    it('validates allowed extensions, rejects external URLs, and sanitizes legacy attachments', async () => {
+      const {
+        resolveAllowedAttachmentMime,
+        isValidAnnouncementFileKey,
+        sanitizeStoredAttachments,
+        MAX_ANNOUNCEMENT_ATTACHMENTS,
+      } = await import('../src/modules/announcements/announcements.service');
+
+      expect(resolveAllowedAttachmentMime('policy.pdf')).toBe('application/pdf');
+      expect(resolveAllowedAttachmentMime('photo.PNG')).toBe('image/png');
+      expect(resolveAllowedAttachmentMime('scan.jpg')).toBe('image/jpeg');
+      expect(resolveAllowedAttachmentMime('scan.jpeg')).toBe('image/jpeg');
+      expect(resolveAllowedAttachmentMime('malware.exe')).toBeNull();
+      expect(resolveAllowedAttachmentMime('notes.docx')).toBeNull();
+
+      expect(isValidAnnouncementFileKey('announcements/170000_handbook.pdf')).toBe(true);
+      expect(isValidAnnouncementFileKey('https://example.com/policy.pdf')).toBe(false);
+      expect(isValidAnnouncementFileKey('announcements/../secret.pdf')).toBe(false);
+      expect(isValidAnnouncementFileKey('data:application/pdf;base64,abc')).toBe(false);
+
+      const sanitized = sanitizeStoredAttachments([
+        { url: 'https://legacy.example.com/old.pdf', label: 'Old Link' },
+        'https://legacy.example.com/string.pdf',
+        { key: 'announcements/170000_valid.pdf', name: 'Valid.pdf', mimeType: 'application/pdf', sizeBytes: 1024 },
+      ]);
+      expect(sanitized).toHaveLength(1);
+      expect(sanitized[0].key).toBe('announcements/170000_valid.pdf');
+      expect(MAX_ANNOUNCEMENT_ATTACHMENTS).toBe(5);
+    });
+
+    it('HTTP 403/400/200: enforces role, file type, 0 KB rejection, upload & retrieval', async () => {
+      const { buildApp } = await import('../src/server');
+      const app = await buildApp();
+
+      // Non-admin cannot upload
+      const forbiddenRes = await app.inject({
+        method: 'POST',
+        url: '/api/announcements/upload',
+        headers: { authorization: 'Bearer mock-staff-token' },
+        payload: {
+          filename: 'notice.pdf',
+          contentBase64: Buffer.from('%PDF-1.4 test').toString('base64'),
+        },
+      });
+      expect(forbiddenRes.statusCode).toBe(403);
+
+      // Unsupported extension rejected
+      const badExtRes = await app.inject({
+        method: 'POST',
+        url: '/api/announcements/upload',
+        headers: { authorization: 'Bearer mock-admin-token' },
+        payload: {
+          filename: 'script.sh',
+          contentBase64: Buffer.from('echo hi').toString('base64'),
+        },
+      });
+      expect(badExtRes.statusCode).toBe(400);
+
+      // Empty 0 KB file rejected
+      const emptyRes = await app.inject({
+        method: 'POST',
+        url: '/api/announcements/upload',
+        headers: { authorization: 'Bearer mock-admin-token' },
+        payload: {
+          filename: 'empty.pdf',
+          contentBase64: 'data:application/pdf;base64,',
+        },
+      });
+      expect(emptyRes.statusCode).toBe(400);
+
+      // Valid PDF upload succeeds
+      const pdfBytes = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n');
+      const okRes = await app.inject({
+        method: 'POST',
+        url: '/api/announcements/upload',
+        headers: { authorization: 'Bearer mock-admin-token' },
+        payload: {
+          filename: 'Studio Handbook.pdf',
+          mimeType: 'application/pdf',
+          contentBase64: pdfBytes.toString('base64'),
+        },
+      });
+      expect(okRes.statusCode).toBe(200);
+      const uploaded = JSON.parse(okRes.body).attachment;
+      expect(uploaded.key).toMatch(/^announcements\/\d+_Studio_Handbook\.pdf$/);
+      expect(uploaded.mimeType).toBe('application/pdf');
+      expect(uploaded.sizeBytes).toBe(pdfBytes.length);
+
+      // Authenticated user can retrieve the uploaded file
+      const fileRes = await app.inject({
+        method: 'GET',
+        url: `/api/announcements/file?key=${encodeURIComponent(uploaded.key)}`,
+        headers: { authorization: 'Bearer mock-staff-token' },
+      });
+      expect(fileRes.statusCode).toBe(200);
+      expect(fileRes.headers['content-type']).toContain('application/pdf');
+
+      // External URLs rejected on POST /api/policies & POST /api/announcements
+      const extUrlPolicyRes = await app.inject({
+        method: 'POST',
+        url: '/api/policies',
+        headers: { authorization: 'Bearer mock-admin-token' },
+        payload: {
+          title: 'External URL Policy',
+          content: 'Should be rejected',
+          attachments: [{ url: 'https://example.com/file.pdf', label: 'Bad' }],
+        },
+      });
+      expect(extUrlPolicyRes.statusCode).toBe(400);
+
+      await app.close();
+    });
+  });
 });
 
