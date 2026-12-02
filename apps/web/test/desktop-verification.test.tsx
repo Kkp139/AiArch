@@ -33,22 +33,21 @@ describe('Task 7: Desktop Master-Detail Drawing Verification', () => {
     ).toBeGreaterThan(0);
   });
 
-  it('ADMIN can approve drawing inside Drawing Review modal and apply official studio seal', () => {
+  it('ADMIN can approve drawing inside Drawing Review modal', () => {
     const onApprove = vi.fn();
     render(<DesktopVerificationView userRole="ADMIN" onApprove={onApprove} />);
 
     // Open Drawing Review modal for ver-101
     fireEvent.click(screen.getByTestId('row-review-btn-ver-101'));
     expect(screen.getByTestId('drawing-review-modal')).toBeInTheDocument();
-    expect(screen.queryByTestId('official-studio-seal')).not.toBeInTheDocument();
 
     // Click Approve button inside modal
     const approveBtn = screen.getByTestId('approve-seal-btn');
     fireEvent.click(approveBtn);
 
     expect(onApprove).toHaveBeenCalledWith('ver-101');
-    expect(screen.getByTestId('official-studio-seal')).toBeInTheDocument();
-    expect(screen.getByText('APPROVED FOR CONSTRUCTION')).toBeInTheDocument();
+    const modal = screen.getByTestId('drawing-review-modal');
+    expect(modal).toHaveTextContent('Approved');
   });
 
   it('ADMIN can request revision via Drawing Review modal and centered Send for Revision modal', () => {

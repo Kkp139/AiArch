@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { UserRole } from '../../context/AuthContext';
 import { ZoomIn, ZoomOut, RotateCcw, Download, ShieldAlert } from 'lucide-react';
+import { downloadAuthenticatedFile } from '../../utils/fileDownload';
 
 export interface DwgViewerProps {
   documentId: string;
@@ -121,9 +122,9 @@ export function DwgViewer({
 
           {/* Download button is strictly stripped for CLIENT_VIEWER */}
           {!isViewOnly && (
-            <a
-              href={previewUrl}
-              download={`${documentTitle}.pdf`}
+            <button
+              type="button"
+              onClick={() => void downloadAuthenticatedFile(previewUrl, undefined, `${documentTitle}.pdf`)}
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -131,15 +132,17 @@ export function DwgViewer({
                 padding: '6px 12px',
                 backgroundColor: 'var(--accent-gold)',
                 color: '#0d0f12',
+                border: 'none',
                 borderRadius: 'var(--radius-sm)',
                 fontSize: '12px',
                 fontWeight: 600,
                 marginLeft: '8px',
+                cursor: 'pointer',
               }}
             >
               <Download size={14} />
               Download
-            </a>
+            </button>
           )}
         </div>
       </div>

@@ -6,6 +6,12 @@ import {
   buildRoutedDrawingFilename,
   DRAWING_FOLDER_CATALOG,
 } from '../../utils/drawingNaming';
+import {
+  downloadAuthenticatedFile,
+  openAuthenticatedFile,
+} from '../../utils/fileDownload';
+import { AuthenticatedFilePreview } from '../common/AuthenticatedFilePreview';
+import { StarRating } from '../common/StarRating';
 import { DrawingCategoryPicker } from '../verification/DrawingCategoryPicker';
 import {
   ShieldAlert,
@@ -51,7 +57,7 @@ export interface DesktopVerificationViewProps {
   items?: VerificationItem[];
   getAuthHeaders?: () => Record<string, string>;
   onRefresh?: () => Promise<void> | void;
-  onApprove?: (id: string, notes?: string) => Promise<void> | void;
+  onApprove?: (id: string, notes?: string, starRating?: number | null) => Promise<void> | void;
   onRequestRevision?: (id: string, notes: string) => Promise<void> | void;
   onSubmitDrawing?: (drawing: any) => void;
   onSubmitVerification?: (payload: VerificationSubmitPayload) => Promise<void> | void;
@@ -256,6 +262,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
   const [revisionFeedback, setRevisionFeedback] = useState('');
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
   const [resubmittingItem, setResubmittingItem] = useState<VerificationItem | null>(null);
+  const [approveRating, setApproveRating] = useState<number | null>(null);
 
   // Submit Drawing Form (Staff)
   const defaultProject = useMemo(
@@ -343,6 +350,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
 
   const openReviewModal = (item: VerificationItem) => {
     handleSelectDrawing(item);
+    setApproveRating(item.starRating ?? null);
     setIsReviewModalOpen(true);
   };
 
@@ -389,6 +397,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
     const updatedItem: VerificationItem = {
       ...selectedItem,
       status: 'APPROVED',
+      starRating: approveRating,
       adminNotes: 'Officially certified with Studio Architectural Seal.',
     };
 
@@ -397,7 +406,9 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
 
     try {
       if (onApprove) {
-        const maybePromise = (onApprove as (id: string) => unknown)(selectedItem.id);
+        const maybePromise = approveRating
+          ? onApprove(selectedItem.id, updatedItem.adminNotes, approveRating)
+          : (onApprove as (id: string) => unknown)(selectedItem.id);
         if (maybePromise && typeof (maybePromise as Promise<unknown>).then === 'function') {
           setActionBusy(true);
           await maybePromise;
@@ -407,7 +418,10 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
         const res = await fetch(`/api/verification/${selectedItem.id}/approve`, {
           method: 'POST',
           headers: getAuthHeaders(),
-          body: JSON.stringify({ notes: updatedItem.adminNotes }),
+          body: JSON.stringify({
+            notes: updatedItem.adminNotes,
+            ...(approveRating ? { starRating: approveRating } : {}),
+          }),
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
@@ -1137,7 +1151,14 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
                       <td style={{ padding: '14px 16px', color: '#686869', whiteSpace: 'nowrap' }}>
                         {formatShortDate(item.submittedAt)}
                       </td>
-                      <td style={{ padding: '14px 16px' }}>{getStatusBadge(item.status)}</td>
+                      <td style={{ padding: '14px 16px' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
+                          {getStatusBadge(item.status)}
+                          {item.starRating ? (
+                            <StarRating value={item.starRating} readOnly size={13} />
+                          ) : null}
+                        </div>
+                      </td>
                       <td
                         style={{ padding: '14px 20px', textAlign: 'right', whiteSpace: 'nowrap' }}
                         onClick={(e) => e.stopPropagation()}
@@ -1372,8 +1393,8 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
 
                   <div
                     style={{
-                      padding: '20px',
-                      minHeight: '320px',
+                      padding: '12px',
+                      minHeight: '420px',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -1381,58 +1402,33 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
                       position: 'relative',
                     }}
                   >
-                    <div
-                      className="desk-verif-paper"
-                      style={{
-                        transform: `scale(${zoomLevel / 100}) rotate(${rotationDeg}deg)`,
-                        transformOrigin: 'center center',
-                        width: '100%',
-                      }}
-                    >
-                      <div className="desk-cad-border">
-                        <div className="desk-cad-grid-pattern" />
-                        <div className="desk-cad-drawing-content">
-                          <div className="desk-cad-watermark">
-                            A&F DESIGN STUDIO • {selectedItem.category.toUpperCase()}
-                          </div>
-
-                          {selectedItem.status === 'APPROVED' && (
-                            <div className="desk-official-seal" data-testid="official-studio-seal">
-                              <div className="seal-outer-circle">
-                                <div className="seal-inner-circle">
-                                  <Stamp size={28} />
-                                  <div className="seal-text-title">A&F DESIGN STUDIO</div>
-                                  <div className="seal-text-sub">APPROVED FOR CONSTRUCTION</div>
-                                  <div className="seal-text-date">
-                                    SEAL: ARCH-IND-2026 • {new Date().toISOString().split('T')[0]}
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          )}
-
-                          {selectedItem.previewKey ? (
-                            <img
-                              src={selectedItem.previewKey}
-                              alt={selectedItem.drawingTitle}
-                              style={{
-                                maxWidth: '100%',
-                                maxHeight: '300px',
-                                objectFit: 'contain',
-                                borderRadius: '6px',
-                                position: 'relative',
-                                zIndex: 1,
-                              }}
-                            />
-                          ) : (
-                            <div className="desk-cad-schematic-mock">
-                              <div className="desk-cad-axis-x" />
-                              <div className="desk-cad-axis-y" />
-                              <div className="desk-cad-room room-living">{selectedItem.drawingTitle}</div>
-                            </div>
-                          )}
-                        </div>
-                      </div>
+                    <div style={{ width: '100%' }}>
+                      <AuthenticatedFilePreview
+                        fileUrl={
+                          selectedItem.fileKey
+                            ? `/api/vault/file?key=${encodeURIComponent(selectedItem.fileKey)}`
+                            : selectedItem.previewKey || null
+                        }
+                        fileName={
+                          selectedItem.fileKey
+                            ? selectedItem.fileKey.split('/').pop()
+                            : selectedItem.drawingTitle
+                        }
+                        headers={getAuthHeaders?.()}
+                        height="440px"
+                        zoomLevel={zoomLevel}
+                        rotationDeg={rotationDeg}
+                        onDownload={
+                          selectedItem.fileKey
+                            ? () =>
+                                void downloadAuthenticatedFile(
+                                  `/api/vault/file?key=${encodeURIComponent(selectedItem.fileKey!)}&download=1`,
+                                  getAuthHeaders?.(),
+                                  selectedItem.fileKey!.split('/').pop() || selectedItem.drawingTitle
+                                )
+                            : undefined
+                        }
+                      />
                     </div>
                   </div>
                 </div>
@@ -1484,6 +1480,12 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
                           </span>
                         </div>
                       )}
+                      {selectedItem.starRating ? (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                          <span style={{ color: '#686869' }}>Admin Rating</span>
+                          <StarRating value={selectedItem.starRating} readOnly size={15} />
+                        </div>
+                      ) : null}
                     </div>
 
                     {selectedItem.feedbackNote && (
@@ -1514,9 +1516,32 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
                         background: '#FFFFFF',
                       }}
                     >
-                      <div style={{ fontSize: '14px', fontWeight: 700, color: '#1D1D1F', marginBottom: '12px' }}>
+                      <div style={{ fontSize: '14px', fontWeight: 700, color: '#1D1D1F', marginBottom: '10px' }}>
                         Review decision
                       </div>
+                      {isPendingStatus(selectedItem.status) && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                            padding: '10px 12px',
+                            borderRadius: '10px',
+                            background: '#FAF6EE',
+                            marginBottom: '12px',
+                          }}
+                        >
+                          <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#695132' }}>
+                            Rating (Optional)
+                          </span>
+                          <StarRating
+                            value={approveRating}
+                            onChange={setApproveRating}
+                            size={18}
+                          />
+                        </div>
+                      )}
                       <div style={{ display: 'flex', gap: '10px' }}>
                         <button
                           type="button"
@@ -1580,47 +1605,51 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
                   {/* View & Download */}
                   {selectedItem.fileKey && (
                     <div style={{ display: 'flex', gap: '10px' }}>
-                      <a
-                        href={`/api/vault/file?key=${encodeURIComponent(selectedItem.fileKey)}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={async (e) => {
-                          if (!getAuthHeaders || isTestEnv) return;
-                          e.preventDefault();
+                      <button
+                        type="button"
+                        data-testid="review-view-file-btn"
+                        onClick={async () => {
                           try {
-                            const res = await fetch(
+                            await openAuthenticatedFile(
                               `/api/vault/file?key=${encodeURIComponent(selectedItem.fileKey!)}`,
-                              { headers: getAuthHeaders() },
+                              getAuthHeaders?.(),
+                              selectedItem.drawingTitle
                             );
-                            if (!res.ok) throw new Error('Unable to open attached file');
-                            const blob = await res.blob();
-                            const blobUrl = URL.createObjectURL(blob);
-                            window.open(blobUrl, '_blank', 'noopener,noreferrer');
                           } catch (err: any) {
                             setActionError(err?.message || 'Unable to open attached file');
                           }
                         }}
                         className="desk-btn desk-btn-secondary"
-                        style={{ flex: 1, justifyContent: 'center', textDecoration: 'none' }}
+                        style={{ flex: 1, justifyContent: 'center' }}
                       >
                         <Eye size={15} />
                         <span>View</span>
-                      </a>
-                      <a
-                        href={`/api/vault/file?key=${encodeURIComponent(selectedItem.fileKey)}`}
-                        download
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="review-download-file-btn"
+                        onClick={async () => {
+                          try {
+                            await downloadAuthenticatedFile(
+                              `/api/vault/file?key=${encodeURIComponent(selectedItem.fileKey!)}&download=1`,
+                              getAuthHeaders?.(),
+                              selectedItem.fileKey!.split('/').pop() || selectedItem.drawingTitle
+                            );
+                          } catch (err: any) {
+                            setActionError(err?.message || 'Unable to download attached file');
+                          }
+                        }}
                         className="desk-btn desk-btn-primary"
                         style={{
                           flex: 1,
                           justifyContent: 'center',
-                          textDecoration: 'none',
                           background: '#BF935A',
                           borderColor: '#BF935A',
                         }}
                       >
                         <Download size={15} />
                         <span>Download</span>
-                      </a>
+                      </button>
                     </div>
                   )}
 

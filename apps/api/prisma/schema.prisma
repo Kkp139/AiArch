@@ -211,6 +211,7 @@ model DesignVerification {
   revisionNumber Int                @default(1)
   status         VerificationStatus @default(PENDING_REVIEW)
   feedbackNote   String?
+  starRating     Int?
   reviewedBy     String?
   reviewedAt     DateTime?
   createdAt      DateTime           @default(now())

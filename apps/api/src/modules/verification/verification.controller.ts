@@ -67,6 +67,7 @@ export async function verificationRoutes(app: FastifyInstance) {
         revisionLabel: `Rev ${item.revisionNumber}`, // Both Admin and Staff see revision counter
         status: item.status,
         feedbackNote: item.feedbackNote,
+        starRating: item.starRating ?? null,
         submittedBy: item.submitter.fullName,
         reviewedBy: item.reviewer?.fullName,
         submittedAt: item.createdAt,
@@ -249,10 +250,26 @@ export async function verificationRoutes(app: FastifyInstance) {
     if (current.status !== 'PENDING_REVIEW') {
       return reply.status(409).send({ error: 'Only drawings pending review can be approved.' });
     }
+
+    const approveSchema = z
+      .object({
+        notes: z.string().optional(),
+        starRating: z.number().int().min(1).max(5).nullable().optional(),
+      })
+      .optional();
+
+    const parsedBody = approveSchema.safeParse(request.body ?? {});
+    if (!parsedBody.success) {
+      return reply.status(400).send({
+        error: parsedBody.error.errors[0]?.message || 'Star rating must be an integer between 1 and 5.',
+      });
+    }
+    const starRating = parsedBody.data?.starRating ?? null;
+
     const updated = await prisma.$transaction(async (tx) => {
       const changed = await tx.designVerification.updateMany({
         where: { id: current.id, status: 'PENDING_REVIEW', revisionNumber: current.revisionNumber },
-        data: { status: 'APPROVED', reviewedBy: user.id, reviewedAt: new Date() },
+        data: { status: 'APPROVED', starRating, reviewedBy: user.id, reviewedAt: new Date() },
       });
       if (!changed.count) return null;
       const updated = await tx.designVerification.findUniqueOrThrow({ where: { id: current.id } });
@@ -318,9 +335,10 @@ export async function verificationRoutes(app: FastifyInstance) {
     try {
       const notifTargets = new Map<string, { title: string; message: string; deepLink: string }>();
       if (updated.submittedBy && updated.submittedBy !== user.id) {
+        const ratingNote = updated.starRating ? ` (Rated ${updated.starRating}/5 stars)` : '';
         notifTargets.set(updated.submittedBy, {
           title: `Drawing Approved: ${updated.drawingTitle}`,
-          message: `${user.fullName} approved ${updated.drawingTitle} (Rev ${updated.revisionNumber}) and published it to the Project Vault.`,
+          message: `${user.fullName} approved ${updated.drawingTitle} (Rev ${updated.revisionNumber})${ratingNote} and published it to the Project Vault.`,
           deepLink: '/verification',
         });
       }
@@ -386,15 +404,17 @@ export async function verificationRoutes(app: FastifyInstance) {
       entityType: 'DESIGN_VERIFICATION',
       entityId: updated.id,
       oldData: { status: current.status },
-      newData: { status: 'APPROVED', drawingTitle: updated.drawingTitle, revisionNumber: updated.revisionNumber },
+      newData: { status: 'APPROVED', drawingTitle: updated.drawingTitle, revisionNumber: updated.revisionNumber, starRating: updated.starRating },
     });
 
     return {
       success: true,
       status: 'APPROVED',
       isLocked: true,
+      starRating: updated.starRating ?? null,
       item: {
         ...updated,
+        starRating: updated.starRating ?? null,
         revisionLabel: `Rev ${updated.revisionNumber}`,
       },
       message: 'Drawing approved and placed in project category as current approved drawing.',

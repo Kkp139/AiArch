@@ -328,11 +328,11 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
       fireEvent.click(screen.getByTestId('row-review-btn-ver-101'));
       expect(screen.getByTestId('drawing-review-modal')).toBeInTheDocument();
 
-      // Approve with Studio Seal
+      // Approve drawing
       const approveBtn = screen.getByTestId('approve-seal-btn');
       fireEvent.click(approveBtn);
       expect(onApprove).toHaveBeenCalledWith('ver-101');
-      expect(screen.getByTestId('official-studio-seal')).toBeInTheDocument();
+      expect(screen.getByTestId('drawing-review-modal')).toHaveTextContent('Approved');
 
       // Request Revision dialog
       const revisionBtn = screen.getByTestId('request-revision-btn');

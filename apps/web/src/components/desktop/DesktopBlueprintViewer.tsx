@@ -15,6 +15,8 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
+import { AuthenticatedFilePreview } from '../common/AuthenticatedFilePreview';
+import { openAuthenticatedFile } from '../../utils/fileDownload';
 import './desktop.css';
 
 export interface BlueprintSheet {
@@ -107,15 +109,14 @@ export const DesktopBlueprintViewer: React.FC<DesktopBlueprintViewerProps> = ({
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             {sheet.previewUrl && !isViewOnly && (
-              <a
-                href={sheet.previewUrl}
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
+                onClick={() => void openAuthenticatedFile(sheet.previewUrl!, undefined, sheet.title)}
                 className="desk-btn desk-btn-sm desk-btn-secondary"
               >
                 <ExternalLink size={14} />
                 <span>Open File</span>
-              </a>
+              </button>
             )}
             {onDownload && !isViewOnly && (
               <button
@@ -188,61 +189,28 @@ export const DesktopBlueprintViewer: React.FC<DesktopBlueprintViewerProps> = ({
             <div
               className="desk-blueprint-canvas-paper"
               style={{
-                transform: `scale(${zoomLevel / 100}) rotate(${rotation}deg)`,
-                transformOrigin: 'center center',
-                transition: 'transform 0.15s ease-out',
+                width: '100%',
+                maxWidth: '920px',
+                padding: '12px',
               }}
             >
-              <div className="desk-cad-border">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: '#686869' }}>
-                  <span>A&F DESIGN STUDIO • VAULT SHEET VIEWER</span>
-                  <span>{sheet.category}</span>
-                </div>
-
-                {isImagePreview ? (
-                  <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px 0' }}>
-                    <img
-                      src={sheet.previewUrl!}
-                      alt={sheet.title}
-                      style={{ maxWidth: '100%', maxHeight: '340px', objectFit: 'contain' }}
-                    />
-                  </div>
-                ) : (
-                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '24px', textAlign: 'center', gap: '10px' }}>
-                    <div
-                      style={{
-                        padding: '16px 24px',
-                        border: '1.5px dashed #BF935A',
-                        borderRadius: '10px',
-                        background: 'rgba(249, 244, 239, 0.75)',
-                      }}
-                    >
-                      <div style={{ fontSize: '15px', fontWeight: 700, color: '#1D1D1F' }}>{sheet.title}</div>
-                      <div style={{ fontSize: '12px', color: '#686869', marginTop: '4px' }}>
-                        {sheet.isDwg ? 'AutoCAD DWG Drawing Sheet' : sheet.mimeType || 'Architectural Document'} • {sheet.revision}
-                      </div>
-                      <div style={{ fontSize: '11px', color: '#979798', marginTop: '6px' }}>
-                        Active Layers: {layers.filter((l) => l.visible).map((l) => l.name.split(' ')[0]).join(', ') || 'None'}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <div className="desk-cad-title-block">
-                  <div className="title-block-row header">
-                    <span>A&F DESIGN</span>
-                    <span>PROJECT: {sheet.projectCode || sheet.code}</span>
-                  </div>
-                  <div className="title-block-row">
-                    <span>DOC: {sheet.title}</span>
-                    <span>REV: {sheet.revision}</span>
-                  </div>
-                  <div className="title-block-row">
-                    <span>SCALE: {sheet.scale || 'NTS'}</span>
-                    <span>STATUS: {sheet.status.toUpperCase()}</span>
-                  </div>
-                </div>
-              </div>
+              <AuthenticatedFilePreview
+                fileUrl={
+                  sheet.previewUrl ||
+                  (sheet.id ? `/api/vault/document/${encodeURIComponent(sheet.id)}/content` : null)
+                }
+                fileName={
+                  sheet.isDwg
+                    ? `${sheet.title}.dwg`
+                    : sheet.mimeType === 'application/pdf' && !sheet.title.toLowerCase().endsWith('.pdf')
+                    ? `${sheet.title}.pdf`
+                    : sheet.title
+                }
+                height="480px"
+                zoomLevel={zoomLevel}
+                rotationDeg={rotation}
+                onDownload={onDownload && !isViewOnly ? onDownload : undefined}
+              />
             </div>
           </div>
 

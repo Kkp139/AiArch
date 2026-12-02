@@ -6,6 +6,7 @@ import {
   getFilenameFormatExample,
   parseDrawingFilename,
 } from '../../utils/drawingNaming';
+import { downloadAuthenticatedFile } from '../../utils/fileDownload';
 import {
   LucideIcon,
   FolderKanban,
@@ -334,22 +335,11 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
     }
     setVaultBanner(null);
     try {
-      const res = await fetch(`/api/vault/document/${encodeURIComponent(sheet.id)}/content?download=1`, {
-        headers: resolveHeaders(),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || 'Download blocked by project permissions.');
-      }
-      const blob = await res.blob();
-      const blobUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = sheet.title || `${sheet.code || 'drawing'}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(blobUrl);
+      await downloadAuthenticatedFile(
+        `/api/vault/document/${encodeURIComponent(sheet.id)}/content?download=1`,
+        resolveHeaders(),
+        sheet.title || `${sheet.code || 'drawing'}.pdf`
+      );
     } catch (err: any) {
       setVaultBanner({ type: 'error', text: err?.message || 'Unable to download drawing.' });
     }

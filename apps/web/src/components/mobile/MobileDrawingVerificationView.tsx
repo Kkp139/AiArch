@@ -17,11 +17,15 @@ import {
   Plus,
   Paperclip,
   RotateCcw,
+  Download,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import { VerificationItem } from '../../pages/Verification/VerificationList';
 import { AuthHeadersInput, formatShortDate, isMobileClientRole, resolveAuthHeaders } from './mobileAuth';
+import { downloadAuthenticatedFile, openAuthenticatedFile } from '../../utils/fileDownload';
+import { AuthenticatedFilePreview } from '../common/AuthenticatedFilePreview';
+import { StarRating } from '../common/StarRating';
 
 export interface MobileDrawingVerificationViewProps {
   userRole: UserRole;
@@ -30,7 +34,7 @@ export interface MobileDrawingVerificationViewProps {
   projectCode?: string;
   authHeaders?: Record<string, string>;
   getAuthHeaders?: AuthHeadersInput;
-  onApprove?: (id: string) => Promise<void> | void;
+  onApprove?: (id: string, notes?: string, starRating?: number | null) => Promise<void> | void;
   onRequestRevision?: (id: string, notes: string) => Promise<void> | void;
   onSubmitVerification?: (data: {
     projectId: string;
@@ -90,6 +94,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
   // Selected detail view & Create/Resubmit screen state
   const [selectedDetailItem, setSelectedDetailItem] = useState<VerificationItem | null>(null);
   const [resubmittingItem, setResubmittingItem] = useState<VerificationItem | null>(null);
+  const [approveRating, setApproveRating] = useState<number | null>(null);
 
   // Staff Submit Sheet Modal
   const [showSubmitModal, setShowSubmitModal] = useState(false);
@@ -235,18 +240,18 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
     if (!propItems) await fetchVerificationList();
   };
 
-  const handleApproveItem = async (id: string) => {
+  const handleApproveItem = async (id: string, rating?: number | null) => {
     setProcessingId(id);
     setBanner(null);
     try {
       if (onApprove) {
-        await onApprove(id);
+        await (rating ? onApprove(id, undefined, rating) : onApprove(id));
       } else {
         const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
         const res = await fetch(`/api/verification/${encodeURIComponent(id)}/approve`, {
           method: 'POST',
           headers,
-          body: JSON.stringify({}),
+          body: JSON.stringify(rating ? { starRating: rating } : {}),
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
@@ -457,18 +462,19 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
     setShowSubmitModal(true);
   };
 
-  const openVaultAttachment = async (fileKey: string) => {
+  const openVaultAttachment = async (fileKey: string, download = false) => {
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
-      const res = await fetch(`/api/vault/file?key=${encodeURIComponent(fileKey)}`, { headers });
-      if (!res.ok) throw new Error('Unable to open attached file');
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank', 'noopener,noreferrer');
+      const url = `/api/vault/file?key=${encodeURIComponent(fileKey)}${download ? '&download=1' : ''}`;
+      if (download) {
+        await downloadAuthenticatedFile(url, headers, fileKey.split('/').pop() || 'drawing');
+      } else {
+        await openAuthenticatedFile(url, headers, fileKey.split('/').pop() || 'drawing');
+      }
     } catch (err) {
       setBanner({
         type: 'error',
-        message: err instanceof Error ? err.message : 'Unable to open attached file',
+        message: err instanceof Error ? err.message : 'Unable to access attached file',
       });
     }
   };
@@ -859,6 +865,12 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
                 </button>
               </div>
             )}
+            {selectedDetailItem.starRating ? (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px', gap: '12px' }}>
+                <span style={{ color: '#686869' }}>Admin Rating</span>
+                <StarRating value={selectedDetailItem.starRating} readOnly size={15} />
+              </div>
+            ) : null}
           </div>
 
           {/* Admin Feedback */}
@@ -879,36 +891,93 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
             </div>
           )}
 
+          {/* Inline File Preview */}
+          {selectedDetailItem.fileKey && (
+            <div
+              style={{
+                background: '#FFFFFF',
+                borderRadius: '14px',
+                padding: '8px',
+                border: '1px solid #EFECE6',
+              }}
+            >
+              <AuthenticatedFilePreview
+                fileUrl={`/api/vault/file?key=${encodeURIComponent(selectedDetailItem.fileKey)}`}
+                fileName={selectedDetailItem.fileKey.split('/').pop() || selectedDetailItem.drawingTitle}
+                headers={resolveAuthHeaders(authHeaders ?? getAuthHeaders)}
+                height="280px"
+                onDownload={() => void openVaultAttachment(selectedDetailItem.fileKey!, true)}
+              />
+            </div>
+          )}
+
           {/* Attachments */}
           {fileLabel && (
             <div>
               <div style={{ fontSize: '13px', fontWeight: 700, color: '#1D1D1F', marginBottom: '8px' }}>
                 Attachments
               </div>
-              <button
-                type="button"
-                onClick={() => openVaultAttachment(selectedDetailItem.fileKey!)}
+              <div
                 style={{
                   width: '100%',
                   background: '#FFFFFF',
                   borderRadius: '12px',
-                  padding: '12px 14px',
+                  padding: '10px 14px',
                   border: '1px solid #EFECE6',
                   display: 'flex',
                   alignItems: 'center',
+                  justifyContent: 'space-between',
                   gap: '8px',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  color: '#1D1D1F',
-                  cursor: 'pointer',
-                  textAlign: 'left',
+                  boxSizing: 'border-box',
                 }}
               >
-                <Paperclip size={15} style={{ color: '#BF935A', flexShrink: 0 }} />
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {fileLabel}
-                </span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => openVaultAttachment(selectedDetailItem.fileKey!, false)}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    color: '#1D1D1F',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <Paperclip size={15} style={{ color: '#BF935A', flexShrink: 0 }} />
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {fileLabel}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openVaultAttachment(selectedDetailItem.fileKey!, true)}
+                  aria-label={`Download ${fileLabel}`}
+                  style={{
+                    background: '#FAF6EE',
+                    border: 'none',
+                    borderRadius: '8px',
+                    padding: '6px 10px',
+                    color: '#BF935A',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Download size={14} />
+                  <span>Download</span>
+                </button>
+              </div>
             </div>
           )}
 
@@ -958,49 +1027,68 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
           )}
 
           {userRole === 'ADMIN' && pending && (
-            <div style={{ display: 'flex', gap: '10px', marginTop: '8px' }}>
-              <button
-                type="button"
-                disabled={processingId === selectedDetailItem.id}
-                onClick={() => {
-                  setRevisionItem(selectedDetailItem);
-                  setRevisionNotes('');
-                }}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '8px' }}>
+              <div
                 style={{
-                  flex: 1,
-                  padding: '13px',
+                  background: '#FAF6EE',
                   borderRadius: '12px',
-                  border: '1px solid #FECDCA',
-                  background: '#FEF3F2',
-                  color: '#B42318',
-                  fontSize: '13px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
+                  padding: '10px 14px',
+                  border: '1px solid #EFECE6',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
                 }}
               >
-                Send for Revision
-              </button>
-              <button
-                type="button"
-                disabled={processingId === selectedDetailItem.id}
-                onClick={async () => {
-                  await handleApproveItem(selectedDetailItem.id);
-                  setSelectedDetailItem(null);
-                }}
-                style={{
-                  flex: 1,
-                  padding: '13px',
-                  borderRadius: '12px',
-                  border: 'none',
-                  background: '#027A48',
-                  color: '#FFFFFF',
-                  fontSize: '13px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                Approve
-              </button>
+                <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#695132' }}>
+                  Rate (Optional)
+                </span>
+                <StarRating value={approveRating} onChange={setApproveRating} size={18} />
+              </div>
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button
+                  type="button"
+                  disabled={processingId === selectedDetailItem.id}
+                  onClick={() => {
+                    setRevisionItem(selectedDetailItem);
+                    setRevisionNotes('');
+                  }}
+                  style={{
+                    flex: 1,
+                    padding: '13px',
+                    borderRadius: '12px',
+                    border: '1px solid #FECDCA',
+                    background: '#FEF3F2',
+                    color: '#B42318',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Send for Revision
+                </button>
+                <button
+                  type="button"
+                  disabled={processingId === selectedDetailItem.id}
+                  onClick={async () => {
+                    await handleApproveItem(selectedDetailItem.id, approveRating);
+                    setApproveRating(null);
+                    setSelectedDetailItem(null);
+                  }}
+                  style={{
+                    flex: 1,
+                    padding: '13px',
+                    borderRadius: '12px',
+                    border: 'none',
+                    background: '#027A48',
+                    color: '#FFFFFF',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Approve
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -1219,20 +1307,24 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
                     </div>
                   </div>
 
-                  <span
-                    style={{
-                      fontSize: '11.5px',
-                      fontWeight: 700,
-                      padding: '4px 10px',
-                      borderRadius: '999px',
-                      background: approved ? '#ECFDF3' : revision ? '#FEE4E2' : '#FEF3C7',
-                      color: approved ? '#027A48' : revision ? '#B42318' : '#B45309',
-                      whiteSpace: 'nowrap',
-                      flexShrink: 0,
-                    }}
-                  >
-                    {approved ? 'Approved' : revision ? 'Revision' : 'Pending'}
-                  </span>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px', flexShrink: 0 }}>
+                    <span
+                      style={{
+                        fontSize: '11.5px',
+                        fontWeight: 700,
+                        padding: '4px 10px',
+                        borderRadius: '999px',
+                        background: approved ? '#ECFDF3' : revision ? '#FEE4E2' : '#FEF3C7',
+                        color: approved ? '#027A48' : revision ? '#B42318' : '#B45309',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {approved ? 'Approved' : revision ? 'Revision' : 'Pending'}
+                    </span>
+                    {item.starRating ? (
+                      <StarRating value={item.starRating} readOnly size={12} />
+                    ) : null}
+                  </div>
                 </div>
 
                 {feedback && (

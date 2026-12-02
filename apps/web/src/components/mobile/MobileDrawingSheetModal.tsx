@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { DrawingItem } from './MobileDrawingFolderView';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
+import { downloadAuthenticatedFile, openAuthenticatedFile } from '../../utils/fileDownload';
+import { AuthenticatedFilePreview } from '../common/AuthenticatedFilePreview';
 
 export interface MobileDrawingSheetModalProps {
   drawing: DrawingItem | null;
@@ -91,7 +93,7 @@ export const MobileDrawingSheetModal: React.FC<MobileDrawingSheetModalProps> = (
     userRole !== 'CLIENT_VIEWER' && (!isClient || allowClientDownloads !== 'VIEW_ONLY');
   const displayPreview = previewUrl || (!drawing.isDwg ? resolvedUrl : null);
 
-  const handleOpenExternal = () => {
+  const handleOpenExternal = async () => {
     const target = displayPreview || resolvedUrl;
     if (!target) {
       setBanner({
@@ -100,10 +102,21 @@ export const MobileDrawingSheetModal: React.FC<MobileDrawingSheetModalProps> = (
       });
       return;
     }
-    window.open(target, '_blank', 'noopener,noreferrer');
+    try {
+      await openAuthenticatedFile(
+        target,
+        resolveAuthHeaders(authHeaders ?? getAuthHeaders),
+        drawing.fileName || drawing.title
+      );
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Unable to open drawing preview.',
+      });
+    }
   };
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     if (!downloadAllowed) {
       setBanner({
         type: 'error',
@@ -118,11 +131,22 @@ export const MobileDrawingSheetModal: React.FC<MobileDrawingSheetModalProps> = (
       });
       return;
     }
-    window.open(resolvedUrl, '_blank', 'noopener,noreferrer');
-    setBanner({
-      type: 'success',
-      message: `Downloading "${drawing.fileName || drawing.title}"...`,
-    });
+    try {
+      await downloadAuthenticatedFile(
+        resolvedUrl,
+        resolveAuthHeaders(authHeaders ?? getAuthHeaders),
+        drawing.fileName || drawing.title
+      );
+      setBanner({
+        type: 'success',
+        message: `Downloading "${drawing.fileName || drawing.title}"...`,
+      });
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Unable to download drawing.',
+      });
+    }
   };
 
   return (
@@ -203,63 +227,35 @@ export const MobileDrawingSheetModal: React.FC<MobileDrawingSheetModalProps> = (
           </div>
         )}
 
-        {/* Blueprint / Preview Surface */}
+        {/* Real File Preview Surface */}
         <div
           style={{
-            background: '#1C1B1A',
-            borderRadius: '20px',
-            minHeight: '240px',
+            background: '#FFFFFF',
+            borderRadius: '16px',
+            minHeight: '260px',
             position: 'relative',
             overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
             marginBottom: '20px',
-            boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
-            padding: '20px',
+            border: '1px solid #EFECE6',
+            padding: '8px',
           }}
         >
           {loadingUrl ? (
-            <Loader2 size={28} color="#BF935A" className="animate-spin" />
-          ) : displayPreview && /\.(png|jpe?g|webp|gif)(\?|$)/i.test(displayPreview) ? (
-            <img
-              src={displayPreview}
-              alt={drawing.title}
-              style={{ maxWidth: '100%', maxHeight: '260px', borderRadius: '10px', objectFit: 'contain' }}
-            />
+            <div style={{ minHeight: '240px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Loader2 size={28} color="#BF935A" className="animate-spin" />
+            </div>
           ) : (
-            <div style={{ textAlign: 'center', color: '#FFFFFF' }}>
-              <FileCode2 size={40} color="#BF935A" style={{ margin: '0 auto 10px' }} />
-              <div style={{ fontSize: '13px', fontWeight: 700, letterSpacing: '0.5px' }}>
-                {drawing.isDwg ? 'CAD SHEET PREVIEW' : `${drawing.code} ARCHITECTURAL SHEET`}
-              </div>
-              <div style={{ fontSize: '11px', color: 'rgba(255,255,255,0.68)', marginTop: '6px' }}>
-                {phaseName} • {folderName}
-              </div>
-            </div>
-          )}
-
-          {isApproved && (
-            <div
-              style={{
-                position: 'absolute',
-                top: '14px',
-                right: '14px',
-                background: 'rgba(18, 183, 106, 0.2)',
-                border: '1px solid rgba(18, 183, 106, 0.5)',
-                color: '#12B76A',
-                padding: '4px 10px',
-                borderRadius: '20px',
-                fontSize: '11px',
-                fontWeight: 700,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px',
-              }}
-            >
-              <ShieldCheck size={14} /> Approved
-            </div>
+            <AuthenticatedFilePreview
+              fileUrl={displayPreview || resolvedUrl || (drawing.id ? `/api/vault/document/${encodeURIComponent(drawing.id)}/content` : null)}
+              fileName={
+                drawing.isDwg
+                  ? `${drawing.fileName || drawing.title}.dwg`
+                  : drawing.fileName || drawing.title
+              }
+              headers={resolveAuthHeaders(authHeaders ?? getAuthHeaders)}
+              height="280px"
+              onDownload={downloadAllowed ? () => void handleDownload() : undefined}
+            />
           )}
         </div>
 

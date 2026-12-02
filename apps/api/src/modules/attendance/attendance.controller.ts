@@ -23,23 +23,52 @@ export async function attendanceRoutes(app: FastifyInstance) {
       return { isClockedIn: false, pendingUpdates: [] };
     }
 
-    // Find active attendance session (clockOutAt is null)
-    const activeSession = await prisma.attendance.findFirst({
-      where: {
-        userId: targetStaffId,
-        clockOutAt: null,
-      },
-      include: {
-        dailyUpdates: true,
-      },
-      orderBy: { clockInAt: 'desc' },
-    });
+    // Find active attendance session (clockOutAt is null) and today's approved leave
+    const startOfToday = new Date();
+    startOfToday.setUTCHours(0, 0, 0, 0);
+    const endOfToday = new Date();
+    endOfToday.setUTCHours(23, 59, 59, 999);
+
+    const [activeSession, approvedLeaveToday] = await Promise.all([
+      prisma.attendance.findFirst({
+        where: {
+          userId: targetStaffId,
+          clockOutAt: null,
+        },
+        include: {
+          dailyUpdates: true,
+        },
+        orderBy: { clockInAt: 'desc' },
+      }),
+      prisma.attendanceRegularization.findFirst({
+        where: {
+          userId: targetStaffId,
+          requestType: RegularizationType.LEAVE,
+          status: ReviewStatus.APPROVED,
+          targetDate: { gte: startOfToday, lte: endOfToday },
+        },
+        select: {
+          id: true,
+          reason: true,
+          targetDate: true,
+        },
+      }),
+    ]);
+
+    const leavePayload = approvedLeaveToday
+      ? {
+          id: approvedLeaveToday.id,
+          reason: approvedLeaveToday.reason,
+          targetDate: approvedLeaveToday.targetDate.toISOString().split('T')[0],
+        }
+      : null;
 
     if (!activeSession) {
       return {
         isClockedIn: false,
         activeSession: null,
         pendingUpdates: [],
+        approvedLeaveToday: leavePayload,
       };
     }
 
@@ -55,6 +84,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
         clockInAddress: activeSession.clockInAddress,
       },
       pendingUpdates: pendingSlots,
+      approvedLeaveToday: leavePayload,
       submittedUpdates: activeSession.dailyUpdates.map(u => ({
         id: u.id,
         slot: u.scheduledSlot,
@@ -245,6 +275,25 @@ export async function attendanceRoutes(app: FastifyInstance) {
     const body = schema.safeParse(request.body);
     if (!body.success) {
       return reply.status(400).send({ error: 'Valid GPS coordinates (lat, lng) are mandatory' });
+    }
+
+    const startOfToday = new Date();
+    startOfToday.setUTCHours(0, 0, 0, 0);
+    const endOfToday = new Date();
+    endOfToday.setUTCHours(23, 59, 59, 999);
+
+    const approvedLeaveToday = await prisma.attendanceRegularization.findFirst({
+      where: {
+        userId: user.id,
+        requestType: RegularizationType.LEAVE,
+        status: ReviewStatus.APPROVED,
+        targetDate: { gte: startOfToday, lte: endOfToday },
+      },
+    });
+    if (approvedLeaveToday) {
+      return reply.status(403).send({
+        error: 'You are on approved leave today and cannot clock out. Please ask your Admin to cancel your leave first.',
+      });
     }
 
     // Find active session
@@ -832,6 +881,75 @@ export async function attendanceRoutes(app: FastifyInstance) {
       id: updated.id,
       status: updated.status,
       reviewNote: updated.reviewNote,
+    };
+  });
+
+  // Staff requests Admin to cancel an APPROVED leave (e.g. arrived at office and needs to clock in)
+  app.post('/api/attendance/regularizations/:id/request-cancel', async (
+    request: FastifyRequest<{ Params: { id: string } }>,
+    reply: FastifyReply
+  ) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== UserRole.STAFF && user.role !== UserRole.ADMIN) {
+      return reply.status(403).send({ error: 'Access denied.' });
+    }
+
+    const existing = await prisma.attendanceRegularization.findUnique({
+      where: { id: request.params.id },
+    });
+    if (!existing) {
+      return reply.status(404).send({ error: 'Leave request not found.' });
+    }
+    if (existing.userId !== user.id) {
+      return reply.status(403).send({ error: 'You can only request cancellation for your own leave.' });
+    }
+    if (existing.requestType !== RegularizationType.LEAVE) {
+      return reply.status(400).send({ error: 'Cancellation requests apply to leave entries only.' });
+    }
+    if (existing.status !== ReviewStatus.APPROVED) {
+      return reply.status(400).send({ error: 'Only approved leave requests require Admin cancellation.' });
+    }
+
+    const dateStr = existing.targetDate.toISOString().split('T')[0];
+
+    try {
+      const activeAdmins = await prisma.user.findMany({
+        where: { role: UserRole.ADMIN, status: 'ACTIVE' },
+        select: { id: true },
+      });
+
+      if (activeAdmins.length > 0) {
+        await prisma.notification.createMany({
+          data: activeAdmins.map((admin) => ({
+            recipientId: admin.id,
+            category: 'ATTENDANCE',
+            title: `Leave Cancellation Request: ${user.fullName}`,
+            message: `${user.fullName} has arrived and requested to cancel their approved leave for ${dateStr} to clock in.`,
+            deepLink: '/attendance',
+          })),
+        });
+      }
+    } catch (err) {
+      console.error('[Attendance] Failed to notify admins on leave cancel request:', err);
+    }
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'REQUEST_CANCEL_LEAVE',
+      entityType: 'ATTENDANCE_REGULARIZATION',
+      entityId: existing.id,
+      newData: { targetDate: dateStr },
+    });
+
+    return {
+      success: true,
+      id: existing.id,
+      message: 'Leave cancellation request sent to Admin.',
     };
   });
 }

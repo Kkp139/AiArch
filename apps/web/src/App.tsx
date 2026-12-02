@@ -733,7 +733,12 @@ function MainApp() {
           items={verifications}
           getAuthHeaders={getAuthHeaders}
           onRefresh={fetchVerifications}
-          onApprove={(id) => submitVerificationAction(encodeURIComponent(id) + '/approve')}
+          onApprove={(id, _notes, starRating) =>
+            submitVerificationAction(
+              encodeURIComponent(id) + '/approve',
+              starRating ? { starRating } : {}
+            )
+          }
           onRequestRevision={(id, notes) => submitVerificationAction(encodeURIComponent(id) + '/revision', { notes })}
           onSubmitVerification={(payload) => submitVerificationAction('submit', payload)}
         />
@@ -840,7 +845,12 @@ function MainApp() {
               projects={projects}
               projectCode={selectedProjectCode}
               authHeaders={getAuthHeaders()}
-              onApprove={(id) => submitVerificationAction(encodeURIComponent(id) + '/approve')}
+              onApprove={(id, _notes, starRating) =>
+            submitVerificationAction(
+              encodeURIComponent(id) + '/approve',
+              starRating ? { starRating } : {}
+            )
+          }
               onRequestRevision={(id, notes) => submitVerificationAction(encodeURIComponent(id) + '/revision', { notes })}
               onSubmitVerification={(payload) => submitVerificationAction('submit', payload)}
               onRefresh={fetchVerifications}

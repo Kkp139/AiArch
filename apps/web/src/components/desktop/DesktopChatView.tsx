@@ -11,6 +11,7 @@ import {
 import { UserRole } from '../../context/AuthContext';
 import type { ProjectSummary } from '../../App';
 import type { ChatMessageItem } from '../../pages/Chat/ProjectChatRoom';
+import { downloadAuthenticatedFile } from '../../utils/fileDownload';
 
 export type { ChatMessageItem };
 
@@ -475,9 +476,15 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                                 }}
                               />
                             ) : (
-                              <a
-                                href={msg.attachmentUrl}
-                                download={msg.attachmentName || 'attachment'}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void downloadAuthenticatedFile(
+                                    msg.attachmentUrl!,
+                                    getAuthHeaders?.(),
+                                    msg.attachmentName || 'attachment'
+                                  )
+                                }
                                 style={{
                                   display: 'flex',
                                   alignItems: 'center',
@@ -490,11 +497,12 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                                   color: '#1D1D1F',
                                   fontSize: 12.5,
                                   fontWeight: 600,
-                                  textDecoration: 'none',
+                                  cursor: 'pointer',
+                                  width: '100%',
                                 }}
                               >
                                 <span>{msg.attachmentName || 'Download Attachment'}</span>
-                              </a>
+                              </button>
                             )}
                           </div>
                         )}

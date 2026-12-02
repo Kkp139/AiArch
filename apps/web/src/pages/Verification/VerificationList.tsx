@@ -43,6 +43,7 @@ export interface VerificationItem {
   reviewedAt?: string | null;
   adminNotes?: string;
   feedbackNote?: string | null;
+  starRating?: number | null;
   submittedBy?: string;
   reviewedBy?: string | null;
 }

@@ -133,6 +133,12 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   const [submittedUpdates, setSubmittedUpdates] = useState<SubmittedUpdate[]>([]);
   const [gpsStatus, setGpsStatus] = useState<string | null>(null);
   const [clockBusy, setClockBusy] = useState(false);
+  const [approvedLeaveToday, setApprovedLeaveToday] = useState<{
+    id: string;
+    reason: string;
+    targetDate: string;
+  } | null>(null);
+  const [leaveCancelRequested, setLeaveCancelRequested] = useState(false);
 
   // Daily Update Form
   const [projectOptions, setProjectOptions] = useState<ProjectSummary[]>(projects);
@@ -178,6 +184,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         setActiveSession(sData.activeSession || null);
         setPendingUpdates(sData.pendingUpdates || []);
         setSubmittedUpdates(sData.submittedUpdates || []);
+        setApprovedLeaveToday(sData.approvedLeaveToday || null);
         if (Array.isArray(sData.pendingUpdates) && sData.pendingUpdates.length > 0) {
           setUpdateSlot(sData.pendingUpdates[0] as any);
         }
@@ -273,6 +280,32 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
       );
     });
+
+  const handleRequestLeaveCancel = async (leaveId: string) => {
+    setClockBusy(true);
+    setBanner(null);
+    try {
+      const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
+      const res = await fetch(`/api/attendance/regularizations/${encodeURIComponent(leaveId)}/request-cancel`, {
+        method: 'POST',
+        headers,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBanner({ type: 'error', message: data.error || 'Unable to send leave cancellation request.' });
+        return;
+      }
+      setLeaveCancelRequested(true);
+      setBanner({
+        type: 'success',
+        message: data.message || 'Leave cancellation request sent to Admin.',
+      });
+    } catch {
+      setBanner({ type: 'error', message: 'Network error sending leave cancellation request.' });
+    } finally {
+      setClockBusy(false);
+    }
+  };
 
   const handleClockIn = async () => {
     setClockBusy(true);
@@ -741,20 +774,59 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
               </div>
             )}
 
+            {approvedLeaveToday && (
+              <div
+                data-testid="mobile-approved-leave-block"
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: '12px',
+                  background: '#FEF3C7',
+                  color: '#92400E',
+                  border: '1px solid #FDE68A',
+                  fontSize: '12.5px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                }}
+              >
+                <div>
+                  <strong>On Approved Leave Today:</strong> You cannot clock in or clock out while on approved leave. Ask your Admin to cancel today&apos;s leave first.
+                </div>
+                <button
+                  type="button"
+                  disabled={clockBusy || leaveCancelRequested}
+                  onClick={() => void handleRequestLeaveCancel(approvedLeaveToday.id)}
+                  data-testid="mobile-request-leave-cancel-btn"
+                  style={{
+                    background: '#BF935A',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    borderRadius: '10px',
+                    padding: '10px 12px',
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    cursor: leaveCancelRequested ? 'default' : 'pointer',
+                  }}
+                >
+                  {leaveCancelRequested ? 'Cancel Request Sent to Admin' : 'Request Admin to Cancel Leave'}
+                </button>
+              </div>
+            )}
+
             {!isClockedIn ? (
               <button
                 type="button"
-                disabled={clockBusy}
+                disabled={clockBusy || Boolean(approvedLeaveToday)}
                 onClick={handleClockIn}
                 style={{
-                  background: '#352618',
+                  background: approvedLeaveToday ? '#9CA3AF' : '#352618',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '14px',
                   padding: '15px',
                   fontSize: '15px',
                   fontWeight: 700,
-                  cursor: 'pointer',
+                  cursor: approvedLeaveToday ? 'not-allowed' : 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -767,17 +839,17 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
             ) : (
               <button
                 type="button"
-                disabled={clockBusy}
+                disabled={clockBusy || Boolean(approvedLeaveToday)}
                 onClick={handleClockOut}
                 style={{
-                  background: pendingUpdates.length > 0 ? '#B54708' : '#B42318',
+                  background: approvedLeaveToday ? '#9CA3AF' : pendingUpdates.length > 0 ? '#B54708' : '#B42318',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '14px',
                   padding: '15px',
                   fontSize: '15px',
                   fontWeight: 700,
-                  cursor: 'pointer',
+                  cursor: approvedLeaveToday ? 'not-allowed' : 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',

@@ -338,6 +338,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   // Clock In/Out state (synced with liveStatus or controlled prop)
   const [internalClockedIn, setInternalClockedIn] = useState(controlledClockedIn);
   const [clockInTime, setClockInTime] = useState(controlledClockedIn ? '09:30 AM' : '');
+  const [leaveCancelRequested, setLeaveCancelRequested] = useState(false);
 
   useEffect(() => {
     if (attendanceStatus) {
@@ -738,6 +739,32 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       await fetchAllAttendanceData();
     } catch {
       setBannerMessage({ type: 'error', text: 'Network error while cancelling request.' });
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleRequestLeaveCancel = async (leaveId: string) => {
+    setActionBusy(true);
+    setBannerMessage(null);
+    try {
+      const headers = buildHeaders();
+      const res = await fetch(`/api/attendance/regularizations/${encodeURIComponent(leaveId)}/request-cancel`, {
+        method: 'POST',
+        headers,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBannerMessage({ type: 'error', text: data.error || 'Unable to send leave cancellation request.' });
+        return;
+      }
+      setLeaveCancelRequested(true);
+      setBannerMessage({
+        type: 'success',
+        text: data.message || 'Leave cancellation request sent to Admin. Once Admin cancels your leave, you can clock in.',
+      });
+    } catch {
+      setBannerMessage({ type: 'error', text: 'Network error sending leave cancellation request.' });
     } finally {
       setActionBusy(false);
     }
@@ -1667,6 +1694,8 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   // RENDER MODE: ATTENDANCE (Figma 892:15190 + Leave 916:17350 + Summary 918:17790)
   // =========================================================================
   const pendingSlots: string[] = liveStatus?.pendingUpdates || [];
+  const approvedLeaveToday: { id: string; reason: string; targetDate: string } | null =
+    isStaff ? liveStatus?.approvedLeaveToday || null : null;
 
   return (
     <div className="desktop-view-container" data-testid="desktop-attendance-container">
@@ -1677,8 +1706,9 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             <button
               type="button"
               data-testid="attendance-clock-in-btn"
-              disabled={actionBusy}
+              disabled={actionBusy || Boolean(approvedLeaveToday)}
               onClick={handleClockToggle}
+              title={approvedLeaveToday ? 'You are on approved leave today. Ask Admin to cancel your leave first.' : undefined}
               className={`desktop-btn ${internalClockedIn ? 'desktop-btn-danger' : 'desktop-btn-gold'}`}
             >
               {internalClockedIn ? (
@@ -1751,6 +1781,40 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
               <X size={16} />
             </button>
           </div>
+        </div>
+      )}
+
+      {approvedLeaveToday && (
+        <div
+          data-testid="approved-leave-block-banner"
+          style={{
+            marginBottom: '16px',
+            padding: '14px 16px',
+            borderRadius: '12px',
+            background: '#FEF3C7',
+            color: '#92400E',
+            border: '1px solid #FDE68A',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '12px',
+            fontSize: '13.5px',
+          }}
+        >
+          <div>
+            <strong>On Approved Leave Today:</strong> You cannot clock in or clock out while on approved leave. If you have arrived at work, ask your Admin to cancel today&apos;s leave first.
+          </div>
+          <button
+            type="button"
+            disabled={actionBusy || leaveCancelRequested}
+            onClick={() => void handleRequestLeaveCancel(approvedLeaveToday.id)}
+            data-testid="request-leave-cancel-btn"
+            className="desktop-btn desktop-btn-gold"
+            style={{ flexShrink: 0 }}
+          >
+            {leaveCancelRequested ? 'Cancel Request Sent to Admin' : 'Request Admin to Cancel Leave'}
+          </button>
         </div>
       )}
 

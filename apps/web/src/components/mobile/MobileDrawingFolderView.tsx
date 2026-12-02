@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { MobileViewToggle } from './MobileViewToggle';
 import { AuthHeadersInput, formatShortDate, resolveAuthHeaders } from './mobileAuth';
+import { downloadAuthenticatedFile } from '../../utils/fileDownload';
 import {
   FILENAME_FORMAT_HINT,
   getFilenameFormatExample,
@@ -282,7 +283,11 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
       }
 
       if (data.downloadUrl) {
-        window.open(data.downloadUrl, '_blank', 'noopener,noreferrer');
+        await downloadAuthenticatedFile(
+          data.downloadUrl,
+          headers,
+          data.fileName || drawing.title
+        );
       } else {
         setStatusBanner({
           type: 'success',

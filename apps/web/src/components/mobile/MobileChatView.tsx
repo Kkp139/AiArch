@@ -13,6 +13,7 @@ import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import { ChatMessageItem } from '../../pages/Chat/ProjectChatRoom';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
+import { downloadAuthenticatedFile } from '../../utils/fileDownload';
 
 export interface MobileChatViewProps {
   userRole: UserRole;
@@ -426,18 +427,29 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
                             }}
                           />
                         ) : (
-                          <a
-                            href={msg.attachmentUrl}
-                            download={msg.attachmentName || 'attachment'}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void downloadAuthenticatedFile(
+                                msg.attachmentUrl!,
+                                resolveAuthHeaders(authHeaders ?? getAuthHeaders),
+                                msg.attachmentName || 'attachment'
+                              )
+                            }
                             style={{
+                              background: 'none',
+                              border: 'none',
+                              padding: 0,
                               fontSize: '12px',
                               textDecoration: 'underline',
                               color: isMine ? '#E5C396' : '#352618',
                               wordBreak: 'break-word',
+                              cursor: 'pointer',
+                              textAlign: 'left',
                             }}
                           >
                             {msg.attachmentName || 'Download Attachment'}
-                          </a>
+                          </button>
                         )}
                       </div>
                     )}
