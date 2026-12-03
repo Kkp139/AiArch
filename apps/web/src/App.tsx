@@ -9,6 +9,7 @@ import { DesktopDashboardView } from './components/desktop/DesktopDashboardView'
 import { DesktopProjectsView } from './components/desktop/DesktopProjectsView';
 import { DesktopCreateProjectView } from './components/desktop/DesktopCreateProjectView';
 import { useResponsive } from './hooks/useResponsive';
+import { useAppHistory } from './hooks/useAppHistory';
 import { DesktopProgressReportView } from './components/desktop/DesktopProgressReportView';
 import { DesktopMeetingsView, ScheduledMeeting } from './components/desktop/DesktopMeetingsView';
 import { DesktopPaymentsView } from './components/desktop/DesktopPaymentsView';
@@ -116,6 +117,36 @@ function MainApp() {
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const [isProfileSlidebarOpen, setIsProfileSlidebarOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
+
+  useAppHistory({
+    activeDesktopModule,
+    mobileTab,
+    mobileSubModule,
+    mobileProjectStep,
+    hasOpenOverlay: Boolean(
+      activeDrawing ||
+        isProfileSlidebarOpen ||
+        isNotificationsOpen ||
+        isCreateProjectOpen ||
+        isOnboardingOpen ||
+        isChangePasswordOpen
+    ),
+    onCloseTopOverlay: () => {
+      if (activeDrawing) setActiveDrawing(null);
+      else if (isChangePasswordOpen) setIsChangePasswordOpen(false);
+      else if (isOnboardingOpen) setIsOnboardingOpen(false);
+      else if (isCreateProjectOpen) setIsCreateProjectOpen(false);
+      else if (isNotificationsOpen) setIsNotificationsOpen(false);
+      else if (isProfileSlidebarOpen) setIsProfileSlidebarOpen(false);
+    },
+    onRestoreSnapshot: (snap) => {
+      setActiveDrawing(null);
+      setActiveDesktopModule(snap.activeDesktopModule);
+      setMobileTab(snap.mobileTab);
+      setMobileSubModule(snap.mobileSubModule);
+      setMobileProjectStep(snap.mobileProjectStep);
+    },
+  });
 
   // Live Database Collections
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
