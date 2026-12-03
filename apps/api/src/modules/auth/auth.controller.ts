@@ -17,6 +17,29 @@ import { resolveUserFromRequest, generateSessionToken } from '../../lib/auth-gua
 import { recordAuditLog } from '../../lib/audit.service';
 import { normalizeIndianMobile, INDIAN_MOBILE_ERROR } from '../../utils/phone';
 
+const SELF_DELETE_GRACE_DAYS = 15;
+const PENDING_DELETION_PREFIX = 'PENDING_DELETION:';
+const SOFT_DELETED_PREFIX = 'SOFT_DELETED:';
+
+export function isMainAdminAccount(u: { username?: string | null; role: string }): boolean {
+  return u.role === 'ADMIN' && (u.username || '').trim().toLowerCase() === 'admin';
+}
+
+async function finalizeExpiredPendingDeletions(): Promise<void> {
+  const now = new Date();
+  await prisma.user.updateMany({
+    where: {
+      setupToken: { startsWith: PENDING_DELETION_PREFIX },
+      setupTokenExpiresAt: { lte: now },
+    },
+    data: {
+      status: 'DEACTIVATED',
+      setupToken: `${SOFT_DELETED_PREFIX}${now.toISOString()}`,
+      setupTokenExpiresAt: null,
+    },
+  });
+}
+
 export async function authRoutes(app: FastifyInstance) {
   // Step 1: Login endpoint (Universal WhatsApp OTP for ALL roles, including ADMIN)
   app.post('/api/auth/login', async (request: FastifyRequest, reply: FastifyReply) => {
@@ -68,7 +91,23 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Your account has been deleted. Please contact your studio administrator.' });
     }
 
-    if (user.status === 'DEACTIVATED') {
+    let pendingReactivation = false;
+    if (user.setupToken?.startsWith(PENDING_DELETION_PREFIX)) {
+      if (!user.setupTokenExpiresAt || user.setupTokenExpiresAt.getTime() <= Date.now()) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            status: 'DEACTIVATED',
+            setupToken: `${SOFT_DELETED_PREFIX}${new Date().toISOString()}`,
+            setupTokenExpiresAt: null,
+          },
+        });
+        return reply.status(403).send({
+          error: 'Your account was permanently deleted after the 15-day grace period. Please contact your studio administrator.',
+        });
+      }
+      pendingReactivation = true;
+    } else if (user.status === 'DEACTIVATED') {
       return reply.status(403).send({ error: 'Your account has been deactivated. Please contact your studio administrator.' });
     }
 
@@ -99,12 +138,14 @@ export async function authRoutes(app: FastifyInstance) {
     return {
       success: true,
       requireOtp: true,
+      pendingReactivation,
       tempToken,
       user: {
         id: user.id,
         username: user.username,
         fullName: user.fullName,
         role: user.role,
+        isMainAdmin: isMainAdminAccount(user),
         mobile: user.mobile,
       },
     };
@@ -195,6 +236,50 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.status(404).send({ error: 'User account not found.' });
     }
 
+    if (dbUser.setupToken?.startsWith('SOFT_DELETED')) {
+      return reply.status(403).send({ error: 'Your account has been deleted. Please contact your studio administrator.' });
+    }
+
+    let reactivated = false;
+    if (dbUser.setupToken?.startsWith(PENDING_DELETION_PREFIX)) {
+      if (!dbUser.setupTokenExpiresAt || dbUser.setupTokenExpiresAt.getTime() <= Date.now()) {
+        await prisma.user.update({
+          where: { id: dbUser.id },
+          data: {
+            status: 'DEACTIVATED',
+            setupToken: `${SOFT_DELETED_PREFIX}${new Date().toISOString()}`,
+            setupTokenExpiresAt: null,
+          },
+        });
+        return reply.status(403).send({
+          error: 'Your account was permanently deleted after the 15-day grace period. Please contact your studio administrator.',
+        });
+      }
+
+      await prisma.user.update({
+        where: { id: dbUser.id },
+        data: {
+          status: 'ACTIVE',
+          setupToken: null,
+          setupTokenExpiresAt: null,
+        },
+      });
+      reactivated = true;
+
+      await recordAuditLog({
+        actorId: dbUser.id,
+        actorName: dbUser.fullName,
+        actorRole: dbUser.role,
+        action: 'ACCOUNT_REACTIVATED',
+        entityType: 'USER',
+        entityId: dbUser.id,
+        oldData: { status: 'DEACTIVATED', pendingDeletion: true },
+        newData: { status: 'ACTIVE', reactivatedWithinGracePeriod: true },
+      });
+    } else if (dbUser.status === 'DEACTIVATED') {
+      return reply.status(403).send({ error: 'Your account has been deactivated. Please contact your studio administrator.' });
+    }
+
     if (dbUser.role !== 'ADMIN') {
       const activeAssigned = dbUser.assignedProjects.filter((ap) => ap.project.status === 'ACTIVE');
       if (activeAssigned.length === 0) {
@@ -230,11 +315,13 @@ export async function authRoutes(app: FastifyInstance) {
     return {
       success: true,
       token,
+      reactivated,
       user: {
         id: dbUser.id,
         username: dbUser.username,
         fullName: dbUser.fullName,
         role: dbUser.role,
+        isMainAdmin: isMainAdminAccount(dbUser),
         mobile: dbUser.mobile,
         email: dbUser.email,
         approvalPending: dbUser.approvalPending,
@@ -276,6 +363,7 @@ export async function authRoutes(app: FastifyInstance) {
         username: user.username,
         fullName: user.fullName,
         role: user.role,
+        isMainAdmin: isMainAdminAccount(user),
         mobile: user.mobile,
         email: user.email,
         approvalPending: Boolean(user.approvalPending),
@@ -305,6 +393,8 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Access denied: Only Admins can manage users.' });
     }
 
+    await finalizeExpiredPendingDeletions();
+
     const users = await prisma.user.findMany({
       where: {
         OR: [
@@ -325,23 +415,32 @@ export async function authRoutes(app: FastifyInstance) {
     });
 
     return {
-      users: users.map(u => ({
-        id: u.id,
-        username: u.username,
-        fullName: u.fullName,
-        role: u.role,
-        mobile: u.mobile,
-        email: u.email,
-        status: u.status,
-        accountStatus: u.status === 'DEACTIVATED' ? 'DISABLED' : u.setupToken ? 'INVITE_PENDING' : 'ACTIVE',
-        approvalPending: u.approvalPending,
-        setupToken: u.setupToken,
-        assignedProjects: u.assignedProjects.map(p => ({
-          id: p.project.id,
-          projectCode: p.project.projectCode,
-          name: p.project.name,
-        })),
-      })),
+      users: users.map(u => {
+        const isPendingDeletion = Boolean(u.setupToken?.startsWith(PENDING_DELETION_PREFIX));
+        return {
+          id: u.id,
+          username: u.username,
+          fullName: u.fullName,
+          role: u.role,
+          isMainAdmin: isMainAdminAccount(u),
+          mobile: u.mobile,
+          email: u.email,
+          status: u.status,
+          accountStatus: u.status === 'DEACTIVATED'
+            ? (isPendingDeletion ? 'PENDING_DELETION' : 'DISABLED')
+            : u.setupToken
+            ? 'INVITE_PENDING'
+            : 'ACTIVE',
+          pendingDeletionUntil: isPendingDeletion ? u.setupTokenExpiresAt : null,
+          approvalPending: u.approvalPending,
+          setupToken: u.setupToken,
+          assignedProjects: u.assignedProjects.map(p => ({
+            id: p.project.id,
+            projectCode: p.project.projectCode,
+            name: p.project.name,
+          })),
+        };
+      }),
     };
   });
 
@@ -354,6 +453,8 @@ export async function authRoutes(app: FastifyInstance) {
     if (user.role !== 'ADMIN') {
       return reply.status(403).send({ error: 'Access denied: Only Admins can manage users.' });
     }
+
+    await finalizeExpiredPendingDeletions();
 
     const users = await prisma.user.findMany({
       where: {
@@ -754,6 +855,10 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.status(404).send({ error: 'User not found' });
     }
 
+    if (isMainAdminAccount(targetUser) && body.data.status === 'DEACTIVATED') {
+      return reply.status(403).send({ error: 'The primary studio admin account cannot be deactivated.' });
+    }
+
     if (targetUser.role === 'ADMIN' && body.data.status === 'DEACTIVATED') {
       const activeAdmins = await prisma.user.count({
         where: { role: 'ADMIN', status: 'ACTIVE' },
@@ -787,11 +892,16 @@ export async function authRoutes(app: FastifyInstance) {
     };
   });
 
-  // Soft-delete own account (Staff or non-last-Admin)
+  // Self-delete own account (All users except the 1 fixed Main Admin 'admin')
+  // Enters 15-day grace period; logging back in within 15 days reactivates automatically.
   app.delete('/api/auth/me', async (request: FastifyRequest, reply: FastifyReply) => {
     const user = await resolveUserFromRequest(request);
     if (!user) {
       return reply.status(401).send({ error: 'Authentication required.' });
+    }
+
+    if (isMainAdminAccount(user)) {
+      return reply.status(403).send({ error: 'The primary studio admin account cannot be deleted.' });
     }
 
     if (user.role === 'ADMIN') {
@@ -804,12 +914,15 @@ export async function authRoutes(app: FastifyInstance) {
       }
     }
 
+    const now = new Date();
+    const permanentDeleteAt = new Date(now.getTime() + SELF_DELETE_GRACE_DAYS * 24 * 60 * 60 * 1000);
+
     const updated = await prisma.user.update({
       where: { id: user.id },
       data: {
         status: 'DEACTIVATED',
-        setupToken: `SOFT_DELETED:${new Date().toISOString()}`,
-        setupTokenExpiresAt: null,
+        setupToken: `${PENDING_DELETION_PREFIX}${now.toISOString()}`,
+        setupTokenExpiresAt: permanentDeleteAt,
       },
     });
 
@@ -817,14 +930,23 @@ export async function authRoutes(app: FastifyInstance) {
       actorId: user.id,
       actorName: user.fullName,
       actorRole: user.role,
-      action: 'SELF_DELETE_ACCOUNT',
+      action: 'SELF_DELETE_PENDING',
       entityType: 'USER',
       entityId: updated.id,
       oldData: { status: user.status },
-      newData: { status: 'DEACTIVATED', softDeleted: true },
+      newData: {
+        status: 'DEACTIVATED',
+        pendingDeletion: true,
+        permanentDeleteAt: permanentDeleteAt.toISOString(),
+      },
     });
 
-    return { success: true, userId: updated.id };
+    return {
+      success: true,
+      userId: updated.id,
+      gracePeriodDays: SELF_DELETE_GRACE_DAYS,
+      permanentDeleteAt: permanentDeleteAt.toISOString(),
+    };
   });
 
   // Soft-delete any user account (Admin Only - protects last active Admin)
@@ -840,6 +962,10 @@ export async function authRoutes(app: FastifyInstance) {
     const targetUser = await prisma.user.findUnique({ where: { id: request.params.id } });
     if (!targetUser || targetUser.setupToken?.startsWith('SOFT_DELETED')) {
       return reply.status(404).send({ error: 'User not found' });
+    }
+
+    if (isMainAdminAccount(targetUser)) {
+      return reply.status(403).send({ error: 'The primary studio admin account cannot be deleted.' });
     }
 
     if (targetUser.role === 'ADMIN' && targetUser.status === 'ACTIVE') {

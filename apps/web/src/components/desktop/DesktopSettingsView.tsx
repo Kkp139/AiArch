@@ -885,29 +885,46 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                               <Edit3 size={13} />
                               <span>Edit</span>
                             </button>
-                            <button
-                              type="button"
-                              className={`desk-btn desk-btn-sm ${
-                                u.status === 'DEACTIVATED'
-                                  ? 'desk-btn-soft-gold'
-                                  : 'desk-btn-danger-outline'
-                              }`}
-                              disabled={submitting}
-                              onClick={() => void handleToggleUserStatus(u)}
-                            >
-                              <Power size={13} />
-                              <span>{u.status === 'DEACTIVATED' ? 'Activate' : 'Disable'}</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="desk-btn desk-btn-sm desk-btn-danger-outline"
-                              disabled={submitting}
-                              onClick={() => void handleDeleteUser(u)}
-                              data-testid={`delete-user-btn-${u.id}`}
-                            >
-                              <Trash2 size={13} />
-                              <span>Delete</span>
-                            </button>
+                            {u.role === 'ADMIN' && (u.username || '').trim().toLowerCase() === 'admin' ? (
+                              <span
+                                style={{
+                                  fontSize: '11.5px',
+                                  fontWeight: 600,
+                                  color: '#695132',
+                                  background: '#F9F4EF',
+                                  padding: '5px 10px',
+                                  borderRadius: '8px',
+                                }}
+                              >
+                                Primary Admin
+                              </span>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  className={`desk-btn desk-btn-sm ${
+                                    u.status === 'DEACTIVATED'
+                                      ? 'desk-btn-soft-gold'
+                                      : 'desk-btn-danger-outline'
+                                  }`}
+                                  disabled={submitting}
+                                  onClick={() => void handleToggleUserStatus(u)}
+                                >
+                                  <Power size={13} />
+                                  <span>{u.status === 'DEACTIVATED' ? 'Activate' : 'Disable'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="desk-btn desk-btn-sm desk-btn-danger-outline"
+                                  disabled={submitting}
+                                  onClick={() => void handleDeleteUser(u)}
+                                  data-testid={`delete-user-btn-${u.id}`}
+                                >
+                                  <Trash2 size={13} />
+                                  <span>Delete</span>
+                                </button>
+                              </>
+                            )}
                           </div>
                         </td>
                       </tr>

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ChevronLeft,
   User as UserIcon,
@@ -9,6 +9,8 @@ import {
   CheckCircle2,
   Mail,
   Phone,
+  Trash2,
+  AlertTriangle,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
@@ -21,6 +23,7 @@ export interface MobileProfileViewProps {
     email?: string;
     mobile?: string;
     role: UserRole;
+    isMainAdmin?: boolean;
     showPricing?: boolean;
     allowMeetings?: boolean;
   };
@@ -28,6 +31,7 @@ export interface MobileProfileViewProps {
   onBack: () => void;
   onChangePassword?: () => void;
   onLogout?: () => void;
+  onDeleteAccount?: () => Promise<void> | void;
 }
 
 function getRoleTitle(role: UserRole): string {
@@ -61,7 +65,28 @@ export const MobileProfileView: React.FC<MobileProfileViewProps> = ({
   onBack,
   onChangePassword,
   onLogout,
+  onDeleteAccount,
 }) => {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const isMainAdmin =
+    Boolean(user.isMainAdmin) ||
+    (user.role === 'ADMIN' && (user.username || '').trim().toLowerCase() === 'admin');
+  const canSelfDelete = !isMainAdmin;
+
+  const handleConfirmDelete = async () => {
+    if (!onDeleteAccount) return;
+    setIsDeleting(true);
+    setDeleteError(null);
+    try {
+      await onDeleteAccount();
+    } catch (err: any) {
+      setDeleteError(err?.message || 'Unable to delete account. Please try again.');
+      setIsDeleting(false);
+    }
+  };
   const projects =
     propProjects.length > 0
       ? propProjects
@@ -275,6 +300,97 @@ export const MobileProfileView: React.FC<MobileProfileViewProps> = ({
             >
               <LogOut size={16} /> Sign Out
             </button>
+          )}
+
+          {canSelfDelete && onDeleteAccount && (
+            !confirmDelete ? (
+              <button
+                type="button"
+                data-testid="mobile-delete-account-btn"
+                onClick={() => setConfirmDelete(true)}
+                style={{
+                  background: '#FFFFFF',
+                  color: '#B42318',
+                  border: '1px solid #FECDCA',
+                  borderRadius: '14px',
+                  padding: '14px',
+                  fontSize: '14px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                }}
+              >
+                <Trash2 size={16} /> Delete My Account
+              </button>
+            ) : (
+              <div
+                data-testid="mobile-delete-confirm-card"
+                style={{
+                  padding: '14px',
+                  borderRadius: '14px',
+                  background: '#FEF3F2',
+                  border: '1px solid #FECDCA',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', color: '#B42318' }}>
+                  <AlertTriangle size={17} style={{ flexShrink: 0, marginTop: '2px' }} />
+                  <div style={{ fontSize: '12.5px', lineHeight: 1.45 }}>
+                    <strong>Delete your account?</strong>
+                    <div style={{ marginTop: '2px', color: '#7A271A' }}>
+                      Your account will be deactivated immediately. Log back in within 15 days to reactivate it automatically; after 15 days it will be permanently deleted.
+                    </div>
+                  </div>
+                </div>
+                {deleteError && (
+                  <div style={{ fontSize: '12px', color: '#B42318', fontWeight: 600 }}>{deleteError}</div>
+                )}
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="button"
+                    disabled={isDeleting}
+                    onClick={() => setConfirmDelete(false)}
+                    style={{
+                      flex: 1,
+                      padding: '10px',
+                      borderRadius: '10px',
+                      border: '1px solid #D0D5DD',
+                      background: '#FFFFFF',
+                      color: '#344054',
+                      fontSize: '13px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isDeleting}
+                    data-testid="mobile-confirm-delete-btn"
+                    onClick={() => void handleConfirmDelete()}
+                    style={{
+                      flex: 1,
+                      padding: '10px',
+                      borderRadius: '10px',
+                      border: 'none',
+                      background: '#D92D20',
+                      color: '#FFFFFF',
+                      fontSize: '13px',
+                      fontWeight: 700,
+                      cursor: isDeleting ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    {isDeleting ? 'Deleting...' : 'Confirm Delete'}
+                  </button>
+                </div>
+              </div>
+            )
           )}
         </div>
       </div>

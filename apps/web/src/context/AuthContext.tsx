@@ -10,6 +10,7 @@ export interface UserProfile {
   email?: string;
   mobile?: string;
   role: UserRole;
+  isMainAdmin?: boolean;
   projectIds?: string[];
   showPricing?: boolean;
   allowMeetings?: boolean;

@@ -79,7 +79,10 @@ export const ProfileSlidebar: React.FC<ProfileSlidebarProps> = ({
   if (!isOpen) return null;
 
   const isAdmin = user.role === 'ADMIN';
-  const canSelfDelete = user.role === 'STAFF' || user.role === 'CLIENT_LEADER' || user.role === 'CLIENT_VIEWER';
+  const isMainAdmin =
+    Boolean((user as any).isMainAdmin) ||
+    (user.role === 'ADMIN' && (user.username || '').trim().toLowerCase() === 'admin');
+  const canSelfDelete = !isMainAdmin;
 
   const handleConfirmSelfDelete = async () => {
     if (!onDeleteAccount) return;
@@ -289,7 +292,7 @@ export const ProfileSlidebar: React.FC<ProfileSlidebarProps> = ({
                     <div style={{ fontSize: '12.5px', lineHeight: 1.45 }}>
                       <strong>Delete your account?</strong>
                       <div style={{ marginTop: '2px', color: '#7A271A' }}>
-                        Your login access will be permanently disabled while preserving studio project &amp; attendance history.
+                        Your account will be deactivated immediately. Log back in within 15 days to reactivate it automatically; after 15 days it will be permanently deleted.
                       </div>
                     </div>
                   </div>

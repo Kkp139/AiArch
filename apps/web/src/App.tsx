@@ -823,6 +823,17 @@ function MainApp() {
             projects={projects}
             onChangePassword={() => setIsChangePasswordOpen(true)}
             onLogout={logout}
+            onDeleteAccount={async () => {
+              const res = await fetch('/api/auth/me', {
+                method: 'DELETE',
+                headers: getAuthHeaders(),
+              });
+              if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.error || 'Failed to delete account.');
+              }
+              logout();
+            }}
             onBack={() => setActiveDesktopModule('dashboard')}
           />
         </div>
@@ -1005,6 +1016,17 @@ function MainApp() {
               projects={projects}
               onChangePassword={() => setIsChangePasswordOpen(true)}
               onLogout={logout}
+              onDeleteAccount={async () => {
+                const res = await fetch('/api/auth/me', {
+                  method: 'DELETE',
+                  headers: getAuthHeaders(),
+                });
+                if (!res.ok) {
+                  const err = await res.json().catch(() => ({}));
+                  throw new Error(err.error || 'Failed to delete account.');
+                }
+                logout();
+              }}
               onBack={() => setMobileSubModule(null)}
             />
           )}
