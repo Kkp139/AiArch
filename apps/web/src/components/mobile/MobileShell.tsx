@@ -136,31 +136,6 @@ export const MobileShell: React.FC<MobileShellProps> = ({
               }}
             />
           </button>
-
-          {showBackButton && (
-            <button
-              type="button"
-              onClick={handleGoHome}
-              data-testid="mobile-back-to-dashboard-btn"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '3px',
-                padding: '5px 8px',
-                borderRadius: '8px',
-                border: '1px solid #E5DFD5',
-                backgroundColor: '#FAF8F5',
-                color: '#352618',
-                fontSize: '11px',
-                fontWeight: 600,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              <ArrowLeft size={12} />
-              <span>Back</span>
-            </button>
-          )}
         </div>
 
         {/* Center: Clickable User Name + Menu Indicator (opens Profile Slidebar) */}

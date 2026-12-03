@@ -103,7 +103,7 @@ export const DesktopTopNav: React.FC<DesktopTopNavProps> = ({
         gap: '16px',
       }}
     >
-      {/* Left: Logo Only + Back to Dashboard when inside a module */}
+      {/* Left: Logo Only */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', justifySelf: 'start' }}>
         <button
           type="button"
@@ -131,31 +131,6 @@ export const DesktopTopNav: React.FC<DesktopTopNavProps> = ({
             }}
           />
         </button>
-
-        {activeModule !== 'dashboard' && (
-          <button
-            type="button"
-            onClick={handleGoDashboard}
-            data-testid="desktop-back-to-dashboard-btn"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '7px 13px',
-              borderRadius: '10px',
-              border: '1px solid #E5DFD5',
-              backgroundColor: '#FAF8F5',
-              color: '#352618',
-              fontSize: '12.5px',
-              fontWeight: 600,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            <ArrowLeft size={14} />
-            <span>Back to Dashboard</span>
-          </button>
-        )}
       </div>
 
       {/* Center: Clickable User Name + Menu Indicator (opens Profile Slidebar) */}
