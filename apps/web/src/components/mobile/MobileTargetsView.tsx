@@ -789,7 +789,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Description (optional)
+                Description
               </label>
               <textarea
                 rows={2}

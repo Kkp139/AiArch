@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { RequiredMark } from '../common/RequiredMark';
 import {
   IndianRupee,
   Plus,
@@ -1282,7 +1283,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
             <form onSubmit={handleCreateSubmit}>
               <div className="desk-modal-body">
                 <div className="desk-form-group">
-                  <label>Project*</label>
+                  <label>Project <RequiredMark /></label>
                   <select
                     className="desk-form-select"
                     value={createProjectCode}
@@ -1300,7 +1301,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
 
                 {/* Figma 891:14499 Payment Mode Segmented Tabs */}
                 <div className="desk-form-group">
-                  <label>Payment Mode*</label>
+                  <label>Payment Mode <RequiredMark /></label>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
                     {PAYMENT_MODE_OPTIONS.map((opt) => {
                       const active = createMode === opt.value;
@@ -1329,7 +1330,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   <div className="desk-form-group">
-                    <label>Amount (INR)*</label>
+                    <label>Amount (INR) <RequiredMark /></label>
                     <input
                       type="number"
                       min="1"
@@ -1342,7 +1343,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
                     />
                   </div>
                   <div className="desk-form-group">
-                    <label>Clearance Status*</label>
+                    <label>Clearance Status <RequiredMark /></label>
                     <select
                       className="desk-form-select"
                       value={createStatus}
@@ -1372,7 +1373,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
                     />
                   </div>
                   <div className="desk-form-group">
-                    <label>Issuing Bank (Optional)</label>
+                    <label>Issuing Bank</label>
                     <input
                       type="text"
                       className="desk-form-input"
@@ -1384,7 +1385,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
                 </div>
 
                 <div className="desk-form-group">
-                  <label>Payment Notes / Milestone Title*</label>
+                  <label>Payment Notes / Milestone Title</label>
                   <input
                     type="text"
                     className="desk-form-input"

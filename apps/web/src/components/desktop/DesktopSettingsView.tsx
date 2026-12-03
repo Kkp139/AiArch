@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { RequiredMark } from '../common/RequiredMark';
 import {
   Users,
   Sliders,
@@ -1179,7 +1180,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                   <>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                       <div className="desk-form-group">
-                        <label>Full Name</label>
+                        <label>Full Name <RequiredMark /></label>
                         <input
                           type="text"
                           className="desk-form-input"
@@ -1190,7 +1191,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                         />
                       </div>
                       <div className="desk-form-group">
-                        <label>Mobile Number</label>
+                        <label>Mobile Number <RequiredMark /></label>
                         <IndianPhoneInput
                           value={inviteMobile}
                           onChange={setInviteMobile}
@@ -1200,7 +1201,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                       </div>
                     </div>
                     <div className="desk-form-group">
-                      <label>Role</label>
+                      <label>Role <RequiredMark /></label>
                       <select
                         className="desk-form-select"
                         value={inviteRole}
@@ -1246,7 +1247,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                       <div className="desk-form-group">
-                        <label>Username (Optional)</label>
+                        <label>Username</label>
                         <input
                           type="text"
                           className="desk-form-input"
@@ -1256,7 +1257,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                         />
                       </div>
                       <div className="desk-form-group">
-                        <label>Email (Optional)</label>
+                        <label>Email</label>
                         <input
                           type="email"
                           className="desk-form-input"

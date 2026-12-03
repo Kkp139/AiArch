@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { RequiredMark } from '../common/RequiredMark';
 import {
   ChevronLeft,
   UserPlus,
@@ -487,23 +488,33 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
               </button>
             </div>
 
-            <input
-              type="text"
-              required
-              placeholder="Full Name *"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '14px', boxSizing: 'border-box' }}
-            />
-            <IndianPhoneInput
-              value={mobile}
-              onChange={setMobile}
-              required
-            />
+            <div>
+              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                Full Name <RequiredMark />
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="Full Name"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '14px', boxSizing: 'border-box' }}
+              />
+            </div>
+            <div>
+              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                WhatsApp Mobile <RequiredMark />
+              </label>
+              <IndianPhoneInput
+                value={mobile}
+                onChange={setMobile}
+                required
+              />
+            </div>
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Role
+                Role <RequiredMark />
               </label>
               <select
                 value={role}
@@ -559,14 +570,14 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
 
             <input
               type="text"
-              placeholder="Username (Optional)"
+              placeholder="Username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '14px', boxSizing: 'border-box' }}
             />
             <input
               type="email"
-              placeholder="Email Address (Optional)"
+              placeholder="Email Address"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '14px', boxSizing: 'border-box' }}

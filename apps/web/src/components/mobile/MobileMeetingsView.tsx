@@ -1532,7 +1532,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Reason (optional)
+                Reason
               </label>
               <input
                 type="text"

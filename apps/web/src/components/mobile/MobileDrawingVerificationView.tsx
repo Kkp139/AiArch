@@ -26,6 +26,7 @@ import { AuthHeadersInput, formatShortDate, isMobileClientRole, resolveAuthHeade
 import { downloadAuthenticatedFile, openAuthenticatedFile } from '../../utils/fileDownload';
 import { AuthenticatedFilePreview } from '../common/AuthenticatedFilePreview';
 import { StarRating } from '../common/StarRating';
+import { RequiredMark } from '../common/RequiredMark';
 
 export interface MobileDrawingVerificationViewProps {
   userRole: UserRole;
@@ -536,7 +537,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
         >
           <div>
             <label style={{ fontSize: '12.5px', fontWeight: 600, color: '#1D1D1F', display: 'block', marginBottom: '6px' }}>
-              Project *
+              Project <RequiredMark />
             </label>
             <select
               value={submitProjectCode}
@@ -561,7 +562,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
 
           <div>
             <label style={{ fontSize: '12.5px', fontWeight: 600, color: '#1D1D1F', display: 'block', marginBottom: '6px' }}>
-              Design category *
+              Design category <RequiredMark />
             </label>
             <DrawingCategoryPicker
               value={selectedCategoryCode}
@@ -575,7 +576,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
 
           <div>
             <label style={{ fontSize: '12.5px', fontWeight: 600, color: '#1D1D1F', display: 'block', marginBottom: '6px' }}>
-              Design Name
+              Design Name <RequiredMark />
             </label>
             <input
               type="text"
@@ -597,7 +598,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
 
           <div>
             <label style={{ fontSize: '12.5px', fontWeight: 600, color: '#1D1D1F', display: 'block', marginBottom: '6px' }}>
-              Attachments (optional)
+              Attachments <RequiredMark />
             </label>
             <label
               style={{
@@ -688,7 +689,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
 
           <div>
             <label style={{ fontSize: '12.5px', fontWeight: 600, color: '#1D1D1F', display: 'block', marginBottom: '6px' }}>
-              Notes ( Optional )
+              Notes
             </label>
             <textarea
               rows={3}
@@ -1040,7 +1041,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
                 }}
               >
                 <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#695132' }}>
-                  Rate (Optional)
+                  Rate
                 </span>
                 <StarRating value={approveRating} onChange={setApproveRating} size={18} />
               </div>

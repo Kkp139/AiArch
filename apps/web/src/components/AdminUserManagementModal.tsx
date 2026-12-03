@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { UserPlus, X, CheckCircle2, AlertCircle, Shield, Users, Copy, Check, ExternalLink } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { RequiredMark } from './common/RequiredMark';
 
 interface UserRecord {
   id: string;
@@ -294,7 +295,7 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
             <div className="aum-form-grid">
               <div>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: '6px' }}>
-                  Full Name *
+                  Full Name <RequiredMark />
                 </label>
                 <input
                   type="text"
@@ -315,7 +316,7 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
 
               <div>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: '6px' }}>
-                  WhatsApp Mobile Number *
+                  WhatsApp Mobile Number <RequiredMark />
                 </label>
                 <input
                   type="text"
@@ -337,7 +338,7 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
 
             <div>
               <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: '6px' }}>
-                Role *
+                Role <RequiredMark />
               </label>
               <select
                 value={role}
@@ -414,7 +415,7 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
             <div className="aum-form-grid">
               <div>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: '6px' }}>
-                  Username (Optional - auto-generated if blank)
+                  Username
                 </label>
                 <input
                   type="text"
@@ -435,7 +436,7 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
 
               <div>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: '6px' }}>
-                  Email (Optional)
+                  Email
                 </label>
                 <input
                   type="email"

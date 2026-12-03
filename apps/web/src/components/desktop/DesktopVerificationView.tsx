@@ -12,6 +12,7 @@ import {
 } from '../../utils/fileDownload';
 import { AuthenticatedFilePreview } from '../common/AuthenticatedFilePreview';
 import { StarRating } from '../common/StarRating';
+import { RequiredMark } from '../common/RequiredMark';
 import { DrawingCategoryPicker } from '../verification/DrawingCategoryPicker';
 import {
   ShieldAlert,
@@ -1533,7 +1534,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
                           }}
                         >
                           <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#695132' }}>
-                            Rating (Optional)
+                            Rating
                           </span>
                           <StarRating
                             value={approveRating}
@@ -1703,7 +1704,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
 
             <form onSubmit={handleConfirmRevision} className="desk-modal-body">
               <div className="desk-form-group">
-                <label>Feedback</label>
+                <label>Feedback <RequiredMark /></label>
                 <textarea
                   className="desk-form-textarea"
                   rows={4}
@@ -1762,7 +1763,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
             <form onSubmit={handleStaffSubmitDrawing} className="desk-modal-body">
               {projects.length > 0 && (
                 <div className="desk-form-group">
-                  <label>Project *</label>
+                  <label>Project <RequiredMark /></label>
                   <select
                     className="desk-form-input"
                     value={selectedProjectId}
@@ -1779,7 +1780,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
               )}
 
               <div className="desk-form-group">
-                <label>Design category *</label>
+                <label>Design category <RequiredMark /></label>
                 <DrawingCategoryPicker
                   value={selectedCategoryCode}
                   onChange={(folder) => {
@@ -1792,7 +1793,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
               </div>
 
               <div className="desk-form-group">
-                <label>Design Name</label>
+                <label>Design Name <RequiredMark /></label>
                 <input
                   type="text"
                   className="desk-form-input"
@@ -1805,7 +1806,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
               </div>
 
               <div className="desk-form-group">
-                <label>Attachments</label>
+                <label>Attachments <RequiredMark /></label>
                 <label
                   style={{
                     display: 'flex',
@@ -1909,7 +1910,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
               </div>
 
               <div className="desk-form-group">
-                <label>Notes (Optional)</label>
+                <label>Notes</label>
                 <textarea
                   className="desk-form-textarea"
                   rows={3}

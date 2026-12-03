@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { RequiredMark } from '../common/RequiredMark';
 import {
   ChevronLeft,
   FolderPlus,
@@ -225,7 +226,7 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Project Code *
+                Project Code <RequiredMark />
               </label>
               <input
                 type="text"
@@ -246,7 +247,7 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Project Name *
+                Project Name <RequiredMark />
               </label>
               <input
                 type="text"
@@ -267,7 +268,7 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Category
+                Category <RequiredMark />
               </label>
               <select
                 value={formData.category}
@@ -292,12 +293,13 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Site Location
+                Site Location <RequiredMark />
               </label>
               <div style={{ position: 'relative' }}>
                 <MapPin size={16} color="#686869" style={{ position: 'absolute', left: '12px', top: '14px' }} />
                 <input
                   type="text"
+                  required
                   placeholder="City / Locality"
                   value={formData.siteLocation}
                   onChange={(e) => setFormData({ ...formData, siteLocation: e.target.value })}

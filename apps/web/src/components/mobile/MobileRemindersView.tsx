@@ -691,7 +691,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
 
               <div>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                  Project (optional)
+                  Project
                 </label>
                 <select
                   value={newProjectId}
@@ -718,7 +718,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Notes (optional)
+                Notes
               </label>
               <textarea
                 rows={2}

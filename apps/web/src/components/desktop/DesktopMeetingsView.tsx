@@ -1319,7 +1319,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
               {isAdmin && activeDetailMeeting.status === 'PENDING_APPROVAL' && (
                 <>
                   <div className="desk-form-group" style={{ marginBottom: 0 }}>
-                    <label>Admin feedback (optional)</label>
+                    <label>Admin feedback</label>
                     <textarea
                       className="desk-form-textarea"
                       rows={2}

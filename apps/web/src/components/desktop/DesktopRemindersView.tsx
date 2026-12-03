@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { RequiredMark } from '../common/RequiredMark';
 import {
   BellRing,
   CheckCircle2,
@@ -770,7 +771,7 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
             <form onSubmit={handleSaveReminder}>
               <div className="desk-modal-body">
                 <div className="desk-form-group">
-                  <label>Reminder Title</label>
+                  <label>Reminder Title <RequiredMark /></label>
                   <input
                     type="text"
                     className="desk-form-input"
@@ -781,7 +782,7 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
                   />
                 </div>
                 <div className="desk-form-group">
-                  <label>Linked Project (Optional)</label>
+                  <label>Linked Project</label>
                   <select
                     className="desk-form-select"
                     value={formProjectId}
@@ -797,7 +798,7 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
                   <div className="desk-form-group">
-                    <label>Due Date</label>
+                    <label>Due Date <RequiredMark /></label>
                     <input
                       type="date"
                       className="desk-form-input"
@@ -829,7 +830,7 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
                   </div>
                 </div>
                 <div className="desk-form-group">
-                  <label>Notes (Optional)</label>
+                  <label>Notes</label>
                   <textarea
                     className="desk-form-textarea"
                     rows={3}

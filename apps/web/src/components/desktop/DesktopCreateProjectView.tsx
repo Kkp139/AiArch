@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { RequiredMark } from '../common/RequiredMark';
 import { Upload, X, Search, CheckCircle2, AlertCircle } from 'lucide-react';
 import './desktop.css';
 
@@ -288,7 +289,7 @@ export const DesktopCreateProjectView: React.FC<DesktopCreateProjectViewProps> =
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                 <div className="desk-form-group" style={{ marginBottom: 0 }}>
-                  <label>Project Name *</label>
+                  <label>Project Name <RequiredMark /></label>
                   <input
                     type="text"
                     className="desk-form-input"
@@ -300,7 +301,7 @@ export const DesktopCreateProjectView: React.FC<DesktopCreateProjectViewProps> =
                   />
                 </div>
                 <div className="desk-form-group" style={{ marginBottom: 0 }}>
-                  <label>Project Code *</label>
+                  <label>Project Code <RequiredMark /></label>
                   <input
                     type="text"
                     className="desk-form-input"
@@ -318,7 +319,7 @@ export const DesktopCreateProjectView: React.FC<DesktopCreateProjectViewProps> =
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                 <div className="desk-form-group" style={{ marginBottom: 0 }}>
-                  <label>Category *</label>
+                  <label>Category <RequiredMark /></label>
                   <select
                     className="desk-form-select"
                     value={category}
@@ -335,13 +336,14 @@ export const DesktopCreateProjectView: React.FC<DesktopCreateProjectViewProps> =
                   </select>
                 </div>
                 <div className="desk-form-group" style={{ marginBottom: 0 }}>
-                  <label>Site Location</label>
+                  <label>Site Location <RequiredMark /></label>
                   <input
                     type="text"
                     className="desk-form-input"
                     placeholder="e.g. Ahmedabad, Gujarat"
                     value={siteLocation}
                     onChange={(e) => setSiteLocation(e.target.value)}
+                    required
                     data-testid="create-project-location-input"
                   />
                 </div>

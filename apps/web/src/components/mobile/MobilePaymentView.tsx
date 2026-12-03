@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { RequiredMark } from '../common/RequiredMark';
 import {
   ChevronLeft,
   Plus,
@@ -1157,7 +1158,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Milestone Title *
+                Milestone Title
               </label>
               <input
                 type="text"
@@ -1179,7 +1180,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
               <div>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                  Amount (₹ INR) *
+                  Amount (₹ INR) <RequiredMark />
                 </label>
                 <input
                   type="number"
@@ -1201,7 +1202,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
 
               <div>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                  Mode
+                  Mode <RequiredMark />
                 </label>
                 <select
                   value={paymentMode}
@@ -1272,7 +1273,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Bank Name (optional)
+                Bank Name
               </label>
               <input
                 type="text"
