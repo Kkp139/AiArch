@@ -27,6 +27,24 @@ import {
 
 const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
+function formatTimeOnly(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function formatDurationShort(clockInIso?: string | null, clockOutIso?: string | null): string {
+  if (!clockInIso) return '—';
+  const start = new Date(clockInIso).getTime();
+  const end = clockOutIso ? new Date(clockOutIso).getTime() : Date.now();
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return '—';
+  const totalMins = Math.floor((end - start) / 60000);
+  const hrs = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  return `${hrs}h ${mins}m${clockOutIso ? '' : ' (Live)'}`;
+}
+
 export interface MobileAttendanceViewProps {
   userRole: UserRole;
   userFullName?: string;
@@ -107,7 +125,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   getAuthHeaders,
   onBack,
 }) => {
-  const [activeTab, setActiveTab] = useState<'session' | 'updates' | 'roster' | 'regularizations'>(
+  const [activeTab, setActiveTab] = useState<'session' | 'updates' | 'roster' | 'log' | 'regularizations' | 'leave' | 'summary'>(
     mode === 'updates' ? 'updates' : isTestEnv ? 'session' : userRole === 'ADMIN' ? 'roster' : 'session'
   );
 
@@ -554,81 +572,55 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           )}
         </div>
 
-        <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', scrollbarWidth: 'none' }}>
-          {userRole === 'ADMIN' && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('roster')}
-              style={{
-                padding: '7px 11px',
-                borderRadius: '10px',
-                border: activeTab === 'roster' ? 'none' : '1px solid #E5E7EB',
-                background: activeTab === 'roster' ? '#352618' : '#FFFFFF',
-                color: activeTab === 'roster' ? '#FFFFFF' : '#4A4A4C',
-                fontSize: '12px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                flexShrink: 0,
-              }}
-            >
-              Staff Roster ({rosterRecords.length})
-            </button>
-          )}
+        {(() => {
+          const staffSessions = rosterRecords.filter((s) => s.role !== 'ADMIN');
+          const regOnly = regularizations.filter((r) => r.requestType !== 'LEAVE');
+          const leaveOnly = regularizations.filter((r) => r.requestType === 'LEAVE');
+          const tabs: Array<{ id: typeof activeTab; label: string }> =
+            userRole === 'ADMIN'
+              ? [
+                  { id: 'roster', label: `Today's Roster (${staffRoster.length})` },
+                  { id: 'log', label: `Attendance Log (${staffSessions.length})` },
+                  { id: 'regularizations', label: `Regularization (${regOnly.length})` },
+                  { id: 'leave', label: `Leave (${leaveOnly.length})` },
+                  { id: 'summary', label: 'Summary' },
+                ]
+              : [
+                  { id: 'session', label: 'Clock In / Out' },
+                  { id: 'updates', label: `Daily Updates (${submittedUpdates.length})` },
+                  { id: 'regularizations', label: `Regularization (${regOnly.length})` },
+                  { id: 'leave', label: `Leave (${leaveOnly.length})` },
+                ];
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('session')}
-            style={{
-              padding: '7px 11px',
-              borderRadius: '10px',
-              border: activeTab === 'session' ? 'none' : '1px solid #E5E7EB',
-              background: activeTab === 'session' ? '#352618' : '#FFFFFF',
-              color: activeTab === 'session' ? '#FFFFFF' : '#4A4A4C',
-              fontSize: '12px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            Clock In / Out
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('updates')}
-            style={{
-              padding: '7px 11px',
-              borderRadius: '10px',
-              border: activeTab === 'updates' ? 'none' : '1px solid #E5E7EB',
-              background: activeTab === 'updates' ? '#352618' : '#FFFFFF',
-              color: activeTab === 'updates' ? '#FFFFFF' : '#4A4A4C',
-              fontSize: '12px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            Daily Updates ({submittedUpdates.length})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('regularizations')}
-            style={{
-              padding: '7px 11px',
-              borderRadius: '10px',
-              border: activeTab === 'regularizations' ? 'none' : '1px solid #E5E7EB',
-              background: activeTab === 'regularizations' ? '#352618' : '#FFFFFF',
-              color: activeTab === 'regularizations' ? '#FFFFFF' : '#4A4A4C',
-              fontSize: '12px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            Regularizations ({regularizations.length})
-          </button>
-        </div>
+          return (
+            <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', scrollbarWidth: 'none' }}>
+              {tabs.map((t) => {
+                const active = activeTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setActiveTab(t.id)}
+                    style={{
+                      padding: '7px 11px',
+                      borderRadius: '10px',
+                      border: active ? 'none' : '1px solid #E5E7EB',
+                      background: active ? '#352618' : '#FFFFFF',
+                      color: active ? '#FFFFFF' : '#4A4A4C',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })()}
       </div>
 
       {userRole === 'ADMIN' && (
@@ -1006,104 +998,23 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           </>
         ) : activeTab === 'roster' ? (
           <>
-            {(staffRoster.length > 0 || rosterRecords.length > 0) && (
-              <input
-                type="search"
-                value={rosterSearch}
-                onChange={(e) => setRosterSearch(e.target.value)}
-                placeholder="Search by staff name, in time, out time, or status..."
-                style={{
-                  width: '100%',
-                  padding: '10px 12px',
-                  borderRadius: '12px',
-                  border: '1px solid #E5E7EB',
-                  background: '#FFFFFF',
-                  fontSize: '13px',
-                  boxSizing: 'border-box',
-                }}
-              />
-            )}
+            <input
+              type="search"
+              value={rosterSearch}
+              onChange={(e) => setRosterSearch(e.target.value)}
+              placeholder="Search by staff name, in time, out time, or status..."
+              style={{
+                width: '100%',
+                padding: '10px 12px',
+                borderRadius: '12px',
+                border: '1px solid #E5E7EB',
+                background: '#FFFFFF',
+                fontSize: '13px',
+                boxSizing: 'border-box',
+              }}
+            />
 
-            {staffRoster.length > 0 && (
-              <div
-                style={{
-                  background: '#FFFFFF',
-                  borderRadius: '16px',
-                  padding: '12px 14px',
-                  border: '1px solid rgba(0,0,0,0.04)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '8px',
-                }}
-              >
-                <div style={{ fontSize: '12px', fontWeight: 700, color: '#352618' }}>
-                  Today&apos;s Attendance Log ({staffRoster.length})
-                </div>
-                {staffRoster
-                  .filter((st) => {
-                    const q = rosterSearch.trim().toLowerCase();
-                    if (!q) return true;
-                    const statusLabel =
-                      st.todayStatus === 'CLOCKED_IN'
-                        ? 'clocked in present'
-                        : st.todayStatus === 'CLOCKED_OUT'
-                        ? 'clocked out present'
-                        : st.todayStatus === 'ON_LEAVE'
-                        ? 'on leave'
-                        : 'not clocked in absent';
-                    return (
-                      st.fullName.toLowerCase().includes(q) ||
-                      st.username.toLowerCase().includes(q) ||
-                      statusLabel.includes(q)
-                    );
-                  })
-                  .map((st) => {
-                    const statusStyle =
-                      st.todayStatus === 'CLOCKED_IN'
-                        ? { bg: '#ECFDF3', color: '#027A48', label: 'Clocked In' }
-                        : st.todayStatus === 'CLOCKED_OUT'
-                        ? { bg: '#EFF8FF', color: '#175CD3', label: 'Clocked Out' }
-                        : st.todayStatus === 'ON_LEAVE'
-                        ? { bg: '#FFFAEB', color: '#B54708', label: 'On Leave' }
-                        : { bg: '#F2F4F7', color: '#475467', label: 'Not Clocked In' };
-                    return (
-                      <div
-                        key={st.id}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: '8px',
-                          padding: '8px 0',
-                          borderTop: '1px solid #F0F0F2',
-                        }}
-                      >
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: '13px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
-                            {st.fullName}
-                          </div>
-                          <div style={{ fontSize: '11px', color: '#686869' }}>@{st.username}</div>
-                        </div>
-                        <span
-                          style={{
-                            fontSize: '10px',
-                            fontWeight: 700,
-                            padding: '3px 8px',
-                            borderRadius: '6px',
-                            background: statusStyle.bg,
-                            color: statusStyle.color,
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {statusStyle.label}
-                        </span>
-                      </div>
-                    );
-                  })}
-              </div>
-            )}
-
-            {rosterRecords.length === 0 ? (
+            {staffRoster.length === 0 ? (
               <div
                 style={{
                   background: '#FFFFFF',
@@ -1114,229 +1025,447 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
               >
                 <Users size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
                 <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700 }}>
-                  No attendance logs recorded
+                  No staff in today&apos;s roster
                 </h4>
                 <p style={{ margin: 0, fontSize: '12px', color: '#686869' }}>
-                  Staff clock-ins, GPS stamps, and daily updates will appear here.
+                  Active staff members and their live attendance status will appear here.
                 </p>
               </div>
             ) : (
-              rosterRecords
-                .filter((rec) => {
-                  const q = rosterSearch.trim().toLowerCase();
-                  if (!q) return true;
-                  return rec.staffName.toLowerCase().includes(q) || rec.username.toLowerCase().includes(q);
-                })
-                .map((rec) => (
-                  <div
-                    key={rec.id}
-                    style={{
-                      background: '#FFFFFF',
-                      borderRadius: '16px',
-                      padding: '14px 16px',
-                      border: '1px solid rgba(0,0,0,0.04)',
-                      boxSizing: 'border-box',
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', marginBottom: '6px' }}>
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: '15px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
-                          {rec.staffName}
-                        </div>
-                        <div style={{ fontSize: '11px', color: '#686869' }}>@{rec.username}</div>
-                      </div>
-                      <span
-                        style={{
-                          fontSize: '10px',
-                          fontWeight: 700,
-                          padding: '3px 8px',
-                          borderRadius: '6px',
-                          background: rec.clockOutAt ? '#ECFDF3' : '#FFFAEB',
-                          color: rec.clockOutAt ? '#027A48' : '#B54708',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {rec.clockOutAt ? 'Completed' : 'Active Shift'}
-                      </span>
-                    </div>
-
-                    <div style={{ fontSize: '12px', color: '#4A4A4C', display: 'flex', flexDirection: 'column', gap: '3px', wordBreak: 'break-word' }}>
-                      <span>In: {formatShortDateTime(rec.clockInAt)}</span>
-                      {rec.clockOutAt && <span>Out: {formatShortDateTime(rec.clockOutAt)}</span>}
-                      {rec.clockInAddress && (
-                        <span style={{ fontSize: '11px', color: '#686869' }}>{rec.clockInAddress}</span>
-                      )}
-                    </div>
-
-                    {rec.dailyUpdates.length > 0 && (
-                      <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid #F0F0F2', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                        {rec.dailyUpdates.map((u) => (
-                          <div key={u.id} style={{ fontSize: '12px', color: '#352618', background: '#F9F9FB', padding: '7px 10px', borderRadius: '8px', wordBreak: 'break-word' }}>
-                            <strong>{u.slot}</strong>
-                            {u.projectCode ? ` (${u.projectCode})` : ''}: {u.workSummary}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ))
-            )}
-          </>
-        ) : regularizations.length === 0 ? (
-          <div
-            style={{
-              background: '#FFFFFF',
-              borderRadius: '18px',
-              padding: '44px 20px',
-              textAlign: 'center',
-            }}
-          >
-            <CalendarPlus size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
-            <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700 }}>
-              No regularization requests
-            </h4>
-            <p style={{ margin: 0, fontSize: '12px', color: '#686869' }}>
-              Submitted attendance correction or leave requests appear here.
-            </p>
-          </div>
-        ) : (
-          regularizations.map((reg) => {
-            const displayDate = reg.targetDate || reg.date || '';
-            return (
               <div
-                key={reg.id}
                 style={{
                   background: '#FFFFFF',
                   borderRadius: '16px',
-                  padding: '14px 16px',
+                  padding: '12px 14px',
                   border: '1px solid rgba(0,0,0,0.04)',
-                  boxSizing: 'border-box',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
-                    <span style={{ fontSize: '14px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
-                      {reg.staffName || reg.requesterName || formatShortDate(displayDate)}
-                    </span>
-                    {reg.requestType && (
-                      <span
-                        style={{
-                          fontSize: '10px',
-                          fontWeight: 700,
-                          padding: '2px 6px',
-                          borderRadius: '6px',
-                          background: reg.requestType === 'LEAVE' ? '#F4EFEA' : '#EFF8FF',
-                          color: reg.requestType === 'LEAVE' ? '#352618' : '#175CD3',
-                        }}
-                      >
-                        {reg.requestType}
-                      </span>
-                    )}
-                  </div>
-                  <span
-                    style={{
-                      fontSize: '10px',
-                      fontWeight: 700,
-                      padding: '2px 8px',
-                      borderRadius: '6px',
-                      background:
-                        reg.status === 'APPROVED'
-                          ? '#ECFDF3'
-                          : reg.status === 'REJECTED'
-                          ? '#FEF3F2'
-                          : '#FFFAEB',
-                      color:
-                        reg.status === 'APPROVED'
-                          ? '#027A48'
-                          : reg.status === 'REJECTED'
-                          ? '#B42318'
-                          : '#B54708',
-                    }}
-                  >
-                    {reg.status}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 700, color: '#352618' }}>
+                    Today&apos;s Roster ({staffRoster.length})
+                  </span>
+                  <span style={{ fontSize: '11.5px', color: '#686869' }}>
+                    {staffRoster.length} Staff Members
                   </span>
                 </div>
-                <div style={{ fontSize: '11px', color: '#686869', marginBottom: '4px' }}>
-                  Target Date: {formatShortDate(displayDate)}
-                  {reg.requestedClockIn ? ` • In: ${formatShortDateTime(reg.requestedClockIn)}` : ''}
-                  {reg.requestedClockOut ? ` • Out: ${formatShortDateTime(reg.requestedClockOut)}` : ''}
-                </div>
-                <div style={{ fontSize: '13px', color: '#4A4A4C', wordBreak: 'break-word' }}>{reg.reason}</div>
-                {reg.reviewNote && (
-                  <div style={{ fontSize: '11px', color: '#686869', marginTop: '4px', wordBreak: 'break-word' }}>
-                    Review Note: {reg.reviewNote}
+                {staffRoster
+                  .filter((st) => {
+                    const q = rosterSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    const statusLabel =
+                      st.todayStatus === 'CLOCKED_IN' || st.todayStatus === 'CLOCKED_OUT'
+                        ? 'present'
+                        : st.todayStatus === 'ON_LEAVE'
+                        ? 'leave'
+                        : 'absent';
+                    return (
+                      st.fullName.toLowerCase().includes(q) ||
+                      st.username.toLowerCase().includes(q) ||
+                      statusLabel.includes(q)
+                    );
+                  })
+                  .map((st) => {
+                    const statusStyle =
+                      st.todayStatus === 'CLOCKED_IN' || st.todayStatus === 'CLOCKED_OUT'
+                        ? { bg: '#ECFDF3', color: '#027A48', label: 'Present' }
+                        : st.todayStatus === 'ON_LEAVE'
+                        ? { bg: '#FFFAEB', color: '#B54708', label: 'Leave' }
+                        : { bg: '#FEF3F2', color: '#B42318', label: 'Absent' };
+                    return (
+                      <div
+                        key={st.id}
+                        style={{
+                          padding: '10px 0',
+                          borderTop: '1px solid #F0F0F2',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '8px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
+                              {st.fullName}
+                            </div>
+                            <div style={{ fontSize: '11px', color: '#686869' }}>@{st.username}</div>
+                          </div>
+                          <span
+                            style={{
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              padding: '3px 9px',
+                              borderRadius: '999px',
+                              background: statusStyle.bg,
+                              color: statusStyle.color,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {statusStyle.label}
+                          </span>
+                        </div>
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                            gap: '8px',
+                            background: '#FAFAFB',
+                            borderRadius: '10px',
+                            padding: '8px 10px',
+                            fontSize: '11.5px',
+                          }}
+                        >
+                          <div>
+                            <div style={{ color: '#686869', fontSize: '10.5px' }}>In Time</div>
+                            <div style={{ fontWeight: 700, color: '#1D1D1F' }}>{formatTimeOnly(st.clockInAt)}</div>
+                          </div>
+                          <div>
+                            <div style={{ color: '#686869', fontSize: '10.5px' }}>Out Time</div>
+                            <div style={{ fontWeight: 700, color: '#1D1D1F' }}>
+                              {st.clockOutAt ? formatTimeOnly(st.clockOutAt) : '------'}
+                            </div>
+                          </div>
+                          <div>
+                            <div style={{ color: '#686869', fontSize: '10.5px' }}>Total Hr</div>
+                            <div style={{ fontWeight: 700, color: '#1D1D1F' }}>
+                              {formatDurationShort(st.clockInAt, st.clockOutAt)}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+          </>
+        ) : activeTab === 'log' ? (
+          (() => {
+            const staffSessions = rosterRecords.filter((rec) => rec.role !== 'ADMIN');
+            const filteredSessions = staffSessions.filter((rec) => {
+              const q = rosterSearch.trim().toLowerCase();
+              if (!q) return true;
+              return rec.staffName.toLowerCase().includes(q) || rec.username.toLowerCase().includes(q);
+            });
+            return (
+              <>
+                <input
+                  type="search"
+                  value={rosterSearch}
+                  onChange={(e) => setRosterSearch(e.target.value)}
+                  placeholder="Search attendance log by staff name..."
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: '12px',
+                    border: '1px solid #E5E7EB',
+                    background: '#FFFFFF',
+                    fontSize: '13px',
+                    boxSizing: 'border-box',
+                  }}
+                />
+                {filteredSessions.length === 0 ? (
+                  <div
+                    style={{
+                      background: '#FFFFFF',
+                      borderRadius: '18px',
+                      padding: '44px 20px',
+                      textAlign: 'center',
+                    }}
+                  >
+                    <Users size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
+                    <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700 }}>
+                      No attendance logs recorded
+                    </h4>
+                    <p style={{ margin: 0, fontSize: '12px', color: '#686869' }}>
+                      Date-wise staff clock-ins, clock-outs, and daily updates appear here.
+                    </p>
                   </div>
-                )}
+                ) : (
+                  filteredSessions.map((rec) => (
+                    <div
+                      key={rec.id}
+                      style={{
+                        background: '#FFFFFF',
+                        borderRadius: '16px',
+                        padding: '14px 16px',
+                        border: '1px solid rgba(0,0,0,0.04)',
+                        boxSizing: 'border-box',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', marginBottom: '8px' }}>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: '14.5px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
+                            {rec.staffName}
+                          </div>
+                          <div style={{ fontSize: '11px', color: '#686869' }}>
+                            {formatShortDate(rec.clockInAt)} • @{rec.username}
+                          </div>
+                        </div>
+                        <span
+                          style={{
+                            fontSize: '10.5px',
+                            fontWeight: 700,
+                            padding: '3px 8px',
+                            borderRadius: '999px',
+                            background: rec.clockOutAt ? '#ECFDF3' : '#FFFAEB',
+                            color: rec.clockOutAt ? '#027A48' : '#B54708',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {rec.clockOutAt ? 'Completed' : 'Active Shift'}
+                        </span>
+                      </div>
 
-                {userRole === 'ADMIN' && reg.status === 'PENDING' && (
-                  <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
-                    <button
-                      type="button"
-                      onClick={() => handleRegularizationAction(reg.id, 'approve')}
-                      style={{
-                        flex: 1,
-                        padding: '8px',
-                        borderRadius: '9px',
-                        border: 'none',
-                        background: '#027A48',
-                        color: '#FFFFFF',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '4px',
-                      }}
-                    >
-                      <Check size={13} /> Approve
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleRegularizationAction(reg.id, 'reject')}
-                      style={{
-                        flex: 1,
-                        padding: '8px',
-                        borderRadius: '9px',
-                        border: 'none',
-                        background: '#FEF3F2',
-                        color: '#B42318',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Reject
-                    </button>
-                  </div>
-                )}
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                          gap: '8px',
+                          background: '#FAFAFB',
+                          borderRadius: '10px',
+                          padding: '8px 10px',
+                          fontSize: '11.5px',
+                        }}
+                      >
+                        <div>
+                          <div style={{ color: '#686869', fontSize: '10.5px' }}>In Time</div>
+                          <div style={{ fontWeight: 700, color: '#1D1D1F' }}>{formatTimeOnly(rec.clockInAt)}</div>
+                        </div>
+                        <div>
+                          <div style={{ color: '#686869', fontSize: '10.5px' }}>Out Time</div>
+                          <div style={{ fontWeight: 700, color: '#1D1D1F' }}>
+                            {rec.clockOutAt ? formatTimeOnly(rec.clockOutAt) : '------'}
+                          </div>
+                        </div>
+                        <div>
+                          <div style={{ color: '#686869', fontSize: '10.5px' }}>Total Hr</div>
+                          <div style={{ fontWeight: 700, color: '#1D1D1F' }}>
+                            {formatDurationShort(rec.clockInAt, rec.clockOutAt)}
+                          </div>
+                        </div>
+                      </div>
 
-                {((userRole === 'ADMIN' && reg.status === 'APPROVED') ||
-                  (userRole === 'STAFF' && reg.status === 'PENDING')) && (
-                  <div style={{ display: 'flex', marginTop: '10px' }}>
-                    <button
-                      type="button"
-                      onClick={() => handleRegularizationAction(reg.id, 'cancel')}
-                      style={{
-                        flex: 1,
-                        padding: '8px',
-                        borderRadius: '9px',
-                        border: '1px solid #FECDCA',
-                        background: '#FEF3F2',
-                        color: '#B42318',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {userRole === 'ADMIN' ? 'Cancel Approved Leave' : 'Cancel Pending Request'}
-                    </button>
-                  </div>
+                      {rec.dailyUpdates.length > 0 && (
+                        <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid #F0F0F2', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                          {rec.dailyUpdates.map((u) => (
+                            <div key={u.id} style={{ fontSize: '12px', color: '#352618', background: '#F9F9FB', padding: '7px 10px', borderRadius: '8px', wordBreak: 'break-word' }}>
+                              <strong>{u.slot}</strong>
+                              {u.projectCode ? ` (${u.projectCode})` : ''}: {u.workSummary}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))
                 )}
+              </>
+            );
+          })()
+        ) : activeTab === 'summary' ? (
+          (() => {
+            const presentCount = staffRoster.filter(
+              (s) => s.todayStatus === 'CLOCKED_IN' || s.todayStatus === 'CLOCKED_OUT'
+            ).length;
+            const leaveCount = staffRoster.filter((s) => s.todayStatus === 'ON_LEAVE').length;
+            const absentCount = staffRoster.filter((s) => s.todayStatus === 'ABSENT').length;
+            const staffSessionsCount = rosterRecords.filter((s) => s.role !== 'ADMIN').length;
+            const pendingRegsCount = regularizations.filter((r) => r.status === 'PENDING').length;
+
+            const cards = [
+              { label: 'Total Staff', value: staffRoster.length, color: '#1D1D1F', bg: '#FFFFFF' },
+              { label: 'Present Today', value: presentCount, color: '#027A48', bg: '#ECFDF3' },
+              { label: 'On Leave', value: leaveCount, color: '#B54708', bg: '#FFFAEB' },
+              { label: 'Absent', value: absentCount, color: '#B42318', bg: '#FEF3F2' },
+              { label: 'Attendance Sessions', value: staffSessionsCount, color: '#695132', bg: '#FAF6EE' },
+              { label: 'Pending Requests', value: pendingRegsCount, color: '#352618', bg: '#FFFFFF' },
+            ];
+
+            return (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
+                {cards.map((c) => (
+                  <div
+                    key={c.label}
+                    style={{
+                      background: c.bg,
+                      borderRadius: '14px',
+                      padding: '14px',
+                      border: '1px solid rgba(0,0,0,0.05)',
+                    }}
+                  >
+                    <div style={{ fontSize: '11.5px', fontWeight: 600, color: '#686869' }}>{c.label}</div>
+                    <div style={{ fontSize: '22px', fontWeight: 800, color: c.color, marginTop: '4px' }}>
+                      {c.value}
+                    </div>
+                  </div>
+                ))}
               </div>
             );
-          })
-        )}
+          })()
+        ) : (() => {
+          const isLeaveTab = activeTab === 'leave';
+          const visibleItems = regularizations.filter((r) =>
+            isLeaveTab ? r.requestType === 'LEAVE' : r.requestType !== 'LEAVE'
+          );
+          return visibleItems.length === 0 ? (
+            <div
+              style={{
+                background: '#FFFFFF',
+                borderRadius: '18px',
+                padding: '44px 20px',
+                textAlign: 'center',
+              }}
+            >
+              <CalendarPlus size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
+              <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700 }}>
+                {isLeaveTab ? 'No leave requests' : 'No regularization requests'}
+              </h4>
+              <p style={{ margin: 0, fontSize: '12px', color: '#686869' }}>
+                {isLeaveTab
+                  ? 'Submitted leave requests appear here.'
+                  : 'Submitted attendance correction requests appear here.'}
+              </p>
+            </div>
+          ) : (
+            visibleItems.map((reg) => {
+              const displayDate = reg.targetDate || reg.date || '';
+              return (
+                <div
+                  key={reg.id}
+                  style={{
+                    background: '#FFFFFF',
+                    borderRadius: '16px',
+                    padding: '14px 16px',
+                    border: '1px solid rgba(0,0,0,0.04)',
+                    boxSizing: 'border-box',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                      <span style={{ fontSize: '14px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
+                        {reg.staffName || reg.requesterName || formatShortDate(displayDate)}
+                      </span>
+                      {reg.requestType && (
+                        <span
+                          style={{
+                            fontSize: '10px',
+                            fontWeight: 700,
+                            padding: '2px 6px',
+                            borderRadius: '6px',
+                            background: reg.requestType === 'LEAVE' ? '#F4EFEA' : '#EFF8FF',
+                            color: reg.requestType === 'LEAVE' ? '#352618' : '#175CD3',
+                          }}
+                        >
+                          {reg.requestType}
+                        </span>
+                      )}
+                    </div>
+                    <span
+                      style={{
+                        fontSize: '10px',
+                        fontWeight: 700,
+                        padding: '2px 8px',
+                        borderRadius: '6px',
+                        background:
+                          reg.status === 'APPROVED'
+                            ? '#ECFDF3'
+                            : reg.status === 'REJECTED'
+                            ? '#FEF3F2'
+                            : '#FFFAEB',
+                        color:
+                          reg.status === 'APPROVED'
+                            ? '#027A48'
+                            : reg.status === 'REJECTED'
+                            ? '#B42318'
+                            : '#B54708',
+                      }}
+                    >
+                      {reg.status}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#686869', marginBottom: '4px' }}>
+                    Target Date: {formatShortDate(displayDate)}
+                    {reg.requestedClockIn ? ` • In: ${formatShortDateTime(reg.requestedClockIn)}` : ''}
+                    {reg.requestedClockOut ? ` • Out: ${formatShortDateTime(reg.requestedClockOut)}` : ''}
+                  </div>
+                  <div style={{ fontSize: '13px', color: '#4A4A4C', wordBreak: 'break-word' }}>{reg.reason}</div>
+                  {reg.reviewNote && (
+                    <div style={{ fontSize: '11px', color: '#686869', marginTop: '4px', wordBreak: 'break-word' }}>
+                      Review Note: {reg.reviewNote}
+                    </div>
+                  )}
+
+                  {userRole === 'ADMIN' && reg.status === 'PENDING' && (
+                    <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleRegularizationAction(reg.id, 'approve')}
+                        style={{
+                          flex: 1,
+                          padding: '8px',
+                          borderRadius: '9px',
+                          border: 'none',
+                          background: '#027A48',
+                          color: '#FFFFFF',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '4px',
+                        }}
+                      >
+                        <Check size={13} /> Approve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRegularizationAction(reg.id, 'reject')}
+                        style={{
+                          flex: 1,
+                          padding: '8px',
+                          borderRadius: '9px',
+                          border: 'none',
+                          background: '#FEF3F2',
+                          color: '#B42318',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  )}
+
+                  {((userRole === 'ADMIN' && reg.status === 'APPROVED') ||
+                    (userRole === 'STAFF' && reg.status === 'PENDING')) && (
+                    <div style={{ display: 'flex', marginTop: '10px' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleRegularizationAction(reg.id, 'cancel')}
+                        style={{
+                          flex: 1,
+                          padding: '8px',
+                          borderRadius: '9px',
+                          border: '1px solid #FECDCA',
+                          background: '#FEF3F2',
+                          color: '#B42318',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {userRole === 'ADMIN' ? 'Cancel Approved Leave' : 'Cancel Pending Request'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          );
+        })()}
       </div>
 
       {/* Staff Regularization Modal */}

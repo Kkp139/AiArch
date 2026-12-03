@@ -97,6 +97,23 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
     expect(screen.getByText('Punch Clock In (Start Shift)')).toBeInTheDocument();
   });
 
+  it('renders Desktop-aligned Admin tabs on MobileAttendanceView', () => {
+    render(
+      <MobileAttendanceView
+        userRole="ADMIN"
+        isClockedIn={false}
+        pendingUpdates={[]}
+        onBack={() => {}}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: "Today's Roster (0)" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Attendance Log (0)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Regularization (0)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Leave (0)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Summary' })).toBeInTheDocument();
+  });
+
   it('renders MobileTargetsView with targets list and status badges', () => {
     render(
       <MobileTargetsView
