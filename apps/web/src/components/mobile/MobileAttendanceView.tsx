@@ -635,22 +635,19 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         <div
           style={{
             margin: '12px 16px 0 16px',
-            padding: '12px 16px',
-            borderRadius: '14px',
-            background: '#FFFFFF',
-            border: '1px solid rgba(0,0,0,0.04)',
+            padding: '4px 2px',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
           }}
         >
-          <div>
-            <div style={{ fontSize: '11px', fontWeight: 700, color: '#BF935A' }}>Attendance Summary</div>
-            <div style={{ fontSize: '14px', fontWeight: 700, color: '#0C0C0D' }}>Total Staff</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 600, color: '#686869' }}>
+            <Users size={15} style={{ color: '#BF935A' }} />
+            <span>Total Staff</span>
           </div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: '#352618' }}>
+          <span style={{ fontSize: '14px', fontWeight: 700, color: '#1D1D1F' }}>
             {staffRoster.length > 0 ? staffRoster.length : rosterRecords.length}
-          </div>
+          </span>
         </div>
       )}
 

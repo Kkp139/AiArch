@@ -93,7 +93,6 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
       />
     );
 
-    expect(screen.getByText('Attendance Summary')).toBeInTheDocument();
     expect(screen.getByText('Total Staff')).toBeInTheDocument();
     expect(screen.getByText('Punch Clock In (Start Shift)')).toBeInTheDocument();
   });
