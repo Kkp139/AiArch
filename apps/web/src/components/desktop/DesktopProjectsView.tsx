@@ -1,11 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { UserRole } from '../../context/AuthContext';
 import type { ProjectSummary } from '../../App';
-import {
-  FILENAME_FORMAT_HINT,
-  getFilenameFormatExample,
-  parseDrawingFilename,
-} from '../../utils/drawingNaming';
+import { parseDrawingFilename } from '../../utils/drawingNaming';
 import { downloadAuthenticatedFile } from '../../utils/fileDownload';
 import {
   LucideIcon,
@@ -1262,24 +1258,6 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               )}
             </div>
           </div>
-
-          {canManageVault && (
-            <div
-              style={{
-                fontSize: '12px',
-                color: '#4A4A4C',
-                backgroundColor: '#F9F8F5',
-                border: '1px solid #E5E0D5',
-                borderRadius: '8px',
-                padding: '8px 12px',
-                marginBottom: '12px',
-              }}
-              data-testid="vault-filename-hint"
-            >
-              <strong>Auto-routed by filename:</strong> <code>{FILENAME_FORMAT_HINT}</code> — Example:{' '}
-              <code>{getFilenameFormatExample(activeCode)}</code>
-            </div>
-          )}
 
           {vaultBanner && (
             <div

@@ -16,11 +16,7 @@ import {
 import { MobileViewToggle } from './MobileViewToggle';
 import { AuthHeadersInput, formatShortDate, resolveAuthHeaders } from './mobileAuth';
 import { downloadAuthenticatedFile } from '../../utils/fileDownload';
-import {
-  FILENAME_FORMAT_HINT,
-  getFilenameFormatExample,
-  parseDrawingFilename,
-} from '../../utils/drawingNaming';
+import { parseDrawingFilename } from '../../utils/drawingNaming';
 
 export interface DrawingItem {
   id: string;
@@ -371,24 +367,6 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
 
       {/* Subpage Header & Clickable Breadcrumbs */}
       <div className="figma-subpage-header">
-        {canUpload && (
-          <div
-            style={{
-              fontSize: '11px',
-              color: '#4A4A4C',
-              background: '#F9F8F5',
-              border: '1px solid #E5E0D5',
-              borderRadius: '8px',
-              padding: '7px 10px',
-              marginBottom: '10px',
-              lineHeight: 1.4,
-            }}
-            data-testid="mobile-vault-filename-hint"
-          >
-            <strong>Format:</strong> <code>{FILENAME_FORMAT_HINT}</code> — e.g.{' '}
-            <code>{getFilenameFormatExample(projectCode)}</code>
-          </div>
-        )}
         <div className="figma-breadcrumbs" style={{ flexWrap: 'wrap', wordBreak: 'break-word' }}>
           <span className="figma-breadcrumb-link" onClick={onNavigateProjects || onBack}>
             Projects
