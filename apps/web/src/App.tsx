@@ -916,7 +916,7 @@ function MainApp() {
           <MobileProfileView
             user={user}
             projects={projects}
-            onChangePassword={() => setIsChangePasswordOpen(true)}
+            onChangePassword={user.role === 'ADMIN' ? () => setIsChangePasswordOpen(true) : undefined}
             onLogout={logout}
             onDeleteAccount={async () => {
               const res = await fetch('/api/auth/me', {
@@ -1109,7 +1109,7 @@ function MainApp() {
             <MobileProfileView
               user={user}
               projects={projects}
-              onChangePassword={() => setIsChangePasswordOpen(true)}
+              onChangePassword={user.role === 'ADMIN' ? () => setIsChangePasswordOpen(true) : undefined}
               onLogout={logout}
               onDeleteAccount={async () => {
                 const res = await fetch('/api/auth/me', {
@@ -1248,7 +1248,7 @@ function MainApp() {
               authHeaders={getAuthHeaders()}
               onOpenUserManagement={() => setMobileSubModule('users')}
               onOpenProfile={() => setMobileSubModule('profile')}
-              onChangePassword={() => setIsChangePasswordOpen(true)}
+              onChangePassword={user.role === 'ADMIN' ? () => setIsChangePasswordOpen(true) : undefined}
               onNavigateTab={(tabKey) => setMobileSubModule(tabKey)}
               onLogout={logout}
             />
@@ -1295,7 +1295,7 @@ function MainApp() {
           }
         }}
         onLogout={logout}
-        onChangePassword={() => setIsChangePasswordOpen(true)}
+        onChangePassword={user.role === 'ADMIN' ? () => setIsChangePasswordOpen(true) : undefined}
         onOpenProfile={() => {
           setMobileSubModule('profile');
         }}
@@ -1339,13 +1339,15 @@ function MainApp() {
         onNotificationClick={handleNotificationClick}
       />
 
-      <MobileChangePasswordModal
-        isOpen={isChangePasswordOpen}
-        onClose={() => setIsChangePasswordOpen(false)}
-        userName={user.fullName}
-        userRole={user.role}
-        authHeaders={getAuthHeaders()}
-      />
+      {user.role === 'ADMIN' && (
+        <MobileChangePasswordModal
+          isOpen={isChangePasswordOpen}
+          onClose={() => setIsChangePasswordOpen(false)}
+          userName={user.fullName}
+          userRole={user.role}
+          authHeaders={getAuthHeaders()}
+        />
+      )}
 
       {!isDesktop && (
         <MobileCreateProjectModal

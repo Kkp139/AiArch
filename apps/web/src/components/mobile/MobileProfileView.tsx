@@ -256,7 +256,7 @@ export const MobileProfileView: React.FC<MobileProfileViewProps> = ({
 
         {/* Actions */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {onChangePassword && (
+          {user.role === 'ADMIN' && onChangePassword && (
             <button
               type="button"
               onClick={onChangePassword}

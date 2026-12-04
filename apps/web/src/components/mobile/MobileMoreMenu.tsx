@@ -397,7 +397,7 @@ export const MobileMoreMenu: React.FC<MobileMoreMenuProps> = ({
             isAdmin ? 'Theme, governance & offline cache' : 'Display theme & cache',
             () => setSubView('settings')
           )}
-          {onChangePassword &&
+          {isAdmin && onChangePassword &&
             renderMenuItem(<Lock size={17} />, 'Change Password', 'Update login credentials', onChangePassword)}
           {renderMenuItem(<HelpCircle size={17} />, 'Help & Support', 'FAQs & Studio Desk', () =>
             setSubView('help')

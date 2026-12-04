@@ -181,7 +181,7 @@ export const ProfileSlidebar: React.FC<ProfileSlidebarProps> = ({
             />
           )}
 
-          {onChangePassword && (
+          {isAdmin && onChangePassword && (
             <SlidebarItem
               icon={<KeyRound size={17} />}
               label="Change Password"

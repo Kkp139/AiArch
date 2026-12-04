@@ -717,11 +717,16 @@ export async function authRoutes(app: FastifyInstance) {
     };
   });
 
-  // Change Password endpoint (Authenticated users)
+  // Change Password endpoint (Strictly Admin-only)
   app.post('/api/auth/change-password', async (request: FastifyRequest, reply: FastifyReply) => {
     const user = await resolveUserFromRequest(request);
     if (!user) {
       return reply.status(401).send({ error: 'Authentication required. Please log in.' });
+    }
+    if (user.role !== 'ADMIN') {
+      return reply.status(403).send({
+        error: 'Only Administrators can change passwords. Please contact your Admin.',
+      });
     }
 
     const schema = z.object({
@@ -767,6 +772,50 @@ export async function authRoutes(app: FastifyInstance) {
       success: true,
       message: 'Password updated successfully.',
     };
+  });
+
+  // Admin: Change any user's password directly
+  app.post('/api/auth/admin/change-user-password', async (request: FastifyRequest, reply: FastifyReply) => {
+    const actor = await resolveUserFromRequest(request);
+    if (!actor) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (actor.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Only Administrators can change user passwords.' });
+    }
+
+    const schema = z.object({
+      userId: z.string().min(1, 'Target userId is required'),
+      newPassword: z.string().min(8, 'New password must be at least 8 characters'),
+    });
+
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid password payload' });
+    }
+
+    const targetUser = await prisma.user.findUnique({ where: { id: parsed.data.userId } });
+    if (!targetUser) {
+      return reply.status(404).send({ error: 'Target user not found.' });
+    }
+
+    const newHash = await hashPassword(parsed.data.newPassword);
+    await prisma.user.update({
+      where: { id: targetUser.id },
+      data: { passwordHash: newHash },
+    });
+
+    await recordAuditLog({
+      actorId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: 'ADMIN_CHANGE_USER_PASSWORD',
+      entityType: 'USER',
+      entityId: targetUser.id,
+      newData: { targetUsername: targetUser.username, passwordChanged: true },
+    });
+
+    return { success: true, message: `Password updated for ${targetUser.fullName}.` };
   });
 
   // Update user profile details (fullName / mobile) - Admin Only
