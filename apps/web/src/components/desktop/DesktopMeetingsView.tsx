@@ -99,6 +99,20 @@ function getWeekDaysForDate(anchorIsoDate: string): Array<{ name: string; date: 
   });
 }
 
+function getNext7Days(anchorIsoDate: string): Array<{ name: string; date: string }> {
+  const parsed = new Date(`${anchorIsoDate}T00:00:00`);
+  const base = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  const shortNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  return Array.from({ length: 7 }, (_, idx) => {
+    const d = new Date(base);
+    d.setDate(base.getDate() + idx);
+    return {
+      name: shortNames[d.getDay()],
+      date: formatLocalDateISO(d),
+    };
+  });
+}
+
 function normalizeStatus(rawStatus: string | undefined): DesktopMeeting['status'] {
   switch (rawStatus) {
     case 'CONFIRMED':
@@ -334,8 +348,11 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
     else if (projects.length > 0 && !formProjectCode) setFormProjectCode(projects[0].projectCode);
   }, [projectCode, projects]);
 
-  // Compute dynamic weekDays from selectedDate
-  const weekDays = useMemo(() => getWeekDaysForDate(selectedDate), [selectedDate]);
+  // Compute dynamic weekDays: Admin sees full calendar week around selectedDate; non-Admin sees rolling Next 7 Days from today
+  const weekDays = useMemo(
+    () => (isAdmin ? getWeekDaysForDate(selectedDate) : getNext7Days(defaultSelectedDate)),
+    [isAdmin, selectedDate, defaultSelectedDate]
+  );
 
   // Filtered meetings for cards list
   const filteredMeetings = useMemo(() => {
@@ -634,28 +651,40 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
             </div>
           )}
 
-          <div className="desk-form-group" style={{ marginBottom: 0 }}>
-            <label htmlFor="meeting-date-picker" style={{ fontSize: '14px', fontWeight: 600, color: '#1D1D1F' }}>
-              Date * {!isAdmin ? '(Next 7 Days)' : ''}
-            </label>
-            <input
-              id="meeting-date-picker"
-              type="date"
-              className="desk-form-input"
-              value={selectedDate}
-              min={defaultSelectedDate}
-              max={
-                !isAdmin
-                  ? (() => {
-                      const d = new Date();
-                      d.setDate(d.getDate() + 6);
-                      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                    })()
-                  : undefined
-              }
-              onChange={(e) => setSelectedDate(e.target.value)}
-            />
-          </div>
+          {isAdmin ? (
+            <div className="desk-form-group" style={{ marginBottom: 0 }}>
+              <label htmlFor="meeting-date-picker" style={{ fontSize: '14px', fontWeight: 600, color: '#1D1D1F' }}>
+                Date *
+              </label>
+              <input
+                id="meeting-date-picker"
+                type="date"
+                className="desk-form-input"
+                value={selectedDate}
+                min={defaultSelectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+              />
+            </div>
+          ) : (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              <span style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F' }}>
+                Select Date * (Next 7 Days)
+              </span>
+              <span
+                style={{
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  color: '#695132',
+                  background: '#F9F4EF',
+                  padding: '4px 10px',
+                  borderRadius: '999px',
+                  border: '1px solid #E5DFD5',
+                }}
+              >
+                Today: {new Date(`${defaultSelectedDate}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+              </span>
+            </div>
+          )}
 
           {/* Week Selector Bar */}
           <div className="desk-calendar-week-bar" data-testid="calendar-week-bar">
