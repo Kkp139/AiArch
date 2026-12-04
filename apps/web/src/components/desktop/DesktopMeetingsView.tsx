@@ -636,7 +636,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
 
           <div className="desk-form-group" style={{ marginBottom: 0 }}>
             <label htmlFor="meeting-date-picker" style={{ fontSize: '14px', fontWeight: 600, color: '#1D1D1F' }}>
-              Date * {isClient ? '(Next 7 Days)' : ''}
+              Date * {!isAdmin ? '(Next 7 Days)' : ''}
             </label>
             <input
               id="meeting-date-picker"
@@ -645,7 +645,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
               value={selectedDate}
               min={defaultSelectedDate}
               max={
-                isClient
+                !isAdmin
                   ? (() => {
                       const d = new Date();
                       d.setDate(d.getDate() + 6);
@@ -1046,11 +1046,21 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
               )}
 
               <div className="desk-form-group">
-                <label>Date *</label>
+                <label>Date * {!isAdmin ? '(Next 7 Days)' : ''}</label>
                 <input
                   type="date"
                   className="desk-form-input"
                   value={formDate}
+                  min={defaultSelectedDate}
+                  max={
+                    !isAdmin
+                      ? (() => {
+                          const d = new Date();
+                          d.setDate(d.getDate() + 6);
+                          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                        })()
+                      : undefined
+                  }
                   onChange={(e) => setFormDate(e.target.value)}
                   required
                   data-testid="input-meeting-date"

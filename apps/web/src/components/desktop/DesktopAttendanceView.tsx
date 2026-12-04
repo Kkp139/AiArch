@@ -376,9 +376,9 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   const [regReason, setRegReason] = useState('');
 
   // Updates Mode State
-  const [updatesTab, setUpdatesTab] = useState<'TODAY' | 'ALL_STAFF' | 'ALL_PROJECTS'>('TODAY');
+  const [updatesTab, setUpdatesTab] = useState<'TODAY' | 'ALL_STAFF'>('TODAY');
   const [updatesSearch, setUpdatesSearch] = useState('');
-  const [updatesProjectFilter, setUpdatesProjectFilter] = useState('ALL');
+  const [updatesDateFilter, setUpdatesDateFilter] = useState('');
   const [showScheduleConfig, setShowScheduleConfig] = useState(false);
   const [scheduleMode, setScheduleMode] = useState<'FIXED' | 'INTERVAL'>(() => {
     try {
@@ -961,7 +961,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       if (updatesTab === 'TODAY' && row.rawDate && row.rawDate !== todayIso) {
         return false;
       }
-      if (updatesProjectFilter !== 'ALL' && row.projectCode !== updatesProjectFilter) {
+      if (updatesDateFilter && row.rawDate && row.rawDate !== updatesDateFilter) {
         return false;
       }
       if (updatesSearch.trim()) {
@@ -975,7 +975,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       }
       return true;
     });
-  }, [updatesProjectFilter, updatesSearch, updatesTab, workUpdateRows]);
+  }, [updatesDateFilter, updatesSearch, updatesTab, workUpdateRows]);
 
   const submittedUpdatesCount = workUpdateRows.filter((r) => r.status === 'SUBMITTED').length;
   const pendingUpdatesCount = workUpdateRows.filter((r) => r.status === 'PENDING').length;
@@ -1471,18 +1471,20 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
           </div>
         </div>
 
-        {/* Status Navigation & Search (Figma 924:25172) */}
+        {/* Simple Date-wise Staff Updates Navigation & Filter */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
           <div style={{ display: 'flex', borderBottom: '1px solid #E9E9EB' }}>
             {([
               { id: 'TODAY', label: 'Today' },
-              { id: 'ALL_STAFF', label: 'All Staff' },
-              { id: 'ALL_PROJECTS', label: 'All Projects' },
+              { id: 'ALL_STAFF', label: 'All Dates (Date-wise)' },
             ] as const).map((t) => (
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setUpdatesTab(t.id)}
+                onClick={() => {
+                  setUpdatesTab(t.id);
+                  if (t.id === 'TODAY') setUpdatesDateFilter('');
+                }}
                 style={{
                   padding: '12px 20px',
                   background: 'transparent',
@@ -1499,44 +1501,52 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             ))}
           </div>
 
-          <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-            <div className="desktop-search-input-wrap" style={{ minWidth: '280px' }}>
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="desktop-search-input-wrap" style={{ minWidth: '240px' }}>
               <Search size={16} className="desktop-search-icon" />
               <input
                 type="text"
-                placeholder="Search by project, staff, or summary..."
+                placeholder="Search by staff, summary, or project..."
                 value={updatesSearch}
                 onChange={(e) => setUpdatesSearch(e.target.value)}
                 className="desktop-search-input"
               />
             </div>
-            {projects.length > 0 && (
-              <select
-                className="desktop-form-select"
-                value={updatesProjectFilter}
-                onChange={(e) => setUpdatesProjectFilter(e.target.value)}
-                style={{ width: 'auto', minWidth: '160px', height: '40px' }}
-              >
-                <option value="ALL">All Projects</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.projectCode}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <input
+                type="date"
+                className="desktop-form-input"
+                value={updatesDateFilter}
+                onChange={(e) => {
+                  setUpdatesDateFilter(e.target.value);
+                  if (e.target.value) setUpdatesTab('ALL_STAFF');
+                }}
+                style={{ width: 'auto', height: '40px' }}
+                title="Filter updates by date"
+              />
+              {updatesDateFilter && (
+                <button
+                  type="button"
+                  className="desktop-btn desktop-btn-secondary"
+                  onClick={() => setUpdatesDateFilter('')}
+                  style={{ height: '40px', padding: '0 10px' }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Work Updates Table (Figma 924:25190) */}
+        {/* Work Updates Table (Simple Date-wise Staff Updates) */}
         <div className="desktop-table-card">
           <div className="desktop-table-header-tools">
             <div>
               <h3 className="desktop-section-title" style={{ margin: 0 }}>
-                {updatesTab === 'TODAY' ? "Today's Work Updates" : 'All Daily Work Updates'}
+                {updatesTab === 'TODAY' ? "Today's Staff Work Updates" : 'Date-wise Staff Work Updates'}
               </h3>
               <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#686869' }}>
-                View submitted work updates and track pending staff submissions.
+                Simple date-wise view of staff updates, time slots, and project tags.
               </p>
             </div>
             <span className="desktop-table-count">{filteredWorkUpdates.length} Updates</span>
@@ -1545,51 +1555,38 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
           <table className="desktop-data-table">
             <thead>
               <tr>
-                <th>Project</th>
                 <th>Staff</th>
-                <th>Slot / Due Time</th>
+                <th>Date &amp; Time</th>
+                <th>Slot</th>
                 <th>Work Summary</th>
+                <th>Project</th>
                 <th>Status</th>
-                <th>Updated On</th>
               </tr>
             </thead>
             <tbody>
               {filteredWorkUpdates.length === 0 ? (
                 <tr>
                   <td colSpan={6} style={{ textAlign: 'center', padding: '32px', color: '#686869' }}>
-                    {isLoading ? 'Loading daily work updates...' : 'No work updates found for this filter.'}
+                    {isLoading ? 'Loading daily work updates...' : 'No work updates found for this date/filter.'}
                   </td>
                 </tr>
               ) : (
                 filteredWorkUpdates.map((row) => (
                   <tr key={row.id}>
                     <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        <div
-                          style={{
-                            width: '40px',
-                            height: '40px',
-                            borderRadius: '10px',
-                            background: '#F9F4EF',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            color: '#695132',
-                          }}
-                        >
-                          <FolderOpen size={18} />
-                        </div>
-                        <span className="desktop-cell-primary">{row.projectName}</span>
-                      </div>
-                    </td>
-                    <td>
                       <div className="desktop-user-cell">
                         <div className="desktop-avatar-circle">{getInitials(row.staffName)}</div>
                         <span className="desktop-cell-primary">{row.staffName}</span>
                       </div>
                     </td>
+                    <td style={{ whiteSpace: 'nowrap', fontWeight: 600, color: '#352618' }}>{row.updatedOn}</td>
                     <td>{row.slot}</td>
-                    <td style={{ maxWidth: '320px' }}>{row.workSummary}</td>
+                    <td style={{ maxWidth: '340px' }}>{row.workSummary}</td>
+                    <td>
+                      <span style={{ fontSize: '12.5px', color: '#695132', background: '#F9F4EF', padding: '3px 8px', borderRadius: '6px', fontWeight: 600 }}>
+                        {row.projectName}
+                      </span>
+                    </td>
                     <td>
                       {row.status === 'SUBMITTED' ? (
                         <span className="desktop-pill-confirmed">Submitted</span>
@@ -1597,7 +1594,6 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                         <span className="desktop-pill-pending">Pending</span>
                       )}
                     </td>
-                    <td>{row.updatedOn}</td>
                   </tr>
                 ))
               )}

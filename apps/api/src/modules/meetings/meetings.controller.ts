@@ -196,8 +196,8 @@ export async function meetingRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: 'Cannot book meetings on a past calendar date.' });
     }
 
-    // Enforce 7-day rolling booking window for Client Leader
-    if (user.role === 'CLIENT_LEADER') {
+    // Enforce 7-day rolling booking window for all non-Admin roles
+    if (user.role !== 'ADMIN') {
       const todayStart = new Date();
       todayStart.setHours(0, 0, 0, 0);
       const maxDate = new Date(todayStart);
@@ -205,7 +205,7 @@ export async function meetingRoutes(app: FastifyInstance) {
       const targetD = new Date(`${bookingDate}T00:00:00`);
       if (targetD.getTime() > maxDate.getTime()) {
         return reply.status(400).send({
-          error: 'Client Leaders can only schedule meetings within the next 7 days.',
+          error: 'Meetings can only be scheduled within the next 7 days. Only Admin can book beyond 7 days.',
         });
       }
     }

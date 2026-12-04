@@ -1323,14 +1323,14 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
               <div>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                  Date * {isClient ? '(Next 7 Days)' : ''}
+                  Date * {userRole !== 'ADMIN' ? '(Next 7 Days)' : ''}
                 </label>
                 <input
                   type="date"
                   required
                   value={formDate}
                   min={upcomingDays[0]?.iso}
-                  max={isClient ? upcomingDays[upcomingDays.length - 1]?.iso : undefined}
+                  max={userRole !== 'ADMIN' ? upcomingDays[upcomingDays.length - 1]?.iso : undefined}
                   onChange={(e) => setFormDate(e.target.value)}
                   style={{
                     width: '100%',
@@ -1494,6 +1494,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                   required
                   value={rescheduleDate}
                   min={upcomingDays[0]?.iso}
+                  max={userRole !== 'ADMIN' ? upcomingDays[upcomingDays.length - 1]?.iso : undefined}
                   onChange={(e) => setRescheduleDate(e.target.value)}
                   style={{
                     width: '100%',
