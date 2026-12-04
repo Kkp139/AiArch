@@ -114,6 +114,63 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
 
         <main className="desktop-viewport" data-testid="desktop-viewport">
           <div className="desktop-canvas-container" data-testid="desktop-canvas-container">
+            {activeModule !== 'dashboard' && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  marginBottom: '10px',
+                  fontSize: '12.5px',
+                  color: '#686869',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== 'undefined' && window.history.length > 1) {
+                      window.history.back();
+                    } else {
+                      onSelectModule?.('dashboard');
+                    }
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    color: '#695132',
+                    fontWeight: 600,
+                    fontSize: '12.5px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  ‹ Back
+                </button>
+                <span style={{ color: '#C4C4C8' }}>•</span>
+                <button
+                  type="button"
+                  onClick={() => onSelectModule?.('dashboard')}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    color: '#686869',
+                    fontWeight: 500,
+                    fontSize: '12.5px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Home
+                </button>
+                <span>›</span>
+                <span style={{ color: '#1D1D1F', fontWeight: 600, textTransform: 'capitalize' }}>
+                  {activeModule.replace(/-/g, ' ')}
+                </span>
+              </div>
+            )}
             {children}
           </div>
         </main>

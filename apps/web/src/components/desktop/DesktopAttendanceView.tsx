@@ -28,6 +28,9 @@ import {
   CalendarClock,
   CalendarDays,
 } from 'lucide-react';
+import { GeofenceSettingsModal } from '../shared/GeofenceSettingsModal';
+import { StaffAttendanceDetailModal, type StaffSummaryTarget } from '../shared/StaffAttendanceDetailModal';
+import { AttendanceSummaryPanel } from '../shared/AttendanceSummaryPanel';
 import './desktop.css';
 
 export interface StaffMemberRecord {
@@ -334,6 +337,8 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [regFilterType, setRegFilterType] = useState<'ALL' | 'REGULARIZATION' | 'LEAVE'>('ALL');
   const [auditTarget, setAuditTarget] = useState<StaffMemberRecord | null>(null);
+  const [isGeofenceModalOpen, setIsGeofenceModalOpen] = useState(false);
+  const [selectedStaffDetail, setSelectedStaffDetail] = useState<StaffSummaryTarget | null>(null);
 
   // Clock In/Out state (synced with liveStatus or controlled prop)
   const [internalClockedIn, setInternalClockedIn] = useState(controlledClockedIn);
@@ -1737,6 +1742,17 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             <span>Record Entry</span>
           </button>
 
+          {!isStaff && (
+            <button
+              type="button"
+              onClick={() => setIsGeofenceModalOpen(true)}
+              className="desktop-btn desktop-btn-secondary"
+            >
+              <ShieldCheck size={16} />
+              <span>Geofence Area</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setIsUpdateModalOpen(true)}
@@ -1936,7 +1952,18 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                     </tr>
                   ) : (
                     filteredStaff.map((st) => (
-                      <tr key={st.id}>
+                      <tr
+                        key={st.id}
+                        onClick={() =>
+                          setSelectedStaffDetail({
+                            userId: st.id,
+                            fullName: st.name,
+                            username: st.name.toLowerCase().replace(/\s+/g, ''),
+                          })
+                        }
+                        style={{ cursor: 'pointer' }}
+                        title="Click to view 7-day / 30-day attendance chart & details"
+                      >
                         <td>
                           <div className="desktop-user-cell">
                             <div className="desktop-avatar-circle">{st.avatar}</div>
@@ -2264,96 +2291,41 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
         </div>
       )}
 
-      {/* TAB 5: Summary (Figma 918:17790 Weekly Attendance + Team Insights) */}
+      {/* TAB 5: Summary (Unified Responsive Team & Individual Insights) */}
       {activeTab === 'SUMMARY' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '20px' }} data-testid="attendance-summary-view">
-          <div style={{ background: '#FFFFFF', borderRadius: '16px', padding: '24px', border: '1px solid #F1F1F3' }}>
-            <h3 style={{ margin: '0 0 4px', fontSize: '18px', fontWeight: 600, color: '#1D1D1F' }}>
-              Weekly Attendance
-            </h3>
-            <p style={{ margin: '0 0 16px', fontSize: '13px', color: '#686869' }}>
-              Team attendance overview for the selected week.
-            </p>
-
-            {/* Legend */}
-            <div style={{ display: 'flex', gap: '20px', marginBottom: '20px', fontSize: '13px', color: '#686869', flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#248A3D' }} />
-                <span>Present</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#DF3344' }} />
-                <span>Absent</span>
-              </div>
-            </div>
-
-            {/* Stacked Bar Plot */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '12px', alignItems: 'end', height: '210px', paddingTop: '16px', borderBottom: '1px solid #E9E9EB' }}>
-              {weeklySummary.days.map((day) => {
-                const maxH = 160;
-                const unit = maxH / weeklySummary.totalMembers;
-                const presentTotal = day.studioPresent + day.onSiteCount;
-                return (
-                  <div key={`${day.label}-${day.dateNum}`} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
-                    <div
-                      style={{
-                        width: '40px',
-                        height: `${maxH}px`,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'flex-end',
-                        borderRadius: '5px 5px 0 0',
-                        overflow: 'hidden',
-                        background: '#F9FAFB',
-                      }}
-                      title={`${day.label} ${day.dateNum}: ${presentTotal} Present, ${day.absentCount} Absent`}
-                    >
-                      {day.absentCount > 0 && (
-                        <div style={{ height: `${Math.round(day.absentCount * unit)}px`, background: '#DF3344' }} />
-                      )}
-                      {presentTotal > 0 && (
-                        <div style={{ height: `${Math.round(presentTotal * unit)}px`, background: '#248A3D' }} />
-                      )}
-                    </div>
-                    <span style={{ fontSize: '12px', color: '#4A4A4C', fontWeight: 500 }}>
-                      {day.label} <span style={{ color: '#686869', fontWeight: 400 }}>{day.dateNum}</span>
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-
-            <p style={{ margin: '14px 0 0', fontSize: '13px', color: '#686869' }}>
-              Present + Absent = Total Staff.
-            </p>
-          </div>
-
-          <div style={{ background: '#FFFFFF', borderRadius: '16px', padding: '24px', border: '1px solid #F1F1F3', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div>
-              <h3 style={{ margin: '0 0 4px', fontSize: '18px', fontWeight: 600, color: '#1D1D1F' }}>
-                Team Insights
-              </h3>
-              <p style={{ margin: 0, fontSize: '13px', color: '#686869' }}>
-                Key attendance highlights for your team.
-              </p>
-            </div>
-
-            <div style={{ background: '#F9F4EF', borderRadius: '12px', padding: '18px', display: 'flex', alignItems: 'center', gap: '16px' }}>
-              <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <CheckCircle2 size={22} color="#695132" />
-              </div>
-              <div>
-                <p style={{ margin: '0 0 2px', fontSize: '13px', fontWeight: 600, color: '#695132' }}>Most Present</p>
-                <p style={{ margin: '0 0 2px', fontSize: '17px', fontWeight: 600, color: '#1D1D1F' }}>
-                  {weeklySummary.topPresent ? weeklySummary.topPresent[0] : 'No attendance logged'}
-                </p>
-                <p style={{ margin: 0, fontSize: '13px', color: '#686869' }}>
-                  {weeklySummary.topPresent ? `${weeklySummary.topPresent[1]} days` : '—'}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
+        <AttendanceSummaryPanel
+          staffRoster={effectiveStaffList.map((st) => ({
+            id: st.id,
+            fullName: st.name,
+            username: st.name.toLowerCase().replace(/\s+/g, ''),
+            todayStatus:
+              st.status === 'PRESENT' || st.status === 'ON_SITE'
+                ? 'CLOCKED_IN'
+                : st.status === 'LEAVE'
+                ? 'ON_LEAVE'
+                : 'ABSENT',
+          }))}
+          sessions={adminSessions
+            .filter((s) => s.role !== 'ADMIN')
+            .map((s) => ({
+              id: s.id,
+              userId: s.userId,
+              staffName: s.staffName,
+              username: s.username,
+              clockInAt: s.clockInAt,
+              clockOutAt: s.clockOutAt,
+              isRegularized: s.isRegularized,
+              dailyUpdates: s.dailyUpdates,
+            }))}
+          regularizations={effectiveRegularizationQueue.map((r) => ({
+            id: r.id,
+            staffName: r.staffName,
+            requestType: r.requestType || 'REGULARIZATION',
+            status: r.status,
+            targetDate: r.date,
+          }))}
+          onSelectStaff={setSelectedStaffDetail}
+        />
       )}
 
       {/* Modal: Staff Audit Log Drawer */}
@@ -2545,6 +2517,38 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
           </div>
         </div>
       )}
+
+      <GeofenceSettingsModal
+        isOpen={isGeofenceModalOpen}
+        onClose={() => setIsGeofenceModalOpen(false)}
+        onSaved={() => {
+          setBannerMessage({ type: 'success', text: 'Studio Geofence area updated successfully.' });
+        }}
+      />
+
+      <StaffAttendanceDetailModal
+        staff={selectedStaffDetail}
+        sessions={adminSessions
+          .filter((s) => s.role !== 'ADMIN')
+          .map((s) => ({
+            id: s.id,
+            userId: s.userId,
+            staffName: s.staffName,
+            username: s.username,
+            clockInAt: s.clockInAt,
+            clockOutAt: s.clockOutAt,
+            isRegularized: s.isRegularized,
+            dailyUpdates: s.dailyUpdates,
+          }))}
+        regularizations={effectiveRegularizationQueue.map((r) => ({
+          id: r.id,
+          staffName: r.staffName,
+          requestType: r.requestType || 'REGULARIZATION',
+          status: r.status,
+          targetDate: r.date,
+        }))}
+        onClose={() => setSelectedStaffDetail(null)}
+      />
     </div>
   );
 };

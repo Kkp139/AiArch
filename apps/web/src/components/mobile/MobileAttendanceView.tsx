@@ -14,7 +14,12 @@ import {
   X,
   Check,
   Loader2,
+  ShieldCheck,
+  ChevronRight,
 } from 'lucide-react';
+import { GeofenceSettingsModal } from '../shared/GeofenceSettingsModal';
+import { StaffAttendanceDetailModal, type StaffSummaryTarget } from '../shared/StaffAttendanceDetailModal';
+import { AttendanceSummaryPanel } from '../shared/AttendanceSummaryPanel';
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import {
@@ -139,6 +144,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
 
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [showGeofenceModal, setShowGeofenceModal] = useState(false);
+  const [selectedStaffDetail, setSelectedStaffDetail] = useState<StaffSummaryTarget | null>(null);
 
   // Staff Session State
   const [isClockedIn, setIsClockedIn] = useState(propIsClockedIn ?? false);
@@ -549,7 +556,27 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
             </div>
           </div>
 
-          {userRole === 'STAFF' && (
+          {userRole === 'ADMIN' ? (
+            <button
+              type="button"
+              onClick={() => setShowGeofenceModal(true)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '5px',
+                background: '#F4EFEA',
+                color: '#352618',
+                border: 'none',
+                borderRadius: '10px',
+                padding: '8px 10px',
+                fontSize: '11px',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              <ShieldCheck size={14} /> Geofence
+            </button>
+          ) : userRole === 'STAFF' ? (
             <button
               type="button"
               onClick={() => setShowRegModal(true)}
@@ -569,7 +596,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
             >
               <CalendarPlus size={14} /> Regularize
             </button>
-          )}
+          ) : null}
         </div>
 
         {(() => {
@@ -591,7 +618,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                 ];
 
           return (
-            <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', scrollbarWidth: 'none' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
               {tabs.map((t) => {
                 const active = activeTab === t.id;
                 return (
@@ -608,7 +635,6 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                       fontSize: '12px',
                       fontWeight: 700,
                       cursor: 'pointer',
-                      flexShrink: 0,
                       whiteSpace: 'nowrap',
                     }}
                   >
@@ -1057,23 +1083,13 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                     </p>
                   </div>
                 ) : (
-                  <div
-                    style={{
-                      background: '#FFFFFF',
-                      borderRadius: '16px',
-                      padding: '12px 14px',
-                      border: '1px solid rgba(0,0,0,0.04)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '10px',
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 2px' }}>
                       <span style={{ fontSize: '13px', fontWeight: 700, color: '#352618' }}>
                         Staff Roster ({filteredRoster.length})
                       </span>
                       <span style={{ fontSize: '11.5px', color: '#686869' }}>
-                        {filteredRoster.length} Staff Members
+                        Tap a staff card for 7d/30d details
                       </span>
                     </div>
                     {filteredRoster.map((st) => {
@@ -1084,36 +1100,53 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                           ? { bg: '#FFFAEB', color: '#B54708', label: 'Leave' }
                           : { bg: '#FEF3F2', color: '#B42318', label: 'Absent' };
                       return (
-                        <div
+                        <button
                           key={st.id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedStaffDetail({
+                              userId: st.id,
+                              fullName: st.fullName,
+                              username: st.username,
+                            })
+                          }
                           style={{
-                            padding: '10px 0',
-                            borderTop: '1px solid #F0F0F2',
+                            width: '100%',
+                            textAlign: 'left',
+                            background: '#FFFFFF',
+                            borderRadius: '16px',
+                            padding: '14px 16px',
+                            border: '1px solid rgba(0,0,0,0.06)',
+                            boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
                             display: 'flex',
                             flexDirection: 'column',
-                            gap: '8px',
+                            gap: '10px',
+                            cursor: 'pointer',
                           }}
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                             <div style={{ minWidth: 0 }}>
-                              <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
+                              <div style={{ fontSize: '14px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
                                 {st.fullName}
                               </div>
                               <div style={{ fontSize: '11px', color: '#686869' }}>@{st.username}</div>
                             </div>
-                            <span
-                              style={{
-                                fontSize: '11px',
-                                fontWeight: 700,
-                                padding: '3px 9px',
-                                borderRadius: '999px',
-                                background: statusStyle.bg,
-                                color: statusStyle.color,
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              {statusStyle.label}
-                            </span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <span
+                                style={{
+                                  fontSize: '11px',
+                                  fontWeight: 700,
+                                  padding: '3px 9px',
+                                  borderRadius: '999px',
+                                  background: statusStyle.bg,
+                                  color: statusStyle.color,
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {statusStyle.label}
+                              </span>
+                              <ChevronRight size={15} color="#86868B" />
+                            </div>
                           </div>
                           <div
                             style={{
@@ -1143,7 +1176,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                               </div>
                             </div>
                           </div>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -1265,45 +1298,12 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
             );
           })()
         ) : activeTab === 'summary' ? (
-          (() => {
-            const presentCount = staffRoster.filter(
-              (s) => s.todayStatus === 'CLOCKED_IN' || s.todayStatus === 'CLOCKED_OUT'
-            ).length;
-            const leaveCount = staffRoster.filter((s) => s.todayStatus === 'ON_LEAVE').length;
-            const absentCount = staffRoster.filter((s) => s.todayStatus === 'ABSENT').length;
-            const staffSessionsCount = rosterRecords.filter((s) => s.role !== 'ADMIN').length;
-            const pendingRegsCount = regularizations.filter((r) => r.status === 'PENDING').length;
-
-            const cards = [
-              { label: 'Total Staff', value: staffRoster.length, color: '#1D1D1F', bg: '#FFFFFF' },
-              { label: 'Present Today', value: presentCount, color: '#027A48', bg: '#ECFDF3' },
-              { label: 'On Leave', value: leaveCount, color: '#B54708', bg: '#FFFAEB' },
-              { label: 'Absent', value: absentCount, color: '#B42318', bg: '#FEF3F2' },
-              { label: 'Attendance Sessions', value: staffSessionsCount, color: '#695132', bg: '#FAF6EE' },
-              { label: 'Pending Requests', value: pendingRegsCount, color: '#352618', bg: '#FFFFFF' },
-            ];
-
-            return (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
-                {cards.map((c) => (
-                  <div
-                    key={c.label}
-                    style={{
-                      background: c.bg,
-                      borderRadius: '14px',
-                      padding: '14px',
-                      border: '1px solid rgba(0,0,0,0.05)',
-                    }}
-                  >
-                    <div style={{ fontSize: '11.5px', fontWeight: 600, color: '#686869' }}>{c.label}</div>
-                    <div style={{ fontSize: '22px', fontWeight: 800, color: c.color, marginTop: '4px' }}>
-                      {c.value}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            );
-          })()
+          <AttendanceSummaryPanel
+            staffRoster={staffRoster}
+            sessions={rosterRecords.filter((r) => r.role !== 'ADMIN')}
+            regularizations={regularizations}
+            onSelectStaff={setSelectedStaffDetail}
+          />
         ) : (() => {
           const isLeaveTab = activeTab === 'leave';
           const visibleItems = regularizations.filter((r) =>
@@ -1634,6 +1634,22 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           </form>
         </div>
       )}
+
+      <GeofenceSettingsModal
+        isOpen={showGeofenceModal}
+        onClose={() => setShowGeofenceModal(false)}
+        getAuthHeaders={() => authHeaders || (typeof getAuthHeaders === 'function' ? getAuthHeaders() : getAuthHeaders) || resolveAuthHeaders()}
+        onSaved={() => {
+          setBanner({ type: 'success', message: 'Studio Geofence settings updated.' });
+        }}
+      />
+
+      <StaffAttendanceDetailModal
+        staff={selectedStaffDetail}
+        sessions={rosterRecords.filter((r) => r.role !== 'ADMIN')}
+        regularizations={regularizations}
+        onClose={() => setSelectedStaffDetail(null)}
+      />
     </div>
   );
 };

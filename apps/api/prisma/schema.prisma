@@ -538,6 +538,11 @@ model StudioSetting {
   fixedUpdateSlots             Json?
   primaryColor                 String   @default("#BF935A")
   accentColor                  String   @default("#352618")
+  geofenceEnabled              Boolean  @default(false)
+  geofenceAddress              String?
+  geofenceLat                  Float?
+  geofenceLng                  Float?
+  geofenceRadiusMeters         Int      @default(100)
   updatedAt                    DateTime @updatedAt
 }
 

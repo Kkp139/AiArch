@@ -23,6 +23,8 @@ async function getOrCreateStudioSetting() {
       fixedUpdateSlots: DEFAULT_SLOTS,
       primaryColor: '#BF935A',
       accentColor: '#352618',
+      geofenceEnabled: false,
+      geofenceRadiusMeters: 100,
     },
   });
 }
@@ -66,6 +68,11 @@ export async function settingsRoutes(app: FastifyInstance) {
       fixedUpdateSlots: z.array(z.string()).optional(),
       primaryColor: z.string().min(4).max(32).optional(),
       accentColor: z.string().min(4).max(32).optional(),
+      geofenceEnabled: z.boolean().optional(),
+      geofenceAddress: z.string().max(300).nullable().optional(),
+      geofenceLat: z.number().min(-90).max(90).nullable().optional(),
+      geofenceLng: z.number().min(-180).max(180).nullable().optional(),
+      geofenceRadiusMeters: z.number().int().min(10).max(10000).optional(),
     });
 
     const parsed = schema.safeParse(request.body);
@@ -89,6 +96,11 @@ export async function settingsRoutes(app: FastifyInstance) {
         fixedUpdateSlots: (parsed.data.fixedUpdateSlots ?? previous.fixedUpdateSlots ?? DEFAULT_SLOTS) as any,
         primaryColor: parsed.data.primaryColor ?? previous.primaryColor,
         accentColor: parsed.data.accentColor ?? previous.accentColor,
+        geofenceEnabled: parsed.data.geofenceEnabled ?? previous.geofenceEnabled,
+        geofenceAddress: parsed.data.geofenceAddress ?? previous.geofenceAddress,
+        geofenceLat: parsed.data.geofenceLat ?? previous.geofenceLat,
+        geofenceLng: parsed.data.geofenceLng ?? previous.geofenceLng,
+        geofenceRadiusMeters: parsed.data.geofenceRadiusMeters ?? previous.geofenceRadiusMeters,
       },
       update: {
         ...(parsed.data.firmName !== undefined ? { firmName: parsed.data.firmName.trim() } : {}),
@@ -105,6 +117,13 @@ export async function settingsRoutes(app: FastifyInstance) {
         ...(parsed.data.fixedUpdateSlots !== undefined ? { fixedUpdateSlots: parsed.data.fixedUpdateSlots as any } : {}),
         ...(parsed.data.primaryColor !== undefined ? { primaryColor: parsed.data.primaryColor.trim() } : {}),
         ...(parsed.data.accentColor !== undefined ? { accentColor: parsed.data.accentColor.trim() } : {}),
+        ...(parsed.data.geofenceEnabled !== undefined ? { geofenceEnabled: parsed.data.geofenceEnabled } : {}),
+        ...(parsed.data.geofenceAddress !== undefined
+          ? { geofenceAddress: parsed.data.geofenceAddress ? parsed.data.geofenceAddress.trim() : null }
+          : {}),
+        ...(parsed.data.geofenceLat !== undefined ? { geofenceLat: parsed.data.geofenceLat } : {}),
+        ...(parsed.data.geofenceLng !== undefined ? { geofenceLng: parsed.data.geofenceLng } : {}),
+        ...(parsed.data.geofenceRadiusMeters !== undefined ? { geofenceRadiusMeters: parsed.data.geofenceRadiusMeters } : {}),
       },
     });
 

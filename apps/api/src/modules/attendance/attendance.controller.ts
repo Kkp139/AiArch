@@ -6,6 +6,38 @@ import { validateClockIn, validateClockOutWithWorkUpdatesGate } from './attendan
 import { resolveUserFromRequest } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
 
+/** Haversine distance in meters between two WGS84 coordinates. */
+function calculateDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+async function verifyStaffGeofence(userRole: string, lat: number, lng: number): Promise<{ allowed: boolean; error?: string }> {
+  if (userRole !== 'STAFF') {
+    return { allowed: true };
+  }
+  const setting = await prisma.studioSetting.findUnique({ where: { id: 'singleton' } });
+  if (!setting || !setting.geofenceEnabled || setting.geofenceLat == null || setting.geofenceLng == null) {
+    return { allowed: true };
+  }
+  const radius = setting.geofenceRadiusMeters || 100;
+  const distance = Math.round(calculateDistanceMeters(lat, lng, setting.geofenceLat, setting.geofenceLng));
+  if (distance > radius) {
+    const label = setting.geofenceAddress ? ` (${setting.geofenceAddress})` : '';
+    return {
+      allowed: false,
+      error: `Outside Studio Geofence${label}: You are ${distance}m away, but maximum allowed distance is ${radius}m.`,
+    };
+  }
+  return { allowed: true };
+}
+
 export async function attendanceRoutes(app: FastifyInstance) {
   // Get active session status and pending updates (Staff and Admin only)
   app.get('/api/attendance/status', async (request: FastifyRequest, reply: FastifyReply) => {
@@ -135,6 +167,11 @@ export async function attendanceRoutes(app: FastifyInstance) {
       return reply.status(403).send({
         error: 'You are on approved leave today and cannot clock in. Please ask your Admin to cancel your leave first.',
       });
+    }
+
+    const geofenceCheck = await verifyStaffGeofence(user.role, body.data.lat, body.data.lng);
+    if (!geofenceCheck.allowed) {
+      return reply.status(403).send({ error: geofenceCheck.error });
     }
 
     // 2. Check for existing active session
@@ -296,6 +333,11 @@ export async function attendanceRoutes(app: FastifyInstance) {
       });
     }
 
+    const geofenceCheck = await verifyStaffGeofence(user.role, body.data.lat, body.data.lng);
+    if (!geofenceCheck.allowed) {
+      return reply.status(403).send({ error: geofenceCheck.error });
+    }
+
     // Find active session
     let attendance = null;
     if (body.data.attendanceId) {
@@ -394,7 +436,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
         },
       },
       orderBy: { clockInAt: 'desc' },
-      take: 50,
+      take: 300,
     });
 
     const records = sessions.map(session => {
