@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   ChevronLeft,
+  ChevronRight,
+  Search,
   Send,
   Paperclip,
   MessageSquare,
@@ -49,6 +51,8 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
   const [activeProjectCode, setActiveProjectCode] = useState(
     projectCode || availableProjects[0]?.projectCode || ''
   );
+  const [showThreadList, setShowThreadList] = useState(availableProjects.length > 0);
+  const [projectSearch, setProjectSearch] = useState('');
   const [localMessages, setLocalMessages] = useState<ChatMessageItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -236,8 +240,19 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
           <span className="active">Chat</span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: hasActiveThread && availableProjects.length > 0 ? '10px' : '0' }}>
-          <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <button
+            type="button"
+            className="figma-back-btn"
+            onClick={() => {
+              if (!showThreadList && availableProjects.length > 0) {
+                setShowThreadList(true);
+              } else {
+                onBack();
+              }
+            }}
+            aria-label="Go Back"
+          >
             <ChevronLeft size={24} />
           </button>
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -252,47 +267,123 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
                 whiteSpace: 'nowrap',
               }}
             >
-              {hasActiveThread ? displayProjectTitle : 'Project Chat'}
+              {showThreadList && availableProjects.length > 0
+                ? 'Project Chats'
+                : hasActiveThread
+                ? displayProjectTitle
+                : 'Project Chat'}
             </h2>
-            {hasActiveThread && (
-              <div style={{ fontSize: '11px', color: '#686869', wordBreak: 'break-word' }}>
-                {activeProjectCode} Consultation Chat
+            {showThreadList && availableProjects.length > 0 ? (
+              <div style={{ fontSize: '11px', color: '#686869' }}>
+                Select a project to open consultation chat
               </div>
+            ) : (
+              hasActiveThread && (
+                <div style={{ fontSize: '11px', color: '#686869', wordBreak: 'break-word' }}>
+                  {activeProjectCode} Consultation Chat
+                </div>
+              )
             )}
           </div>
         </div>
-
-        {availableProjects.length > 0 && (
-          <select
-            aria-label="Select project thread"
-            value={activeProjectCode}
-            onChange={(e) => {
-              setActiveProjectCode(e.target.value);
-              onSelectProject?.(e.target.value);
-            }}
-            style={{
-              width: '100%',
-              maxWidth: '100%',
-              boxSizing: 'border-box',
-              padding: '9px 12px',
-              borderRadius: '10px',
-              border: '1px solid #E5E7EB',
-              fontSize: '13px',
-              fontWeight: 600,
-              background: '#F9F9FB',
-              color: '#0C0C0D',
-            }}
-          >
-            {availableProjects.map((p) => (
-              <option key={p.id} value={p.projectCode}>
-                {p.projectCode} — {p.name}
-              </option>
-            ))}
-          </select>
-        )}
       </div>
 
-      {!hasActiveThread ? (
+      {showThreadList && availableProjects.length > 0 ? (
+        <div style={{ padding: '12px 16px 100px', display: 'flex', flexDirection: 'column', gap: '10px', overflowY: 'auto' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              background: '#FFFFFF',
+              border: '1px solid #E5E7EB',
+              borderRadius: '12px',
+              padding: '9px 12px',
+            }}
+          >
+            <Search size={16} color="#86868B" />
+            <input
+              type="search"
+              value={projectSearch}
+              onChange={(e) => setProjectSearch(e.target.value)}
+              placeholder="Search projects..."
+              style={{
+                border: 'none',
+                outline: 'none',
+                background: 'transparent',
+                width: '100%',
+                fontSize: '13px',
+                color: '#0C0C0D',
+              }}
+            />
+          </div>
+
+          {availableProjects
+            .filter((p) => {
+              const q = projectSearch.trim().toLowerCase();
+              if (!q) return true;
+              return p.name.toLowerCase().includes(q) || p.projectCode.toLowerCase().includes(q);
+            })
+            .map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  setActiveProjectCode(p.projectCode);
+                  onSelectProject?.(p.projectCode);
+                  setShowThreadList(false);
+                }}
+                style={{
+                  width: '100%',
+                  textAlign: 'left',
+                  background: '#FFFFFF',
+                  borderRadius: '14px',
+                  padding: '13px 14px',
+                  border: '1px solid rgba(0,0,0,0.06)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                  cursor: 'pointer',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                  <div
+                    style={{
+                      width: '38px',
+                      height: '38px',
+                      borderRadius: '10px',
+                      background: '#F4EFEA',
+                      color: '#352618',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <MessageSquare size={18} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontSize: '14px',
+                        fontWeight: 700,
+                        color: '#0C0C0D',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {p.name}
+                    </div>
+                    <div style={{ fontSize: '11.5px', color: '#686869' }}>{p.projectCode}</div>
+                  </div>
+                </div>
+                <ChevronRight size={18} color="#86868B" style={{ flexShrink: 0 }} />
+              </button>
+            ))}
+        </div>
+      ) : !hasActiveThread ? (
         <div
           data-testid="mobile-chat-empty-state"
           style={{
