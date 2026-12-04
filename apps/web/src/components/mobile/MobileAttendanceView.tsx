@@ -610,9 +610,10 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                   { id: 'leave', label: `Leave (${leaveOnly.length})` },
                   { id: 'summary', label: 'Summary' },
                 ]
+              : mode === 'updates'
+              ? [{ id: 'updates', label: `Daily Updates (${submittedUpdates.length})` }]
               : [
                   { id: 'session', label: 'Clock In / Out' },
-                  { id: 'updates', label: `Daily Updates (${submittedUpdates.length})` },
                   { id: 'regularizations', label: `Regularization (${regOnly.length})` },
                   { id: 'leave', label: `Leave (${leaveOnly.length})` },
                 ];
