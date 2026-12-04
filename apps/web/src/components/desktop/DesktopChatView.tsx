@@ -6,12 +6,17 @@ import {
   Search,
   Lock,
   Image as ImageIcon,
+  FileText,
   X,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import type { ProjectSummary } from '../../App';
 import type { ChatMessageItem } from '../../pages/Chat/ProjectChatRoom';
 import { downloadAuthenticatedFile } from '../../utils/fileDownload';
+import {
+  ChatAttachmentPreviewModal,
+  type ChatAttachmentPreviewTarget,
+} from '../shared/ChatAttachmentPreviewModal';
 
 export type { ChatMessageItem };
 
@@ -76,6 +81,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
   } | null>(null);
   const [sending, setSending] = useState<boolean>(false);
   const [banner, setBanner] = useState<{ type: 'error' | 'info'; text: string } | null>(null);
+  const [previewAttachment, setPreviewAttachment] = useState<ChatAttachmentPreviewTarget | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const endOfChatRef = useRef<HTMLDivElement | null>(null);
@@ -454,6 +460,17 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                 activeMessages.map((msg) => {
                   const isMine = msg.senderName === user.fullName && msg.senderRole === user.role;
                   const msgTime = new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                  const isAutoAttachmentText =
+                    Boolean(msg.attachmentUrl) &&
+                    Boolean(msg.text) &&
+                    (msg.text.startsWith('Shared attachment:') ||
+                      msg.text === 'Attachment' ||
+                      (msg.attachmentName && msg.text.trim() === msg.attachmentName.trim()));
+                  const displayText = isAutoAttachmentText ? '' : msg.text;
+                  const isImageAttachment =
+                    Boolean(msg.attachmentUrl) &&
+                    (msg.attachmentUrl!.startsWith('data:image') ||
+                      /\.(png|jpe?g|webp|gif)(\?|$)/i.test(msg.attachmentUrl!));
                   return (
                     <div
                       key={msg.id}
@@ -461,36 +478,42 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                       style={{ flexDirection: 'column', alignItems: isMine ? 'flex-end' : 'flex-start', gap: 4 }}
                     >
                       <div className={`desktop-chat-bubble ${isMine ? 'mine' : 'theirs'}`} style={{ boxShadow: 'none' }}>
-                        {msg.text && <div style={{ whiteSpace: 'pre-wrap', fontSize: 13.5, lineHeight: 1.5 }}>{msg.text}</div>}
                         {msg.attachmentUrl && (
-                          <div style={{ marginTop: msg.text ? 8 : 0 }}>
-                            {msg.attachmentUrl.startsWith('data:image') ? (
+                          <div style={{ marginBottom: displayText ? 8 : 0 }}>
+                            {isImageAttachment ? (
                               <img
                                 src={msg.attachmentUrl}
-                                alt={msg.attachmentName || 'Attachment'}
+                                alt={msg.attachmentName || 'Image attachment'}
+                                onClick={() =>
+                                  setPreviewAttachment({
+                                    url: msg.attachmentUrl!,
+                                    name: msg.attachmentName,
+                                  })
+                                }
                                 style={{
                                   maxWidth: 260,
                                   maxHeight: 200,
                                   borderRadius: 10,
                                   display: 'block',
+                                  cursor: 'pointer',
+                                  objectFit: 'cover',
                                 }}
                               />
                             ) : (
                               <button
                                 type="button"
                                 onClick={() =>
-                                  void downloadAuthenticatedFile(
-                                    msg.attachmentUrl!,
-                                    getAuthHeaders?.(),
-                                    msg.attachmentName || 'attachment'
-                                  )
+                                  setPreviewAttachment({
+                                    url: msg.attachmentUrl!,
+                                    name: msg.attachmentName || 'Document.pdf',
+                                  })
                                 }
                                 style={{
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'space-between',
                                   gap: 10,
-                                  padding: '8px 12px',
+                                  padding: '10px 12px',
                                   borderRadius: 10,
                                   background: '#FFFFFF',
                                   border: '1px solid #E5E7EB',
@@ -499,13 +522,19 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                                   fontWeight: 600,
                                   cursor: 'pointer',
                                   width: '100%',
+                                  textAlign: 'left',
                                 }}
                               >
-                                <span>{msg.attachmentName || 'Download Attachment'}</span>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                                  <FileText size={16} color="#B42318" />
+                                  <span>{msg.attachmentName || 'PDF Document'}</span>
+                                </span>
+                                <span style={{ fontSize: 11, color: '#686869', fontWeight: 500 }}>Open</span>
                               </button>
                             )}
                           </div>
                         )}
+                        {displayText && <div style={{ whiteSpace: 'pre-wrap', fontSize: 13.5, lineHeight: 1.5 }}>{displayText}</div>}
                       </div>
                       <div style={{ fontSize: 11, color: '#86868B', paddingInline: 4 }}>
                         {isMine ? 'You' : msg.senderName} &nbsp;{msgTime}
@@ -635,6 +664,12 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
           </div>
         </div>
       )}
+
+      <ChatAttachmentPreviewModal
+        attachment={previewAttachment}
+        headers={getAuthHeaders?.()}
+        onClose={() => setPreviewAttachment(null)}
+      />
     </div>
   );
 };

@@ -16,6 +16,10 @@ import { ProjectSummary } from '../../App';
 import { ChatMessageItem } from '../../pages/Chat/ProjectChatRoom';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
 import { downloadAuthenticatedFile } from '../../utils/fileDownload';
+import {
+  ChatAttachmentPreviewModal,
+  type ChatAttachmentPreviewTarget,
+} from '../shared/ChatAttachmentPreviewModal';
 
 export interface MobileChatViewProps {
   userRole: UserRole;
@@ -59,6 +63,7 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
   const [inputText, setInputText] = useState('');
   const [attachedFile, setAttachedFile] = useState<{ url: string; name: string } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [previewAttachment, setPreviewAttachment] = useState<ChatAttachmentPreviewTarget | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -509,47 +514,67 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
                         /\.(png|jpe?g|webp|gif)(\?|$)/i.test(msg.attachmentUrl) ? (
                           <img
                             src={msg.attachmentUrl}
-                            alt={msg.attachmentName || 'Attachment'}
+                            alt={msg.attachmentName || 'Image attachment'}
+                            onClick={() =>
+                              setPreviewAttachment({
+                                url: msg.attachmentUrl!,
+                                name: msg.attachmentName,
+                              })
+                            }
                             style={{
                               maxWidth: '100%',
-                              maxHeight: '180px',
+                              maxHeight: '200px',
                               borderRadius: '10px',
                               display: 'block',
+                              cursor: 'pointer',
+                              objectFit: 'cover',
                             }}
                           />
                         ) : (
                           <button
                             type="button"
                             onClick={() =>
-                              void downloadAuthenticatedFile(
-                                msg.attachmentUrl!,
-                                resolveAuthHeaders(authHeaders ?? getAuthHeaders),
-                                msg.attachmentName || 'attachment'
-                              )
+                              setPreviewAttachment({
+                                url: msg.attachmentUrl!,
+                                name: msg.attachmentName || 'PDF Document',
+                              })
                             }
                             style={{
-                              background: 'none',
-                              border: 'none',
-                              padding: 0,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '10px',
+                              width: '100%',
+                              background: isMine ? 'rgba(255,255,255,0.12)' : '#F9F4EF',
+                              border: isMine ? '1px solid rgba(255,255,255,0.2)' : '1px solid #E5DFD5',
+                              borderRadius: '10px',
+                              padding: '9px 11px',
                               fontSize: '12px',
-                              textDecoration: 'underline',
-                              color: isMine ? '#E5C396' : '#352618',
+                              fontWeight: 600,
+                              color: isMine ? '#FFFFFF' : '#352618',
                               wordBreak: 'break-word',
                               cursor: 'pointer',
                               textAlign: 'left',
                             }}
                           >
-                            {msg.attachmentName || 'Download Attachment'}
+                            <span>{msg.attachmentName || 'PDF Document'}</span>
+                            <span style={{ fontSize: '11px', opacity: 0.85, flexShrink: 0 }}>Open</span>
                           </button>
                         )}
                       </div>
                     )}
 
-                    {msg.text && (
-                      <div style={{ fontSize: '13px', lineHeight: 1.45, wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>
-                        {msg.text}
-                      </div>
-                    )}
+                    {msg.text &&
+                      !(
+                        msg.attachmentUrl &&
+                        (msg.text.startsWith('Shared attachment:') ||
+                          msg.text === 'Attachment' ||
+                          (msg.attachmentName && msg.text.trim() === msg.attachmentName.trim()))
+                      ) && (
+                        <div style={{ fontSize: '13px', lineHeight: 1.45, wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>
+                          {msg.text}
+                        </div>
+                      )}
 
                     <div
                       style={{
@@ -687,6 +712,12 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
           </div>
         </>
       )}
+
+      <ChatAttachmentPreviewModal
+        attachment={previewAttachment}
+        headers={resolveAuthHeaders(authHeaders ?? getAuthHeaders)}
+        onClose={() => setPreviewAttachment(null)}
+      />
     </div>
   );
 };
