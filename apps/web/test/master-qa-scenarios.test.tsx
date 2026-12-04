@@ -180,41 +180,21 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
       expect(screen.getByText('Complete Architectural Package')).toBeInTheDocument();
       expect(screen.getByText('Material Selection & Moodboards')).toBeInTheDocument();
       expect(screen.getByText('3D Photorealistic CGI Renders')).toBeInTheDocument();
-
-      // Construction Phase (9 folders)
-      fireEvent.click(screen.getByTestId('phase-tab-construction'));
-      expect(screen.getByText('Civil Footing & Columns')).toBeInTheDocument();
-      expect(screen.getByText('Plumbing & Drainage')).toBeInTheDocument();
-      expect(screen.getByText('Fire Hydrant & Safety')).toBeInTheDocument();
-      expect(screen.getByText('HVAC Ducting & Chilled Water')).toBeInTheDocument();
-      expect(screen.getByText('Flooring & Finishes')).toBeInTheDocument();
-      expect(screen.getByText('Reflected Ceiling & Lighting')).toBeInTheDocument();
-      expect(screen.getByText('Electrical SLD & Conduit')).toBeInTheDocument();
-      expect(screen.getByText('Wall Elevations & Sections')).toBeInTheDocument();
-      expect(screen.getByText('Joinery & Element Details')).toBeInTheDocument();
-
-      // Catch-all
-      fireEvent.click(screen.getByTestId('phase-tab-other'));
-      expect(screen.getByText('Other Reference & Handover')).toBeInTheDocument();
     });
 
-    it('Phase filter tabs isolate Concept (6), Construction (9), and Other (1)', () => {
+    it('Phase filter tabs are hidden and search filters current phase folders', () => {
       render(<DesktopProjectsView userRole="ADMIN" />);
 
-      // Filter Concept
-      fireEvent.click(screen.getByTestId('phase-tab-concept'));
+      expect(screen.queryByTestId('phase-tab-concept')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('phase-tab-construction')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('phase-tab-other')).not.toBeInTheDocument();
+
       expect(screen.getByText('Site Drawings & Topography')).toBeInTheDocument();
       expect(screen.queryByText('Civil Footing & Columns')).not.toBeInTheDocument();
 
-      // Filter Construction
-      fireEvent.click(screen.getByTestId('phase-tab-construction'));
-      expect(screen.getByText('Civil Footing & Columns')).toBeInTheDocument();
+      fireEvent.change(screen.getByTestId('folder-search-input'), { target: { value: 'Zoning' } });
+      expect(screen.getByText('Zoning & Space Planning')).toBeInTheDocument();
       expect(screen.queryByText('Site Drawings & Topography')).not.toBeInTheDocument();
-
-      // Filter Other
-      fireEvent.click(screen.getByTestId('phase-tab-other'));
-      expect(screen.getByText('Other Reference & Handover')).toBeInTheDocument();
-      expect(screen.queryByText('Civil Footing & Columns')).not.toBeInTheDocument();
     });
 
     it('Switches seamlessly between High-Density Grid and Data Table views', () => {

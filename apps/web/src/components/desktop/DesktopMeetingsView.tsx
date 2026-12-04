@@ -624,67 +624,118 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
         </div>
       )}
 
-      {/* Date *, Meet With *, & Time slot * */}
+      {/* Simple 2-Step Booking Flow: 1) Select Project, Meet With, Date -> Check Slots  2) Pick Slot */}
       <div className="desk-meeting-figma-panel" data-testid="figma-meeting-panel">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          {hostAdmins.length > 0 && (
-            <div className="desk-form-group" style={{ marginBottom: 0 }}>
-              <label htmlFor="meeting-host-picker" style={{ fontSize: '14px', fontWeight: 600, color: '#1D1D1F' }}>
-                Meet With *
-              </label>
-              <select
-                id="meeting-host-picker"
-                className="desk-form-select"
-                value={selectedHostAdminId}
-                onChange={(e) => {
-                  setSelectedHostAdminId(e.target.value);
-                  setFormHostAdminId(e.target.value);
-                }}
-                data-testid="meeting-host-select"
-              >
-                {hostAdmins.map((adm) => (
-                  <option key={adm.id} value={adm.id}>
-                    {adm.fullName}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+              gap: '12px',
+              alignItems: 'end',
+            }}
+          >
+            {projects.length > 0 && (
+              <div className="desk-form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="meeting-project-picker" style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F' }}>
+                  Select Project *
+                </label>
+                <select
+                  id="meeting-project-picker"
+                  className="desk-form-select"
+                  value={formProjectCode}
+                  onChange={(e) => setFormProjectCode(e.target.value)}
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.projectCode}>
+                      {p.name} ({p.projectCode})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
-          {isAdmin ? (
+            {hostAdmins.length > 0 && (
+              <div className="desk-form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="meeting-host-picker" style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F' }}>
+                  Meet With *
+                </label>
+                <select
+                  id="meeting-host-picker"
+                  className="desk-form-select"
+                  value={selectedHostAdminId}
+                  onChange={(e) => {
+                    setSelectedHostAdminId(e.target.value);
+                    setFormHostAdminId(e.target.value);
+                  }}
+                  data-testid="meeting-host-select"
+                >
+                  {hostAdmins.map((adm) => (
+                    <option key={adm.id} value={adm.id}>
+                      {adm.fullName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div className="desk-form-group" style={{ marginBottom: 0 }}>
-              <label htmlFor="meeting-date-picker" style={{ fontSize: '14px', fontWeight: 600, color: '#1D1D1F' }}>
-                Date *
+              <label htmlFor="meeting-date-picker" style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F' }}>
+                Select Date * {!isAdmin ? '(Next 7 Days)' : ''}
               </label>
-              <input
-                id="meeting-date-picker"
-                type="date"
-                className="desk-form-input"
-                value={selectedDate}
-                min={defaultSelectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-              />
+              {isAdmin ? (
+                <input
+                  id="meeting-date-picker"
+                  type="date"
+                  className="desk-form-input"
+                  value={selectedDate}
+                  min={defaultSelectedDate}
+                  onChange={(e) => {
+                    setSelectedDate(e.target.value);
+                    setFormDate(e.target.value);
+                  }}
+                />
+              ) : (
+                <select
+                  id="meeting-date-picker"
+                  className="desk-form-select"
+                  value={selectedDate}
+                  onChange={(e) => {
+                    setSelectedDate(e.target.value);
+                    setFormDate(e.target.value);
+                  }}
+                >
+                  {weekDays.map((day, idx) => {
+                    const label = new Date(`${day.date}T00:00:00`).toLocaleDateString('en-GB', {
+                      weekday: 'short',
+                      day: '2-digit',
+                      month: 'short',
+                    });
+                    return (
+                      <option key={day.date} value={day.date}>
+                        {idx === 0 ? `Today — ${label}` : idx === 1 ? `Tomorrow — ${label}` : label}
+                      </option>
+                    );
+                  })}
+                </select>
+              )}
             </div>
-          ) : (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-              <span style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F' }}>
-                Select Date * (Next 7 Days)
-              </span>
-              <span
-                style={{
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  color: '#695132',
-                  background: '#F9F4EF',
-                  padding: '4px 10px',
-                  borderRadius: '999px',
-                  border: '1px solid #E5DFD5',
-                }}
-              >
-                Today: {new Date(`${defaultSelectedDate}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
-              </span>
-            </div>
-          )}
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'center' }}>
+            <button
+              type="button"
+              className="desk-btn desk-btn-primary"
+              onClick={() => {
+                setFormDate(selectedDate);
+                const el = document.querySelector('[data-testid="figma-meeting-slots"]');
+                el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+              }}
+              style={{ minWidth: '220px', borderRadius: '999px', padding: '10px 24px', fontWeight: 700 }}
+            >
+              Check Available Slots
+            </button>
+          </div>
 
           {/* Week Selector Bar */}
           <div className="desk-calendar-week-bar" data-testid="calendar-week-bar">
@@ -699,7 +750,10 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                   key={day.date}
                   type="button"
                   className={`desk-week-day-btn ${isSelected ? 'active' : ''}`}
-                  onClick={() => setSelectedDate(day.date)}
+                  onClick={() => {
+                    setSelectedDate(day.date);
+                    setFormDate(day.date);
+                  }}
                   data-testid={`day-btn-${day.date}`}
                 >
                   <span className="desk-day-name">{day.name}</span>
@@ -713,7 +767,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }} data-testid="figma-meeting-slots">
           <div style={{ fontSize: '14px', fontWeight: 600, color: '#1D1D1F' }}>
             Time slot *
           </div>

@@ -615,32 +615,126 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
           )}
         </div>
 
-        {/* Project Filter */}
-        {projects.length > 0 && (
-          <div style={{ marginBottom: '10px' }}>
-            <select
-              value={projectFilter}
-              onChange={(e) => setProjectFilter(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '9px 12px',
-                borderRadius: '10px',
-                border: '1px solid #E5E7EB',
-                fontSize: '13px',
-                fontWeight: 600,
-                background: '#F9F9FB',
-                color: '#0C0C0D',
-              }}
-            >
-              <option value="ALL">All Assigned Projects</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.projectCode}>
-                  {p.projectCode} — {p.name}
-                </option>
-              ))}
-            </select>
+        {/* Simple 3-Field Slot Checker (Project, Date, Check Available Slots) */}
+        <div
+          style={{
+            background: '#FFFFFF',
+            borderRadius: '14px',
+            padding: '12px',
+            border: '1px solid #EFEFF2',
+            marginBottom: '10px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+          }}
+        >
+          {projects.length > 0 && (
+            <div>
+              <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '3px' }}>
+                Select Project
+              </label>
+              <select
+                value={projectFilter}
+                onChange={(e) => {
+                  setProjectFilter(e.target.value);
+                  if (e.target.value !== 'ALL') setFormProjectCode(e.target.value);
+                }}
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '10px',
+                  border: '1.5px solid #D5CEC4',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  background: '#FFFFFF',
+                  color: '#0C0C0D',
+                }}
+              >
+                <option value="ALL">All Assigned Projects</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.projectCode}>
+                    {p.projectCode} — {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div>
+            <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '3px' }}>
+              Select Date {userRole !== 'ADMIN' ? '(Next 7 Days)' : ''}
+            </label>
+            {userRole === 'ADMIN' ? (
+              <input
+                type="date"
+                value={selectedDate === 'ALL' ? upcomingDays[0]?.iso || '' : selectedDate}
+                min={upcomingDays[0]?.iso}
+                onChange={(e) => {
+                  setSelectedDate(e.target.value);
+                  setFormDate(e.target.value);
+                }}
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '10px',
+                  border: '1.5px solid #D5CEC4',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  background: '#FFFFFF',
+                  color: '#0C0C0D',
+                  boxSizing: 'border-box',
+                }}
+              />
+            ) : (
+              <select
+                value={selectedDate === 'ALL' ? upcomingDays[0]?.iso || '' : selectedDate}
+                onChange={(e) => {
+                  setSelectedDate(e.target.value);
+                  setFormDate(e.target.value);
+                }}
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '10px',
+                  border: '1.5px solid #D5CEC4',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  background: '#FFFFFF',
+                  color: '#0C0C0D',
+                }}
+              >
+                {upcomingDays.map((d, idx) => (
+                  <option key={d.iso} value={d.iso}>
+                    {idx === 0 ? `Today — ${d.dayLabel} ${d.numLabel}` : idx === 1 ? `Tomorrow — ${d.dayLabel} ${d.numLabel}` : `${d.dayLabel} ${d.numLabel}`}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
-        )}
+
+          <button
+            type="button"
+            onClick={() => {
+              if (selectedDate === 'ALL' && upcomingDays[0]?.iso) {
+                setSelectedDate(upcomingDays[0].iso);
+                setFormDate(upcomingDays[0].iso);
+              }
+            }}
+            style={{
+              width: '100%',
+              padding: '10px',
+              borderRadius: '999px',
+              border: 'none',
+              background: '#352618',
+              color: '#FFFFFF',
+              fontSize: '13px',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            Check Available Slots
+          </button>
+        </div>
 
         {/* Dynamic Horizontal Date Strip (starting today) */}
         <div
