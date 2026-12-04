@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, FolderKanban, Plus, ChevronLeft, Loader2, Pencil, Power, Trash2 } from 'lucide-react';
+import { Search, FolderKanban, Plus, ChevronLeft, Loader2, Pencil, Power, Trash2, MoreVertical } from 'lucide-react';
 import { ProjectSummary } from '../../App';
 import { UserRole } from '../../context/AuthContext';
 import { MobileViewToggle } from './MobileViewToggle';
@@ -41,6 +41,7 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
   const [editTarget, setEditTarget] = useState<{ project: ProjectSummary; mode: 'edit' | 'delete' } | null>(null);
+  const [openMenuProjectId, setOpenMenuProjectId] = useState<string | null>(null);
 
   const isAdmin = userRole === 'ADMIN';
   const viewMode = propViewMode ?? internalViewMode;
@@ -87,8 +88,145 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
     return statusOk && textOk;
   });
 
+  const getPercent = (project: ProjectSummary) => {
+    const completion = project.completionPercentage ?? ((project.populatedFolders ?? 0) / 16) * 100;
+    return Math.round(Math.min(100, Math.max(0, completion)));
+  };
+
+  const renderActionMenu = (project: ProjectSummary) => {
+    if (!isAdmin || !authHeaders) return null;
+    const isOpen = openMenuProjectId === project.id;
+    return (
+      <div style={{ position: 'relative', display: 'inline-flex', flexShrink: 0 }}>
+        <button
+          type="button"
+          aria-label={`More actions for ${project.name}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpenMenuProjectId(isOpen ? null : project.id);
+          }}
+          style={{
+            width: '28px',
+            height: '28px',
+            borderRadius: '8px',
+            border: '1px solid #E5DFD5',
+            backgroundColor: '#FFFFFF',
+            color: '#352618',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+          }}
+        >
+          <MoreVertical size={15} />
+        </button>
+
+        {isOpen && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'absolute',
+              top: '32px',
+              right: 0,
+              zIndex: 40,
+              minWidth: '150px',
+              background: '#FFFFFF',
+              border: '1px solid #E5DFD5',
+              borderRadius: '12px',
+              boxShadow: '0 10px 28px rgba(0,0,0,0.14)',
+              padding: '6px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '2px',
+            }}
+          >
+            <button
+              type="button"
+              aria-label={`Edit ${project.name}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpenMenuProjectId(null);
+                setEditTarget({ project, mode: 'edit' });
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px 10px',
+                borderRadius: '8px',
+                border: 'none',
+                background: 'transparent',
+                color: '#352618',
+                fontSize: '12.5px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              <Pencil size={13} /> Edit
+            </button>
+            <button
+              type="button"
+              aria-label={project.status === 'INACTIVE' ? `Activate ${project.name}` : `Deactivate ${project.name}`}
+              onClick={(e) => {
+                setOpenMenuProjectId(null);
+                void handleToggleStatus(e, project);
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px 10px',
+                borderRadius: '8px',
+                border: 'none',
+                background: 'transparent',
+                color: project.status === 'INACTIVE' ? '#027A48' : '#B54708',
+                fontSize: '12.5px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              <Power size={13} /> {project.status === 'INACTIVE' ? 'Activate' : 'Deactivate'}
+            </button>
+            <button
+              type="button"
+              aria-label={`Delete ${project.name}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpenMenuProjectId(null);
+                setEditTarget({ project, mode: 'delete' });
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px 10px',
+                borderRadius: '8px',
+                border: 'none',
+                background: 'transparent',
+                color: '#B42318',
+                fontSize: '12.5px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              <Trash2 size={13} /> Delete
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <div style={{ flex: 1, paddingBottom: '120px', boxSizing: 'border-box', overflowX: 'hidden' }}>
+    <div
+      style={{ flex: 1, paddingBottom: '120px', boxSizing: 'border-box', overflowX: 'hidden' }}
+      onClick={() => {
+        if (openMenuProjectId) setOpenMenuProjectId(null);
+      }}
+    >
       <div className="figma-subpage-header">
         <div
           style={{
@@ -233,54 +371,54 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
         </div>
       ) : viewMode === 'grid' ? (
         <div className="figma-project-grid-container mobile-project-tiles">
-          {filtered.map((project) => (
-            <div key={project.id} style={{ position: 'relative' }}>
-              <button
-                type="button"
-                className="figma-project-grid-card"
-                style={{ width: '100%', opacity: project.status === 'INACTIVE' ? 0.72 : 1 }}
-                onClick={() => handleSelect(project)}
-              >
-                <span className="figma-card-icon-wrap"><img src="/assets/projects/figma-project-tile.svg" alt="" width={16} height={16} /></span>
-                <span className="figma-project-title">{project.name}</span>
-                {project.status === 'INACTIVE' && (
-                  <span style={{ fontSize: '10px', fontWeight: 700, color: '#B42318', marginTop: '2px' }}>Inactive</span>
-                )}
-              </button>
-              {isAdmin && authHeaders && (
-                <div style={{ position: 'absolute', top: '8px', right: '8px', display: 'flex', gap: '4px' }}>
-                  <button
-                    type="button"
-                    aria-label={`Edit ${project.name}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setEditTarget({ project, mode: 'edit' });
-                    }}
-                    style={{
-                      width: '26px',
-                      height: '26px',
-                      borderRadius: '7px',
-                      border: '1px solid #E5DFD5',
-                      backgroundColor: '#FFFFFF',
-                      color: '#352618',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <Pencil size={12} />
-                  </button>
+          {filtered.map((project) => {
+            const percent = getPercent(project);
+            return (
+              <div key={project.id} style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  className="figma-project-grid-card"
+                  style={{
+                    width: '100%',
+                    opacity: project.status === 'INACTIVE' ? 0.72 : 1,
+                    alignItems: 'stretch',
+                    textAlign: 'left',
+                  }}
+                  onClick={() => handleSelect(project)}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                    <span className="figma-card-icon-wrap" style={{ margin: 0 }}>
+                      <img src="/assets/projects/figma-project-tile.svg" alt="" width={16} height={16} />
+                    </span>
+                    <span style={{ width: '28px' }} />
+                  </div>
+                  <span className="figma-project-title" style={{ textAlign: 'left', marginBottom: '6px' }}>
+                    {project.name}
+                  </span>
+                  {project.status === 'INACTIVE' && (
+                    <span style={{ fontSize: '10px', fontWeight: 700, color: '#B42318', marginBottom: '4px' }}>
+                      Inactive
+                    </span>
+                  )}
+                  <span className="mobile-project-list-progress" style={{ marginTop: 'auto', fontSize: '11px' }}>
+                    <span>Project progress</span>
+                    <strong>{percent}%</strong>
+                  </span>
+                  <span className="mobile-project-list-track" aria-hidden="true">
+                    <span style={{ width: `${percent}%` }} />
+                  </span>
+                </button>
+                <div style={{ position: 'absolute', top: '10px', right: '10px' }}>
+                  {renderActionMenu(project)}
                 </div>
-              )}
-            </div>
-          ))}
+              </div>
+            );
+          })}
         </div>
       ) : (
         <div className="figma-project-list-container mobile-project-list">
           {filtered.map((project) => {
-            const completion = project.completionPercentage ?? ((project.populatedFolders ?? 0) / 16) * 100;
-            const percent = Math.round(Math.min(100, Math.max(0, completion)));
+            const percent = getPercent(project);
             return (
               <div
                 key={project.id}
@@ -290,50 +428,17 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
                 onClick={() => handleSelect(project)}
                 style={{ opacity: project.status === 'INACTIVE' ? 0.72 : 1, cursor: 'pointer' }}
               >
-                <span className="mobile-project-list-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span className="mobile-project-list-icon"><img src="/assets/projects/figma-project-list.svg" alt="" width={24} height={24} /></span>
-                    <span className="mobile-project-list-name">{project.name}</span>
+                <span className="mobile-project-list-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: '8px' }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
+                    <span className="mobile-project-list-icon" style={{ flexShrink: 0 }}><img src="/assets/projects/figma-project-list.svg" alt="" width={24} height={24} /></span>
+                    <span className="mobile-project-list-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{project.name}</span>
                     {project.status === 'INACTIVE' && (
-                      <span style={{ fontSize: '10px', fontWeight: 700, padding: '2px 6px', borderRadius: '999px', background: '#FEF3F2', color: '#B42318' }}>
+                      <span style={{ fontSize: '10px', fontWeight: 700, padding: '2px 6px', borderRadius: '999px', background: '#FEF3F2', color: '#B42318', flexShrink: 0 }}>
                         Inactive
                       </span>
                     )}
                   </span>
-                  {isAdmin && authHeaders && (
-                    <span style={{ display: 'inline-flex', gap: '6px' }}>
-                      <button
-                        type="button"
-                        aria-label={`Edit ${project.name}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditTarget({ project, mode: 'edit' });
-                        }}
-                        style={{ padding: '4px 6px', borderRadius: '6px', border: '1px solid #E5DFD5', background: '#FFFFFF', color: '#352618' }}
-                      >
-                        <Pencil size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={project.status === 'INACTIVE' ? `Activate ${project.name}` : `Deactivate ${project.name}`}
-                        onClick={(e) => handleToggleStatus(e, project)}
-                        style={{ padding: '4px 6px', borderRadius: '6px', border: '1px solid #E5DFD5', background: '#FFFFFF', color: project.status === 'INACTIVE' ? '#027A48' : '#B54708' }}
-                      >
-                        <Power size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Delete ${project.name}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditTarget({ project, mode: 'delete' });
-                        }}
-                        style={{ padding: '4px 6px', borderRadius: '6px', border: '1px solid #FECDCA', background: '#FEF3F2', color: '#B42318' }}
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </span>
-                  )}
+                  {renderActionMenu(project)}
                 </span>
                 <span className="mobile-project-list-progress"><span>Project progress</span><strong>{percent}%</strong></span>
                 <span className="mobile-project-list-track" aria-hidden="true">
