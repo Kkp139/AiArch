@@ -122,6 +122,9 @@ export async function attendanceRoutes(app: FastifyInstance) {
         slot: u.scheduledSlot,
         workSummary: u.workSummary,
         submittedAt: u.submittedAt,
+        adminRating: u.adminRating ?? null,
+        ratingNote: u.ratingNote ?? null,
+        ratedAt: u.ratedAt ? u.ratedAt.toISOString() : null,
       })),
     };
   });
@@ -289,6 +292,97 @@ export async function attendanceRoutes(app: FastifyInstance) {
       scheduledSlot: update.scheduledSlot,
       workSummary: update.workSummary,
       submittedAt: update.submittedAt,
+    };
+  });
+
+  // Admin: Optional 1-5 Star Rating & Note on Staff Daily Work Update (notifies Staff)
+  app.patch('/api/attendance/daily-update/:id/rating', async (
+    request: FastifyRequest<{ Params: { id: string } }>,
+    reply: FastifyReply
+  ) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Only Admin can rate daily work updates.' });
+    }
+
+    const bodySchema = z.object({
+      rating: z.number().int().min(1).max(5).nullable(),
+      ratingNote: z.string().trim().max(500).nullable().optional(),
+    });
+    const parsed = bodySchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid rating payload.', details: parsed.error.issues });
+    }
+
+    const existing = await prisma.dailyWorkUpdate.findUnique({
+      where: { id: request.params.id },
+      include: {
+        project: { select: { projectCode: true, name: true } },
+        user: { select: { id: true, fullName: true } },
+      },
+    });
+    if (!existing) {
+      return reply.status(404).send({ error: 'Daily work update not found.' });
+    }
+
+    const nextRating = parsed.data.rating;
+    const nextNote =
+      nextRating === null
+        ? null
+        : parsed.data.ratingNote !== undefined
+          ? parsed.data.ratingNote || null
+          : existing.ratingNote;
+
+    const updated = await prisma.dailyWorkUpdate.update({
+      where: { id: existing.id },
+      data: {
+        adminRating: nextRating,
+        ratingNote: nextNote,
+        ratedAt: nextRating === null ? null : new Date(),
+        ratedById: nextRating === null ? null : user.id,
+      },
+    });
+
+    if (nextRating !== null) {
+      const projLabel = existing.project?.projectCode ? ` (${existing.project.projectCode})` : '';
+      const notePart = nextNote ? ` — "${nextNote}"` : '';
+      await prisma.notification.create({
+        data: {
+          recipientId: existing.userId,
+          projectId: existing.projectId,
+          category: 'DAILY_UPDATE_RATED',
+          title: `Work Update Rated ${nextRating}/5 ★`,
+          message: `${user.fullName || 'Admin'} rated your ${existing.scheduledSlot}${projLabel} update ${nextRating}/5 stars${notePart}`,
+        },
+      });
+    }
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: nextRating === null ? 'DAILY_UPDATE_RATING_CLEARED' : 'DAILY_UPDATE_RATED',
+      entityType: 'DAILY_WORK_UPDATE',
+      entityId: existing.id,
+      newData: {
+        staffName: existing.user?.fullName || existing.userId,
+        slot: existing.scheduledSlot,
+        adminRating: nextRating,
+        ratingNote: nextNote,
+      },
+    });
+
+    return {
+      success: true,
+      update: {
+        id: updated.id,
+        adminRating: updated.adminRating ?? null,
+        ratingNote: updated.ratingNote ?? null,
+        ratedAt: updated.ratedAt ? updated.ratedAt.toISOString() : null,
+      },
     };
   });
 
@@ -462,6 +556,9 @@ export async function attendanceRoutes(app: FastifyInstance) {
           workSummary: u.workSummary,
           submittedAt: u.submittedAt,
           projectCode: u.project?.projectCode || 'AF-VILLA',
+          adminRating: u.adminRating ?? null,
+          ratingNote: u.ratingNote ?? null,
+          ratedAt: u.ratedAt ? u.ratedAt.toISOString() : null,
         })),
       };
     });
@@ -650,6 +747,9 @@ export async function attendanceRoutes(app: FastifyInstance) {
           slot: u.scheduledSlot,
           workSummary: u.workSummary,
           projectCode: u.project?.projectCode || 'AF-VILLA',
+          adminRating: u.adminRating ?? null,
+          ratingNote: u.ratingNote ?? null,
+          ratedAt: u.ratedAt ? u.ratedAt.toISOString() : null,
         })),
       })),
       regularizations: approvedLeaves.map((l) => ({

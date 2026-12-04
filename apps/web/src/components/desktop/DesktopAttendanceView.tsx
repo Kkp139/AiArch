@@ -36,6 +36,7 @@ import {
   type StaffLeaveItem,
   type StaffSessionItem,
 } from '../shared/AttendanceHistoryView';
+import { UpdateStarRating } from '../shared/UpdateStarRating';
 import './desktop.css';
 
 export interface StaffMemberRecord {
@@ -81,6 +82,8 @@ interface AdminAttendanceSession {
     workSummary: string;
     submittedAt: string;
     projectCode: string;
+    adminRating?: number | null;
+    ratingNote?: string | null;
   }>;
 }
 
@@ -128,6 +131,8 @@ interface WorkUpdateRow {
   status: 'SUBMITTED' | 'PENDING';
   updatedOn: string;
   rawDate: string;
+  adminRating?: number | null;
+  ratingNote?: string | null;
 }
 
 export interface DesktopAttendanceViewProps {
@@ -944,6 +949,33 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
     return { days, totalMembers, topOnSite, topPresent };
   }, [adminSessions, effectiveStaffList.length, selectedDate]);
 
+  const handleRateDailyUpdate = useCallback(
+    async (updateId: string, rating: number | null, ratingNote?: string | null) => {
+      if (!isAdmin) return;
+      try {
+        const headers = buildHeaders();
+        const res = await fetch(`/api/attendance/daily-update/${encodeURIComponent(updateId)}/rating`, {
+          method: 'PATCH',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rating, ratingNote: ratingNote ?? null }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          setBannerMessage({ type: 'error', text: err.error || 'Failed to save rating.' });
+          return;
+        }
+        setBannerMessage({
+          type: 'success',
+          text: rating === null ? 'Rating cleared.' : `Saved ${rating}/5 rating & notified staff.`,
+        });
+        await fetchAllAttendanceData();
+      } catch {
+        setBannerMessage({ type: 'error', text: 'Network error while saving rating.' });
+      }
+    },
+    [buildHeaders, fetchAllAttendanceData, isAdmin]
+  );
+
   // Work Updates rows derived 100% from live API
   const workUpdateRows: WorkUpdateRow[] = useMemo(() => {
     const projectMap = new Map(projects.map((p) => [p.projectCode, p.name]));
@@ -963,6 +995,8 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             status: 'SUBMITTED',
             updatedOn: formatDateTimeShort(u.submittedAt),
             rawDate: sessionDate,
+            adminRating: u.adminRating ?? null,
+            ratingNote: u.ratingNote ?? null,
           });
         });
         if (!sess.clockOutAt && sess.pendingUpdates.length > 0) {
@@ -994,6 +1028,8 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
           status: 'SUBMITTED',
           updatedOn: formatDateTimeShort(u.submittedAt),
           rawDate: todayIso,
+          adminRating: u.adminRating ?? null,
+          ratingNote: u.ratingNote ?? null,
         });
       });
       (liveStatus.pendingUpdates || []).forEach((slot: string) => {
@@ -1620,12 +1656,13 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                 <th>Work Summary</th>
                 <th>Project</th>
                 <th>Status</th>
+                <th>Rating</th>
               </tr>
             </thead>
             <tbody>
               {filteredWorkUpdates.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: '32px', color: '#686869' }}>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: '32px', color: '#686869' }}>
                     {isLoading ? 'Loading daily work updates...' : 'No work updates found for this date/filter.'}
                   </td>
                 </tr>
@@ -1651,6 +1688,19 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                         <span className="desktop-pill-confirmed">Submitted</span>
                       ) : (
                         <span className="desktop-pill-pending">Pending</span>
+                      )}
+                    </td>
+                    <td>
+                      {row.status === 'SUBMITTED' ? (
+                        <UpdateStarRating
+                          updateId={row.id}
+                          rating={row.adminRating}
+                          ratingNote={row.ratingNote}
+                          canRate={isAdmin}
+                          onRate={handleRateDailyUpdate}
+                        />
+                      ) : (
+                        <span style={{ fontSize: '11.5px', color: '#9CA3AF' }}>—</span>
                       )}
                     </td>
                   </tr>

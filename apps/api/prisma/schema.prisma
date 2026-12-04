@@ -293,6 +293,10 @@ model DailyWorkUpdate {
   workSummary   String
   scheduledSlot String
   submittedAt   DateTime    @default(now())
+  adminRating   Int?
+  ratingNote    String?
+  ratedAt       DateTime?
+  ratedById     String?
 
   user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   project       Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)

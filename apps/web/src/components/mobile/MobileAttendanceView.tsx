@@ -25,6 +25,7 @@ import {
   type StaffLeaveItem,
   type StaffSessionItem,
 } from '../shared/AttendanceHistoryView';
+import { UpdateStarRating } from '../shared/UpdateStarRating';
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import {
@@ -72,6 +73,8 @@ interface SubmittedUpdate {
   slot: string;
   workSummary: string;
   submittedAt: string;
+  adminRating?: number | null;
+  ratingNote?: string | null;
 }
 
 interface AdminAttendanceRecord {
@@ -90,6 +93,8 @@ interface AdminAttendanceRecord {
     workSummary: string;
     submittedAt: string;
     projectCode?: string;
+    adminRating?: number | null;
+    ratingNote?: string | null;
   }>;
 }
 
@@ -302,6 +307,33 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       }
     },
     [authHeaders, getAuthHeaders, userRole]
+  );
+
+  const handleRateDailyUpdate = useCallback(
+    async (updateId: string, rating: number | null, ratingNote?: string | null) => {
+      if (userRole !== 'ADMIN') return;
+      try {
+        const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
+        const res = await fetch(`/api/attendance/daily-update/${encodeURIComponent(updateId)}/rating`, {
+          method: 'PATCH',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rating, ratingNote: ratingNote ?? null }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          setBanner({ type: 'error', message: err.error || 'Failed to save rating.' });
+          return;
+        }
+        setBanner({
+          type: 'success',
+          message: rating === null ? 'Rating cleared.' : `Saved ${rating}/5 rating & notified staff.`,
+        });
+        await fetchAttendanceData();
+      } catch {
+        setBanner({ type: 'error', message: 'Network error while saving rating.' });
+      }
+    },
+    [authHeaders, fetchAttendanceData, getAuthHeaders, userRole]
   );
 
   // Strict RBAC: Client accounts never see Attendance or Daily Updates
@@ -1070,7 +1102,13 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                     {formatShortDateTime(upd.submittedAt)}
                   </span>
                 </div>
-                <div style={{ fontSize: '13px', color: '#0C0C0D' }}>{upd.workSummary}</div>
+                <div style={{ fontSize: '13px', color: '#0C0C0D', marginBottom: '6px' }}>{upd.workSummary}</div>
+                <UpdateStarRating
+                  updateId={upd.id}
+                  rating={upd.adminRating}
+                  ratingNote={upd.ratingNote}
+                  canRate={false}
+                />
               </div>
             ))}
           </>
@@ -1338,9 +1376,19 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                       {rec.dailyUpdates.length > 0 && (
                         <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid #F0F0F2', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                           {rec.dailyUpdates.map((u) => (
-                            <div key={u.id} style={{ fontSize: '12px', color: '#352618', background: '#F9F9FB', padding: '7px 10px', borderRadius: '8px', wordBreak: 'break-word' }}>
-                              <strong>{u.slot}</strong>
-                              {u.projectCode ? ` (${u.projectCode})` : ''}: {u.workSummary}
+                            <div key={u.id} style={{ fontSize: '12px', color: '#352618', background: '#F9F9FB', padding: '7px 10px', borderRadius: '8px', wordBreak: 'break-word', display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                              <div>
+                                <strong>{u.slot}</strong>
+                                {u.projectCode ? ` (${u.projectCode})` : ''}: {u.workSummary}
+                              </div>
+                              <UpdateStarRating
+                                updateId={u.id}
+                                rating={u.adminRating}
+                                ratingNote={u.ratingNote}
+                                canRate={userRole === 'ADMIN'}
+                                onRate={handleRateDailyUpdate}
+                                compact
+                              />
                             </div>
                           ))}
                         </div>
