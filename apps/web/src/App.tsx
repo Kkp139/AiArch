@@ -95,19 +95,42 @@ function MainApp() {
   const { user, token, logout } = useAuth();
   const { isDesktop } = useResponsive();
 
+  const NAV_STORAGE_KEY = 'af_design_nav_state';
+  const [savedNav] = useState<Record<string, any>>(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const raw = window.sessionStorage.getItem('af_design_nav_state');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+
   // Navigation State
-  const [activeDesktopModule, setActiveDesktopModule] = useState<string>('dashboard');
-  const [desktopSettingsTab, setDesktopSettingsTab] = useState<GovernanceTab>('users');
-  const [desktopAnnouncementsTab, setDesktopAnnouncementsTab] = useState<'announcements' | 'policies'>('announcements');
-  const [desktopAttendanceMode, setDesktopAttendanceMode] = useState<'attendance' | 'updates'>('attendance');
+  const [activeDesktopModule, setActiveDesktopModule] = useState<string>(savedNav.activeDesktopModule || 'dashboard');
+  const [desktopSettingsTab, setDesktopSettingsTab] = useState<GovernanceTab>(savedNav.desktopSettingsTab || 'users');
+  const [desktopAnnouncementsTab, setDesktopAnnouncementsTab] = useState<'announcements' | 'policies'>(
+    savedNav.desktopAnnouncementsTab || 'announcements'
+  );
+  const [desktopAttendanceMode, setDesktopAttendanceMode] = useState<'attendance' | 'updates'>(
+    savedNav.desktopAttendanceMode || 'attendance'
+  );
 
   // Mobile Navigation State
-  const [mobileTab, setMobileTab] = useState<string>('home');
-  const [mobileSubModule, setMobileSubModule] = useState<string | null>(null);
-  const [mobileProjectStep, setMobileProjectStep] = useState<'list' | 'detail' | 'folder' | 'progress'>('list');
-  const [mobileProjectViewMode, setMobileProjectViewMode] = useState<'grid' | 'list'>('list');
-  const [activePhase, setActivePhase] = useState<'concept' | 'construction' | 'other'>('concept');
-  const [activeFolderName, setActiveFolderName] = useState<string>('01 Site Drawings & Topographic Layout');
+  const [mobileTab, setMobileTab] = useState<string>(savedNav.mobileTab || 'home');
+  const [mobileSubModule, setMobileSubModule] = useState<string | null>(savedNav.mobileSubModule ?? null);
+  const [mobileProjectStep, setMobileProjectStep] = useState<'list' | 'detail' | 'folder' | 'progress'>(
+    savedNav.mobileProjectStep || 'list'
+  );
+  const [mobileProjectViewMode, setMobileProjectViewMode] = useState<'grid' | 'list'>(
+    savedNav.mobileProjectViewMode || 'list'
+  );
+  const [activePhase, setActivePhase] = useState<'concept' | 'construction' | 'other'>(
+    savedNav.activePhase || 'concept'
+  );
+  const [activeFolderName, setActiveFolderName] = useState<string>(
+    savedNav.activeFolderName || '01 Site Drawings & Topographic Layout'
+  );
   const [activeDrawing, setActiveDrawing] = useState<DrawingItem | null>(null);
 
   // Global UI State
@@ -150,7 +173,48 @@ function MainApp() {
 
   // Live Database Collections
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
-  const [selectedProjectCode, setSelectedProjectCode] = useState<string>('');
+  const [selectedProjectCode, setSelectedProjectCode] = useState<string>(savedNav.selectedProjectCode || '');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      if (!token) {
+        window.sessionStorage.removeItem(NAV_STORAGE_KEY);
+        return;
+      }
+      window.sessionStorage.setItem(
+        NAV_STORAGE_KEY,
+        JSON.stringify({
+          activeDesktopModule,
+          desktopSettingsTab,
+          desktopAnnouncementsTab,
+          desktopAttendanceMode,
+          mobileTab,
+          mobileSubModule,
+          mobileProjectStep,
+          mobileProjectViewMode,
+          activePhase,
+          activeFolderName,
+          selectedProjectCode,
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [
+    token,
+    activeDesktopModule,
+    desktopSettingsTab,
+    desktopAnnouncementsTab,
+    desktopAttendanceMode,
+    mobileTab,
+    mobileSubModule,
+    mobileProjectStep,
+    mobileProjectViewMode,
+    activePhase,
+    activeFolderName,
+    selectedProjectCode,
+  ]);
   const [verifications, setVerifications] = useState<VerificationItem[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [meetings, setMeetings] = useState<ScheduledMeeting[]>([]);
