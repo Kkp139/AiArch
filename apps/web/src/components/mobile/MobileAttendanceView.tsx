@@ -594,7 +594,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                 cursor: 'pointer',
               }}
             >
-              <CalendarPlus size={14} /> Regularize
+              <CalendarPlus size={14} /> + Request
             </button>
           ) : null}
         </div>
@@ -1310,27 +1310,56 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           const visibleItems = regularizations.filter((r) =>
             isLeaveTab ? r.requestType === 'LEAVE' : r.requestType !== 'LEAVE'
           );
-          return visibleItems.length === 0 ? (
-            <div
-              style={{
-                background: '#FFFFFF',
-                borderRadius: '18px',
-                padding: '44px 20px',
-                textAlign: 'center',
-              }}
-            >
-              <CalendarPlus size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
-              <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700 }}>
-                {isLeaveTab ? 'No leave requests' : 'No regularization requests'}
-              </h4>
-              <p style={{ margin: 0, fontSize: '12px', color: '#686869' }}>
-                {isLeaveTab
-                  ? 'Submitted leave requests appear here.'
-                  : 'Submitted attendance correction requests appear here.'}
-              </p>
-            </div>
-          ) : (
-            visibleItems.map((reg) => {
+          const openTypedRequest = () => {
+            setRegType(isLeaveTab ? 'LEAVE' : 'REGULARIZATION');
+            setShowRegModal(true);
+          };
+          return (
+            <>
+              {userRole === 'STAFF' && (
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <button
+                    type="button"
+                    onClick={openTypedRequest}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      background: '#352618',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      borderRadius: '10px',
+                      padding: '9px 14px',
+                      fontSize: '12.5px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    + {isLeaveTab ? 'Request Leave' : 'Request Regularization'}
+                  </button>
+                </div>
+              )}
+              {visibleItems.length === 0 ? (
+                <div
+                  style={{
+                    background: '#FFFFFF',
+                    borderRadius: '18px',
+                    padding: '44px 20px',
+                    textAlign: 'center',
+                  }}
+                >
+                  <CalendarPlus size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
+                  <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700 }}>
+                    {isLeaveTab ? 'No leave requests' : 'No regularization requests'}
+                  </h4>
+                  <p style={{ margin: 0, fontSize: '12px', color: '#686869' }}>
+                    {isLeaveTab
+                      ? 'Submitted leave requests appear here.'
+                      : 'Submitted attendance correction requests appear here.'}
+                  </p>
+                </div>
+              ) : (
+                visibleItems.map((reg) => {
               const displayDate = reg.targetDate || reg.date || '';
               return (
                 <div
@@ -1466,6 +1495,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                 </div>
               );
             })
+              )}
+            </>
           );
         })()}
       </div>
