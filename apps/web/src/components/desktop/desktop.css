@@ -2544,10 +2544,16 @@
   align-items: center;
   gap: 8px;
   background: var(--desk-white);
-  border: 1px solid var(--desk-border-strong);
+  border: 1.5px solid #D5CEC4;
   border-radius: 12px;
   padding: 8px 14px;
   min-width: 240px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.desk-filter-search:focus-within {
+  border-color: #BF935A;
+  box-shadow: 0 0 0 3px rgba(191, 147, 90, 0.14);
 }
 
 .desk-filter-search input {
@@ -3634,9 +3640,15 @@
   height: 38px;
   padding: 0 12px;
   border-radius: 10px;
-  border: 1px solid var(--desk-border-strong);
-  background: var(--desk-surface-subtle);
+  border: 1.5px solid #D5CEC4;
+  background: #FFFFFF;
   min-width: 240px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.desktop-search-input-wrap:focus-within {
+  border-color: #BF935A;
+  box-shadow: 0 0 0 3px rgba(191, 147, 90, 0.14);
 }
 
 .desktop-search-input-wrap input {

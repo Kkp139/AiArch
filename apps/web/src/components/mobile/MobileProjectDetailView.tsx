@@ -228,7 +228,9 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
             setConceptExpanded(true);
             setSelectedPhase('concept');
           }}>
-            <img src="/assets/projects/concept_design.png" alt="" />
+            <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: '#F4EFEA', color: '#352618', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Compass size={22} aria-hidden="true" />
+            </div>
             <strong>Concept Design</strong>
             <span>{totalConceptDrawings} Drawings</span>
           </button>
@@ -236,13 +238,17 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
             setConstructionExpanded(true);
             setSelectedPhase('construction');
           }}>
-            <img src="/assets/projects/construction_design.png" alt="" />
+            <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: '#F4EFEA', color: '#352618', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <HardHat size={22} aria-hidden="true" />
+            </div>
             <strong>Construction Design</strong>
             <span>{totalConstructionDrawings} Drawings</span>
           </button>
           {OTHER_FOLDERS.map((folder) => (
             <button type="button" key={folder.categoryCode} onClick={() => onSelectCategory('other', folder.name)}>
-              <FolderKanban size={20} aria-hidden="true" />
+              <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: '#F4EFEA', color: '#352618', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <FolderKanban size={22} aria-hidden="true" />
+              </div>
               <strong>{folder.name}</strong>
               <span>{getCountForFolder(folder)} Drawings</span>
             </button>
@@ -259,264 +265,45 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
           </p>
         </div>
       ) : viewMode === 'grid' ? (
-        <div className="figma-phase-list">
-          {/* 1. Concept Phase Card (6 Folders) */}
-          {conceptFiltered.length > 0 && (
-            <div
-              style={{
-                background: '#FFFFFF',
-                borderRadius: '20px',
-                overflow: 'hidden',
-                border: '1px solid rgba(0, 0, 0, 0.05)',
-                boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
-              }}
-            >
-              <div
-                onClick={() => setConceptExpanded(!conceptExpanded)}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            gap: '12px',
+            padding: '0 16px 100px',
+            boxSizing: 'border-box',
+          }}
+        >
+          {[
+            ...conceptFiltered.map((folder) => ({ folder, phase: 'concept' as const })),
+            ...constructionFiltered.map((folder) => ({ folder, phase: 'construction' as const })),
+            ...otherFiltered.map((folder) => ({ folder, phase: 'other' as const })),
+          ].map(({ folder, phase }) => {
+            const Icon = folder.icon;
+            const count = getCountForFolder(folder);
+            return (
+              <button
+                key={folder.categoryCode}
+                type="button"
+                onClick={() => onSelectCategory(phase, folder.name)}
                 style={{
-                  padding: '16px 20px',
+                  background: '#FFFFFF',
+                  borderRadius: '18px',
+                  padding: '16px 14px',
+                  border: '1px solid rgba(0, 0, 0, 0.06)',
+                  boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
                   display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
+                  flexDirection: 'column',
+                  alignItems: 'flex-start',
+                  gap: '10px',
                   cursor: 'pointer',
-                  borderBottom: conceptExpanded ? '1px solid #F0F0F2' : 'none',
+                  textAlign: 'left',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                  <div
-                    style={{
-                      width: '52px',
-                      height: '52px',
-                      borderRadius: '12px',
-                      overflow: 'hidden',
-                      background: '#F2E7D8',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: '#352618',
-                    }}
-                  >
-                    <Compass size={22} />
-                  </div>
-                  <div>
-                    <h3 style={{ fontSize: '16px', fontWeight: 700, margin: 0, color: '#0C0C0D' }}>
-                      Concept
-                    </h3>
-                    <div style={{ fontSize: '13px', color: '#686869', marginTop: '2px' }}>
-                      {totalConceptDrawings} Drawings • 6 Categories
-                    </div>
-                  </div>
-                </div>
-
                 <div
                   style={{
-                    width: '32px',
-                    height: '32px',
-                    borderRadius: '50%',
-                    background: '#F5F5F7',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: '#4A4A4C',
-                  }}
-                >
-                  {conceptExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-                </div>
-              </div>
-
-              {conceptExpanded && (
-                <div style={{ padding: '8px 12px' }}>
-                  {conceptFiltered.map((folder, idx) => {
-                    const Icon = folder.icon;
-                    const count = getCountForFolder(folder);
-                    return (
-                      <div
-                        key={folder.categoryCode}
-                        onClick={() => onSelectCategory('concept', folder.name)}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          padding: '12px 14px',
-                          borderRadius: '12px',
-                          cursor: 'pointer',
-                          borderBottom:
-                            idx < conceptFiltered.length - 1 ? '1px solid #F5F5F7' : 'none',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
-                          <div
-                            style={{
-                              width: '38px',
-                              height: '38px',
-                              borderRadius: '10px',
-                              background: '#352618',
-                              color: '#FFFFFF',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              flexShrink: 0,
-                            }}
-                          >
-                            <Icon size={18} />
-                          </div>
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: '14px', fontWeight: 600, color: '#0C0C0D', wordBreak: 'break-word' }}>
-                              {folder.name}
-                            </div>
-                            <div style={{ fontSize: '11px', color: '#686869' }}>
-                              {count} {count === 1 ? 'file' : 'files'}
-                            </div>
-                          </div>
-                        </div>
-                        <ChevronRight size={18} color="#979798" style={{ flexShrink: 0 }} />
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* 2. Construction Phase Card (9 Folders) */}
-          {constructionFiltered.length > 0 && (
-            <div
-              style={{
-                background: '#FFFFFF',
-                borderRadius: '20px',
-                overflow: 'hidden',
-                border: '1px solid rgba(0, 0, 0, 0.05)',
-                boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
-              }}
-            >
-              <div
-                onClick={() => setConstructionExpanded(!constructionExpanded)}
-                style={{
-                  padding: '16px 20px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  cursor: 'pointer',
-                  borderBottom: constructionExpanded ? '1px solid #F0F0F2' : 'none',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                  <div
-                    style={{
-                      width: '52px',
-                      height: '52px',
-                      borderRadius: '12px',
-                      overflow: 'hidden',
-                      background: '#E6EFF8',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: '#352618',
-                    }}
-                  >
-                    <HardHat size={22} />
-                  </div>
-                  <div>
-                    <h3 style={{ fontSize: '16px', fontWeight: 700, margin: 0, color: '#0C0C0D' }}>
-                      Construction
-                    </h3>
-                    <div style={{ fontSize: '13px', color: '#686869', marginTop: '2px' }}>
-                      {totalConstructionDrawings} Drawings • 9 Categories
-                    </div>
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    width: '32px',
-                    height: '32px',
-                    borderRadius: '50%',
-                    background: '#F5F5F7',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: '#4A4A4C',
-                  }}
-                >
-                  {constructionExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-                </div>
-              </div>
-
-              {constructionExpanded && (
-                <div style={{ padding: '8px 12px' }}>
-                  {constructionFiltered.map((folder, idx) => {
-                    const Icon = folder.icon;
-                    const count = getCountForFolder(folder);
-                    return (
-                      <div
-                        key={folder.categoryCode}
-                        onClick={() => onSelectCategory('construction', folder.name)}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          padding: '12px 14px',
-                          borderRadius: '12px',
-                          cursor: 'pointer',
-                          borderBottom:
-                            idx < constructionFiltered.length - 1 ? '1px solid #F5F5F7' : 'none',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
-                          <div
-                            style={{
-                              width: '38px',
-                              height: '38px',
-                              borderRadius: '10px',
-                              background: '#352618',
-                              color: '#FFFFFF',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              flexShrink: 0,
-                            }}
-                          >
-                            <Icon size={18} />
-                          </div>
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: '14px', fontWeight: 600, color: '#0C0C0D', wordBreak: 'break-word' }}>
-                              {folder.name}
-                            </div>
-                            <div style={{ fontSize: '11px', color: '#686869' }}>
-                              {count} {count === 1 ? 'file' : 'files'}
-                            </div>
-                          </div>
-                        </div>
-                        <ChevronRight size={18} color="#979798" style={{ flexShrink: 0 }} />
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* 3. Other / Miscellaneous Reference Folder (16th Standard Folder: 03_OTHER) */}
-          {otherFiltered.length > 0 && (
-            <div
-              onClick={() => onSelectCategory('other', '03_OTHER')}
-              style={{
-                background: '#FFFFFF',
-                borderRadius: '20px',
-                padding: '16px 20px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                cursor: 'pointer',
-                border: '1px solid rgba(0, 0, 0, 0.05)',
-                boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                <div
-                  style={{
-                    width: '52px',
-                    height: '52px',
+                    width: '42px',
+                    height: '42px',
                     borderRadius: '12px',
                     background: '#352618',
                     color: '#FFFFFF',
@@ -525,20 +312,17 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                     justifyContent: 'center',
                   }}
                 >
-                  <FolderArchive size={22} />
+                  <Icon size={20} />
                 </div>
-                <div>
-                  <h3 style={{ fontSize: '16px', fontWeight: 700, margin: 0, color: '#0C0C0D' }}>
-                    03_OTHER
-                  </h3>
-                  <div style={{ fontSize: '13px', color: '#686869', marginTop: '2px' }}>
-                    {totalOtherDrawings} Drawings • Miscellaneous Reference
-                  </div>
+                <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0C0C0D', lineHeight: 1.3, wordBreak: 'break-word' }}>
+                  {folder.name}
                 </div>
-              </div>
-              <ChevronRight size={18} color="#979798" />
-            </div>
-          )}
+                <div style={{ fontSize: '11.5px', fontWeight: 600, color: '#686869', marginTop: 'auto' }}>
+                  {count} {count === 1 ? 'file' : 'files'}
+                </div>
+              </button>
+            );
+          })}
         </div>
       ) : (
         <div className="figma-project-list-container" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>

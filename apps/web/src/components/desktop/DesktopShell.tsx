@@ -134,17 +134,25 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
                       onSelectModule?.('dashboard');
                     }
                   }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = '#F4EFEA';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = 'transparent';
+                  }}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '4px',
-                    background: 'none',
+                    background: 'transparent',
                     border: 'none',
-                    padding: 0,
+                    borderRadius: '8px',
+                    padding: '4px 8px',
                     color: '#695132',
                     fontWeight: 600,
                     fontSize: '12.5px',
                     cursor: 'pointer',
+                    transition: 'background 0.15s ease',
                   }}
                 >
                   ‹ Back

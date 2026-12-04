@@ -42,32 +42,13 @@ describe('Task 4: Desktop Projects & 16-Folder Vault', () => {
     expect(screen.getByTestId('folder-grid')).toBeInTheDocument();
   });
 
-  it('filters folders strictly by Phase tabs (Concept 6, Construction 9, Other 1)', () => {
+  it('renders Concept folders cleanly without the removed phase tabs', () => {
     render(<DesktopProjectsView userRole="ADMIN" />);
 
-    // Click Concept Design tab
-    const conceptTab = screen.getByTestId('phase-tab-concept');
-    fireEvent.click(conceptTab);
+    expect(screen.queryByTestId('phase-tab-concept')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('phase-tab-construction')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('phase-tab-other')).not.toBeInTheDocument();
     expect(screen.getByText('Site Drawings & Topography')).toBeInTheDocument();
-    expect(screen.queryByText('Civil Footing & Columns')).not.toBeInTheDocument();
-
-    // Click Construction Design tab
-    const constructionTab = screen.getByTestId('phase-tab-construction');
-    fireEvent.click(constructionTab);
-    expect(screen.getByText('Civil Footing & Columns')).toBeInTheDocument();
-    expect(screen.getByText('Flooring & Finishes')).toBeInTheDocument();
-    expect(screen.queryByText('Site Drawings & Topography')).not.toBeInTheDocument();
-
-    // Click Other tab
-    const otherTab = screen.getByTestId('phase-tab-other');
-    fireEvent.click(otherTab);
-    expect(screen.getByText('Other Reference & Handover')).toBeInTheDocument();
-    expect(screen.queryByText('Civil Footing & Columns')).not.toBeInTheDocument();
-
-    expect(screen.queryByText('All Folders (16)')).not.toBeInTheDocument();
-    fireEvent.click(otherTab);
-    expect(screen.getByText('Other Reference & Handover')).toBeInTheDocument();
-    expect(screen.queryByText('Site Drawings & Topography')).not.toBeInTheDocument();
     expect(screen.queryByText('Civil Footing & Columns')).not.toBeInTheDocument();
   });
 
@@ -75,12 +56,10 @@ describe('Task 4: Desktop Projects & 16-Folder Vault', () => {
     render(<DesktopProjectsView userRole="ADMIN" />);
 
     const searchInput = screen.getByTestId('folder-search-input');
-    fireEvent.click(screen.getByTestId('phase-tab-construction'));
-    fireEvent.change(searchInput, { target: { value: 'Marble' } });
+    fireEvent.change(searchInput, { target: { value: 'Zoning' } });
 
-    // Flooring folder description contains "marble"
-    expect(screen.getByText('Flooring & Finishes')).toBeInTheDocument();
-    expect(screen.queryByText('Civil Footing & Columns')).not.toBeInTheDocument();
+    expect(screen.getByText('Zoning & Space Planning')).toBeInTheDocument();
+    expect(screen.queryByText('Site Drawings & Topography')).not.toBeInTheDocument();
   });
 
   it('navigates into a folder and opens the embedded DesktopBlueprintViewer', () => {

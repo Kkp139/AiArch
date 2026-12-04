@@ -442,7 +442,10 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
     .filter((f) => f.phase === 'CONCEPT')
     .reduce((acc, f) => acc + f.sheetCount, 0);
   const constructionDocCount = foldersWithCounts
-    .filter((f) => f.phase !== 'CONCEPT')
+    .filter((f) => f.phase === 'CONSTRUCTION')
+    .reduce((acc, f) => acc + f.sheetCount, 0);
+  const otherDocCount = foldersWithCounts
+    .filter((f) => f.phase === 'OTHER')
     .reduce((acc, f) => acc + f.sheetCount, 0);
 
   // Drawing sheets for selected folder (live from API in production; test fixture only in test env)
@@ -975,12 +978,26 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               setActivePhaseFilter('CONCEPT');
               setStage('folders');
             }}
+            style={{ padding: '20px', gap: '12px' }}
           >
-            <div className="desk-phase-image-wrap">
-              <img src="/assets/projects/concept_design.png" alt="Concept Design" />
-              <span className="desk-folder-phase-badge">6 Categories</span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div
+                style={{
+                  width: '48px',
+                  height: '48px',
+                  borderRadius: '14px',
+                  background: '#F4EFEA',
+                  color: '#352618',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Compass size={24} />
+              </div>
+              <span className="desk-folder-phase-badge" style={{ position: 'static' }}>6 Categories</span>
             </div>
-            <div className="desk-phase-visual-body">
+            <div className="desk-phase-visual-body" style={{ padding: 0 }}>
               <h2>Concept Design</h2>
               <p>Site planning, zoning, space design, material selection, and 3D visualisations.</p>
             </div>
@@ -999,12 +1016,26 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               setActivePhaseFilter('CONSTRUCTION');
               setStage('folders');
             }}
+            style={{ padding: '20px', gap: '12px' }}
           >
-            <div className="desk-phase-image-wrap">
-              <img src="/assets/projects/construction_design.png" alt="Construction Design" />
-              <span className="desk-folder-phase-badge">9 Categories</span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div
+                style={{
+                  width: '48px',
+                  height: '48px',
+                  borderRadius: '14px',
+                  background: '#F4EFEA',
+                  color: '#352618',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <HardHat size={24} />
+              </div>
+              <span className="desk-folder-phase-badge" style={{ position: 'static' }}>9 Categories</span>
             </div>
-            <div className="desk-phase-visual-body">
+            <div className="desk-phase-visual-body" style={{ padding: 0 }}>
               <h2>Construction Design</h2>
               <p>Structural &amp; technical drawings for civil, plumbing, fire, HVAC, flooring, and joinery.</p>
             </div>
@@ -1016,14 +1047,44 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               <ChevronRight size={18} className="desk-folder-arrow" />
             </div>
           </div>
-          <button type="button" className="desk-btn desk-btn-secondary desk-phase-other-link" onClick={() => {
-            setActivePhaseFilter('OTHER');
-            setStage('folders');
-          }}>
-            <FolderKanban size={16} />
-            Other / Reference
-            <ChevronRight size={16} />
-          </button>
+
+          <div
+            className="desk-phase-visual-card"
+            onClick={() => {
+              setActivePhaseFilter('OTHER');
+              setStage('folders');
+            }}
+            style={{ padding: '20px', gap: '12px' }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div
+                style={{
+                  width: '48px',
+                  height: '48px',
+                  borderRadius: '14px',
+                  background: '#F4EFEA',
+                  color: '#352618',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <FolderKanban size={24} />
+              </div>
+              <span className="desk-folder-phase-badge" style={{ position: 'static' }}>1 Category</span>
+            </div>
+            <div className="desk-phase-visual-body" style={{ padding: 0 }}>
+              <h2>03_OTHER</h2>
+              <p>Statutory approvals, site surveys, commissioning logs, and miscellaneous references.</p>
+            </div>
+            <div className="desk-folder-card-bottom">
+              <span className="desk-sheet-count">
+                <FolderKanban size={14} />
+                <span>{otherDocCount} Drawings</span>
+              </span>
+              <ChevronRight size={18} className="desk-folder-arrow" />
+            </div>
+          </div>
         </div>
         )}
       </div>
@@ -1035,38 +1096,18 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   // ===========================================================================
   return (
     <div className="desk-projects-view" data-testid="desktop-projects-view">
-      {/* Top Breadcrumb & Project Header */}
+      {/* Clean Project / Folder Header */}
       <div className="desk-projects-header">
         <div>
-          <div className="desk-breadcrumb">
-            <span
-              className="desk-breadcrumb-item clickable"
-              onClick={() => {
-                setSelectedFolder(null);
-                if (!isTestEnv) setStage('directory');
-              }}
-              data-testid="breadcrumb-projects"
-            >
-              Projects
-            </span>
-            <span className="desk-breadcrumb-sep">/</span>
-            <span
-              className="desk-breadcrumb-item clickable"
-              onClick={() => {
-                setSelectedFolder(null);
-                if (!isTestEnv) setStage('phases');
-              }}
-            >
-              {activeName}
-            </span>
-            {selectedFolder && (
-              <>
-                <span className="desk-breadcrumb-sep">/</span>
-                <span className="desk-breadcrumb-item active">{selectedFolder.name}</span>
-              </>
-            )}
-          </div>
           <h1 className="desk-page-title">{selectedFolder?.name ?? activeName}</h1>
+          <div style={{ fontSize: '12.5px', color: '#686869', marginTop: '2px' }}>
+            {activePhaseFilter === 'CONCEPT'
+              ? 'Concept Design'
+              : activePhaseFilter === 'CONSTRUCTION'
+              ? 'Construction Design'
+              : '03_OTHER'}
+            {selectedFolder ? ` • ${activeName}` : ''}
+          </div>
         </div>
 
         <div className="desk-header-actions">
@@ -1111,35 +1152,8 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
       {/* When NO folder is selected: Show 16-Folder Vault View */}
       {!selectedFolder ? (
         <>
-          {/* Phase Filter Tabs & Search Bar */}
-          <div className="desk-vault-controls">
-            <div className="desk-phase-tabs" data-testid="phase-tabs">
-              <button
-                type="button"
-                className={`desk-phase-tab ${activePhaseFilter === 'CONCEPT' ? 'active' : ''}`}
-                onClick={() => setActivePhaseFilter('CONCEPT')}
-                data-testid="phase-tab-concept"
-              >
-                Concept Design (6 Folders)
-              </button>
-              <button
-                type="button"
-                className={`desk-phase-tab ${activePhaseFilter === 'CONSTRUCTION' ? 'active' : ''}`}
-                onClick={() => setActivePhaseFilter('CONSTRUCTION')}
-                data-testid="phase-tab-construction"
-              >
-                Construction Design (9 Folders)
-              </button>
-              <button
-                type="button"
-                className={`desk-phase-tab ${activePhaseFilter === 'OTHER' ? 'active' : ''}`}
-                onClick={() => setActivePhaseFilter('OTHER')}
-                data-testid="phase-tab-other"
-              >
-                03 Other / Reference (1)
-              </button>
-            </div>
-
+          {/* Search Bar (3 phase pill buttons removed per UX) */}
+          <div className="desk-vault-controls" style={{ justifyContent: 'flex-end' }}>
             <div className="desk-filter-search">
               <Search size={16} style={{ color: 'var(--desk-text-muted)' }} />
               <input
