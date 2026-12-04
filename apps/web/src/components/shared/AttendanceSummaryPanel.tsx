@@ -7,6 +7,7 @@ export interface RosterStaffOverview {
   fullName: string;
   username: string;
   todayStatus: 'CLOCKED_IN' | 'CLOCKED_OUT' | 'ON_LEAVE' | 'ABSENT';
+  accountCreatedAt?: string | null;
 }
 
 interface AttendanceSummaryPanelProps {
@@ -357,6 +358,7 @@ export function AttendanceSummaryPanel({
                   userId: st.id,
                   fullName: st.fullName,
                   username: st.username,
+                  accountCreatedAt: st.accountCreatedAt,
                 })
               }
               style={{

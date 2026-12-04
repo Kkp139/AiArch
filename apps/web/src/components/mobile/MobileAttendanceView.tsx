@@ -20,6 +20,11 @@ import {
 import { GeofenceSettingsModal } from '../shared/GeofenceSettingsModal';
 import { StaffAttendanceDetailModal, type StaffSummaryTarget } from '../shared/StaffAttendanceDetailModal';
 import { AttendanceSummaryPanel } from '../shared/AttendanceSummaryPanel';
+import {
+  AttendanceHistoryView,
+  type StaffLeaveItem,
+  type StaffSessionItem,
+} from '../shared/AttendanceHistoryView';
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import {
@@ -130,7 +135,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   getAuthHeaders,
   onBack,
 }) => {
-  const [activeTab, setActiveTab] = useState<'session' | 'updates' | 'roster' | 'regularizations' | 'leave' | 'summary'>(
+  const [activeTab, setActiveTab] = useState<'session' | 'my-history' | 'updates' | 'roster' | 'regularizations' | 'leave' | 'summary'>(
     mode === 'updates' ? 'updates' : isTestEnv ? 'session' : userRole === 'ADMIN' ? 'roster' : 'session'
   );
 
@@ -146,6 +151,12 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [showGeofenceModal, setShowGeofenceModal] = useState(false);
   const [selectedStaffDetail, setSelectedStaffDetail] = useState<StaffSummaryTarget | null>(null);
+  const [myHistory, setMyHistory] = useState<{
+    staff: StaffSummaryTarget;
+    sessions: StaffSessionItem[];
+    regularizations: StaffLeaveItem[];
+  } | null>(null);
+  const [myHistoryLoading, setMyHistoryLoading] = useState(false);
 
   // Staff Session State
   const [isClockedIn, setIsClockedIn] = useState(propIsClockedIn ?? false);
@@ -222,6 +233,18 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           setRosterRecords(ovData.records || []);
           setStaffRoster(ovData.staffRoster || []);
         }
+      } else if (userRole === 'STAFF' && !isTestEnv) {
+        const mhRes = await fetch('/api/attendance/my-history', { headers });
+        if (mhRes.ok) {
+          const mhData = await mhRes.json();
+          if (mhData?.staff) {
+            setMyHistory({
+              staff: mhData.staff,
+              sessions: mhData.sessions || [],
+              regularizations: mhData.regularizations || [],
+            });
+          }
+        }
       }
 
       if (projects.length === 0) {
@@ -251,6 +274,35 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   useEffect(() => {
     fetchAttendanceData();
   }, [fetchAttendanceData]);
+
+  const fetchMyHistoryRange = useCallback(
+    async (from: string, to: string) => {
+      if (isTestEnv || userRole !== 'STAFF') return;
+      setMyHistoryLoading(true);
+      try {
+        const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
+        const res = await fetch(
+          `/api/attendance/my-history?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+          { headers }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.staff) {
+            setMyHistory({
+              staff: data.staff,
+              sessions: data.sessions || [],
+              regularizations: data.regularizations || [],
+            });
+          }
+        }
+      } catch {
+        // Ignore transient network errors
+      } finally {
+        setMyHistoryLoading(false);
+      }
+    },
+    [authHeaders, getAuthHeaders, userRole]
+  );
 
   // Strict RBAC: Client accounts never see Attendance or Daily Updates
   if (isMobileClientRole(userRole)) {
@@ -614,6 +666,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
               ? [{ id: 'updates', label: `Daily Updates (${submittedUpdates.length})` }]
               : [
                   { id: 'session', label: 'Clock In / Out' },
+                  { id: 'my-history', label: 'My Attendance' },
                   { id: 'regularizations', label: `Regularization (${regOnly.length})` },
                   { id: 'leave', label: `Leave (${leaveOnly.length})` },
                 ];
@@ -1298,6 +1351,29 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
               </>
             );
           })()
+        ) : activeTab === 'my-history' ? (
+          <div
+            style={{
+              background: '#FFFFFF',
+              borderRadius: '18px',
+              padding: '14px',
+              border: '1px solid #EFEFF2',
+            }}
+          >
+            <AttendanceHistoryView
+              staff={
+                myHistory?.staff || {
+                  userId: 'self',
+                  fullName: userFullName || 'Studio Staff',
+                  username: 'staff',
+                }
+              }
+              sessions={myHistory?.sessions || []}
+              regularizations={myHistory?.regularizations || []}
+              onRangeChange={fetchMyHistoryRange}
+              loading={myHistoryLoading || loading}
+            />
+          </div>
         ) : activeTab === 'summary' ? (
           <AttendanceSummaryPanel
             staffRoster={staffRoster}

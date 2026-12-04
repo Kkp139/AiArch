@@ -31,6 +31,11 @@ import {
 import { GeofenceSettingsModal } from '../shared/GeofenceSettingsModal';
 import { StaffAttendanceDetailModal, type StaffSummaryTarget } from '../shared/StaffAttendanceDetailModal';
 import { AttendanceSummaryPanel } from '../shared/AttendanceSummaryPanel';
+import {
+  AttendanceHistoryView,
+  type StaffLeaveItem,
+  type StaffSessionItem,
+} from '../shared/AttendanceHistoryView';
 import './desktop.css';
 
 export interface StaffMemberRecord {
@@ -43,6 +48,7 @@ export interface StaffMemberRecord {
   location?: string;
   avatar: string;
   pendingUpdatesCount?: number;
+  accountCreatedAt?: string | null;
 }
 
 export interface RegularizationRequest {
@@ -332,7 +338,15 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   const [bannerMessage, setBannerMessage] = useState<{ type: 'error' | 'success' | 'warning'; text: string } | null>(null);
 
   // Attendance Tabs & Filters
-  const [activeTab, setActiveTab] = useState<'ROSTER' | 'REGULARIZATION' | 'LEAVE' | 'SUMMARY'>('ROSTER');
+  const [activeTab, setActiveTab] = useState<'ROSTER' | 'MY_ATTENDANCE' | 'REGULARIZATION' | 'LEAVE' | 'SUMMARY'>(
+    isStaff ? 'MY_ATTENDANCE' : 'ROSTER'
+  );
+  const [myHistory, setMyHistory] = useState<{
+    staff: StaffSummaryTarget;
+    sessions: StaffSessionItem[];
+    regularizations: StaffLeaveItem[];
+  } | null>(null);
+  const [myHistoryLoading, setMyHistoryLoading] = useState(false);
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [searchQuery, setSearchQuery] = useState('');
   const [regFilterType, setRegFilterType] = useState<'ALL' | 'REGULARIZATION' | 'LEAVE'>('ALL');
@@ -432,10 +446,14 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       ];
       if (isAdmin) {
         requests.push(fetch('/api/attendance/admin/overview', { headers }));
+      } else if (isStaff) {
+        requests.push(fetch('/api/attendance/my-history', { headers }));
       }
 
       const responses = await Promise.all(requests);
-      const [statusRes, regRes, overviewRes] = responses;
+      const [statusRes, regRes, thirdRes] = responses;
+      const overviewRes = isAdmin ? thirdRes : undefined;
+      const myHistoryRes = isStaff ? thirdRes : undefined;
 
       if (statusRes?.ok) {
         const statusData = await statusRes.json();
@@ -480,16 +498,57 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             location: s.clockInAddress || (status === 'LEAVE' ? 'Approved Leave' : 'Not Clocked In'),
             avatar: getInitials(s.fullName),
             pendingUpdatesCount: s.pendingUpdatesCount || 0,
+            accountCreatedAt: s.accountCreatedAt || null,
           };
         });
         setLiveStaffRoster(rosterMapped);
+      }
+
+      if (myHistoryRes?.ok) {
+        const mhData = await myHistoryRes.json();
+        if (mhData?.staff) {
+          setMyHistory({
+            staff: mhData.staff,
+            sessions: mhData.sessions || [],
+            regularizations: mhData.regularizations || [],
+          });
+        }
       }
     } catch (err) {
       console.error('Failed to fetch attendance data:', err);
     } finally {
       setIsLoading(false);
     }
-  }, [buildHeaders, isAdmin, isTestEnv]);
+  }, [buildHeaders, isAdmin, isStaff, isTestEnv]);
+
+  const fetchMyHistoryRange = useCallback(
+    async (from: string, to: string) => {
+      if (isTestEnv || !isStaff) return;
+      setMyHistoryLoading(true);
+      try {
+        const headers = buildHeaders();
+        const res = await fetch(
+          `/api/attendance/my-history?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+          { headers }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.staff) {
+            setMyHistory({
+              staff: data.staff,
+              sessions: data.sessions || [],
+              regularizations: data.regularizations || [],
+            });
+          }
+        }
+      } catch {
+        // Ignore transient network errors
+      } finally {
+        setMyHistoryLoading(false);
+      }
+    },
+    [buildHeaders, isStaff, isTestEnv]
+  );
 
   useEffect(() => {
     void fetchAllAttendanceData();
@@ -1842,13 +1901,23 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
         }}
       >
         <div className="desktop-tabs-bar" style={{ marginBottom: 0 }}>
-          <button
-            type="button"
-            onClick={() => setActiveTab('ROSTER')}
-            className={`desktop-tab-btn ${activeTab === 'ROSTER' ? 'active' : ''}`}
-          >
-            Staff Roster ({filteredStaff.length})
-          </button>
+          {isStaff ? (
+            <button
+              type="button"
+              onClick={() => setActiveTab('MY_ATTENDANCE')}
+              className={`desktop-tab-btn ${activeTab === 'MY_ATTENDANCE' ? 'active' : ''}`}
+            >
+              My Attendance
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setActiveTab('ROSTER')}
+              className={`desktop-tab-btn ${activeTab === 'ROSTER' ? 'active' : ''}`}
+            >
+              Staff Roster ({filteredStaff.length})
+            </button>
+          )}
           <button
             type="button"
             data-testid="attendance-tab-regularization"
@@ -1864,41 +1933,45 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
           >
             Leave ({leaveRequests.length})
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('SUMMARY')}
-            className={`desktop-tab-btn ${activeTab === 'SUMMARY' ? 'active' : ''}`}
-          >
-            Summary
-          </button>
+          {!isStaff && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('SUMMARY')}
+              className={`desktop-tab-btn ${activeTab === 'SUMMARY' ? 'active' : ''}`}
+            >
+              Summary
+            </button>
+          )}
         </div>
 
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            background: '#FFFFFF',
-            border: '1px solid #E5E7EB',
-            borderRadius: '8px',
-            padding: '6px 12px',
-          }}
-        >
-          <Calendar size={16} color="#686869" />
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
+        {activeTab !== 'MY_ATTENDANCE' && activeTab !== 'SUMMARY' && (
+          <div
             style={{
-              border: 'none',
-              outline: 'none',
-              fontSize: '14px',
-              fontWeight: 600,
-              color: '#1D1D1F',
-              background: 'transparent',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              background: '#FFFFFF',
+              border: '1px solid #E5E7EB',
+              borderRadius: '8px',
+              padding: '6px 12px',
             }}
-          />
-        </div>
+          >
+            <Calendar size={16} color="#686869" />
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              style={{
+                border: 'none',
+                outline: 'none',
+                fontSize: '14px',
+                fontWeight: 600,
+                color: '#1D1D1F',
+                background: 'transparent',
+              }}
+            />
+          </div>
+        )}
       </div>
 
       {/* TAB 1: Staff Roster (Live Status + Date-wise Attendance Log) */}
@@ -2287,6 +2360,32 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
         </div>
       )}
 
+      {/* Staff Self Attendance History */}
+      {activeTab === 'MY_ATTENDANCE' && (
+        <div
+          style={{
+            background: '#FFFFFF',
+            border: '1px solid #EAE6E1',
+            borderRadius: '16px',
+            padding: '20px',
+          }}
+        >
+          <AttendanceHistoryView
+            staff={
+              myHistory?.staff || {
+                userId: 'self',
+                fullName: activeUser.fullName || 'Studio Staff',
+                username: activeUser.email || 'staff',
+              }
+            }
+            sessions={myHistory?.sessions || []}
+            regularizations={myHistory?.regularizations || []}
+            onRangeChange={fetchMyHistoryRange}
+            loading={myHistoryLoading || isLoading}
+          />
+        </div>
+      )}
+
       {/* TAB 5: Summary (Unified Responsive Team & Individual Insights) */}
       {activeTab === 'SUMMARY' && (
         <AttendanceSummaryPanel
@@ -2294,6 +2393,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             id: st.id,
             fullName: st.name,
             username: st.name.toLowerCase().replace(/\s+/g, ''),
+            accountCreatedAt: st.accountCreatedAt || null,
             todayStatus:
               st.status === 'PRESENT' || st.status === 'ON_SITE'
                 ? 'CLOCKED_IN'

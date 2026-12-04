@@ -436,7 +436,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
         },
       },
       orderBy: { clockInAt: 'desc' },
-      take: 300,
+      take: 1000,
     });
 
     const records = sessions.map(session => {
@@ -475,7 +475,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
     const [activeStaff, todaySessions, todayLeaves] = await Promise.all([
       prisma.user.findMany({
         where: { role: 'STAFF', status: 'ACTIVE' },
-        select: { id: true, fullName: true, username: true, mobile: true },
+        select: { id: true, fullName: true, username: true, mobile: true, createdAt: true },
         orderBy: { fullName: 'asc' },
       }),
       prisma.attendance.findMany({
@@ -524,6 +524,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
         clockOutAt: todaySession?.clockOutAt || null,
         clockInAddress: todaySession?.clockInAddress || null,
         pendingUpdatesCount,
+        accountCreatedAt: staff.createdAt.toISOString(),
       };
     });
 
@@ -532,6 +533,134 @@ export async function attendanceRoutes(app: FastifyInstance) {
       staffRoster,
       totalCount: records.length,
       activeCount: records.filter(r => !r.clockOutAt).length,
+    };
+  });
+
+  // Self Attendance History for Staff (and Admin) clamped to account creation date
+  app.get('/api/attendance/my-history', async (
+    request: FastifyRequest<{ Querystring: { from?: string; to?: string } }>,
+    reply: FastifyReply
+  ) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== 'STAFF' && user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Attendance history is restricted to Staff and Admin.' });
+    }
+
+    const userRecord = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { id: true, fullName: true, username: true, createdAt: true },
+    });
+    if (!userRecord) {
+      return reply.status(404).send({ error: 'User account not found.' });
+    }
+
+    const accountStart = new Date(userRecord.createdAt);
+    accountStart.setUTCHours(0, 0, 0, 0);
+
+    const endOfToday = new Date();
+    endOfToday.setUTCHours(23, 59, 59, 999);
+
+    const parseDateParam = (val: string | undefined, endOfDay: boolean): Date | null => {
+      if (!val || !/^\d{4}-\d{2}-\d{2}$/.test(val.trim())) return null;
+      const d = new Date(`${val.trim()}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}Z`);
+      return Number.isNaN(d.getTime()) ? null : d;
+    };
+
+    const defaultFrom = new Date();
+    defaultFrom.setUTCDate(defaultFrom.getUTCDate() - 89);
+    defaultFrom.setUTCHours(0, 0, 0, 0);
+
+    const parsedFrom = parseDateParam(request.query?.from, false) || defaultFrom;
+    const parsedTo = parseDateParam(request.query?.to, true) || endOfToday;
+
+    const effectiveFrom = parsedFrom < accountStart ? accountStart : parsedFrom;
+    const effectiveTo = parsedTo > endOfToday ? endOfToday : parsedTo;
+
+    if (effectiveTo < accountStart || effectiveFrom > effectiveTo) {
+      return {
+        staff: {
+          userId: userRecord.id,
+          fullName: userRecord.fullName,
+          username: userRecord.username,
+          accountCreatedAt: userRecord.createdAt.toISOString(),
+        },
+        sessions: [],
+        regularizations: [],
+      };
+    }
+
+    const [sessions, approvedLeaves] = await Promise.all([
+      prisma.attendance.findMany({
+        where: {
+          userId: user.id,
+          clockInAt: { gte: effectiveFrom, lte: effectiveTo },
+        },
+        include: {
+          dailyUpdates: {
+            include: {
+              project: {
+                select: { id: true, projectCode: true, name: true },
+              },
+            },
+            orderBy: { submittedAt: 'asc' },
+          },
+        },
+        orderBy: { clockInAt: 'desc' },
+      }),
+      prisma.attendanceRegularization.findMany({
+        where: {
+          userId: user.id,
+          requestType: RegularizationType.LEAVE,
+          status: ReviewStatus.APPROVED,
+          targetDate: { gte: effectiveFrom, lte: effectiveTo },
+        },
+        select: {
+          id: true,
+          userId: true,
+          requestType: true,
+          status: true,
+          targetDate: true,
+          reason: true,
+        },
+        orderBy: { targetDate: 'desc' },
+      }),
+    ]);
+
+    return {
+      staff: {
+        userId: userRecord.id,
+        fullName: userRecord.fullName,
+        username: userRecord.username,
+        accountCreatedAt: userRecord.createdAt.toISOString(),
+      },
+      sessions: sessions.map((session) => ({
+        id: session.id,
+        userId: session.userId,
+        staffName: userRecord.fullName,
+        username: userRecord.username,
+        clockInAt: session.clockInAt.toISOString(),
+        clockOutAt: session.clockOutAt ? session.clockOutAt.toISOString() : null,
+        clockInAddress: session.clockInAddress || 'Ahmedabad Studio HQ',
+        isRegularized: session.isRegularized,
+        dailyUpdates: session.dailyUpdates.map((u) => ({
+          id: u.id,
+          slot: u.scheduledSlot,
+          workSummary: u.workSummary,
+          projectCode: u.project?.projectCode || 'AF-VILLA',
+        })),
+      })),
+      regularizations: approvedLeaves.map((l) => ({
+        id: l.id,
+        userId: l.userId,
+        staffName: userRecord.fullName,
+        requestType: l.requestType,
+        status: l.status,
+        targetDate: l.targetDate.toISOString(),
+        reason: l.reason,
+      })),
     };
   });
 
