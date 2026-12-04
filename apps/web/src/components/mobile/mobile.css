@@ -684,11 +684,13 @@
 
 .mobile-project-list .figma-project-list-row {
   display: grid;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
   width: 100%;
-  padding: 12px;
+  box-sizing: border-box;
+  padding: 14px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 14px;
   box-shadow: none;
   text-align: left;
 }
@@ -719,12 +721,14 @@
 }
 
 .mobile-project-list-progress {
+  width: 100%;
   justify-content: space-between;
   color: #695132;
   font-size: 14px;
 }
 
 .mobile-project-list-track {
+  width: 100%;
   height: 5px;
   border-radius: 4px;
   background: #f5efe8;
