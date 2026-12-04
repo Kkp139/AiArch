@@ -20,10 +20,12 @@ describe('Task 9: Desktop Attendance & Targets Operational Views', () => {
       // Attendance Table & Log (4 KPI cards and Audit Log were intentionally removed)
       expect(screen.queryByTestId('attendance-metric-total')).not.toBeInTheDocument();
       expect(screen.queryByText('Audit Log')).not.toBeInTheDocument();
-      expect(screen.getByText('Total Hr')).toBeInTheDocument();
+      expect(screen.getAllByText('Total Hr').length).toBeGreaterThanOrEqual(2);
 
-      // Staff Roster Table
+      // Staff Roster Table + Merged Attendance Log
       expect(screen.getByTestId('attendance-roster-table')).toBeInTheDocument();
+      expect(screen.getByTestId('attendance-register-table')).toBeInTheDocument();
+      expect(screen.getByText('Date-wise Staff Attendance Log')).toBeInTheDocument();
       expect(screen.getByText('Farhan Admani')).toBeInTheDocument();
       expect(screen.getByText('Sonu Sharma')).toBeInTheDocument();
 

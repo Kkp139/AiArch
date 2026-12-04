@@ -125,7 +125,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   getAuthHeaders,
   onBack,
 }) => {
-  const [activeTab, setActiveTab] = useState<'session' | 'updates' | 'roster' | 'log' | 'regularizations' | 'leave' | 'summary'>(
+  const [activeTab, setActiveTab] = useState<'session' | 'updates' | 'roster' | 'regularizations' | 'leave' | 'summary'>(
     mode === 'updates' ? 'updates' : isTestEnv ? 'session' : userRole === 'ADMIN' ? 'roster' : 'session'
   );
 
@@ -573,14 +573,12 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         </div>
 
         {(() => {
-          const staffSessions = rosterRecords.filter((s) => s.role !== 'ADMIN');
           const regOnly = regularizations.filter((r) => r.requestType !== 'LEAVE');
           const leaveOnly = regularizations.filter((r) => r.requestType === 'LEAVE');
           const tabs: Array<{ id: typeof activeTab; label: string }> =
             userRole === 'ADMIN'
               ? [
-                  { id: 'roster', label: `Today's Roster (${staffRoster.length})` },
-                  { id: 'log', label: `Attendance Log (${staffSessions.length})` },
+                  { id: 'roster', label: `Staff Roster (${staffRoster.length})` },
                   { id: 'regularizations', label: `Regularization (${regOnly.length})` },
                   { id: 'leave', label: `Leave (${leaveOnly.length})` },
                   { id: 'summary', label: 'Summary' },
@@ -997,164 +995,39 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
             ))}
           </>
         ) : activeTab === 'roster' ? (
-          <>
-            <input
-              type="search"
-              value={rosterSearch}
-              onChange={(e) => setRosterSearch(e.target.value)}
-              placeholder="Search by staff name, in time, out time, or status..."
-              style={{
-                width: '100%',
-                padding: '10px 12px',
-                borderRadius: '12px',
-                border: '1px solid #E5E7EB',
-                background: '#FFFFFF',
-                fontSize: '13px',
-                boxSizing: 'border-box',
-              }}
-            />
-
-            {staffRoster.length === 0 ? (
-              <div
-                style={{
-                  background: '#FFFFFF',
-                  borderRadius: '18px',
-                  padding: '44px 20px',
-                  textAlign: 'center',
-                }}
-              >
-                <Users size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
-                <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700 }}>
-                  No staff in today&apos;s roster
-                </h4>
-                <p style={{ margin: 0, fontSize: '12px', color: '#686869' }}>
-                  Active staff members and their live attendance status will appear here.
-                </p>
-              </div>
-            ) : (
-              <div
-                style={{
-                  background: '#FFFFFF',
-                  borderRadius: '16px',
-                  padding: '12px 14px',
-                  border: '1px solid rgba(0,0,0,0.04)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '10px',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '13px', fontWeight: 700, color: '#352618' }}>
-                    Today&apos;s Roster ({staffRoster.length})
-                  </span>
-                  <span style={{ fontSize: '11.5px', color: '#686869' }}>
-                    {staffRoster.length} Staff Members
-                  </span>
-                </div>
-                {staffRoster
-                  .filter((st) => {
-                    const q = rosterSearch.trim().toLowerCase();
-                    if (!q) return true;
-                    const statusLabel =
-                      st.todayStatus === 'CLOCKED_IN' || st.todayStatus === 'CLOCKED_OUT'
-                        ? 'present'
-                        : st.todayStatus === 'ON_LEAVE'
-                        ? 'leave'
-                        : 'absent';
-                    return (
-                      st.fullName.toLowerCase().includes(q) ||
-                      st.username.toLowerCase().includes(q) ||
-                      statusLabel.includes(q)
-                    );
-                  })
-                  .map((st) => {
-                    const statusStyle =
-                      st.todayStatus === 'CLOCKED_IN' || st.todayStatus === 'CLOCKED_OUT'
-                        ? { bg: '#ECFDF3', color: '#027A48', label: 'Present' }
-                        : st.todayStatus === 'ON_LEAVE'
-                        ? { bg: '#FFFAEB', color: '#B54708', label: 'Leave' }
-                        : { bg: '#FEF3F2', color: '#B42318', label: 'Absent' };
-                    return (
-                      <div
-                        key={st.id}
-                        style={{
-                          padding: '10px 0',
-                          borderTop: '1px solid #F0F0F2',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '8px',
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
-                              {st.fullName}
-                            </div>
-                            <div style={{ fontSize: '11px', color: '#686869' }}>@{st.username}</div>
-                          </div>
-                          <span
-                            style={{
-                              fontSize: '11px',
-                              fontWeight: 700,
-                              padding: '3px 9px',
-                              borderRadius: '999px',
-                              background: statusStyle.bg,
-                              color: statusStyle.color,
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {statusStyle.label}
-                          </span>
-                        </div>
-                        <div
-                          style={{
-                            display: 'grid',
-                            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                            gap: '8px',
-                            background: '#FAFAFB',
-                            borderRadius: '10px',
-                            padding: '8px 10px',
-                            fontSize: '11.5px',
-                          }}
-                        >
-                          <div>
-                            <div style={{ color: '#686869', fontSize: '10.5px' }}>In Time</div>
-                            <div style={{ fontWeight: 700, color: '#1D1D1F' }}>{formatTimeOnly(st.clockInAt)}</div>
-                          </div>
-                          <div>
-                            <div style={{ color: '#686869', fontSize: '10.5px' }}>Out Time</div>
-                            <div style={{ fontWeight: 700, color: '#1D1D1F' }}>
-                              {st.clockOutAt ? formatTimeOnly(st.clockOutAt) : '------'}
-                            </div>
-                          </div>
-                          <div>
-                            <div style={{ color: '#686869', fontSize: '10.5px' }}>Total Hr</div>
-                            <div style={{ fontWeight: 700, color: '#1D1D1F' }}>
-                              {formatDurationShort(st.clockInAt, st.clockOutAt)}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            )}
-          </>
-        ) : activeTab === 'log' ? (
           (() => {
+            const q = rosterSearch.trim().toLowerCase();
+            const filteredRoster = staffRoster.filter((st) => {
+              if (!q) return true;
+              const statusLabel =
+                st.todayStatus === 'CLOCKED_IN' || st.todayStatus === 'CLOCKED_OUT'
+                  ? 'present'
+                  : st.todayStatus === 'ON_LEAVE'
+                  ? 'leave'
+                  : 'absent';
+              return (
+                st.fullName.toLowerCase().includes(q) ||
+                st.username.toLowerCase().includes(q) ||
+                statusLabel.includes(q)
+              );
+            });
             const staffSessions = rosterRecords.filter((rec) => rec.role !== 'ADMIN');
             const filteredSessions = staffSessions.filter((rec) => {
-              const q = rosterSearch.trim().toLowerCase();
               if (!q) return true;
-              return rec.staffName.toLowerCase().includes(q) || rec.username.toLowerCase().includes(q);
+              return (
+                rec.staffName.toLowerCase().includes(q) ||
+                rec.username.toLowerCase().includes(q) ||
+                formatShortDate(rec.clockInAt).toLowerCase().includes(q)
+              );
             });
+
             return (
               <>
                 <input
                   type="search"
                   value={rosterSearch}
                   onChange={(e) => setRosterSearch(e.target.value)}
-                  placeholder="Search attendance log by staff name..."
+                  placeholder="Search by staff name, in time, out time, or status..."
                   style={{
                     width: '100%',
                     padding: '10px 12px',
@@ -1165,7 +1038,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                     boxSizing: 'border-box',
                   }}
                 />
-                {filteredSessions.length === 0 ? (
+
+                {staffRoster.length === 0 ? (
                   <div
                     style={{
                       background: '#FFFFFF',
@@ -1176,6 +1050,133 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                   >
                     <Users size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
                     <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700 }}>
+                      No staff in staff roster
+                    </h4>
+                    <p style={{ margin: 0, fontSize: '12px', color: '#686869' }}>
+                      Active staff members and their live attendance status will appear here.
+                    </p>
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      background: '#FFFFFF',
+                      borderRadius: '16px',
+                      padding: '12px 14px',
+                      border: '1px solid rgba(0,0,0,0.04)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '13px', fontWeight: 700, color: '#352618' }}>
+                        Staff Roster ({filteredRoster.length})
+                      </span>
+                      <span style={{ fontSize: '11.5px', color: '#686869' }}>
+                        {filteredRoster.length} Staff Members
+                      </span>
+                    </div>
+                    {filteredRoster.map((st) => {
+                      const statusStyle =
+                        st.todayStatus === 'CLOCKED_IN' || st.todayStatus === 'CLOCKED_OUT'
+                          ? { bg: '#ECFDF3', color: '#027A48', label: 'Present' }
+                          : st.todayStatus === 'ON_LEAVE'
+                          ? { bg: '#FFFAEB', color: '#B54708', label: 'Leave' }
+                          : { bg: '#FEF3F2', color: '#B42318', label: 'Absent' };
+                      return (
+                        <div
+                          key={st.id}
+                          style={{
+                            padding: '10px 0',
+                            borderTop: '1px solid #F0F0F2',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '8px',
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
+                                {st.fullName}
+                              </div>
+                              <div style={{ fontSize: '11px', color: '#686869' }}>@{st.username}</div>
+                            </div>
+                            <span
+                              style={{
+                                fontSize: '11px',
+                                fontWeight: 700,
+                                padding: '3px 9px',
+                                borderRadius: '999px',
+                                background: statusStyle.bg,
+                                color: statusStyle.color,
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {statusStyle.label}
+                            </span>
+                          </div>
+                          <div
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                              gap: '8px',
+                              background: '#FAFAFB',
+                              borderRadius: '10px',
+                              padding: '8px 10px',
+                              fontSize: '11.5px',
+                            }}
+                          >
+                            <div>
+                              <div style={{ color: '#686869', fontSize: '10.5px' }}>In Time</div>
+                              <div style={{ fontWeight: 700, color: '#1D1D1F' }}>{formatTimeOnly(st.clockInAt)}</div>
+                            </div>
+                            <div>
+                              <div style={{ color: '#686869', fontSize: '10.5px' }}>Out Time</div>
+                              <div style={{ fontWeight: 700, color: '#1D1D1F' }}>
+                                {st.clockOutAt ? formatTimeOnly(st.clockOutAt) : '------'}
+                              </div>
+                            </div>
+                            <div>
+                              <div style={{ color: '#686869', fontSize: '10.5px' }}>Total Hr</div>
+                              <div style={{ fontWeight: 700, color: '#1D1D1F' }}>
+                                {formatDurationShort(st.clockInAt, st.clockOutAt)}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginTop: '6px',
+                    padding: '0 2px',
+                  }}
+                >
+                  <span style={{ fontSize: '13px', fontWeight: 700, color: '#352618' }}>
+                    Date-wise Staff Attendance Log
+                  </span>
+                  <span style={{ fontSize: '11.5px', color: '#686869' }}>
+                    {filteredSessions.length} Sessions
+                  </span>
+                </div>
+
+                {filteredSessions.length === 0 ? (
+                  <div
+                    style={{
+                      background: '#FFFFFF',
+                      borderRadius: '18px',
+                      padding: '32px 20px',
+                      textAlign: 'center',
+                    }}
+                  >
+                    <Users size={32} color="#BF935A" style={{ margin: '0 auto 8px' }} />
+                    <h4 style={{ margin: '0 0 4px', fontSize: '14px', fontWeight: 700 }}>
                       No attendance logs recorded
                     </h4>
                     <p style={{ margin: 0, fontSize: '12px', color: '#686869' }}>

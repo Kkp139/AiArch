@@ -107,8 +107,8 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
       />
     );
 
-    expect(screen.getByRole('button', { name: "Today's Roster (0)" })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Attendance Log (0)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Staff Roster (0)' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Attendance Log/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Regularization (0)' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Leave (0)' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Summary' })).toBeInTheDocument();

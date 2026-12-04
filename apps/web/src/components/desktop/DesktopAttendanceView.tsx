@@ -329,7 +329,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   const [bannerMessage, setBannerMessage] = useState<{ type: 'error' | 'success' | 'warning'; text: string } | null>(null);
 
   // Attendance Tabs & Filters
-  const [activeTab, setActiveTab] = useState<'ROSTER' | 'REGISTER' | 'REGULARIZATION' | 'LEAVE' | 'SUMMARY'>('ROSTER');
+  const [activeTab, setActiveTab] = useState<'ROSTER' | 'REGULARIZATION' | 'LEAVE' | 'SUMMARY'>('ROSTER');
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [searchQuery, setSearchQuery] = useState('');
   const [regFilterType, setRegFilterType] = useState<'ALL' | 'REGULARIZATION' | 'LEAVE'>('ALL');
@@ -1835,14 +1835,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             onClick={() => setActiveTab('ROSTER')}
             className={`desktop-tab-btn ${activeTab === 'ROSTER' ? 'active' : ''}`}
           >
-            Today&apos;s Roster ({filteredStaff.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('REGISTER')}
-            className={`desktop-tab-btn ${activeTab === 'REGISTER' ? 'active' : ''}`}
-          >
-            Attendance Log ({adminSessions.filter((s) => s.role !== 'ADMIN').length})
+            Staff Roster ({filteredStaff.length})
           </button>
           <button
             type="button"
@@ -1896,147 +1889,154 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
         </div>
       </div>
 
-      {/* TAB 1: Today's Roster */}
-      {activeTab === 'ROSTER' && (
-        <div className="desktop-table-card" data-testid="attendance-roster-table">
-          <div className="desktop-table-header-tools">
-            <div className="desktop-search-input-wrap">
-              <Search size={16} className="desktop-search-icon" />
-              <input
-                type="text"
-                placeholder="Search by staff name, in time, out time, or status..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="desktop-search-input"
-              />
-            </div>
-            <span className="desktop-table-count">{filteredStaff.length} Staff Members</span>
-          </div>
-
-          <table className="desktop-data-table">
-            <thead>
-              <tr>
-                <th>Staff Name</th>
-                <th>In Time</th>
-                <th>Out Time</th>
-                <th>Total Hr</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredStaff.length === 0 ? (
-                <tr>
-                  <td colSpan={5} style={{ textAlign: 'center', padding: '28px', color: '#686869' }}>
-                    {isLoading ? 'Loading studio roster...' : 'No staff records match your search.'}
-                  </td>
-                </tr>
-              ) : (
-                filteredStaff.map((st) => (
-                  <tr key={st.id}>
-                    <td>
-                      <div className="desktop-user-cell">
-                        <div className="desktop-avatar-circle">{st.avatar}</div>
-                        <span className="desktop-cell-primary">{st.name}</span>
-                      </div>
-                    </td>
-                    <td>
-                      <div className="desktop-time-cell">
-                        <Clock size={13} color="#86868B" />
-                        <span>{st.clockInTime || '—'}</span>
-                      </div>
-                    </td>
-                    <td>
-                      <span>{st.clockOutTime || '------'}</span>
-                    </td>
-                    <td>
-                      <span style={{ fontWeight: 600, color: '#352618' }}>
-                        {formatTotalHours(st.clockInTime, st.clockOutTime)}
-                      </span>
-                    </td>
-                    <td>
-                      {(st.status === 'PRESENT' || st.status === 'ON_SITE') && (
-                        <span className="desktop-pill-confirmed">Present</span>
-                      )}
-                      {st.status === 'LEAVE' && <span className="desktop-pill-revision">Leave</span>}
-                      {st.status === 'ABSENT' && <span className="desktop-pill-revision">Absent</span>}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* TAB 2: Attendance Log (Date-wise Staff Session History) */}
-      {activeTab === 'REGISTER' && (() => {
-        const staffSessions = adminSessions.filter((s) => s.role !== 'ADMIN');
+      {/* TAB 1: Staff Roster (Live Status + Date-wise Attendance Log) */}
+      {activeTab === 'ROSTER' && (() => {
+        const q = searchQuery.trim().toLowerCase();
+        const staffSessions = adminSessions.filter((s) => {
+          if (s.role === 'ADMIN') return false;
+          if (!q) return true;
+          return (
+            s.staffName.toLowerCase().includes(q) ||
+            formatDateShort(s.clockInAt).toLowerCase().includes(q)
+          );
+        });
         return (
-        <div className="desktop-table-card" data-testid="attendance-register-table">
-          <div className="desktop-table-header-tools">
-            <h3 className="desktop-section-title">Date-wise Staff Attendance Log</h3>
-            <span className="desktop-table-count">{staffSessions.length} Sessions</span>
-          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            <div className="desktop-table-card" data-testid="attendance-roster-table">
+              <div className="desktop-table-header-tools">
+                <div className="desktop-search-input-wrap">
+                  <Search size={16} className="desktop-search-icon" />
+                  <input
+                    type="text"
+                    placeholder="Search by staff name, in time, out time, or status..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="desktop-search-input"
+                  />
+                </div>
+                <span className="desktop-table-count">{filteredStaff.length} Staff Members</span>
+              </div>
 
-          <table className="desktop-data-table">
-            <thead>
-              <tr>
-                <th>Staff Name</th>
-                <th>Date</th>
-                <th>In Time</th>
-                <th>Out Time</th>
-                <th>Total Hr</th>
-                <th>Work Updates</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {staffSessions.length === 0 ? (
-                <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', padding: '28px', color: '#686869' }}>
-                    {isAdmin
-                      ? (isLoading ? 'Loading attendance log...' : 'No staff attendance sessions recorded yet.')
-                      : 'Full studio attendance log is available to Admin users.'}
-                  </td>
-                </tr>
-              ) : (
-                staffSessions.map((sess) => (
-                  <tr key={sess.id}>
-                    <td>
-                      <div className="desktop-user-cell">
-                        <div className="desktop-avatar-circle">{getInitials(sess.staffName)}</div>
-                        <span className="desktop-cell-primary">{sess.staffName}</span>
-                      </div>
-                    </td>
-                    <td>{formatDateShort(sess.clockInAt)}</td>
-                    <td>{formatTimeShort(sess.clockInAt)}</td>
-                    <td>{sess.clockOutAt ? formatTimeShort(sess.clockOutAt) : 'Active'}</td>
-                    <td style={{ fontWeight: 600, color: '#352618' }}>
-                      {formatTotalHours(sess.clockInAt, sess.clockOutAt)}
-                    </td>
-                    <td>
-                      <span>{sess.dailyUpdates.length} submitted</span>
-                      {sess.pendingUpdates.length > 0 && (
-                        <span style={{ color: '#B54708', marginLeft: '6px', fontSize: '12px' }}>
-                          ({sess.pendingUpdates.length} pending)
-                        </span>
-                      )}
-                    </td>
-                    <td>
-                      {sess.isRegularized ? (
-                        <span className="desktop-pill-pending">Regularized</span>
-                      ) : sess.clockOutAt ? (
-                        <span className="desktop-pill-confirmed">Completed</span>
-                      ) : (
-                        <span className="desktop-pill-confirmed">Active</span>
-                      )}
-                    </td>
+              <table className="desktop-data-table">
+                <thead>
+                  <tr>
+                    <th>Staff Name</th>
+                    <th>In Time</th>
+                    <th>Out Time</th>
+                    <th>Total Hr</th>
+                    <th>Status</th>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                </thead>
+                <tbody>
+                  {filteredStaff.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} style={{ textAlign: 'center', padding: '28px', color: '#686869' }}>
+                        {isLoading ? 'Loading studio roster...' : 'No staff records match your search.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredStaff.map((st) => (
+                      <tr key={st.id}>
+                        <td>
+                          <div className="desktop-user-cell">
+                            <div className="desktop-avatar-circle">{st.avatar}</div>
+                            <span className="desktop-cell-primary">{st.name}</span>
+                          </div>
+                        </td>
+                        <td>
+                          <div className="desktop-time-cell">
+                            <Clock size={13} color="#86868B" />
+                            <span>{st.clockInTime || '—'}</span>
+                          </div>
+                        </td>
+                        <td>
+                          <span>{st.clockOutTime || '------'}</span>
+                        </td>
+                        <td>
+                          <span style={{ fontWeight: 600, color: '#352618' }}>
+                            {formatTotalHours(st.clockInTime, st.clockOutTime)}
+                          </span>
+                        </td>
+                        <td>
+                          {(st.status === 'PRESENT' || st.status === 'ON_SITE') && (
+                            <span className="desktop-pill-confirmed">Present</span>
+                          )}
+                          {st.status === 'LEAVE' && <span className="desktop-pill-revision">Leave</span>}
+                          {st.status === 'ABSENT' && <span className="desktop-pill-revision">Absent</span>}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="desktop-table-card" data-testid="attendance-register-table">
+              <div className="desktop-table-header-tools">
+                <h3 className="desktop-section-title">Date-wise Staff Attendance Log</h3>
+                <span className="desktop-table-count">{staffSessions.length} Sessions</span>
+              </div>
+
+              <table className="desktop-data-table">
+                <thead>
+                  <tr>
+                    <th>Staff Name</th>
+                    <th>Date</th>
+                    <th>In Time</th>
+                    <th>Out Time</th>
+                    <th>Total Hr</th>
+                    <th>Work Updates</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {staffSessions.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} style={{ textAlign: 'center', padding: '28px', color: '#686869' }}>
+                        {isAdmin
+                          ? (isLoading ? 'Loading attendance log...' : 'No staff attendance sessions recorded yet.')
+                          : 'Full studio attendance log is available to Admin users.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    staffSessions.map((sess) => (
+                      <tr key={sess.id}>
+                        <td>
+                          <div className="desktop-user-cell">
+                            <div className="desktop-avatar-circle">{getInitials(sess.staffName)}</div>
+                            <span className="desktop-cell-primary">{sess.staffName}</span>
+                          </div>
+                        </td>
+                        <td>{formatDateShort(sess.clockInAt)}</td>
+                        <td>{formatTimeShort(sess.clockInAt)}</td>
+                        <td>{sess.clockOutAt ? formatTimeShort(sess.clockOutAt) : 'Active'}</td>
+                        <td style={{ fontWeight: 600, color: '#352618' }}>
+                          {formatTotalHours(sess.clockInAt, sess.clockOutAt)}
+                        </td>
+                        <td>
+                          <span>{sess.dailyUpdates.length} submitted</span>
+                          {sess.pendingUpdates.length > 0 && (
+                            <span style={{ color: '#B54708', marginLeft: '6px', fontSize: '12px' }}>
+                              ({sess.pendingUpdates.length} pending)
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          {sess.isRegularized ? (
+                            <span className="desktop-pill-pending">Regularized</span>
+                          ) : sess.clockOutAt ? (
+                            <span className="desktop-pill-confirmed">Completed</span>
+                          ) : (
+                            <span className="desktop-pill-confirmed">Active</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
         );
       })()}
 
