@@ -14,9 +14,13 @@ import {
   Search,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   Clock,
+  Users,
 } from 'lucide-react';
 import { OFFICIAL_16_FOLDERS } from './DesktopProjectsView';
+import { StaffReportsPanel } from '../shared/StaffReportsPanel';
 import './desktop.css';
 
 export interface ProgressCategoryItem {
@@ -85,7 +89,17 @@ export const DesktopProgressReportView: React.FC<DesktopProgressReportViewProps>
   onOpenVault,
   authHeaders,
 }) => {
-  const isStaff = userRole === 'STAFF';
+  const isAdmin = userRole === 'ADMIN';
+  const isRestricted = userRole !== 'ADMIN' && userRole !== 'CLIENT_LEADER';
+
+  const [reportSection, setReportSection] = useState<'PROJECTS' | 'STAFF'>('PROJECTS');
+  const [showProjectList, setShowProjectList] = useState(projects.length > 0);
+  const [projectSearch, setProjectSearch] = useState('');
+  const [expandedPhases, setExpandedPhases] = useState<Record<string, boolean>>({
+    CONCEPT: true,
+    CONSTRUCTION: false,
+    OTHER: false,
+  });
 
   const resolveHeaders = useCallback((): Record<string, string> => {
     if (typeof authHeaders === 'function') return authHeaders();
@@ -252,7 +266,7 @@ export const DesktopProgressReportView: React.FC<DesktopProgressReportViewProps>
   );
 
   const fetchProgressReport = useCallback(async () => {
-    if (isStaff || !activeCode) {
+    if (isRestricted || !activeCode) {
       setReport(null);
       return;
     }
@@ -292,7 +306,7 @@ export const DesktopProgressReportView: React.FC<DesktopProgressReportViewProps>
     } finally {
       setIsLoading(false);
     }
-  }, [isStaff, activeCode, resolveHeaders, normalizeApiReport, buildReportFromVaultFolders]);
+  }, [isRestricted, activeCode, resolveHeaders, normalizeApiReport, buildReportFromVaultFolders]);
 
   useEffect(() => {
     fetchProgressReport();
@@ -339,8 +353,8 @@ export const DesktopProgressReportView: React.FC<DesktopProgressReportViewProps>
     pageStartIndex + PAGE_SIZE
   );
 
-  // Strict RBAC: Staff cannot access Progress Report
-  if (isStaff) {
+  // Strict RBAC: Only Admin & Client Leader can access Reports
+  if (isRestricted) {
     return (
       <div className="desk-restricted-card" data-testid="progress-staff-restricted">
         <div className="desk-restricted-icon-box">
@@ -348,7 +362,7 @@ export const DesktopProgressReportView: React.FC<DesktopProgressReportViewProps>
         </div>
         <h2 className="desk-restricted-title">Access Restricted</h2>
         <p className="desk-restricted-desc">
-          Progress reports are reserved for Studio Administrators and Clients.
+          Reports are reserved for Studio Administrators and Client Leaders.
         </p>
       </div>
     );
@@ -361,63 +375,127 @@ export const DesktopProgressReportView: React.FC<DesktopProgressReportViewProps>
 
   return (
     <div data-testid="desktop-progress-report-view">
-      {/* Action Header + Project Selector */}
-      <div className="desk-page-header" style={{ justifyContent: 'flex-end' }}>
-        <div className="desk-header-actions">
-          {projects.length > 0 && (
-            <div
-              className="desk-card"
-              style={{
-                padding: '6px 14px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                borderRadius: '12px',
-              }}
-            >
-              <Folder size={18} color="#BF935A" />
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <span style={{ fontSize: '10.5px', color: 'var(--desk-text-muted)', fontWeight: 600 }}>
-                  Project
-                </span>
-                <select
-                  value={activeCode}
-                  onChange={(e) => {
-                    setActiveCode(e.target.value);
-                    onSelectProject?.(e.target.value);
-                  }}
-                  style={{
-                    border: 'none',
-                    background: 'transparent',
-                    fontSize: '13.5px',
-                    fontWeight: 700,
-                    color: 'var(--desk-text-primary)',
-                    outline: 'none',
-                    cursor: 'pointer',
-                  }}
-                  data-testid="progress-project-selector"
-                >
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.projectCode}>
-                      {p.name} ({p.projectCode})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          )}
-
+      {/* Top Reports Switcher (Projects Reports | Staff Reports) */}
+      <div className="desk-page-header" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+        <div className="desk-pill-tabs" data-testid="reports-section-tabs">
           <button
             type="button"
-            className="desk-btn desk-btn-secondary"
-            onClick={fetchProgressReport}
-            disabled={isLoading}
+            className={`desk-pill-tab ${reportSection === 'PROJECTS' ? 'active' : ''}`}
+            onClick={() => setReportSection('PROJECTS')}
           >
-            <RefreshCw size={15} />
-            <span>Refresh</span>
+            Projects Reports
           </button>
+          {isAdmin && (
+            <button
+              type="button"
+              className={`desk-pill-tab ${reportSection === 'STAFF' ? 'active' : ''}`}
+              onClick={() => setReportSection('STAFF')}
+            >
+              Staff Reports
+            </button>
+          )}
         </div>
+
+        {reportSection === 'PROJECTS' && !showProjectList && (
+          <div className="desk-header-actions">
+            {projects.length > 0 && (
+              <button
+                type="button"
+                className="desk-btn desk-btn-secondary"
+                onClick={() => setShowProjectList(true)}
+              >
+                <ChevronLeft size={15} />
+                <span>All Projects</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="desk-btn desk-btn-secondary"
+              onClick={fetchProgressReport}
+              disabled={isLoading}
+            >
+              <RefreshCw size={15} />
+              <span>Refresh</span>
+            </button>
+          </div>
+        )}
       </div>
+
+      {reportSection === 'STAFF' && isAdmin ? (
+        <StaffReportsPanel authHeaders={resolveHeaders()} />
+      ) : showProjectList && projects.length > 0 ? (
+        <div className="desk-panel" style={{ padding: '20px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
+            <div>
+              <h3 className="desk-panel-title" style={{ margin: 0 }}>Projects Reports</h3>
+              <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--desk-text-muted)' }}>
+                Select a project to view its progress report and folder hierarchy.
+              </p>
+            </div>
+            <div className="desk-filter-search" style={{ minWidth: '240px', padding: '7px 12px' }}>
+              <Search size={15} color="#686869" />
+              <input
+                type="text"
+                value={projectSearch}
+                onChange={(e) => setProjectSearch(e.target.value)}
+                placeholder="Search project name or code..."
+              />
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '12px' }}>
+            {projects
+              .filter((p) => {
+                const q = projectSearch.trim().toLowerCase();
+                if (!q) return true;
+                return p.name.toLowerCase().includes(q) || p.projectCode.toLowerCase().includes(q);
+              })
+              .map((p) => {
+                const pPct = Math.round(p.completionPercentage ?? ((p.populatedFolders ?? 0) / 16) * 100);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveCode(p.projectCode);
+                      onSelectProject?.(p.projectCode);
+                      setShowProjectList(false);
+                    }}
+                    style={{
+                      textAlign: 'left',
+                      background: '#FAFAFB',
+                      border: '1px solid #EFEFF2',
+                      borderRadius: '14px',
+                      padding: '14px 16px',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '15px', fontWeight: 700, color: '#1D1D1F' }}>{p.name}</div>
+                        <div style={{ fontSize: '12px', color: '#686869' }}>{p.projectCode}</div>
+                      </div>
+                      <ChevronRight size={16} color="#686869" />
+                    </div>
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>
+                        <span style={{ color: '#686869' }}>Progress</span>
+                        <span style={{ color: '#695132' }}>{pPct}%</span>
+                      </div>
+                      <div className="desk-progress-track" style={{ height: '6px' }}>
+                        <div className="desk-progress-fill" style={{ width: `${pPct}%` }} />
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+          </div>
+        </div>
+      ) : (
+        <>
 
       {error && <div className="desk-banner error">{error}</div>}
 
@@ -691,25 +769,15 @@ export const DesktopProgressReportView: React.FC<DesktopProgressReportViewProps>
             </div>
           </div>
 
-          {/* Category-wise Progress Table (Figma 929:43304 + 931:44332) */}
-          <div className="desk-table-card" data-testid="progress-categories-table">
-            <div
-              style={{
-                padding: '18px 22px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '12px',
-                borderBottom: '1px solid var(--desk-border-subtle)',
-              }}
-            >
+          {/* Minimalistic Hierarchy View (Concept -> Construction -> 03_OTHER) */}
+          <div className="desk-panel" style={{ padding: '18px 22px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
               <div>
                 <h2 style={{ fontSize: '17px', fontWeight: 700, margin: 0 }}>
-                  Category-wise Progress
+                  Project Folder Hierarchy
                 </h2>
                 <p style={{ fontSize: '12.5px', color: 'var(--desk-text-secondary)', margin: '3px 0 0 0' }}>
-                  Canonical 16 architectural folders. Click any category to open its vault folder.
+                  Click a phase to expand, and click Open to jump directly into that folder.
                 </p>
               </div>
               {onOpenVault && (
@@ -724,253 +792,124 @@ export const DesktopProgressReportView: React.FC<DesktopProgressReportViewProps>
               )}
             </div>
 
-            {/* Filter Tabs + Search + Status Filter */}
-            <div
-              style={{
-                padding: '14px 22px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '12px',
-                borderBottom: '1px solid var(--desk-border-subtle)',
-              }}
-            >
-              <div className="desk-pill-tabs" data-testid="progress-phase-tabs">
-                {(
-                  [
-                    { key: 'ALL', label: `All (${phaseCounts.ALL})` },
-                    { key: 'CONCEPT', label: `Concept (${phaseCounts.CONCEPT})` },
-                    { key: 'CONSTRUCTION', label: `Construction (${phaseCounts.CONSTRUCTION})` },
-                    { key: 'OTHER', label: `Other (${phaseCounts.OTHER})` },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    className={`desk-pill-tab ${phaseFilter === tab.key ? 'active' : ''}`}
-                    onClick={() => setPhaseFilter(tab.key)}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                <div className="desk-filter-search" style={{ minWidth: '220px', padding: '7px 12px' }}>
-                  <Search size={15} color="#686869" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search categories..."
-                    aria-label="Search categories"
-                    data-testid="progress-category-search"
-                  />
-                </div>
-
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-                  aria-label="Filter by status"
-                  data-testid="progress-status-filter"
-                  style={{
-                    height: '36px',
-                    padding: '0 12px',
-                    borderRadius: '10px',
-                    border: '1px solid var(--desk-border-strong)',
-                    background: 'var(--desk-white)',
-                    fontSize: '13px',
-                    fontWeight: 500,
-                    color: 'var(--desk-text-primary)',
-                    cursor: 'pointer',
-                    outline: 'none',
-                  }}
-                >
-                  <option value="ALL">All Status</option>
-                  <option value="COMPLETED">Completed</option>
-                  <option value="PENDING">Pending</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="desk-table-scroll">
-              <table className="desk-data-table">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Category</th>
-                    <th>Phase</th>
-                    <th>Files</th>
-                    <th>Status</th>
-                    <th>Last Updated</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paginatedCategories.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={7}
-                        style={{
-                          textAlign: 'center',
-                          padding: '28px 16px',
-                          color: 'var(--desk-text-secondary)',
-                        }}
-                      >
-                        No categories match the current filter criteria.
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedCategories.map((cat) => {
-                      const originalIndex = report.categories.findIndex(
-                        (c) => (c.id || c.categoryCode) === (cat.id || cat.categoryCode)
-                      );
-                      const rowNum = originalIndex >= 0 ? originalIndex + 1 : 1;
-                      const normalizedPhase = normalizePhaseGroup(cat.phaseGroup);
-                      return (
-                        <tr
-                          key={cat.id || cat.categoryCode}
-                          onClick={() => onOpenVault?.(report.projectCode, cat.categoryCode)}
-                          style={{ cursor: onOpenVault ? 'pointer' : 'default' }}
-                        >
-                          <td style={{ color: 'var(--desk-text-muted)', fontWeight: 600 }}>
-                            {String(rowNum).padStart(2, '0')}
-                          </td>
-                          <td style={{ fontWeight: 600 }}>{cat.folderName}</td>
-                          <td>
-                            <span className="desk-pill gold">
-                              {normalizedPhase === 'CONCEPT'
-                                ? 'Concept Design'
-                                : normalizedPhase === 'CONSTRUCTION'
-                                ? 'Construction Design'
-                                : '03_OTHER'}
-                            </span>
-                          </td>
-                          <td>
-                            {cat.fileCount} {cat.fileCount === 1 ? 'file' : 'files'}
-                          </td>
-                          <td>
-                            {cat.completed ? (
-                              <span className="desk-pill green">
-                                <CheckCircle2 size={12} /> Completed
-                              </span>
-                            ) : (
-                              <span className="desk-pill amber">
-                                <Hourglass size={12} /> Pending
-                              </span>
-                            )}
-                          </td>
-                          <td style={{ color: 'var(--desk-text-secondary)' }}>
-                            {formatUpdatedTimestamp(cat.lastUpdated)}
-                          </td>
-                          <td>
-                            {onOpenVault && (
-                              <button
-                                type="button"
-                                className="desk-btn desk-btn-sm desk-btn-secondary"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onOpenVault(report.projectCode, cat.categoryCode);
-                                }}
-                              >
-                                Open Folder
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Pagination Bar (Figma 929:43385) */}
-            {filteredCategories.length > 0 && (
-              <div
-                className="desk-table-pagination"
-                style={{ justifyContent: 'space-between' }}
-                data-testid="progress-pagination"
-              >
-                <span style={{ fontSize: '13px', color: 'var(--desk-text-secondary)' }}>
-                  Showing {pageStartIndex + 1}–
-                  {Math.min(pageStartIndex + PAGE_SIZE, filteredCategories.length)} of{' '}
-                  {filteredCategories.length} categories
-                </span>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <button
-                    type="button"
-                    aria-label="Previous page"
-                    disabled={safePage <= 1}
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {([
+                { key: 'CONCEPT', label: 'Concept Design', data: report.phases.concept },
+                { key: 'CONSTRUCTION', label: 'Construction Design', data: report.phases.construction },
+                { key: 'OTHER', label: '03_OTHER', data: report.phases.other },
+              ] as const).map((group) => {
+                const groupCats = report.categories.filter(
+                  (c) => normalizePhaseGroup(c.phaseGroup) === group.key
+                );
+                const isExpanded = Boolean(expandedPhases[group.key]);
+                return (
+                  <div
+                    key={group.key}
                     style={{
-                      width: '32px',
-                      height: '32px',
-                      borderRadius: '6px',
-                      border: '1px solid var(--desk-border-subtle)',
-                      background: 'var(--desk-white)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: safePage <= 1 ? 'not-allowed' : 'pointer',
-                      opacity: safePage <= 1 ? 0.45 : 1,
+                      border: '1px solid #EFEFF2',
+                      borderRadius: '12px',
+                      background: '#FAFAFB',
+                      overflow: 'hidden',
                     }}
                   >
-                    <ChevronLeft size={15} />
-                  </button>
-
-                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
                     <button
-                      key={pageNum}
                       type="button"
-                      onClick={() => setCurrentPage(pageNum)}
+                      onClick={() =>
+                        setExpandedPhases((prev) => ({ ...prev, [group.key]: !prev[group.key] }))
+                      }
                       style={{
-                        width: '32px',
-                        height: '32px',
-                        borderRadius: '6px',
-                        border:
-                          pageNum === safePage
-                            ? '1px solid var(--desk-gold-border)'
-                            : '1px solid transparent',
-                        background: pageNum === safePage ? '#F9F4EF' : 'transparent',
-                        color: pageNum === safePage ? '#695132' : '#686869',
-                        fontSize: '13px',
-                        fontWeight: 600,
+                        width: '100%',
+                        padding: '12px 16px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        background: '#FFFFFF',
+                        border: 'none',
                         cursor: 'pointer',
+                        textAlign: 'left',
                       }}
                     >
-                      {pageNum}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <Folder size={16} color="#BF935A" />
+                        <span style={{ fontSize: '14px', fontWeight: 700, color: '#1D1D1F' }}>{group.label}</span>
+                        <span style={{ fontSize: '12px', color: '#686869' }}>
+                          ({group.data.completed}/{group.data.total} done • {group.data.percentage}%)
+                        </span>
+                      </div>
+                      {isExpanded ? <ChevronUp size={16} color="#352618" /> : <ChevronDown size={16} color="#686869" />}
                     </button>
-                  ))}
 
-                  <button
-                    type="button"
-                    aria-label="Next page"
-                    disabled={safePage >= totalPages}
-                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                    style={{
-                      width: '32px',
-                      height: '32px',
-                      borderRadius: '6px',
-                      border: '1px solid var(--desk-border-subtle)',
-                      background: 'var(--desk-white)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: safePage >= totalPages ? 'not-allowed' : 'pointer',
-                      opacity: safePage >= totalPages ? 0.45 : 1,
-                    }}
-                  >
-                    <ChevronRight size={15} />
-                  </button>
-                </div>
-              </div>
-            )}
+                    {isExpanded && (
+                      <div style={{ padding: '8px 14px 12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                        {groupCats.map((cat) => (
+                          <div
+                            key={cat.id || cat.categoryCode}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '10px',
+                              padding: '8px 12px',
+                              borderRadius: '10px',
+                              background: '#FFFFFF',
+                              border: '1px solid #F0F0F2',
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                              <span
+                                style={{
+                                  width: '8px',
+                                  height: '8px',
+                                  borderRadius: '50%',
+                                  background: cat.completed ? '#248A3D' : '#D97706',
+                                  flexShrink: 0,
+                                }}
+                              />
+                              <span style={{ fontSize: '13px', fontWeight: 600, color: '#1D1D1F' }}>
+                                {cat.folderName}
+                              </span>
+                              <span style={{ fontSize: '11.5px', color: '#686869' }}>
+                                ({cat.fileCount} {cat.fileCount === 1 ? 'file' : 'files'})
+                              </span>
+                            </div>
+
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                              <span
+                                style={{
+                                  fontSize: '11px',
+                                  fontWeight: 700,
+                                  padding: '2px 8px',
+                                  borderRadius: '999px',
+                                  background: cat.completed ? '#ECFDF3' : '#FFFAEB',
+                                  color: cat.completed ? '#027A48' : '#B54708',
+                                }}
+                              >
+                                {cat.completed ? 'Done' : 'Pending'}
+                              </span>
+                              {onOpenVault && (
+                                <button
+                                  type="button"
+                                  className="desk-btn desk-btn-sm desk-btn-secondary"
+                                  onClick={() => onOpenVault(report.projectCode, cat.categoryCode)}
+                                  style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                                >
+                                  Open
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </>
       ) : null}
+        </>
+      )}
     </div>
   );
 };

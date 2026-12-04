@@ -14,12 +14,14 @@ import {
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
+import { StaffReportsPanel } from '../shared/StaffReportsPanel';
 
 export interface MobileProgressReportViewProps {
   userRole: UserRole;
   projects: ProjectSummary[];
   selectedProjectCode?: string;
   onSelectProjectCode?: (code: string) => void;
+  onOpenVault?: (projectCode: string, folderName?: string, phaseGroup?: 'CONCEPT' | 'CONSTRUCTION' | 'OTHER') => void;
   authHeaders?: Record<string, string>;
   getAuthHeaders?: AuthHeadersInput;
   onBack: () => void;
@@ -53,10 +55,12 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
   projects,
   selectedProjectCode,
   onSelectProjectCode,
+  onOpenVault,
   authHeaders,
   getAuthHeaders,
   onBack,
 }) => {
+  const [reportSection, setReportSection] = useState<'PROJECTS' | 'STAFF'>('PROJECTS');
   const [activeCode, setActiveCode] = useState(
     (selectedProjectCode !== 'ALL' && selectedProjectCode) || projects[0]?.projectCode || ''
   );
@@ -176,8 +180,8 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
     return () => controller.abort();
   }, [loadReport]);
 
-  // Strict RBAC: Staff blocked from Progress Reports
-  if (userRole === 'STAFF') {
+  // Strict RBAC: Only Admin and Client Leader can access Reports
+  if (userRole !== 'ADMIN' && userRole !== 'CLIENT_LEADER') {
     return (
       <div style={{ flex: 1, paddingBottom: '120px' }}>
         <div className="figma-subpage-header">
@@ -251,7 +255,37 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
           </div>
         </div>
 
-        {!showCategories && projects.length > 0 && (
+        {userRole === 'ADMIN' && !showCategories && (
+          <div style={{ display: 'flex', gap: '6px', marginBottom: '10px', flexWrap: 'wrap' }}>
+            {([
+              { id: 'PROJECTS', label: 'Projects Reports' },
+              { id: 'STAFF', label: 'Staff Reports' },
+            ] as const).map((tab) => {
+              const active = reportSection === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setReportSection(tab.id)}
+                  style={{
+                    padding: '7px 12px',
+                    borderRadius: '10px',
+                    border: active ? 'none' : '1px solid #E5E7EB',
+                    background: active ? '#352618' : '#FFFFFF',
+                    color: active ? '#FFFFFF' : '#4A4A4C',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {reportSection === 'PROJECTS' && !showCategories && projects.length > 0 && (
           <select
             aria-label="Project"
             value={activeCode}
@@ -282,7 +316,9 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
       </div>
 
       <div className="mobile-progress-content">
-        {loading ? (
+        {reportSection === 'STAFF' && userRole === 'ADMIN' ? (
+          <StaffReportsPanel authHeaders={authHeaders} getAuthHeaders={getAuthHeaders} />
+        ) : loading ? (
           <div style={{ textAlign: 'center', padding: '56px 20px', color: '#686869' }}>
             <Loader2 size={28} color="#352618" className="animate-spin" style={{ margin: '0 auto 10px' }} />
             <div style={{ fontSize: '13px' }}>Calculating folder completion...</div>
@@ -361,16 +397,35 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
                           </div>
                         </div>
 
-                        <span
-                          style={{
-                            fontSize: '12px',
-                            fontWeight: 700,
-                            color: cat.isPopulated ? '#027A48' : '#686869',
-                            flexShrink: 0,
-                          }}
-                        >
-                          {cat.fileCount} {cat.fileCount === 1 ? 'file' : 'files'}
-                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                          <span
+                            style={{
+                              fontSize: '12px',
+                              fontWeight: 700,
+                              color: cat.isPopulated ? '#027A48' : '#686869',
+                            }}
+                          >
+                            {cat.fileCount} {cat.fileCount === 1 ? 'file' : 'files'}
+                          </span>
+                          {onOpenVault && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenVault(currentReport.projectCode, cat.folderName, cat.phaseGroup)}
+                              style={{
+                                padding: '5px 10px',
+                                borderRadius: '8px',
+                                border: '1px solid #E5DFD5',
+                                background: '#F9F4EF',
+                                color: '#352618',
+                                fontSize: '11.5px',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Open
+                            </button>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -528,7 +583,7 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
           </>
         )}
       </div>
-      {!showCategories && !loading && currentReport && (
+      {reportSection === 'PROJECTS' && !showCategories && !loading && currentReport && (
         <div className="mobile-progress-action">
           <button ref={categoriesButtonRef} type="button" className="figma-btn-gold" onClick={() => setShowCategories(true)}>
             View all categories

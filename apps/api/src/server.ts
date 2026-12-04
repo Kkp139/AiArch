@@ -24,6 +24,7 @@ import { targetRoutes } from './modules/targets/targets.controller';
 import { reminderRoutes } from './modules/reminders/reminders.controller';
 import { auditRoutes } from './modules/audit/audit.controller';
 import { settingsRoutes } from './modules/settings/settings.controller';
+import { reportsRoutes } from './modules/reports/reports.controller';
 import { initializeSocketGateway } from './gateway/socket.gateway';
 
 export async function buildApp(): Promise<FastifyInstance> {
@@ -103,6 +104,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(reminderRoutes);
   await app.register(auditRoutes);
   await app.register(settingsRoutes);
+  await app.register(reportsRoutes);
 
   // Health check endpoint
   app.get('/api/health', {

@@ -140,6 +140,7 @@ function MainApp() {
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const [isProfileSlidebarOpen, setIsProfileSlidebarOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
+  const [desktopFolderTarget, setDesktopFolderTarget] = useState<{ projectCode: string; categoryCode: string } | null>(null);
 
   useAppHistory({
     activeDesktopModule,
@@ -684,6 +685,8 @@ function MainApp() {
           onCreateProject={() => setIsCreateProjectOpen(true)}
           onRefreshProjects={fetchProjects}
           onNavigateProgress={() => setActiveDesktopModule('progress')}
+          initialFolderTarget={desktopFolderTarget}
+          onConsumeInitialFolderTarget={() => setDesktopFolderTarget(null)}
           authHeaders={getAuthHeaders()}
         />
       )}
@@ -694,7 +697,13 @@ function MainApp() {
           projects={projects}
           selectedProjectCode={selectedProjectCode}
           onSelectProject={(code) => setSelectedProjectCode(code)}
-          onOpenVault={() => setActiveDesktopModule('projects')}
+          onOpenVault={(projectCode, categoryCode) => {
+            if (projectCode) setSelectedProjectCode(projectCode);
+            if (projectCode && categoryCode) {
+              setDesktopFolderTarget({ projectCode, categoryCode });
+            }
+            setActiveDesktopModule('projects');
+          }}
           authHeaders={getAuthHeaders()}
         />
       )}
@@ -1070,6 +1079,18 @@ function MainApp() {
               projects={projects}
               selectedProjectCode={selectedProjectCode}
               onSelectProjectCode={setSelectedProjectCode}
+              onOpenVault={(projectCode, folderName, phaseGroup) => {
+                if (projectCode) setSelectedProjectCode(projectCode);
+                if (phaseGroup) {
+                  setActivePhase(
+                    phaseGroup === 'CONSTRUCTION' ? 'construction' : phaseGroup === 'OTHER' ? 'other' : 'concept'
+                  );
+                }
+                if (folderName) setActiveFolderName(folderName);
+                setMobileProjectStep('folder');
+                setMobileSubModule(null);
+                setMobileTab('projects');
+              }}
               authHeaders={getAuthHeaders()}
               onBack={() => setMobileSubModule(null)}
             />

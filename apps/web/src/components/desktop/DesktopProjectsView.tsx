@@ -85,6 +85,8 @@ export interface DesktopProjectsViewProps {
   authHeaders?: any;
   initialView?: 'list' | 'vault';
   onOpenUpload?: (folderId: string) => void;
+  initialFolderTarget?: { projectCode: string; categoryCode: string } | null;
+  onConsumeInitialFolderTarget?: () => void;
 }
 
 type ProjectStage = 'directory' | 'phases' | 'folders';
@@ -104,6 +106,8 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   authHeaders,
   initialView,
   onOpenUpload,
+  initialFolderTarget,
+  onConsumeInitialFolderTarget,
 }) => {
   const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
   const isAdmin = userRole === 'ADMIN';
@@ -146,6 +150,28 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
       setFocusedCode(projects[0].projectCode);
     }
   }, [selectedProjectCode, projects, focusedCode, stage]);
+
+  useEffect(() => {
+    if (!initialFolderTarget) return;
+    const { projectCode: targetProj, categoryCode: targetCat } = initialFolderTarget;
+    if (targetProj) {
+      setFocusedCode(targetProj);
+    }
+    const normalizedTarget = targetCat.toUpperCase();
+    const matched = OFFICIAL_16_FOLDERS.find(
+      (f) =>
+        f.id.toUpperCase() === normalizedTarget ||
+        f.code === targetCat ||
+        f.name.toLowerCase() === targetCat.toLowerCase() ||
+        (normalizedTarget === '03_OTHER' && f.id === '16_OTHER')
+    );
+    setStage('folders');
+    if (matched) {
+      setActivePhaseFilter(matched.phase);
+      setSelectedFolder(matched);
+    }
+    onConsumeInitialFolderTarget?.();
+  }, [initialFolderTarget, onConsumeInitialFolderTarget]);
 
   const activeCode = focusedCode || selectedProjectCode || propProjectCode || projects[0]?.projectCode || (isTestEnv ? 'AF-VILLA' : '');
   const activeProject = projects.find((p) => p.projectCode === activeCode);
