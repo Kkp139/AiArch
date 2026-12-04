@@ -6,10 +6,11 @@ import { AnnouncementAudience, UserRole } from '@prisma/client';
 import { resolveUserFromRequest } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
 import {
-  getAudiencesForRole,
+  canUserReadAnnouncement,
   isValidAnnouncementFileKey,
   MAX_ANNOUNCEMENT_ATTACHMENTS,
   MAX_ATTACHMENT_SIZE_BYTES,
+  normalizeAnnouncementAudiences,
   resolveAllowedAttachmentMime,
   sanitizeStoredAttachments,
 } from './announcements.service';
@@ -132,12 +133,7 @@ export async function announcementRoutes(app: FastifyInstance) {
       return reply.status(401).send({ error: 'Authentication required.' });
     }
 
-    const permittedAudiences = getAudiencesForRole(user.role);
-
     const announcements = await prisma.announcement.findMany({
-      where: {
-        audience: { in: permittedAudiences as any },
-      },
       include: {
         publisher: {
           select: { id: true, fullName: true, role: true },
@@ -146,18 +142,24 @@ export async function announcementRoutes(app: FastifyInstance) {
       orderBy: { createdAt: 'desc' },
     });
 
-    return announcements.map(a => ({
-      id: a.id,
-      title: a.title,
-      body: a.body,
-      audience: a.audience,
-      attachments: sanitizeStoredAttachments(a.attachments),
-      isWithdrawn: a.isWithdrawn,
-      publisherName: a.publisherName,
-      publisherRole: a.publisherRole,
-      createdAt: a.createdAt,
-      updatedAt: a.updatedAt,
-    }));
+    return announcements
+      .filter((a) => canUserReadAnnouncement(user.role, a.audience, a.audiences))
+      .map((a) => ({
+        id: a.id,
+        title: a.title,
+        body: a.body,
+        audience: a.audience,
+        audiences:
+          Array.isArray(a.audiences) && a.audiences.length > 0
+            ? (a.audiences as string[])
+            : [a.audience],
+        attachments: sanitizeStoredAttachments(a.attachments),
+        isWithdrawn: a.isWithdrawn,
+        publisherName: a.publisherName,
+        publisherRole: a.publisherRole,
+        createdAt: a.createdAt,
+        updatedAt: a.updatedAt,
+      }));
   });
 
   // 2. Publish New Announcement (Admin only)
@@ -174,6 +176,7 @@ export async function announcementRoutes(app: FastifyInstance) {
       title: z.string().min(2, 'Title is required (min 2 characters)'),
       body: z.string().optional(),
       audience: z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS']).optional().default('ALL'),
+      audiences: z.array(z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS'])).min(1).optional(),
       attachments: attachmentsArraySchema.optional().default([]),
     });
 
@@ -182,13 +185,15 @@ export async function announcementRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid announcement parameters' });
     }
 
-    const { title, body, audience, attachments } = parsed.data;
+    const { title, body, audience, audiences, attachments } = parsed.data;
+    const normalized = normalizeAnnouncementAudiences(audience, audiences);
 
     const announcement = await prisma.announcement.create({
       data: {
         title,
         body: body || null,
-        audience: audience as AnnouncementAudience,
+        audience: normalized.primary as AnnouncementAudience,
+        audiences: normalized.list,
         attachments: attachments && attachments.length > 0 ? attachments : undefined,
         publisherId: user.id,
         publisherName: user.fullName,
@@ -198,16 +203,17 @@ export async function announcementRoutes(app: FastifyInstance) {
 
     // Notify targeted users
     try {
-      let recipientRoles: UserRole[] = [];
-      if (audience === 'ALL') {
-        recipientRoles = [UserRole.ADMIN, UserRole.STAFF, UserRole.CLIENT_LEADER, UserRole.CLIENT_VIEWER];
-      } else if (audience === 'STAFF') {
-        recipientRoles = [UserRole.STAFF, UserRole.ADMIN];
-      } else if (audience === 'CLIENT_LEADERS') {
-        recipientRoles = [UserRole.CLIENT_LEADER, UserRole.ADMIN];
-      } else if (audience === 'CLIENT_VIEWERS') {
-        recipientRoles = [UserRole.CLIENT_VIEWER, UserRole.ADMIN];
+      const roleSet = new Set<UserRole>([UserRole.ADMIN]);
+      if (normalized.list.includes('ALL')) {
+        roleSet.add(UserRole.STAFF);
+        roleSet.add(UserRole.CLIENT_LEADER);
+        roleSet.add(UserRole.CLIENT_VIEWER);
+      } else {
+        if (normalized.list.includes('STAFF')) roleSet.add(UserRole.STAFF);
+        if (normalized.list.includes('CLIENT_LEADERS')) roleSet.add(UserRole.CLIENT_LEADER);
+        if (normalized.list.includes('CLIENT_VIEWERS')) roleSet.add(UserRole.CLIENT_VIEWER);
       }
+      const recipientRoles = Array.from(roleSet);
 
       const recipients = await prisma.user.findMany({
         where: { role: { in: recipientRoles }, status: 'ACTIVE' },
@@ -312,6 +318,7 @@ export async function announcementRoutes(app: FastifyInstance) {
       title: z.string().min(2).optional(),
       body: z.string().nullable().optional(),
       audience: z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS']).optional(),
+      audiences: z.array(z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS'])).min(1).optional(),
       attachments: attachmentsArraySchema.optional(),
       isWithdrawn: z.boolean().optional(),
     });
@@ -321,12 +328,22 @@ export async function announcementRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid announcement update' });
     }
 
+    const normalizedUpdate =
+      parsed.data.audience !== undefined || parsed.data.audiences !== undefined
+        ? normalizeAnnouncementAudiences(parsed.data.audience, parsed.data.audiences)
+        : null;
+
     const updated = await prisma.announcement.update({
       where: { id: existing.id },
       data: {
         ...(parsed.data.title !== undefined ? { title: parsed.data.title.trim() } : {}),
         ...(parsed.data.body !== undefined ? { body: parsed.data.body } : {}),
-        ...(parsed.data.audience !== undefined ? { audience: parsed.data.audience as AnnouncementAudience } : {}),
+        ...(normalizedUpdate
+          ? {
+              audience: normalizedUpdate.primary as AnnouncementAudience,
+              audiences: normalizedUpdate.list,
+            }
+          : {}),
         ...(parsed.data.attachments !== undefined ? { attachments: parsed.data.attachments } : {}),
         ...(parsed.data.isWithdrawn !== undefined ? { isWithdrawn: parsed.data.isWithdrawn } : {}),
       },

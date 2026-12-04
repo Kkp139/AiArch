@@ -32,12 +32,18 @@ import {
   StoredAnnouncementAttachment,
   uploadAnnouncementAttachment,
 } from '../../utils/announcementAttachments';
+import {
+  AudienceMultiSelect,
+  formatAudiencesLabel,
+  type AnnouncementAudienceCode,
+} from '../../components/shared/AudienceMultiSelect';
 
 export interface AnnouncementItem {
   id: string;
   title: string;
   body?: string | null;
   audience: string;
+  audiences?: string[];
   attachments?: any;
   isWithdrawn: boolean;
   publisherName: string;
@@ -161,7 +167,7 @@ export function AnnouncementsPolicies({
   const [editingAnnouncementId, setEditingAnnouncementId] = useState<string | null>(null);
   const [annTitle, setAnnTitle] = useState('');
   const [annBody, setAnnBody] = useState('');
-  const [annAudience, setAnnAudience] = useState<AnnouncementAudienceValue>('ALL');
+  const [annAudiences, setAnnAudiences] = useState<AnnouncementAudienceCode[]>(['ALL']);
   const [annAttachments, setAnnAttachments] = useState<StoredAnnouncementAttachment[]>([]);
 
   // Create / Edit Policy Modal
@@ -229,9 +235,12 @@ export function AnnouncementsPolicies({
       if (!isAdmin && a.isWithdrawn) return false;
       if (announcementStatusTab === 'PUBLISHED' && a.isWithdrawn) return false;
       if (announcementStatusTab === 'WITHDRAWN' && !a.isWithdrawn) return false;
-      if (audienceFilter !== 'ALL_AUDIENCES' && a.audience !== audienceFilter) return false;
+      if (audienceFilter !== 'ALL_AUDIENCES') {
+        const list = Array.isArray(a.audiences) && a.audiences.length > 0 ? a.audiences : [a.audience];
+        if (!list.includes(audienceFilter)) return false;
+      }
       if (q) {
-        const hay = [a.title, a.body || '', a.publisherName, getAudienceLabel(a.audience)]
+        const hay = [a.title, a.body || '', a.publisherName, formatAudiencesLabel(a.audience, a.audiences)]
           .join(' ')
           .toLowerCase();
         if (!hay.includes(q)) return false;
@@ -285,7 +294,7 @@ export function AnnouncementsPolicies({
     setEditingAnnouncementId(null);
     setAnnTitle('');
     setAnnBody('');
-    setAnnAudience('ALL');
+    setAnnAudiences(['ALL']);
     setAnnAttachments([]);
     setAttachmentError(null);
   };
@@ -295,10 +304,11 @@ export function AnnouncementsPolicies({
     setEditingAnnouncementId(item.id);
     setAnnTitle(item.title);
     setAnnBody(item.body || '');
-    const validAudience = (['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS'].includes(item.audience)
-      ? item.audience
-      : 'ALL') as AnnouncementAudienceValue;
-    setAnnAudience(validAudience);
+    const rawList = Array.isArray(item.audiences) && item.audiences.length > 0 ? item.audiences : [item.audience];
+    const validList = rawList.filter((v): v is AnnouncementAudienceCode =>
+      ['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS'].includes(v)
+    );
+    setAnnAudiences(validList.length > 0 ? validList : ['ALL']);
     setAnnAttachments(normalizeStoredAttachments(item.attachments));
     setAttachmentError(null);
   };
@@ -355,7 +365,8 @@ export function AnnouncementsPolicies({
         body: JSON.stringify({
           title: annTitle.trim(),
           body: annBody.trim() || (isEdit ? null : undefined),
-          audience: annAudience,
+          audience: annAudiences[0] || 'ALL',
+          audiences: annAudiences,
           attachments: annAttachments,
         }),
       });
@@ -969,7 +980,7 @@ export function AnnouncementsPolicies({
                         </div>
                         <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
                           <span className={`desk-pill ${getAudiencePillClass(item.audience)}`}>
-                            <Users size={11} /> {getAudienceLabel(item.audience)}
+                            <Users size={11} /> {formatAudiencesLabel(item.audience, item.audiences)}
                           </span>
                           <span className={`desk-pill ${item.isWithdrawn ? 'red' : 'green'}`}>
                             {item.isWithdrawn ? 'Withdrawn' : 'Published'}
@@ -1000,7 +1011,7 @@ export function AnnouncementsPolicies({
                           }}
                         >
                           <span>
-                            Posted by {item.publisherName} · {getAudienceLabel(item.audience)}
+                            Posted by {item.publisherName} · {formatAudiencesLabel(item.audience, item.audiences)}
                           </span>
                           <span>{formatDisplayDateTime(item.createdAt)}</span>
                         </div>
@@ -1335,7 +1346,7 @@ export function AnnouncementsPolicies({
             <div className="desk-modal-body">
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
                 <span className={`desk-pill ${getAudiencePillClass(viewingAnnouncement.audience)}`}>
-                  <Users size={11} /> {getAudienceLabel(viewingAnnouncement.audience)}
+                  <Users size={11} /> {formatAudiencesLabel(viewingAnnouncement.audience, viewingAnnouncement.audiences)}
                 </span>
                 <span className={`desk-pill ${viewingAnnouncement.isWithdrawn ? 'red' : 'green'}`}>
                   {viewingAnnouncement.isWithdrawn ? 'Withdrawn' : 'Published'}
@@ -1471,17 +1482,8 @@ export function AnnouncementsPolicies({
                   />
                 </div>
                 <div className="desk-form-group">
-                  <label>Target Audience</label>
-                  <select
-                    className="desk-form-select"
-                    value={annAudience}
-                    onChange={(e) => setAnnAudience(e.target.value as AnnouncementAudienceValue)}
-                  >
-                    <option value="ALL">All Studio &amp; Clients</option>
-                    <option value="STAFF">Studio Staff Only</option>
-                    <option value="CLIENT_LEADERS">Client Leaders</option>
-                    <option value="CLIENT_VIEWERS">Client Viewers</option>
-                  </select>
+                  <label>Target Audience (Select one or more)</label>
+                  <AudienceMultiSelect selected={annAudiences} onChange={setAnnAudiences} />
                 </div>
                 <div className="desk-form-group">
                   <label>Announcement Details</label>

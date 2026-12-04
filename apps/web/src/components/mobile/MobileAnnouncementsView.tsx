@@ -27,6 +27,11 @@ import {
   StoredAnnouncementAttachment,
   uploadAnnouncementAttachment,
 } from '../../utils/announcementAttachments';
+import {
+  AudienceMultiSelect,
+  formatAudiencesLabel,
+  type AnnouncementAudienceCode,
+} from '../shared/AudienceMultiSelect';
 
 export interface MobileAnnouncementsViewProps {
   userRole: UserRole;
@@ -86,9 +91,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
   const [attachmentsInput, setAttachmentsInput] = useState<StoredAnnouncementAttachment[]>([]);
   const [uploadingAttachments, setUploadingAttachments] = useState(false);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
-  const [audienceInput, setAudienceInput] = useState<
-    'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS'
-  >('ALL');
+  const [audiencesInput, setAudiencesInput] = useState<AnnouncementAudienceCode[]>(['ALL']);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -144,7 +147,8 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
         ? {
             title: titleInput.trim(),
             body: bodyInput.trim(),
-            audience: audienceInput,
+            audience: audiencesInput[0] || 'ALL',
+            audiences: audiencesInput,
             attachments: attachmentsInput,
           }
         : {
@@ -165,6 +169,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
         setEditingId(null);
         setTitleInput('');
         setBodyInput('');
+        setAudiencesInput(['ALL']);
         setAttachmentsInput([]);
         setAttachmentError(null);
         setBanner({
@@ -391,7 +396,10 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
 
   const filteredAnnouncements = announcements.filter((ann) => {
     if (userRole !== 'ADMIN' && ann.isWithdrawn) return false;
-    if (audienceFilter !== 'ALL_AUDIENCES' && ann.audience !== audienceFilter) return false;
+    if (audienceFilter !== 'ALL_AUDIENCES') {
+      const itemAudiences = ann.audiences && ann.audiences.length > 0 ? ann.audiences : [ann.audience];
+      if (!itemAudiences.includes(audienceFilter)) return false;
+    }
     return true;
   });
 
@@ -437,6 +445,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                 setEditingId(null);
                 setTitleInput('');
                 setBodyInput('');
+                setAudiencesInput(['ALL']);
                 setAttachmentsInput([]);
                 setAttachmentError(null);
                 setShowCreateModal(true);
@@ -570,7 +579,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                         color: '#352618',
                       }}
                     >
-                      {getAudienceLabel(ann.audience)}
+                      {formatAudiencesLabel(ann.audience, ann.audiences)}
                     </span>
                     {ann.isWithdrawn && (
                       <span style={{ fontSize: '10px', fontWeight: 700, color: '#B42318' }}>
@@ -601,7 +610,11 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                             setEditingId(ann.id);
                             setTitleInput(ann.title || '');
                             setBodyInput(ann.body || '');
-                            setAudienceInput((ann.audience as any) || 'ALL');
+                            setAudiencesInput(
+                              (ann.audiences && ann.audiences.length > 0
+                                ? ann.audiences
+                                : [ann.audience || 'ALL']) as AnnouncementAudienceCode[]
+                            );
                             setAttachmentsInput(normalizeStoredAttachments((ann as any).attachments));
                             setAttachmentError(null);
                             setShowCreateModal(true);
@@ -895,26 +908,13 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
 
             {activeTab === 'announcements' && (
               <div>
-                <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                  Audience
+                <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '6px' }}>
+                  Target Audience (Multiple Select)
                 </label>
-                <select
-                  value={audienceInput}
-                  onChange={(e) => setAudienceInput(e.target.value as any)}
-                  style={{
-                    width: '100%',
-                    padding: '10px',
-                    borderRadius: '10px',
-                    border: '1px solid #E5E7EB',
-                    fontSize: '13px',
-                    background: '#FFFFFF',
-                  }}
-                >
-                  <option value="ALL">All Studio &amp; Clients</option>
-                  <option value="STAFF">Studio Staff Only</option>
-                  <option value="CLIENT_LEADERS">Client Leaders</option>
-                  <option value="CLIENT_VIEWERS">Client Viewers</option>
-                </select>
+                <AudienceMultiSelect
+                  selected={audiencesInput}
+                  onChange={setAudiencesInput}
+                />
               </div>
             )}
 

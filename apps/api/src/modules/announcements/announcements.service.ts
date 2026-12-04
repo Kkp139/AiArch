@@ -17,15 +17,51 @@ const AA = {
 } as const;
 
 /**
- * Checks if a user's role grants access to an announcement with the specified audience.
+ * Normalizes single or multi-select audience inputs into a canonical list and primary enum.
+ */
+export function normalizeAnnouncementAudiences(
+  audience?: string,
+  audiences?: unknown
+): { primary: 'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS'; list: string[] } {
+  const valid = new Set(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS']);
+  let rawList: string[] = [];
+
+  if (Array.isArray(audiences)) {
+    rawList = audiences.map((v) => String(v)).filter((v) => valid.has(v));
+  }
+  if (rawList.length === 0 && audience && valid.has(audience)) {
+    rawList = [audience];
+  }
+  if (rawList.length === 0 || rawList.includes(AA.ALL)) {
+    return { primary: 'ALL', list: [AA.ALL] };
+  }
+
+  const deduped = Array.from(new Set(rawList));
+  if (
+    deduped.includes(AA.STAFF) &&
+    deduped.includes(AA.CLIENT_LEADERS) &&
+    deduped.includes(AA.CLIENT_VIEWERS)
+  ) {
+    return { primary: 'ALL', list: [AA.ALL] };
+  }
+
+  return {
+    primary: deduped[0] as 'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS',
+    list: deduped,
+  };
+}
+
+/**
+ * Checks if a user's role grants access to an announcement with the specified audience(s).
  * Admin accounts can read all announcements regardless of audience.
  */
-export function canUserReadAnnouncement(userRole: string, audience: string): boolean {
+export function canUserReadAnnouncement(userRole: string, audience: string, audiences?: unknown): boolean {
   if (userRole === UR.ADMIN) return true;
-  if (audience === AA.ALL) return true;
-  if (audience === AA.STAFF && userRole === UR.STAFF) return true;
-  if (audience === AA.CLIENT_LEADERS && userRole === UR.CLIENT_LEADER) return true;
-  if (audience === AA.CLIENT_VIEWERS && userRole === UR.CLIENT_VIEWER) return true;
+  const list = Array.isArray(audiences) && audiences.length > 0 ? audiences.map(String) : [audience];
+  if (list.includes(AA.ALL)) return true;
+  if (list.includes(AA.STAFF) && userRole === UR.STAFF) return true;
+  if (list.includes(AA.CLIENT_LEADERS) && userRole === UR.CLIENT_LEADER) return true;
+  if (list.includes(AA.CLIENT_VIEWERS) && userRole === UR.CLIENT_VIEWER) return true;
   return false;
 }
 
