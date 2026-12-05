@@ -209,6 +209,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   const [regularizations, setRegularizations] = useState<RegularizationItem[]>([]);
   const [showRegModal, setShowRegModal] = useState(false);
   const [regType, setRegType] = useState<'REGULARIZATION' | 'LEAVE'>('REGULARIZATION');
+  const [regStaffUserId, setRegStaffUserId] = useState<string>('');
   const [regDate, setRegDate] = useState(new Date().toISOString().split('T')[0]);
   const [regClockInTime, setRegClockInTime] = useState('09:30');
   const [regClockOutTime, setRegClockOutTime] = useState('18:30');
@@ -543,9 +544,16 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     setBanner(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
+      const isAdminActor = userRole === 'ADMIN';
+      if (isAdminActor && !regStaffUserId) {
+        setBanner({ type: 'error', message: 'Please select a Staff member.' });
+        setSubmittingReg(false);
+        return;
+      }
       const payload: Record<string, any> = {
         requestType: regType,
         targetDate: regDate,
+        staffUserId: isAdminActor ? regStaffUserId : undefined,
         reason: regReason.trim(),
       };
       if (regType === 'REGULARIZATION') {
@@ -567,8 +575,9 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         setRegReason('');
         setBanner({
           type: 'success',
-          message:
-            regType === 'LEAVE'
+          message: isAdminActor
+            ? `Staff ${regType === 'LEAVE' ? 'leave' : 'regularization'} added and approved.`
+            : regType === 'LEAVE'
               ? 'Leave request submitted for Admin approval.'
               : 'Regularization request submitted for Admin approval.',
         });
@@ -1581,11 +1590,14 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           );
           const openTypedRequest = () => {
             setRegType(isLeaveTab ? 'LEAVE' : 'REGULARIZATION');
+            if (userRole === 'ADMIN' && !regStaffUserId && staffRoster.length > 0) {
+              setRegStaffUserId(staffRoster[0].id);
+            }
             setShowRegModal(true);
           };
           return (
             <>
-              {userRole === 'STAFF' && (
+              {(userRole === 'STAFF' || userRole === 'ADMIN') && (
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                   <button
                     type="button"
@@ -1604,7 +1616,9 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                       cursor: 'pointer',
                     }}
                   >
-                    + {isLeaveTab ? 'Request Leave' : 'Request Regularization'}
+                    + {userRole === 'ADMIN'
+                      ? (isLeaveTab ? 'Add Staff Leave' : 'Add Staff Regularization')
+                      : (isLeaveTab ? 'Request Leave' : 'Request Regularization')}
                   </button>
                 </div>
               )}
@@ -1799,7 +1813,9 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800 }}>
-                Request Attendance / Leave
+                {userRole === 'ADMIN'
+                  ? (regType === 'LEAVE' ? 'Add Staff Leave' : 'Add Staff Regularization')
+                  : 'Request Attendance / Leave'}
               </h3>
               <button
                 type="button"
@@ -1810,28 +1826,64 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
               </button>
             </div>
 
-            <div style={{ display: 'flex', gap: '8px' }}>
-              {(['REGULARIZATION', 'LEAVE'] as const).map((typeOpt) => (
-                <button
-                  key={typeOpt}
-                  type="button"
-                  onClick={() => setRegType(typeOpt)}
-                  style={{
-                    flex: 1,
-                    padding: '9px',
-                    borderRadius: '10px',
-                    border: regType === typeOpt ? 'none' : '1px solid #E5E7EB',
-                    background: regType === typeOpt ? '#352618' : '#FFFFFF',
-                    color: regType === typeOpt ? '#FFFFFF' : '#4A4A4C',
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {typeOpt === 'REGULARIZATION' ? 'Regularization' : 'Leave Request'}
-                </button>
-              ))}
-            </div>
+            {userRole === 'ADMIN' ? (
+              <>
+                <div>
+                  <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                    Select Staff Member *
+                  </label>
+                  <select
+                    required
+                    value={regStaffUserId}
+                    onChange={(e) => setRegStaffUserId(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '10px',
+                      borderRadius: '10px',
+                      border: '1px solid #E5E7EB',
+                      fontSize: '13px',
+                      background: '#FFFFFF',
+                      boxSizing: 'border-box',
+                    }}
+                  >
+                    <option value="">Choose Staff member...</option>
+                    {staffRoster.map((st) => (
+                      <option key={st.id} value={st.id}>
+                        {st.fullName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <p style={{ margin: 0, fontSize: '12px', color: '#138A4B', background: '#ECFDF3', padding: '8px 10px', borderRadius: '8px', fontWeight: 600 }}>
+                  {regType === 'LEAVE'
+                    ? 'Admin-entered leave is automatically approved — no approval needed.'
+                    : 'Admin-entered regularization is automatically approved and updates attendance immediately.'}
+                </p>
+              </>
+            ) : (
+              <div style={{ display: 'flex', gap: '8px' }}>
+                {(['REGULARIZATION', 'LEAVE'] as const).map((typeOpt) => (
+                  <button
+                    key={typeOpt}
+                    type="button"
+                    onClick={() => setRegType(typeOpt)}
+                    style={{
+                      flex: 1,
+                      padding: '9px',
+                      borderRadius: '10px',
+                      border: regType === typeOpt ? 'none' : '1px solid #E5E7EB',
+                      background: regType === typeOpt ? '#352618' : '#FFFFFF',
+                      color: regType === typeOpt ? '#FFFFFF' : '#4A4A4C',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {typeOpt === 'REGULARIZATION' ? 'Regularization' : 'Leave Request'}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
@@ -1841,6 +1893,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                 type="date"
                 required
                 value={regDate}
+                min={regType === 'LEAVE' ? new Date().toISOString().split('T')[0] : undefined}
                 onChange={(e) => setRegDate(e.target.value)}
                 style={{
                   width: '100%',

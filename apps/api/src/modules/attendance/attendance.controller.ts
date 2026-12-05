@@ -38,6 +38,42 @@ async function verifyStaffGeofence(userRole: string, lat: number, lng: number): 
   return { allowed: true };
 }
 
+async function applyApprovedRegularizationToAttendance(
+  tx: any,
+  params: {
+    attendanceId: string | null;
+    userId: string;
+    requestedClockIn: Date | null;
+    requestedClockOut: Date | null;
+  }
+) {
+  if (params.attendanceId) {
+    await tx.attendance.update({
+      where: { id: params.attendanceId },
+      data: {
+        isRegularized: true,
+        ...(params.requestedClockIn ? { clockInAt: params.requestedClockIn } : {}),
+        ...(params.requestedClockOut ? { clockOutAt: params.requestedClockOut } : {}),
+      },
+    });
+  } else if (params.requestedClockIn) {
+    await tx.attendance.create({
+      data: {
+        userId: params.userId,
+        clockInAt: params.requestedClockIn,
+        clockInLat: 23.0225,
+        clockInLng: 72.5714,
+        clockInAddress: 'Regularized by Admin',
+        clockOutAt: params.requestedClockOut,
+        clockOutLat: params.requestedClockOut ? 23.0225 : null,
+        clockOutLng: params.requestedClockOut ? 72.5714 : null,
+        clockOutAddress: params.requestedClockOut ? 'Regularized by Admin' : null,
+        isRegularized: true,
+      },
+    });
+  }
+}
+
 export async function attendanceRoutes(app: FastifyInstance) {
   // Get active session status and pending updates (Staff and Admin only)
   app.get('/api/attendance/status', async (request: FastifyRequest, reply: FastifyReply) => {
@@ -833,12 +869,30 @@ export async function attendanceRoutes(app: FastifyInstance) {
       requestedClockIn: z.string().optional().nullable(),
       requestedClockOut: z.string().optional().nullable(),
       attendanceId: z.string().optional().nullable(),
+      staffUserId: z.string().optional().nullable(),
       reason: z.string().min(3, 'Reason must be at least 3 characters'),
     });
 
     const parsed = schema.safeParse(request.body);
     if (!parsed.success) {
       return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid regularization request' });
+    }
+
+    const isAdminActor = user.role === UserRole.ADMIN;
+    let targetSubjectId = user.id;
+    if (isAdminActor) {
+      const requestedStaffId = parsed.data.staffUserId?.trim();
+      if (!requestedStaffId) {
+        return reply.status(400).send({ error: 'Please select a Staff member.' });
+      }
+      const staffMember = await prisma.user.findFirst({
+        where: { id: requestedStaffId, role: UserRole.STAFF, status: 'ACTIVE' },
+        select: { id: true },
+      });
+      if (!staffMember) {
+        return reply.status(404).send({ error: 'Selected Staff member was not found or is inactive.' });
+      }
+      targetSubjectId = staffMember.id;
     }
 
     const clockInDate = parsed.data.requestedClockIn ? new Date(parsed.data.requestedClockIn) : null;
@@ -871,7 +925,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
 
       const duplicateLeave = await prisma.attendanceRegularization.findFirst({
         where: {
-          userId: user.id,
+          userId: targetSubjectId,
           requestType: RegularizationType.LEAVE,
           status: { in: [ReviewStatus.PENDING, ReviewStatus.APPROVED] },
           targetDate: { gte: dayStart, lte: dayEnd },
@@ -879,70 +933,107 @@ export async function attendanceRoutes(app: FastifyInstance) {
       });
       if (duplicateLeave) {
         return reply.status(400).send({
-          error: 'You already have a pending or approved leave request for this date.',
+          error: isAdminActor
+            ? 'This Staff member already has a pending or approved leave for this date.'
+            : 'You already have a pending or approved leave request for this date.',
         });
       }
 
       const clockedInOnDate = await prisma.attendance.findFirst({
         where: {
-          userId: user.id,
+          userId: targetSubjectId,
           clockInAt: { gte: dayStart, lte: dayEnd },
         },
       });
       if (clockedInOnDate) {
         return reply.status(400).send({
-          error: 'You have already clocked in on this date and cannot apply for leave.',
+          error: isAdminActor
+            ? 'This Staff member has already clocked in on this date.'
+            : 'You have already clocked in on this date and cannot apply for leave.',
         });
       }
     }
 
-    const created = await prisma.attendanceRegularization.create({
-      data: {
-        userId: user.id,
-        attendanceId: parsed.data.attendanceId || null,
-        requestType: parsed.data.requestType as RegularizationType,
-        targetDate: targetDateObj,
-        requestedClockIn: clockInDate,
-        requestedClockOut: clockOutDate,
-        reason: parsed.data.reason.trim(),
-        status: ReviewStatus.PENDING,
-      },
-      include: {
-        user: { select: { id: true, fullName: true, username: true } },
-      },
+    const created = await prisma.$transaction(async (tx) => {
+      const reg = await tx.attendanceRegularization.create({
+        data: {
+          userId: targetSubjectId,
+          attendanceId: parsed.data.attendanceId || null,
+          requestType: parsed.data.requestType as RegularizationType,
+          targetDate: targetDateObj,
+          requestedClockIn: clockInDate,
+          requestedClockOut: clockOutDate,
+          reason: parsed.data.reason.trim(),
+          status: isAdminActor ? ReviewStatus.APPROVED : ReviewStatus.PENDING,
+          reviewedById: isAdminActor ? user.id : null,
+          reviewedAt: isAdminActor ? new Date() : null,
+          reviewNote: isAdminActor ? 'Assigned directly by Admin' : null,
+        },
+        include: {
+          user: { select: { id: true, fullName: true, username: true } },
+        },
+      });
+
+      if (isAdminActor && reg.requestType === RegularizationType.REGULARIZATION) {
+        await applyApprovedRegularizationToAttendance(tx, {
+          attendanceId: reg.attendanceId,
+          userId: reg.userId,
+          requestedClockIn: reg.requestedClockIn,
+          requestedClockOut: reg.requestedClockOut,
+        });
+      }
+
+      return reg;
     });
 
     try {
-      const admins = await prisma.user.findMany({
-        where: { role: UserRole.ADMIN, status: 'ACTIVE' },
-        select: { id: true },
-      });
-      const adminTargets = admins.filter((a) => a.id !== user.id);
-      if (adminTargets.length > 0) {
-        await prisma.notification.createMany({
-          data: adminTargets.map((a) => ({
-            recipientId: a.id,
+      if (isAdminActor) {
+        await prisma.notification.create({
+          data: {
+            recipientId: targetSubjectId,
             category: 'ATTENDANCE',
-            title: `${created.requestType === 'LEAVE' ? 'Leave Request' : 'Attendance Regularization'}: ${user.fullName}`,
-            message: `${user.fullName} requested ${created.requestType.toLowerCase()} for ${parsed.data.targetDate}: ${created.reason}`,
+            title: `${created.requestType === 'LEAVE' ? 'Leave Assigned by Admin' : 'Attendance Regularized by Admin'}`,
+            message: `${user.fullName} added ${created.requestType.toLowerCase()} for ${parsed.data.targetDate}: ${created.reason}`,
             deepLink: '/attendance',
-          })),
+          },
         });
+      } else {
+        const admins = await prisma.user.findMany({
+          where: { role: UserRole.ADMIN, status: 'ACTIVE' },
+          select: { id: true },
+        });
+        const adminTargets = admins.filter((a) => a.id !== user.id);
+        if (adminTargets.length > 0) {
+          await prisma.notification.createMany({
+            data: adminTargets.map((a) => ({
+              recipientId: a.id,
+              category: 'ATTENDANCE',
+              title: `${created.requestType === 'LEAVE' ? 'Leave Request' : 'Attendance Regularization'}: ${user.fullName}`,
+              message: `${user.fullName} requested ${created.requestType.toLowerCase()} for ${parsed.data.targetDate}: ${created.reason}`,
+              deepLink: '/attendance',
+            })),
+          });
+        }
       }
     } catch (err) {
-      console.error('[Attendance] Failed to notify admins on regularization:', err);
+      console.error('[Attendance] Failed to notify on regularization/leave:', err);
     }
 
     await recordAuditLog({
       actorId: user.id,
       actorName: user.fullName,
       actorRole: user.role,
-      action: 'SUBMIT_REGULARIZATION',
+      action: isAdminActor
+        ? (created.requestType === 'LEAVE' ? 'ADMIN_ASSIGN_LEAVE' : 'ADMIN_ASSIGN_REGULARIZATION')
+        : 'SUBMIT_REGULARIZATION',
       entityType: 'ATTENDANCE_REGULARIZATION',
       entityId: created.id,
       newData: {
+        staffUserId: targetSubjectId,
+        staffName: created.user.fullName,
         requestType: created.requestType,
         targetDate: parsed.data.targetDate,
+        status: created.status,
         reason: created.reason,
       },
     });
@@ -1008,31 +1099,12 @@ export async function attendanceRoutes(app: FastifyInstance) {
       });
 
       if (parsed.data.decision === 'APPROVED' && existing.requestType === RegularizationType.REGULARIZATION) {
-        if (existing.attendanceId) {
-          await tx.attendance.update({
-            where: { id: existing.attendanceId },
-            data: {
-              isRegularized: true,
-              ...(existing.requestedClockIn ? { clockInAt: existing.requestedClockIn } : {}),
-              ...(existing.requestedClockOut ? { clockOutAt: existing.requestedClockOut } : {}),
-            },
-          });
-        } else if (existing.requestedClockIn) {
-          await tx.attendance.create({
-            data: {
-              userId: existing.userId,
-              clockInAt: existing.requestedClockIn,
-              clockInLat: 23.0225,
-              clockInLng: 72.5714,
-              clockInAddress: 'Regularized by Admin',
-              clockOutAt: existing.requestedClockOut,
-              clockOutLat: existing.requestedClockOut ? 23.0225 : null,
-              clockOutLng: existing.requestedClockOut ? 72.5714 : null,
-              clockOutAddress: existing.requestedClockOut ? 'Regularized by Admin' : null,
-              isRegularized: true,
-            },
-          });
-        }
+        await applyApprovedRegularizationToAttendance(tx, {
+          attendanceId: existing.attendanceId,
+          userId: existing.userId,
+          requestedClockIn: existing.requestedClockIn,
+          requestedClockOut: existing.requestedClockOut,
+        });
       }
 
       return reviewed;

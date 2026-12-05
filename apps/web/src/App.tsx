@@ -743,41 +743,63 @@ function MainApp() {
             await fetchMeetings();
           }}
           onRescheduleMeeting={async (id, payload) => {
-            await fetch(`/api/meetings/${id}/reschedule`, {
+            const res = await fetch(`/api/meetings/${id}/reschedule`, {
               method: 'POST',
               headers: getAuthHeaders(),
               body: JSON.stringify(payload),
             });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              throw new Error(err.error || 'Failed to reschedule meeting.');
+            }
             await fetchMeetings();
           }}
           onApproveMeeting={async (id) => {
-            await fetch(`/api/meetings/${id}/approve`, {
+            const res = await fetch(`/api/meetings/${id}/approve`, {
               method: 'POST',
               headers: getAuthHeaders(),
+              body: JSON.stringify({}),
             });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              throw new Error(err.error || 'Failed to approve meeting.');
+            }
             await fetchMeetings();
           }}
           onRejectMeeting={async (id, reason) => {
-            await fetch(`/api/meetings/${id}/reject`, {
+            const res = await fetch(`/api/meetings/${id}/reject`, {
               method: 'POST',
               headers: getAuthHeaders(),
               body: JSON.stringify({ reason }),
             });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              throw new Error(err.error || 'Failed to reject meeting.');
+            }
             await fetchMeetings();
           }}
           onCancelMeeting={async (id) => {
-            await fetch(`/api/meetings/${id}/cancel`, {
+            const res = await fetch(`/api/meetings/${id}/cancel`, {
               method: 'POST',
               headers: getAuthHeaders(),
+              body: JSON.stringify({}),
             });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              throw new Error(err.error || 'Failed to cancel meeting.');
+            }
             await fetchMeetings();
           }}
           onRsvpMeeting={async (id, rsvp) => {
-            await fetch(`/api/meetings/${id}/rsvp`, {
+            const res = await fetch(`/api/meetings/${id}/rsvp`, {
               method: 'POST',
               headers: getAuthHeaders(),
               body: JSON.stringify({ rsvp }),
             });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              throw new Error(err.error || 'Failed to update RSVP.');
+            }
             await fetchMeetings();
             await fetchNotifications();
           }}

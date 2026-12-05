@@ -44,6 +44,7 @@ export interface DesktopMeeting {
   requestedBy?: string;
   approvedBy?: string | null;
   hostAdminId?: string | null;
+  hostAdminIds?: string[];
   hostAdminName?: string | null;
   rsvp?: Record<string, 'IN' | 'OUT'>;
 }
@@ -154,6 +155,11 @@ function mapRawMeeting(raw: any, fallbackProjectCode: string): DesktopMeeting {
     requestedBy: raw.requestedBy,
     approvedBy: raw.approvedBy || null,
     hostAdminId: raw.hostAdminId || null,
+    hostAdminIds: Array.isArray(raw.hostAdminIds)
+      ? raw.hostAdminIds
+      : raw.hostAdminId
+        ? [raw.hostAdminId]
+        : [],
     hostAdminName: raw.hostAdminName || raw.approvedBy || null,
     rsvp: raw.rsvp || {},
   };
@@ -224,9 +230,18 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
   const isClient = userRole === 'CLIENT_LEADER';
 
   const [hostAdmins, setHostAdmins] = useState<Array<{ id: string; fullName: string }>>([]);
-  const [selectedHostAdminId, setSelectedHostAdminId] = useState<string>('');
-  const [formHostAdminId, setFormHostAdminId] = useState<string>('');
+  const [selectedHostAdminIds, setSelectedHostAdminIds] = useState<string[]>([]);
+  const [formHostAdminIds, setFormHostAdminIds] = useState<string[]>([]);
   const [hasCheckedSlots, setHasCheckedSlots] = useState<boolean>(false);
+
+  const toggleHostSelection = (
+    setter: React.Dispatch<React.SetStateAction<string[]>>,
+    adminId: string
+  ) => {
+    setter((prev) =>
+      prev.includes(adminId) ? prev.filter((id) => id !== adminId) : [...prev, adminId]
+    );
+  };
 
   useEffect(() => {
     if (isTestEnv) return;
@@ -234,19 +249,19 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
     const headers: Record<string, string> = getAuthHeaders
       ? getAuthHeaders()
       : {
-          Authorization: `Bearer ${typeof window !== 'undefined' ? localStorage.getItem('pronex_auth_token') || '' : ''}`,
-        };
+        Authorization: `Bearer ${typeof window !== 'undefined' ? localStorage.getItem('pronex_auth_token') || '' : ''}`,
+      };
     fetch('/api/meetings/admins', { headers })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!active || !data?.admins) return;
         setHostAdmins(data.admins);
         if (data.admins.length > 0) {
-          setSelectedHostAdminId((prev) => prev || data.admins[0].id);
-          setFormHostAdminId((prev) => prev || data.admins[0].id);
+          setSelectedHostAdminIds((prev) => (prev.length > 0 ? prev : [data.admins[0].id]));
+          setFormHostAdminIds((prev) => (prev.length > 0 ? prev : [data.admins[0].id]));
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       active = false;
     };
@@ -256,48 +271,48 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
     () =>
       isTestEnv
         ? [
-            {
-              id: 'm-101',
-              projectCode: 'AF-VILLA',
-              projectName: 'Courtyard Villa',
-              clientName: 'Dr. Sameer Mehta',
-              date: '2026-11-04',
-              slotTime: '12:00–13:30',
-              agenda: 'Ground floor layout approval & travertine stone selection review',
-              type: 'VIRTUAL',
-              rawType: 'OFFICE_MEETING',
-              status: 'CONFIRMED',
-              location: 'Studio HQ Boardroom',
-              meetUrl: 'https://meet.google.com/xyz-af-villa',
-            },
-            {
-              id: 'm-102',
-              projectCode: 'AF-INN',
-              projectName: 'Artilla Boutique Inn',
-              clientName: 'Vikram Singhania',
-              date: '2026-11-04',
-              slotTime: '16:00–17:30',
-              agenda: 'Facade lighting & MEP coordinate conflict resolution',
-              type: 'STUDIO',
-              rawType: 'SITE_VISIT',
-              status: 'PENDING_APPROVAL',
-              location: 'On Site',
-            },
-            {
-              id: 'm-103',
-              projectCode: 'AF-CORP',
-              projectName: 'Zenith HQ',
-              clientName: 'Priya Sharma',
-              date: '2026-11-05',
-              slotTime: '18:00–19:30',
-              agenda: 'Auditorium acoustics and false ceiling elevation review',
-              type: 'VIRTUAL',
-              rawType: 'OFFICE_MEETING',
-              status: 'CONFIRMED',
-              location: 'Studio HQ Boardroom',
-              meetUrl: 'https://meet.google.com/corp-zenith',
-            },
-          ]
+          {
+            id: 'm-101',
+            projectCode: 'AF-VILLA',
+            projectName: 'Courtyard Villa',
+            clientName: 'Dr. Sameer Mehta',
+            date: '2026-11-04',
+            slotTime: '12:00–13:30',
+            agenda: 'Ground floor layout approval & travertine stone selection review',
+            type: 'VIRTUAL',
+            rawType: 'OFFICE_MEETING',
+            status: 'CONFIRMED',
+            location: 'Studio HQ Boardroom',
+            meetUrl: 'https://meet.google.com/xyz-af-villa',
+          },
+          {
+            id: 'm-102',
+            projectCode: 'AF-INN',
+            projectName: 'Artilla Boutique Inn',
+            clientName: 'Vikram Singhania',
+            date: '2026-11-04',
+            slotTime: '16:00–17:30',
+            agenda: 'Facade lighting & MEP coordinate conflict resolution',
+            type: 'STUDIO',
+            rawType: 'SITE_VISIT',
+            status: 'PENDING_APPROVAL',
+            location: 'On Site',
+          },
+          {
+            id: 'm-103',
+            projectCode: 'AF-CORP',
+            projectName: 'Zenith HQ',
+            clientName: 'Priya Sharma',
+            date: '2026-11-05',
+            slotTime: '18:00–19:30',
+            agenda: 'Auditorium acoustics and false ceiling elevation review',
+            type: 'VIRTUAL',
+            rawType: 'OFFICE_MEETING',
+            status: 'CONFIRMED',
+            location: 'Studio HQ Boardroom',
+            meetUrl: 'https://meet.google.com/corp-zenith',
+          },
+        ]
         : [],
     []
   );
@@ -306,8 +321,8 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
     propMeetings && propMeetings.length > 0
       ? propMeetings.map((raw) => mapRawMeeting(raw, projectCode))
       : isTestEnv && !propMeetings
-      ? testOnlyFallbackMeetings
-      : [];
+        ? testOnlyFallbackMeetings
+        : [];
 
   const defaultSelectedDate =
     isTestEnv && !propMeetings ? '2026-11-04' : formatLocalDateISO(new Date());
@@ -388,10 +403,10 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
     const matchedProject = projects.find((p) => p.projectCode === formProjectCode);
     const resolvedProjectName = matchedProject?.name || formProjectCode || 'Studio Consultation';
     const apiMeetingType = formType === 'STUDIO' ? 'OFFICE_MEETING' : 'SITE_VISIT';
-    const selectedHost = hostAdmins.find((a) => a.id === formHostAdminId);
+    const selectedHosts = hostAdmins.filter((a) => formHostAdminIds.includes(a.id));
 
-    if (!formHostAdminId && hostAdmins.length > 0) {
-      setActionError('Please select who you would like to meet with.');
+    if (formHostAdminIds.length === 0 && hostAdmins.length > 0) {
+      setActionError('Please select at least one person you would like to meet with.');
       setActionBusy(false);
       return;
     }
@@ -409,8 +424,9 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
       status: isAdmin ? 'CONFIRMED' : 'PENDING_APPROVAL',
       location: formLocation.trim() || (apiMeetingType === 'SITE_VISIT' ? 'On Site' : 'Studio HQ Boardroom'),
       attendees: [userName],
-      hostAdminId: formHostAdminId || undefined,
-      hostAdminName: selectedHost?.fullName || userName,
+      hostAdminId: formHostAdminIds[0] || undefined,
+      hostAdminIds: formHostAdminIds,
+      hostAdminName: selectedHosts.map((h) => h.fullName).join(', ') || userName,
     };
 
     try {
@@ -423,7 +439,8 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
           agenda: formAgenda.trim(),
           location: newMeeting.location,
           attendees: [userName],
-          hostAdminId: formHostAdminId || undefined,
+          hostAdminId: formHostAdminIds[0] || undefined,
+          hostAdminIds: formHostAdminIds.length > 0 ? formHostAdminIds : undefined,
         });
       } else if (onRequestMeeting) {
         await onRequestMeeting({
@@ -433,7 +450,8 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
           type: apiMeetingType,
           agenda: formAgenda.trim(),
           location: newMeeting.location,
-          hostAdminId: formHostAdminId || undefined,
+          hostAdminId: formHostAdminIds[0] || undefined,
+          hostAdminIds: formHostAdminIds.length > 0 ? formHostAdminIds : undefined,
         });
       }
       setMeetings((prev) => [...prev, newMeeting]);
@@ -467,14 +485,14 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
         prev.map((m) =>
           m.id === activeRescheduleMeeting.id
             ? {
-                ...m,
-                date: formDate,
-                slotTime: formSlot,
-                status: 'RESCHEDULED',
-                agenda: rescheduleReason
-                  ? `${m.agenda} (Rescheduled: ${rescheduleReason})`
-                  : m.agenda,
-              }
+              ...m,
+              date: formDate,
+              slotTime: formSlot,
+              status: 'RESCHEDULED',
+              agenda: rescheduleReason
+                ? `${m.agenda} (Rescheduled: ${rescheduleReason})`
+                : m.agenda,
+            }
             : m
         )
       );
@@ -681,29 +699,68 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
               </div>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
               {hostAdmins.length > 0 && (
                 <div className="desk-form-group" style={{ marginBottom: 0 }}>
-                  <label htmlFor="meeting-host-picker" style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F' }}>
-                    Meet With *
+                  <label style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F', display: 'block', marginBottom: '6px' }}>
+                    Meet With * ({selectedHostAdminIds.length}/{hostAdmins.length})
                   </label>
-                  <select
-                    id="meeting-host-picker"
-                    className="desk-form-select"
-                    value={selectedHostAdminId}
-                    onChange={(e) => {
-                      setSelectedHostAdminId(e.target.value);
-                      setFormHostAdminId(e.target.value);
-                      setHasCheckedSlots(false);
-                    }}
+                  <div
                     data-testid="meeting-host-select"
+                    style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}
                   >
-                    {hostAdmins.map((adm) => (
-                      <option key={adm.id} value={adm.id}>
-                        {adm.fullName}
-                      </option>
-                    ))}
-                  </select>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allSelected = selectedHostAdminIds.length === hostAdmins.length;
+                        const next = allSelected ? [hostAdmins[0].id] : hostAdmins.map((a) => a.id);
+                        setSelectedHostAdminIds(next);
+                        setFormHostAdminIds(next);
+                        setHasCheckedSlots(false);
+                      }}
+                      style={{
+                        padding: '6px 10px',
+                        borderRadius: '999px',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        border: selectedHostAdminIds.length === hostAdmins.length ? '1.5px solid #BF935A' : '1px solid #D5CEC4',
+                        background: selectedHostAdminIds.length === hostAdmins.length ? '#F9F4EF' : '#FFFFFF',
+                        color: selectedHostAdminIds.length === hostAdmins.length ? '#695132' : '#4A4A4C',
+                      }}
+                    >
+                      {selectedHostAdminIds.length === hostAdmins.length ? '✓ All Admins' : 'All Admins'}
+                    </button>
+                    {hostAdmins.map((adm) => {
+                      const active = selectedHostAdminIds.includes(adm.id);
+                      return (
+                        <button
+                          key={adm.id}
+                          type="button"
+                          onClick={() => {
+                            const next = active
+                              ? selectedHostAdminIds.filter((id) => id !== adm.id)
+                              : [...selectedHostAdminIds, adm.id];
+                            setSelectedHostAdminIds(next);
+                            setFormHostAdminIds(next);
+                            setHasCheckedSlots(false);
+                          }}
+                          style={{
+                            padding: '6px 11px',
+                            borderRadius: '999px',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            border: active ? '1.5px solid #BF935A' : '1px solid #D5CEC4',
+                            background: active ? '#BF935A' : '#FFFFFF',
+                            color: active ? '#FFFFFF' : '#1D1D1F',
+                          }}
+                        >
+                          {active ? `✓ ${adm.fullName}` : adm.fullName}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
@@ -711,44 +768,29 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                 <label htmlFor="meeting-date-picker" style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F' }}>
                   Select Date * {!isAdmin ? '(Next 7 Days)' : ''}
                 </label>
-                {isAdmin ? (
-                  <input
-                    id="meeting-date-picker"
-                    type="date"
-                    className="desk-form-input"
-                    value={selectedDate}
-                    min={defaultSelectedDate}
-                    onChange={(e) => {
-                      setSelectedDate(e.target.value);
-                      setFormDate(e.target.value);
-                      setHasCheckedSlots(false);
-                    }}
-                  />
-                ) : (
-                  <select
-                    id="meeting-date-picker"
-                    className="desk-form-select"
-                    value={selectedDate}
-                    onChange={(e) => {
-                      setSelectedDate(e.target.value);
-                      setFormDate(e.target.value);
-                      setHasCheckedSlots(false);
-                    }}
-                  >
-                    {weekDays.map((day, idx) => {
-                      const label = new Date(`${day.date}T00:00:00`).toLocaleDateString('en-GB', {
-                        weekday: 'short',
-                        day: '2-digit',
-                        month: 'short',
-                      });
-                      return (
-                        <option key={day.date} value={day.date}>
-                          {idx === 0 ? `Today — ${label}` : idx === 1 ? `Tomorrow — ${label}` : label}
-                        </option>
-                      );
-                    })}
-                  </select>
-                )}
+                <input
+                  id="meeting-date-picker"
+                  type="date"
+                  className="desk-form-input"
+                  value={selectedDate}
+                  min={defaultSelectedDate}
+                  max={
+                    !isAdmin
+                      ? (() => {
+                          const d = new Date();
+                          d.setDate(d.getDate() + 6);
+                          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                        })()
+                      : undefined
+                  }
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    if (!nextVal) return;
+                    setSelectedDate(nextVal);
+                    setFormDate(nextVal);
+                    setHasCheckedSlots(false);
+                  }}
+                />
               </div>
             </div>
 
@@ -757,7 +799,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
               className="desk-btn desk-btn-primary"
               onClick={() => {
                 setFormDate(selectedDate);
-                if (selectedHostAdminId) setFormHostAdminId(selectedHostAdminId);
+                if (selectedHostAdminIds.length > 0) setFormHostAdminIds(selectedHostAdminIds);
                 setHasCheckedSlots(true);
               }}
               style={{ width: '100%', borderRadius: '999px', padding: '11px 20px', fontWeight: 700, justifyContent: 'center' }}
@@ -793,14 +835,21 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {FIXED_DAILY_SLOTS.map((slot) => {
-                  const meetingInSlot = meetings.find(
-                    (m) =>
-                      m.date === selectedDate &&
-                      m.status !== 'CANCELLED' &&
-                      m.status !== 'REJECTED' &&
-                      (!selectedHostAdminId || !m.hostAdminId || m.hostAdminId === selectedHostAdminId) &&
-                      m.slotTime.includes(slot.time.split('–')[0].trim())
-                  );
+                  const meetingInSlot = meetings.find((m) => {
+                    if (m.date !== selectedDate || m.status === 'CANCELLED' || m.status === 'REJECTED') {
+                      return false;
+                    }
+                    if (!m.slotTime.includes(slot.time.split('–')[0].trim())) {
+                      return false;
+                    }
+                    const meetingHosts = m.hostAdminIds && m.hostAdminIds.length > 0
+                      ? m.hostAdminIds
+                      : m.hostAdminId
+                        ? [m.hostAdminId]
+                        : [];
+                    if (selectedHostAdminIds.length === 0 || meetingHosts.length === 0) return true;
+                    return meetingHosts.some((hid) => selectedHostAdminIds.includes(hid));
+                  });
 
                   return (
                     <button
@@ -810,7 +859,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                       onClick={() => {
                         setFormDate(selectedDate);
                         setFormSlot(slot.time);
-                        if (selectedHostAdminId) setFormHostAdminId(selectedHostAdminId);
+                        if (selectedHostAdminIds.length > 0) setFormHostAdminIds(selectedHostAdminIds);
                         if (meetingInSlot) {
                           setActiveDetailMeeting(meetingInSlot);
                         } else {
@@ -897,172 +946,172 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
             <h2 className="desk-section-title" style={{ margin: 0 }}>
-              All Consultations &amp; Requests
+              All Meetings History
             </h2>
             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }} data-testid="meetings-filter-tabs">
-            {(
-              [
-                { key: 'ALL', label: `All (${counts.ALL})` },
-                { key: 'PENDING', label: `Pending (${counts.PENDING})` },
-                { key: 'CONFIRMED', label: `Confirmed (${counts.CONFIRMED})` },
-                { key: 'RESCHEDULED', label: `Rescheduled (${counts.RESCHEDULED})` },
-                { key: 'CANCELLED', label: `Cancelled (${counts.CANCELLED})` },
-              ] as const
-            ).map((tab) => {
-              const active = activeFilter === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setActiveFilter(tab.key)}
-                  data-testid={`filter-tab-${tab.key.toLowerCase()}`}
-                  style={{
-                    padding: '8px 14px',
-                    borderRadius: '8px',
-                    border: active ? '1px solid #BF935A' : '1px solid #E1E1E4',
-                    backgroundColor: active ? '#F9F4EF' : '#FFFFFF',
-                    color: active ? '#695132' : '#686869',
-                    fontSize: '13px',
-                    fontWeight: active ? 600 : 500,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
+              {(
+                [
+                  { key: 'ALL', label: `All (${counts.ALL})` },
+                  { key: 'PENDING', label: `Pending (${counts.PENDING})` },
+                  { key: 'CONFIRMED', label: `Confirmed (${counts.CONFIRMED})` },
+                  { key: 'RESCHEDULED', label: `Rescheduled (${counts.RESCHEDULED})` },
+                  { key: 'CANCELLED', label: `Cancelled (${counts.CANCELLED})` },
+                ] as const
+              ).map((tab) => {
+                const active = activeFilter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setActiveFilter(tab.key)}
+                    data-testid={`filter-tab-${tab.key.toLowerCase()}`}
+                    style={{
+                      padding: '8px 14px',
+                      borderRadius: '8px',
+                      border: active ? '1px solid #BF935A' : '1px solid #E1E1E4',
+                      backgroundColor: active ? '#F9F4EF' : '#FFFFFF',
+                      color: active ? '#695132' : '#686869',
+                      fontSize: '13px',
+                      fontWeight: active ? 600 : 500,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
 
-        {filteredMeetings.length === 0 ? (
-          <div
-            style={{
-              backgroundColor: '#FFFFFF',
-              borderRadius: '12px',
-              border: '1px solid #EAEAED',
-              padding: '32px',
-              textAlign: 'center',
-              color: '#686869',
-              fontSize: '14px',
-            }}
-            data-testid="meetings-empty-state"
-          >
-            No consultation meetings found for this filter.
-          </div>
-        ) : (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))',
-              gap: '16px',
-            }}
-            data-testid="meetings-cards-grid"
-          >
-            {filteredMeetings.map((m) => {
-              const pill = getStatusPillStyle(m.status);
-              return (
-                <div
-                  key={m.id}
-                  data-testid={`meeting-card-${m.id}`}
-                  style={{
-                    backgroundColor: '#FFFFFF',
-                    borderRadius: '12px',
-                    border: '1px solid #EAEAED',
-                    padding: '20px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '16px',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
-                      <Building2 size={20} style={{ color: '#BF935A', flexShrink: 0, marginTop: '2px' }} />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: '14px', fontWeight: 600, color: '#1D1D1F' }}>
-                          {m.projectName}
+          {filteredMeetings.length === 0 ? (
+            <div
+              style={{
+                backgroundColor: '#FFFFFF',
+                borderRadius: '12px',
+                border: '1px solid #EAEAED',
+                padding: '32px',
+                textAlign: 'center',
+                color: '#686869',
+                fontSize: '14px',
+              }}
+              data-testid="meetings-empty-state"
+            >
+              No consultation meetings found for this filter.
+            </div>
+          ) : (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))',
+                gap: '16px',
+              }}
+              data-testid="meetings-cards-grid"
+            >
+              {filteredMeetings.map((m) => {
+                const pill = getStatusPillStyle(m.status);
+                return (
+                  <div
+                    key={m.id}
+                    data-testid={`meeting-card-${m.id}`}
+                    style={{
+                      backgroundColor: '#FFFFFF',
+                      borderRadius: '12px',
+                      border: '1px solid #EAEAED',
+                      padding: '20px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '16px',
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+                        <Building2 size={20} style={{ color: '#BF935A', flexShrink: 0, marginTop: '2px' }} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: '14px', fontWeight: 600, color: '#1D1D1F' }}>
+                            {m.projectName}
+                          </div>
+                          <div style={{ fontSize: '12px', color: '#686869' }}>
+                            Meeting • {m.date}
+                          </div>
                         </div>
-                        <div style={{ fontSize: '12px', color: '#686869' }}>
-                          Meeting • {m.date}
+                        <span
+                          style={{
+                            backgroundColor: pill.bg,
+                            color: pill.color,
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            padding: '4px 10px',
+                            borderRadius: '8px',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {pill.label}
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <Users size={18} style={{ color: '#686869', flexShrink: 0 }} />
+                        <div>
+                          <div style={{ fontSize: '11px', color: '#686869' }}>Client / Requester</div>
+                          <div style={{ fontSize: '13px', fontWeight: 600, color: '#1D1D1F' }}>{m.clientName}</div>
                         </div>
                       </div>
-                      <span
+
+                      <div
                         style={{
-                          backgroundColor: pill.bg,
-                          color: pill.color,
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          padding: '4px 10px',
-                          borderRadius: '8px',
-                          whiteSpace: 'nowrap',
+                          display: 'grid',
+                          gridTemplateColumns: '1fr 1fr',
+                          gap: '12px',
+                          paddingTop: '10px',
+                          borderTop: '1px solid #F1F1F3',
                         }}
                       >
-                        {pill.label}
-                      </span>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <Users size={18} style={{ color: '#686869', flexShrink: 0 }} />
-                      <div>
-                        <div style={{ fontSize: '11px', color: '#686869' }}>Client / Requester</div>
-                        <div style={{ fontSize: '13px', fontWeight: 600, color: '#1D1D1F' }}>{m.clientName}</div>
-                      </div>
-                    </div>
-
-                    <div
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: '1fr 1fr',
-                        gap: '12px',
-                        paddingTop: '10px',
-                        borderTop: '1px solid #F1F1F3',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
-                        <Clock size={16} style={{ color: '#BF935A', marginTop: '2px', flexShrink: 0 }} />
-                        <div>
-                          <div style={{ fontSize: '11px', color: '#686869' }}>Time</div>
-                          <div style={{ fontSize: '13px', fontWeight: 600, color: '#1D1D1F' }}>{m.slotTime}</div>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+                          <Clock size={16} style={{ color: '#BF935A', marginTop: '2px', flexShrink: 0 }} />
+                          <div>
+                            <div style={{ fontSize: '11px', color: '#686869' }}>Time</div>
+                            <div style={{ fontSize: '13px', fontWeight: 600, color: '#1D1D1F' }}>{m.slotTime}</div>
+                          </div>
                         </div>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
-                        <MapPin size={16} style={{ color: '#BF935A', marginTop: '2px', flexShrink: 0 }} />
-                        <div>
-                          <div style={{ fontSize: '11px', color: '#686869' }}>Location</div>
-                          <div style={{ fontSize: '13px', fontWeight: 600, color: '#1D1D1F' }}>
-                            {m.location || (m.type === 'STUDIO' ? 'On Site' : 'Studio HQ')}
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+                          <MapPin size={16} style={{ color: '#BF935A', marginTop: '2px', flexShrink: 0 }} />
+                          <div>
+                            <div style={{ fontSize: '11px', color: '#686869' }}>Location</div>
+                            <div style={{ fontSize: '13px', fontWeight: 600, color: '#1D1D1F' }}>
+                              {m.location || (m.type === 'STUDIO' ? 'On Site' : 'Studio HQ')}
+                            </div>
                           </div>
                         </div>
                       </div>
                     </div>
-                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAdminFeedback('');
-                      setActiveDetailMeeting(m);
-                    }}
-                    data-testid={`view-details-btn-${m.id}`}
-                    style={{
-                      width: '100%',
-                      height: '40px',
-                      borderRadius: '10px',
-                      backgroundColor: '#BF935A',
-                      color: '#FFFFFF',
-                      border: 'none',
-                      fontSize: '14px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {isAdmin && m.status === 'PENDING_APPROVAL' ? 'Review Request' : 'View Details'}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdminFeedback('');
+                        setActiveDetailMeeting(m);
+                      }}
+                      data-testid={`view-details-btn-${m.id}`}
+                      style={{
+                        width: '100%',
+                        height: '40px',
+                        borderRadius: '10px',
+                        backgroundColor: '#BF935A',
+                        color: '#FFFFFF',
+                        border: 'none',
+                        fontSize: '14px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {isAdmin && m.status === 'PENDING_APPROVAL' ? 'Review Request' : 'View Details'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
@@ -1113,10 +1162,10 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                   max={
                     !isAdmin
                       ? (() => {
-                          const d = new Date();
-                          d.setDate(d.getDate() + 6);
-                          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                        })()
+                        const d = new Date();
+                        d.setDate(d.getDate() + 6);
+                        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                      })()
                       : undefined
                   }
                   onChange={(e) => setFormDate(e.target.value)}
@@ -1152,21 +1201,53 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
 
               {hostAdmins.length > 0 && (
                 <div className="desk-form-group">
-                  <label>Meet With *</label>
-                  <select
-                    className="desk-form-select"
-                    value={formHostAdminId}
-                    onChange={(e) => setFormHostAdminId(e.target.value)}
-                    required
+                  <label>Meet With * ({formHostAdminIds.length}/{hostAdmins.length} selected)</label>
+                  <div
                     data-testid="modal-host-admin-select"
+                    style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '6px' }}
                   >
-                    <option value="">Select person to meet...</option>
-                    {hostAdmins.map((adm) => (
-                      <option key={adm.id} value={adm.id}>
-                        {adm.fullName}
-                      </option>
-                    ))}
-                  </select>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allSelected = formHostAdminIds.length === hostAdmins.length;
+                        setFormHostAdminIds(allSelected ? [hostAdmins[0].id] : hostAdmins.map((a) => a.id));
+                      }}
+                      style={{
+                        padding: '7px 12px',
+                        borderRadius: '999px',
+                        fontSize: '12.5px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        border: formHostAdminIds.length === hostAdmins.length ? '1.5px solid #BF935A' : '1px solid #D5CEC4',
+                        background: formHostAdminIds.length === hostAdmins.length ? '#F9F4EF' : '#FFFFFF',
+                        color: formHostAdminIds.length === hostAdmins.length ? '#695132' : '#4A4A4C',
+                      }}
+                    >
+                      {formHostAdminIds.length === hostAdmins.length ? '✓ All Admins' : 'All Admins'}
+                    </button>
+                    {hostAdmins.map((adm) => {
+                      const active = formHostAdminIds.includes(adm.id);
+                      return (
+                        <button
+                          key={adm.id}
+                          type="button"
+                          onClick={() => toggleHostSelection(setFormHostAdminIds, adm.id)}
+                          style={{
+                            padding: '7px 13px',
+                            borderRadius: '999px',
+                            fontSize: '12.5px',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            border: active ? '1.5px solid #BF935A' : '1px solid #D5CEC4',
+                            background: active ? '#BF935A' : '#FFFFFF',
+                            color: active ? '#FFFFFF' : '#1D1D1F',
+                          }}
+                        >
+                          {active ? `✓ ${adm.fullName}` : adm.fullName}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
@@ -1421,6 +1502,21 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                 </>
               )}
 
+              {actionError && (
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: '8px',
+                    backgroundColor: '#FEF3F2',
+                    color: '#B42318',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                  }}
+                >
+                  {actionError}
+                </div>
+              )}
+
               <div className="desk-modal-footer" style={{ flexWrap: 'wrap', gap: '10px' }}>
                 {isAdmin && activeDetailMeeting.status === 'PENDING_APPROVAL' && (
                   <>
@@ -1477,7 +1573,12 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                         className="desk-btn desk-btn-secondary"
                         onClick={() => {
                           setActiveRescheduleMeeting(activeDetailMeeting);
-                          setFormDate(activeDetailMeeting.date);
+                          setActionError(null);
+                          setFormDate(
+                            activeDetailMeeting.date >= defaultSelectedDate
+                              ? activeDetailMeeting.date
+                              : defaultSelectedDate
+                          );
                           setFormSlot(activeDetailMeeting.slotTime);
                           setIsRescheduleModalOpen(true);
                         }}
@@ -1541,12 +1642,38 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                 {activeRescheduleMeeting.clientName}
               </p>
 
+              {actionError && (
+                <div
+                  style={{
+                    marginBottom: '12px',
+                    padding: '10px 12px',
+                    borderRadius: '8px',
+                    backgroundColor: '#FEF3F2',
+                    color: '#B42318',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                  }}
+                >
+                  {actionError}
+                </div>
+              )}
+
               <div className="desk-form-group">
-                <label>New Date</label>
+                <label>New Date {!isAdmin ? '(From Today — Next 7 Days)' : '(From Today Onwards)'}</label>
                 <input
                   type="date"
                   className="desk-form-input"
                   value={formDate}
+                  min={defaultSelectedDate}
+                  max={
+                    !isAdmin
+                      ? (() => {
+                          const d = new Date();
+                          d.setDate(d.getDate() + 6);
+                          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                        })()
+                      : undefined
+                  }
                   onChange={(e) => setFormDate(e.target.value)}
                   required
                 />

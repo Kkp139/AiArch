@@ -53,6 +53,7 @@ export interface MobileMeetingsViewProps {
     location?: string;
     notes?: string;
     hostAdminId?: string;
+    hostAdminIds?: string[];
   }) => Promise<void>;
   onRequestMeeting?: (data: {
     projectCode: string;
@@ -64,6 +65,7 @@ export interface MobileMeetingsViewProps {
     location?: string;
     notes?: string;
     hostAdminId?: string;
+    hostAdminIds?: string[];
   }) => Promise<void>;
   onRescheduleMeeting?: (
     meetingId: string,
@@ -163,7 +165,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const [hostAdmins, setHostAdmins] = useState<Array<{ id: string; fullName: string; username?: string }>>([]);
-  const [formHostAdminId, setFormHostAdminId] = useState<string>('');
+  const [formHostAdminIds, setFormHostAdminIds] = useState<string[]>([]);
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState<string>('');
 
@@ -236,7 +238,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
         const data = await res.json();
         if (!cancelled && Array.isArray(data.admins) && data.admins.length > 0) {
           setHostAdmins(data.admins);
-          setFormHostAdminId((prev) => prev || data.admins[0].id);
+          setFormHostAdminIds((prev) => (prev.length > 0 ? prev : [data.admins[0].id]));
         }
       } catch {
         // Ignore gracefully
@@ -367,6 +369,14 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
       .map((s) => s.trim())
       .filter(Boolean);
 
+    if (formHostAdminIds.length === 0 && hostAdmins.length > 0) {
+      setBanner({
+        type: 'error',
+        message: 'Please select at least one person you would like to meet with.',
+      });
+      return;
+    }
+
     const payload = {
       projectCode: formProjectCode || bookableProjects[0]?.projectCode || '',
       bookingDate: formDate,
@@ -375,7 +385,8 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
       agenda: formAgenda.trim(),
       attendees,
       location: formLocation.trim() || (formType === 'SITE_VISIT' ? 'On Site' : 'Studio HQ Boardroom'),
-      hostAdminId: formHostAdminId || undefined,
+      hostAdminId: formHostAdminIds[0] || undefined,
+      hostAdminIds: formHostAdminIds.length > 0 ? formHostAdminIds : undefined,
     };
 
     setSubmitting(true);
@@ -664,52 +675,28 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
             <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '3px' }}>
               Select Date {userRole !== 'ADMIN' ? '(Next 7 Days)' : ''}
             </label>
-            {userRole === 'ADMIN' ? (
-              <input
-                type="date"
-                value={selectedDate === 'ALL' ? upcomingDays[0]?.iso || '' : selectedDate}
-                min={upcomingDays[0]?.iso}
-                onChange={(e) => {
-                  setSelectedDate(e.target.value);
-                  setFormDate(e.target.value);
-                }}
-                style={{
-                  width: '100%',
-                  padding: '9px 12px',
-                  borderRadius: '10px',
-                  border: '1.5px solid #D5CEC4',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  background: '#FFFFFF',
-                  color: '#0C0C0D',
-                  boxSizing: 'border-box',
-                }}
-              />
-            ) : (
-              <select
-                value={selectedDate === 'ALL' ? upcomingDays[0]?.iso || '' : selectedDate}
-                onChange={(e) => {
-                  setSelectedDate(e.target.value);
-                  setFormDate(e.target.value);
-                }}
-                style={{
-                  width: '100%',
-                  padding: '9px 12px',
-                  borderRadius: '10px',
-                  border: '1.5px solid #D5CEC4',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  background: '#FFFFFF',
-                  color: '#0C0C0D',
-                }}
-              >
-                {upcomingDays.map((d, idx) => (
-                  <option key={d.iso} value={d.iso}>
-                    {idx === 0 ? `Today — ${d.dayLabel} ${d.numLabel}` : idx === 1 ? `Tomorrow — ${d.dayLabel} ${d.numLabel}` : `${d.dayLabel} ${d.numLabel}`}
-                  </option>
-                ))}
-              </select>
-            )}
+            <input
+              type="date"
+              value={selectedDate === 'ALL' ? upcomingDays[0]?.iso || '' : selectedDate}
+              min={upcomingDays[0]?.iso}
+              max={userRole !== 'ADMIN' ? upcomingDays[upcomingDays.length - 1]?.iso : undefined}
+              onChange={(e) => {
+                if (!e.target.value) return;
+                setSelectedDate(e.target.value);
+                setFormDate(e.target.value);
+              }}
+              style={{
+                width: '100%',
+                padding: '9px 12px',
+                borderRadius: '10px',
+                border: '1.5px solid #D5CEC4',
+                fontSize: '13px',
+                fontWeight: 600,
+                background: '#FFFFFF',
+                color: '#0C0C0D',
+                boxSizing: 'border-box',
+              }}
+            />
           </div>
 
           <button
@@ -1068,7 +1055,13 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                       type="button"
                       onClick={() => {
                         setRescheduleTarget(mtg);
-                        setRescheduleDate(normalizeDateKey(mtg.bookingDate) || upcomingDays[0]?.iso);
+                        const normalizedMtgDate = normalizeDateKey(mtg.bookingDate);
+                        const todayIso = upcomingDays[0]?.iso || '';
+                        setRescheduleDate(
+                          normalizedMtgDate && normalizedMtgDate >= todayIso
+                            ? normalizedMtgDate
+                            : todayIso
+                        );
                         setRescheduleSlot(normalizeSlotString(slotDisplay));
                       }}
                       style={{
@@ -1329,28 +1322,56 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
 
             {hostAdmins.length > 0 && (
               <div>
-                <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                  Host Admin
+                <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '6px' }}>
+                  Meet With * ({formHostAdminIds.length}/{hostAdmins.length} selected)
                 </label>
-                <select
-                  value={formHostAdminId}
-                  onChange={(e) => setFormHostAdminId(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: '10px',
-                    border: '1px solid #E5E7EB',
-                    fontSize: '14px',
-                    background: '#FFFFFF',
-                    boxSizing: 'border-box',
-                  }}
-                >
-                  {hostAdmins.map((admin) => (
-                    <option key={admin.id} value={admin.id}>
-                      {admin.fullName}{admin.username ? ` (@${admin.username})` : ''}
-                    </option>
-                  ))}
-                </select>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const allSelected = formHostAdminIds.length === hostAdmins.length;
+                      setFormHostAdminIds(allSelected ? [hostAdmins[0].id] : hostAdmins.map((a) => a.id));
+                    }}
+                    style={{
+                      padding: '6px 10px',
+                      borderRadius: '999px',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      border: formHostAdminIds.length === hostAdmins.length ? '1.5px solid #BF935A' : '1px solid #D5CEC4',
+                      background: formHostAdminIds.length === hostAdmins.length ? '#F9F4EF' : '#FFFFFF',
+                      color: formHostAdminIds.length === hostAdmins.length ? '#695132' : '#4A4A4C',
+                    }}
+                  >
+                    {formHostAdminIds.length === hostAdmins.length ? '✓ All Admins' : 'All Admins'}
+                  </button>
+                  {hostAdmins.map((admin) => {
+                    const active = formHostAdminIds.includes(admin.id);
+                    return (
+                      <button
+                        key={admin.id}
+                        type="button"
+                        onClick={() =>
+                          setFormHostAdminIds((prev) =>
+                            prev.includes(admin.id) ? prev.filter((id) => id !== admin.id) : [...prev, admin.id]
+                          )
+                        }
+                        style={{
+                          padding: '6px 11px',
+                          borderRadius: '999px',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          border: active ? '1.5px solid #BF935A' : '1px solid #D5CEC4',
+                          background: active ? '#BF935A' : '#FFFFFF',
+                          color: active ? '#FFFFFF' : '#1D1D1F',
+                        }}
+                      >
+                        {active ? `✓ ${admin.fullName}` : admin.fullName}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 

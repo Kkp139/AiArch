@@ -398,6 +398,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
 
   const [isRegModalOpen, setIsRegModalOpen] = useState(false);
   const [regType, setRegType] = useState<'REGULARIZATION' | 'LEAVE'>('REGULARIZATION');
+  const [regStaffUserId, setRegStaffUserId] = useState<string>('');
   const [regDate, setRegDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [regClockInTime, setRegClockInTime] = useState('09:30');
   const [regClockOutTime, setRegClockOutTime] = useState('18:30');
@@ -724,6 +725,11 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       return;
     }
 
+    if (!isStaff && !regStaffUserId) {
+      setBannerMessage({ type: 'error', text: 'Please select a Staff member.' });
+      return;
+    }
+
     setActionBusy(true);
     setBannerMessage(null);
     try {
@@ -744,6 +750,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
           targetDate: regDate,
           requestedClockIn,
           requestedClockOut,
+          staffUserId: !isStaff ? regStaffUserId : undefined,
           reason: regReason.trim(),
         }),
       });
@@ -754,7 +761,9 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       }
       setBannerMessage({
         type: 'success',
-        text: `${regType === 'LEAVE' ? 'Leave' : 'Regularization'} request submitted for ${regDate}.`,
+        text: !isStaff
+          ? `Staff ${regType === 'LEAVE' ? 'leave' : 'regularization'} added and approved for ${regDate}.`
+          : `${regType === 'LEAVE' ? 'Leave' : 'Regularization'} request submitted for ${regDate}.`,
       });
       setRegReason('');
       setIsRegModalOpen(false);
@@ -1844,17 +1853,19 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => {
-              setRegType('REGULARIZATION');
-              setIsRegModalOpen(true);
-            }}
-            className="desktop-btn desktop-btn-gold"
-          >
-            <Plus size={16} />
-            <span>Record Entry</span>
-          </button>
+          {isStaff && (
+            <button
+              type="button"
+              onClick={() => {
+                setRegType('REGULARIZATION');
+                setIsRegModalOpen(true);
+              }}
+              className="desktop-btn desktop-btn-gold"
+            >
+              <Plus size={16} />
+              <span>Record Entry</span>
+            </button>
+          )}
 
           {!isStaff && (
             <button
@@ -2198,7 +2209,23 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                 ))}
               </div>
             </div>
-            <span className="desktop-table-count">{filteredRegularizations.length} Requests</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <span className="desktop-table-count">{filteredRegularizations.length} Requests</span>
+              <button
+                type="button"
+                className="desktop-btn desktop-btn-sm desktop-btn-gold"
+                onClick={() => {
+                  setRegType('REGULARIZATION');
+                  if (!isStaff && !regStaffUserId && effectiveStaffList.length > 0) {
+                    setRegStaffUserId(effectiveStaffList[0].id);
+                  }
+                  setIsRegModalOpen(true);
+                }}
+              >
+                <Plus size={14} />
+                <span>{isStaff ? 'Request Regularization' : 'Add Staff Regularization'}</span>
+              </button>
+            </div>
           </div>
 
           <table className="desktop-data-table">
@@ -2283,11 +2310,14 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
               className="desktop-btn desktop-btn-sm desktop-btn-gold"
               onClick={() => {
                 setRegType('LEAVE');
+                if (!isStaff && !regStaffUserId && effectiveStaffList.length > 0) {
+                  setRegStaffUserId(effectiveStaffList[0].id);
+                }
                 setIsRegModalOpen(true);
               }}
             >
               <Plus size={14} />
-              <span>Request Leave</span>
+              <span>{isStaff ? 'Request Leave' : 'Add Staff Leave'}</span>
             </button>
           </div>
 
@@ -2492,36 +2522,66 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
         </div>
       )}
 
-      {/* Modal: Request Regularization / Leave */}
+      {/* Modal: Request Regularization / Leave (Staff) or Add Staff Leave (Admin) */}
       {isRegModalOpen && (
         <div className="desktop-modal-backdrop">
           <div className="desktop-modal-box">
             <div className="desktop-modal-header">
               <h3 className="desktop-modal-title">
-                {regType === 'LEAVE' ? 'Submit Leave Request' : 'Submit Regularization Request'}
+                {!isStaff
+                  ? (regType === 'LEAVE' ? 'Add Staff Leave' : 'Add Staff Regularization')
+                  : regType === 'LEAVE'
+                    ? 'Submit Leave Request'
+                    : 'Submit Regularization Request'}
               </h3>
               <button type="button" className="desktop-modal-close" onClick={() => setIsRegModalOpen(false)}>
                 <X size={18} />
               </button>
             </div>
             <div className="desktop-modal-body">
-              <div className="desktop-form-group">
-                <label>Request Type</label>
-                <select
-                  className="desktop-form-select"
-                  value={regType}
-                  onChange={(e) => setRegType(e.target.value as 'REGULARIZATION' | 'LEAVE')}
-                >
-                  <option value="REGULARIZATION">Attendance Regularization</option>
-                  <option value="LEAVE">Leave Request</option>
-                </select>
-              </div>
+              {!isStaff ? (
+                <>
+                  <div className="desktop-form-group">
+                    <label>Select Staff Member *</label>
+                    <select
+                      className="desktop-form-select"
+                      value={regStaffUserId}
+                      onChange={(e) => setRegStaffUserId(e.target.value)}
+                    >
+                      <option value="">Choose Staff member...</option>
+                      {effectiveStaffList.map((st) => (
+                        <option key={st.id} value={st.id}>
+                          {st.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <p style={{ margin: '0 0 12px', fontSize: '12.5px', color: '#138A4B', background: '#ECFDF3', padding: '8px 12px', borderRadius: '8px', fontWeight: 600 }}>
+                    {regType === 'LEAVE'
+                      ? 'Admin-entered leave is automatically approved — no separate approval needed.'
+                      : 'Admin-entered regularization is automatically approved and updates attendance immediately.'}
+                  </p>
+                </>
+              ) : (
+                <div className="desktop-form-group">
+                  <label>Request Type</label>
+                  <select
+                    className="desktop-form-select"
+                    value={regType}
+                    onChange={(e) => setRegType(e.target.value as 'REGULARIZATION' | 'LEAVE')}
+                  >
+                    <option value="REGULARIZATION">Attendance Regularization</option>
+                    <option value="LEAVE">Leave Request</option>
+                  </select>
+                </div>
+              )}
               <div className="desktop-form-group">
                 <label>Target Date</label>
                 <input
                   type="date"
                   className="desktop-form-select"
                   value={regDate}
+                  min={regType === 'LEAVE' ? new Date().toISOString().split('T')[0] : undefined}
                   onChange={(e) => setRegDate(e.target.value)}
                 />
               </div>
@@ -2565,10 +2625,14 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
               <button
                 type="button"
                 className="desktop-btn desktop-btn-gold"
-                disabled={regReason.trim().length < 3 || actionBusy}
+                disabled={regReason.trim().length < 3 || actionBusy || (!isStaff && !regStaffUserId)}
                 onClick={handleSubmitRegularization}
               >
-                {actionBusy ? 'Submitting...' : 'Submit Request'}
+                {actionBusy
+                  ? 'Saving...'
+                  : !isStaff
+                    ? (regType === 'LEAVE' ? 'Add & Approve Leave' : 'Add & Approve Regularization')
+                    : 'Submit Request'}
               </button>
             </div>
           </div>
