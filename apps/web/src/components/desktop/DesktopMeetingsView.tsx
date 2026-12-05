@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { UserRole } from '../../context/AuthContext';
 import type { ProjectSummary } from '../../App';
+import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
+import { CalendarDatePicker } from '../shared/CalendarDatePicker';
 import {
   Clock,
   Video,
@@ -234,15 +236,6 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
   const [formHostAdminIds, setFormHostAdminIds] = useState<string[]>([]);
   const [hasCheckedSlots, setHasCheckedSlots] = useState<boolean>(false);
 
-  const toggleHostSelection = (
-    setter: React.Dispatch<React.SetStateAction<string[]>>,
-    adminId: string
-  ) => {
-    setter((prev) =>
-      prev.includes(adminId) ? prev.filter((id) => id !== adminId) : [...prev, adminId]
-    );
-  };
-
   useEffect(() => {
     if (isTestEnv) return;
     let active = true;
@@ -326,6 +319,11 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
 
   const defaultSelectedDate =
     isTestEnv && !propMeetings ? '2026-11-04' : formatLocalDateISO(new Date());
+  const maxClientDate = useMemo(() => {
+    const base = new Date(`${defaultSelectedDate}T00:00:00`);
+    base.setDate(base.getDate() + 6);
+    return formatLocalDateISO(base);
+  }, [defaultSelectedDate]);
 
   // State
   const [selectedDate, setSelectedDate] = useState(defaultSelectedDate);
@@ -702,90 +700,35 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
               {hostAdmins.length > 0 && (
                 <div className="desk-form-group" style={{ marginBottom: 0 }}>
-                  <label style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F', display: 'block', marginBottom: '6px' }}>
-                    Meet With * ({selectedHostAdminIds.length}/{hostAdmins.length})
+                  <label htmlFor="meeting-host-picker" style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F', display: 'block', marginBottom: '6px' }}>
+                    Meet With *
                   </label>
-                  <div
-                    data-testid="meeting-host-select"
-                    style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const allSelected = selectedHostAdminIds.length === hostAdmins.length;
-                        const next = allSelected ? [hostAdmins[0].id] : hostAdmins.map((a) => a.id);
-                        setSelectedHostAdminIds(next);
-                        setFormHostAdminIds(next);
-                        setHasCheckedSlots(false);
-                      }}
-                      style={{
-                        padding: '6px 10px',
-                        borderRadius: '999px',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        border: selectedHostAdminIds.length === hostAdmins.length ? '1.5px solid #BF935A' : '1px solid #D5CEC4',
-                        background: selectedHostAdminIds.length === hostAdmins.length ? '#F9F4EF' : '#FFFFFF',
-                        color: selectedHostAdminIds.length === hostAdmins.length ? '#695132' : '#4A4A4C',
-                      }}
-                    >
-                      {selectedHostAdminIds.length === hostAdmins.length ? '✓ All Admins' : 'All Admins'}
-                    </button>
-                    {hostAdmins.map((adm) => {
-                      const active = selectedHostAdminIds.includes(adm.id);
-                      return (
-                        <button
-                          key={adm.id}
-                          type="button"
-                          onClick={() => {
-                            const next = active
-                              ? selectedHostAdminIds.filter((id) => id !== adm.id)
-                              : [...selectedHostAdminIds, adm.id];
-                            setSelectedHostAdminIds(next);
-                            setFormHostAdminIds(next);
-                            setHasCheckedSlots(false);
-                          }}
-                          style={{
-                            padding: '6px 11px',
-                            borderRadius: '999px',
-                            fontSize: '12px',
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                            border: active ? '1.5px solid #BF935A' : '1px solid #D5CEC4',
-                            background: active ? '#BF935A' : '#FFFFFF',
-                            color: active ? '#FFFFFF' : '#1D1D1F',
-                          }}
-                        >
-                          {active ? `✓ ${adm.fullName}` : adm.fullName}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <MultiSelectDropdown
+                    id="meeting-host-picker"
+                    testId="meeting-host-select"
+                    placeholder="Select person to meet..."
+                    options={hostAdmins.map((adm) => ({ value: adm.id, label: adm.fullName }))}
+                    selectedValues={selectedHostAdminIds}
+                    onChange={(next) => {
+                      setSelectedHostAdminIds(next);
+                      setFormHostAdminIds(next);
+                      setHasCheckedSlots(false);
+                    }}
+                  />
                 </div>
               )}
 
               <div className="desk-form-group" style={{ marginBottom: 0 }}>
-                <label htmlFor="meeting-date-picker" style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F' }}>
+                <label htmlFor="meeting-date-picker" style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F', display: 'block', marginBottom: '6px' }}>
                   Select Date * {!isAdmin ? '(Next 7 Days)' : ''}
                 </label>
-                <input
+                <CalendarDatePicker
                   id="meeting-date-picker"
-                  type="date"
-                  className="desk-form-input"
+                  testId="meeting-date-picker"
                   value={selectedDate}
                   min={defaultSelectedDate}
-                  max={
-                    !isAdmin
-                      ? (() => {
-                          const d = new Date();
-                          d.setDate(d.getDate() + 6);
-                          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                        })()
-                      : undefined
-                  }
-                  onChange={(e) => {
-                    const nextVal = e.target.value;
-                    if (!nextVal) return;
+                  max={!isAdmin ? maxClientDate : undefined}
+                  onChange={(nextVal) => {
                     setSelectedDate(nextVal);
                     setFormDate(nextVal);
                     setHasCheckedSlots(false);
@@ -1154,23 +1097,12 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
 
               <div className="desk-form-group">
                 <label>Date * {!isAdmin ? '(Next 7 Days)' : ''}</label>
-                <input
-                  type="date"
-                  className="desk-form-input"
+                <CalendarDatePicker
+                  testId="input-meeting-date"
                   value={formDate}
                   min={defaultSelectedDate}
-                  max={
-                    !isAdmin
-                      ? (() => {
-                        const d = new Date();
-                        d.setDate(d.getDate() + 6);
-                        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                      })()
-                      : undefined
-                  }
-                  onChange={(e) => setFormDate(e.target.value)}
-                  required
-                  data-testid="input-meeting-date"
+                  max={!isAdmin ? maxClientDate : undefined}
+                  onChange={(nextVal) => setFormDate(nextVal)}
                 />
               </div>
 
@@ -1201,53 +1133,14 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
 
               {hostAdmins.length > 0 && (
                 <div className="desk-form-group">
-                  <label>Meet With * ({formHostAdminIds.length}/{hostAdmins.length} selected)</label>
-                  <div
-                    data-testid="modal-host-admin-select"
-                    style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '6px' }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const allSelected = formHostAdminIds.length === hostAdmins.length;
-                        setFormHostAdminIds(allSelected ? [hostAdmins[0].id] : hostAdmins.map((a) => a.id));
-                      }}
-                      style={{
-                        padding: '7px 12px',
-                        borderRadius: '999px',
-                        fontSize: '12.5px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        border: formHostAdminIds.length === hostAdmins.length ? '1.5px solid #BF935A' : '1px solid #D5CEC4',
-                        background: formHostAdminIds.length === hostAdmins.length ? '#F9F4EF' : '#FFFFFF',
-                        color: formHostAdminIds.length === hostAdmins.length ? '#695132' : '#4A4A4C',
-                      }}
-                    >
-                      {formHostAdminIds.length === hostAdmins.length ? '✓ All Admins' : 'All Admins'}
-                    </button>
-                    {hostAdmins.map((adm) => {
-                      const active = formHostAdminIds.includes(adm.id);
-                      return (
-                        <button
-                          key={adm.id}
-                          type="button"
-                          onClick={() => toggleHostSelection(setFormHostAdminIds, adm.id)}
-                          style={{
-                            padding: '7px 13px',
-                            borderRadius: '999px',
-                            fontSize: '12.5px',
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                            border: active ? '1.5px solid #BF935A' : '1px solid #D5CEC4',
-                            background: active ? '#BF935A' : '#FFFFFF',
-                            color: active ? '#FFFFFF' : '#1D1D1F',
-                          }}
-                        >
-                          {active ? `✓ ${adm.fullName}` : adm.fullName}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <label>Meet With *</label>
+                  <MultiSelectDropdown
+                    testId="modal-host-admin-select"
+                    placeholder="Select person to meet..."
+                    options={hostAdmins.map((adm) => ({ value: adm.id, label: adm.fullName }))}
+                    selectedValues={formHostAdminIds}
+                    onChange={setFormHostAdminIds}
+                  />
                 </div>
               )}
 
@@ -1660,22 +1553,11 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
 
               <div className="desk-form-group">
                 <label>New Date {!isAdmin ? '(From Today — Next 7 Days)' : '(From Today Onwards)'}</label>
-                <input
-                  type="date"
-                  className="desk-form-input"
+                <CalendarDatePicker
                   value={formDate}
                   min={defaultSelectedDate}
-                  max={
-                    !isAdmin
-                      ? (() => {
-                          const d = new Date();
-                          d.setDate(d.getDate() + 6);
-                          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                        })()
-                      : undefined
-                  }
-                  onChange={(e) => setFormDate(e.target.value)}
-                  required
+                  max={!isAdmin ? maxClientDate : undefined}
+                  onChange={(nextVal) => setFormDate(nextVal)}
                 />
               </div>
 

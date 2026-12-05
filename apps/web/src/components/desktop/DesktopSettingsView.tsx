@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { RequiredMark } from '../common/RequiredMark';
+import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import {
   Users,
   Sliders,
@@ -1232,35 +1233,16 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                     </div>
                     <div className="desk-form-group">
                       <label>Assign Projects</label>
-                      {projects.length === 0 ? (
-                        <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '6px 0' }}>
-                          No projects created yet.
-                        </div>
-                      ) : (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                          {projects.map((p) => {
-                            const picked = inviteProjects.includes(p.id);
-                            return (
-                              <button
-                                key={p.id}
-                                type="button"
-                                className={`desk-btn desk-btn-sm ${
-                                  picked ? 'desk-btn-primary' : 'desk-btn-secondary'
-                                }`}
-                                onClick={() =>
-                                  setInviteProjects((prev) =>
-                                    prev.includes(p.id)
-                                      ? prev.filter((id) => id !== p.id)
-                                      : [...prev, p.id],
-                                  )
-                                }
-                              >
-                                {p.projectCode}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
+                      <MultiSelectDropdown
+                        placeholder="Select projects..."
+                        emptyText="No projects created yet."
+                        options={projects.map((p) => ({
+                          value: p.id,
+                          label: `${p.projectCode} — ${p.name}`,
+                        }))}
+                        selectedValues={inviteProjects}
+                        onChange={setInviteProjects}
+                      />
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                       <div className="desk-form-group">
@@ -1357,29 +1339,16 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                 </div>
                 <div className="desk-form-group">
                   <label>Assigned Projects</label>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                    {projects.map((p) => {
-                      const picked = editUserProjectIds.includes(p.id);
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          className={`desk-btn desk-btn-sm ${
-                            picked ? 'desk-btn-primary' : 'desk-btn-secondary'
-                          }`}
-                          onClick={() =>
-                            setEditUserProjectIds((prev) =>
-                              prev.includes(p.id)
-                                ? prev.filter((id) => id !== p.id)
-                                : [...prev, p.id],
-                            )
-                          }
-                        >
-                          {p.projectCode} · {p.name}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <MultiSelectDropdown
+                    placeholder="Select projects..."
+                    emptyText="No projects created yet."
+                    options={projects.map((p) => ({
+                      value: p.id,
+                      label: `${p.projectCode} · ${p.name}`,
+                    }))}
+                    selectedValues={editUserProjectIds}
+                    onChange={setEditUserProjectIds}
+                  />
                 </div>
               </div>
               <div className="desk-modal-footer">

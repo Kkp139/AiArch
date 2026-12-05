@@ -16,6 +16,7 @@ import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import { StaffTargetItem } from '../../pages/Targets/StaffTargets';
 import { AuthHeadersInput, formatShortDate, isMobileClientRole, resolveAuthHeaders } from './mobileAuth';
+import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 
 export interface MobileTargetsViewProps {
   userRole: UserRole;
@@ -166,18 +167,6 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
       </div>
     );
   }
-
-  const toggleStaffSelection = (id: string) => {
-    setSelectedStaffIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
-
-  const toggleProjectSelection = (id: string) => {
-    setSelectedProjectIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
 
   const handleCreateTarget = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -810,67 +799,34 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '6px' }}>
-                Assign Staff Members * ({selectedStaffIds.length} selected)
+                Assign Staff Members *
               </label>
-              {staffOptions.length === 0 ? (
-                <div style={{ fontSize: '12px', color: '#686869' }}>No active staff accounts found.</div>
-              ) : (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  {staffOptions.map((st) => {
-                    const selected = selectedStaffIds.includes(st.id);
-                    return (
-                      <button
-                        key={st.id}
-                        type="button"
-                        onClick={() => toggleStaffSelection(st.id)}
-                        style={{
-                          padding: '6px 10px',
-                          borderRadius: '8px',
-                          border: selected ? 'none' : '1px solid #E5E7EB',
-                          background: selected ? '#352618' : '#F9F9FB',
-                          color: selected ? '#FFFFFF' : '#0C0C0D',
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {st.fullName}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              <MultiSelectDropdown
+                placeholder="Select staff members..."
+                emptyText="No active staff accounts found."
+                options={staffOptions.map((st) => ({
+                  value: st.id,
+                  label: st.fullName,
+                }))}
+                selectedValues={selectedStaffIds}
+                onChange={setSelectedStaffIds}
+              />
             </div>
 
             {projectOptions.length > 0 && (
               <div>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '6px' }}>
-                  Link Projects ({selectedProjectIds.length} selected)
+                  Link Projects
                 </label>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  {projectOptions.map((proj) => {
-                    const selected = selectedProjectIds.includes(proj.id);
-                    return (
-                      <button
-                        key={proj.id}
-                        type="button"
-                        onClick={() => toggleProjectSelection(proj.id)}
-                        style={{
-                          padding: '6px 10px',
-                          borderRadius: '8px',
-                          border: selected ? 'none' : '1px solid #E5E7EB',
-                          background: selected ? '#BF935A' : '#F9F9FB',
-                          color: selected ? '#FFFFFF' : '#0C0C0D',
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {proj.projectCode}
-                      </button>
-                    );
-                  })}
-                </div>
+                <MultiSelectDropdown
+                  placeholder="Select projects..."
+                  options={projectOptions.map((proj) => ({
+                    value: proj.id,
+                    label: `${proj.projectCode} — ${proj.name}`,
+                  }))}
+                  selectedValues={selectedProjectIds}
+                  onChange={setSelectedProjectIds}
+                />
               </div>
             )}
 

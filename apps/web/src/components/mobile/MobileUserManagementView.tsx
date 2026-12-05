@@ -18,6 +18,7 @@ import {
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
+import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { IndianPhoneInput } from '../common/IndianPhoneInput';
 import { formatIndianE164, INDIAN_MOBILE_ERROR, isValidIndianTenDigits } from '../../utils/phone';
 
@@ -532,40 +533,16 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '6px' }}>
                 Assign Projects
               </label>
-              {projectList.length === 0 ? (
-                <div style={{ fontSize: '12px', color: '#686869', padding: '4px 0' }}>
-                  No projects created yet.
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  {projectList.map((p) => {
-                    const picked = selectedProjIds.includes(p.id);
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() =>
-                          setSelectedProjIds((prev) =>
-                            prev.includes(p.id) ? prev.filter((id) => id !== p.id) : [...prev, p.id]
-                          )
-                        }
-                        style={{
-                          padding: '6px 10px',
-                          borderRadius: '8px',
-                          border: picked ? 'none' : '1px solid #E5E7EB',
-                          background: picked ? '#352618' : '#F9F9FB',
-                          color: picked ? '#FFFFFF' : '#0C0C0D',
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {p.projectCode}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              <MultiSelectDropdown
+                placeholder="Select projects..."
+                emptyText="No projects created yet."
+                options={projectList.map((p) => ({
+                  value: p.id,
+                  label: `${p.projectCode} — ${p.name}`,
+                }))}
+                selectedValues={selectedProjIds}
+                onChange={setSelectedProjIds}
+              />
             </div>
 
             <input
@@ -670,34 +647,15 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '6px' }}>
                   <FolderKanban size={13} /> Project Access
                 </label>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  {projectList.map((p) => {
-                    const picked = editProjectIds.includes(p.id);
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() =>
-                          setEditProjectIds((prev) =>
-                            prev.includes(p.id) ? prev.filter((id) => id !== p.id) : [...prev, p.id]
-                          )
-                        }
-                        style={{
-                          padding: '6px 10px',
-                          borderRadius: '8px',
-                          border: picked ? 'none' : '1px solid #E5E7EB',
-                          background: picked ? '#352618' : '#F9F9FB',
-                          color: picked ? '#FFFFFF' : '#0C0C0D',
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {p.projectCode}
-                      </button>
-                    );
-                  })}
-                </div>
+                <MultiSelectDropdown
+                  placeholder="Select projects..."
+                  options={projectList.map((p) => ({
+                    value: p.id,
+                    label: `${p.projectCode} — ${p.name}`,
+                  }))}
+                  selectedValues={editProjectIds}
+                  onChange={setEditProjectIds}
+                />
               </div>
             )}
 

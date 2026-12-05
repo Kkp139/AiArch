@@ -18,6 +18,8 @@ import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import { ScheduledMeeting } from '../../pages/Meetings/MeetingCalendar';
 import { AuthHeadersInput, formatShortDate, resolveAuthHeaders } from './mobileAuth';
+import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
+import { CalendarDatePicker } from '../shared/CalendarDatePicker';
 
 const FIXED_MEETING_SLOTS = ['12:00–13:30', '16:00–17:30', '18:00–19:30'] as const;
 
@@ -675,26 +677,13 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
             <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '3px' }}>
               Select Date {userRole !== 'ADMIN' ? '(Next 7 Days)' : ''}
             </label>
-            <input
-              type="date"
+            <CalendarDatePicker
               value={selectedDate === 'ALL' ? upcomingDays[0]?.iso || '' : selectedDate}
               min={upcomingDays[0]?.iso}
               max={userRole !== 'ADMIN' ? upcomingDays[upcomingDays.length - 1]?.iso : undefined}
-              onChange={(e) => {
-                if (!e.target.value) return;
-                setSelectedDate(e.target.value);
-                setFormDate(e.target.value);
-              }}
-              style={{
-                width: '100%',
-                padding: '9px 12px',
-                borderRadius: '10px',
-                border: '1.5px solid #D5CEC4',
-                fontSize: '13px',
-                fontWeight: 600,
-                background: '#FFFFFF',
-                color: '#0C0C0D',
-                boxSizing: 'border-box',
+              onChange={(nextVal) => {
+                setSelectedDate(nextVal);
+                setFormDate(nextVal);
               }}
             />
           </div>
@@ -1323,55 +1312,17 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
             {hostAdmins.length > 0 && (
               <div>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '6px' }}>
-                  Meet With * ({formHostAdminIds.length}/{hostAdmins.length} selected)
+                  Meet With *
                 </label>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const allSelected = formHostAdminIds.length === hostAdmins.length;
-                      setFormHostAdminIds(allSelected ? [hostAdmins[0].id] : hostAdmins.map((a) => a.id));
-                    }}
-                    style={{
-                      padding: '6px 10px',
-                      borderRadius: '999px',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      border: formHostAdminIds.length === hostAdmins.length ? '1.5px solid #BF935A' : '1px solid #D5CEC4',
-                      background: formHostAdminIds.length === hostAdmins.length ? '#F9F4EF' : '#FFFFFF',
-                      color: formHostAdminIds.length === hostAdmins.length ? '#695132' : '#4A4A4C',
-                    }}
-                  >
-                    {formHostAdminIds.length === hostAdmins.length ? '✓ All Admins' : 'All Admins'}
-                  </button>
-                  {hostAdmins.map((admin) => {
-                    const active = formHostAdminIds.includes(admin.id);
-                    return (
-                      <button
-                        key={admin.id}
-                        type="button"
-                        onClick={() =>
-                          setFormHostAdminIds((prev) =>
-                            prev.includes(admin.id) ? prev.filter((id) => id !== admin.id) : [...prev, admin.id]
-                          )
-                        }
-                        style={{
-                          padding: '6px 11px',
-                          borderRadius: '999px',
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          border: active ? '1.5px solid #BF935A' : '1px solid #D5CEC4',
-                          background: active ? '#BF935A' : '#FFFFFF',
-                          color: active ? '#FFFFFF' : '#1D1D1F',
-                        }}
-                      >
-                        {active ? `✓ ${admin.fullName}` : admin.fullName}
-                      </button>
-                    );
-                  })}
-                </div>
+                <MultiSelectDropdown
+                  placeholder="Select person to meet..."
+                  options={hostAdmins.map((admin) => ({
+                    value: admin.id,
+                    label: admin.fullName,
+                  }))}
+                  selectedValues={formHostAdminIds}
+                  onChange={setFormHostAdminIds}
+                />
               </div>
             )}
 
@@ -1380,21 +1331,11 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                   Date * {userRole !== 'ADMIN' ? '(Next 7 Days)' : ''}
                 </label>
-                <input
-                  type="date"
-                  required
+                <CalendarDatePicker
                   value={formDate}
                   min={upcomingDays[0]?.iso}
                   max={userRole !== 'ADMIN' ? upcomingDays[upcomingDays.length - 1]?.iso : undefined}
-                  onChange={(e) => setFormDate(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px',
-                    borderRadius: '10px',
-                    border: '1px solid #E5E7EB',
-                    fontSize: '13px',
-                    boxSizing: 'border-box',
-                  }}
+                  onChange={(nextVal) => setFormDate(nextVal)}
                 />
               </div>
               <div>
@@ -1544,21 +1485,11 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                   New Date
                 </label>
-                <input
-                  type="date"
-                  required
+                <CalendarDatePicker
                   value={rescheduleDate}
                   min={upcomingDays[0]?.iso}
                   max={userRole !== 'ADMIN' ? upcomingDays[upcomingDays.length - 1]?.iso : undefined}
-                  onChange={(e) => setRescheduleDate(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px',
-                    borderRadius: '10px',
-                    border: '1px solid #E5E7EB',
-                    fontSize: '13px',
-                    boxSizing: 'border-box',
-                  }}
+                  onChange={(nextVal) => setRescheduleDate(nextVal)}
                 />
               </div>
               <div>

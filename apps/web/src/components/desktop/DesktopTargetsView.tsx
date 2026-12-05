@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { UserRole } from '../../context/AuthContext';
 import { StaffTargetItem } from '../../pages/Targets/StaffTargets';
 import type { ProjectSummary } from '../../App';
+import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import {
   Target,
   Plus,
@@ -852,68 +853,30 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
 
               <div className="desktop-form-group">
                 <label>Projects</label>
-                {projects.length === 0 ? (
-                  <div style={{ fontSize: '12px', color: '#686869', padding: '6px 0' }}>
-                    No studio projects available.
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                    {projects.map((p) => {
-                      const picked = selectedProjectIds.includes(p.id);
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() =>
-                            setSelectedProjectIds((prev) =>
-                              prev.includes(p.id)
-                                ? prev.filter((id) => id !== p.id)
-                                : [...prev, p.id],
-                            )
-                          }
-                          className={`desktop-btn desktop-btn-sm ${
-                            picked ? 'desktop-btn-gold' : 'desktop-btn-secondary'
-                          }`}
-                        >
-                          {p.projectCode} — {p.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                <MultiSelectDropdown
+                  placeholder="Select projects..."
+                  emptyText="No studio projects available."
+                  options={projects.map((p) => ({
+                    value: p.id,
+                    label: `${p.projectCode} — ${p.name}`,
+                  }))}
+                  selectedValues={selectedProjectIds}
+                  onChange={setSelectedProjectIds}
+                />
               </div>
 
               <div className="desktop-form-group">
                 <label>Assign Staff *</label>
-                {staffDirectory.length === 0 ? (
-                  <div style={{ fontSize: '12px', color: '#686869', padding: '6px 0' }}>
-                    No active staff members loaded.
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                    {staffDirectory.map((s) => {
-                      const picked = selectedStaffIds.includes(s.id);
-                      return (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() =>
-                            setSelectedStaffIds((prev) =>
-                              prev.includes(s.id)
-                                ? prev.filter((id) => id !== s.id)
-                                : [...prev, s.id],
-                            )
-                          }
-                          className={`desktop-btn desktop-btn-sm ${
-                            picked ? 'desktop-btn-gold' : 'desktop-btn-secondary'
-                          }`}
-                        >
-                          {s.fullName}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                <MultiSelectDropdown
+                  placeholder="Select staff members..."
+                  emptyText="No active staff members loaded."
+                  options={staffDirectory.map((s) => ({
+                    value: s.id,
+                    label: s.fullName,
+                  }))}
+                  selectedValues={selectedStaffIds}
+                  onChange={setSelectedStaffIds}
+                />
               </div>
 
               <div className="desktop-modal-footer">
