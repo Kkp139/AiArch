@@ -226,6 +226,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
   const [hostAdmins, setHostAdmins] = useState<Array<{ id: string; fullName: string }>>([]);
   const [selectedHostAdminId, setSelectedHostAdminId] = useState<string>('');
   const [formHostAdminId, setFormHostAdminId] = useState<string>('');
+  const [hasCheckedSlots, setHasCheckedSlots] = useState<boolean>(false);
 
   useEffect(() => {
     if (isTestEnv) return;
@@ -624,17 +625,39 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
         </div>
       )}
 
-      {/* Simple 2-Step Booking Flow: 1) Select Project, Meet With, Date -> Check Slots  2) Pick Slot */}
-      <div className="desk-meeting-figma-panel" data-testid="figma-meeting-panel">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-              gap: '12px',
-              alignItems: 'end',
-            }}
-          >
+      {/* 2-Column Split Layout: Left = Book & Check Slots, Right = Full Meeting History */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))',
+          gap: '24px',
+          alignItems: 'start',
+        }}
+      >
+        {/* LEFT COLUMN: Booking & Progressive Slot Check */}
+        <div
+          style={{
+            background: '#FFFFFF',
+            borderRadius: '18px',
+            border: '1px solid #EAE6E1',
+            padding: '20px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '16px',
+            boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
+          }}
+          data-testid="figma-meeting-panel"
+        >
+          <div>
+            <h2 className="desk-section-title" style={{ margin: '0 0 4px' }}>
+              {isAdmin ? 'Schedule a Consultation' : 'Book a Studio Consultation'}
+            </h2>
+            <p style={{ margin: 0, fontSize: '13px', color: '#686869' }}>
+              1. Choose Project, Host &amp; Date • 2. Check Available Slots • 3. Confirm Booking
+            </p>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {projects.length > 0 && (
               <div className="desk-form-group" style={{ marginBottom: 0 }}>
                 <label htmlFor="meeting-project-picker" style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F' }}>
@@ -644,7 +667,10 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                   id="meeting-project-picker"
                   className="desk-form-select"
                   value={formProjectCode}
-                  onChange={(e) => setFormProjectCode(e.target.value)}
+                  onChange={(e) => {
+                    setFormProjectCode(e.target.value);
+                    setHasCheckedSlots(false);
+                  }}
                 >
                   {projects.map((p) => (
                     <option key={p.id} value={p.projectCode}>
@@ -655,182 +681,225 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
               </div>
             )}
 
-            {hostAdmins.length > 0 && (
-              <div className="desk-form-group" style={{ marginBottom: 0 }}>
-                <label htmlFor="meeting-host-picker" style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F' }}>
-                  Meet With *
-                </label>
-                <select
-                  id="meeting-host-picker"
-                  className="desk-form-select"
-                  value={selectedHostAdminId}
-                  onChange={(e) => {
-                    setSelectedHostAdminId(e.target.value);
-                    setFormHostAdminId(e.target.value);
-                  }}
-                  data-testid="meeting-host-select"
-                >
-                  {hostAdmins.map((adm) => (
-                    <option key={adm.id} value={adm.id}>
-                      {adm.fullName}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <div className="desk-form-group" style={{ marginBottom: 0 }}>
-              <label htmlFor="meeting-date-picker" style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F' }}>
-                Select Date * {!isAdmin ? '(Next 7 Days)' : ''}
-              </label>
-              {isAdmin ? (
-                <input
-                  id="meeting-date-picker"
-                  type="date"
-                  className="desk-form-input"
-                  value={selectedDate}
-                  min={defaultSelectedDate}
-                  onChange={(e) => {
-                    setSelectedDate(e.target.value);
-                    setFormDate(e.target.value);
-                  }}
-                />
-              ) : (
-                <select
-                  id="meeting-date-picker"
-                  className="desk-form-select"
-                  value={selectedDate}
-                  onChange={(e) => {
-                    setSelectedDate(e.target.value);
-                    setFormDate(e.target.value);
-                  }}
-                >
-                  {weekDays.map((day, idx) => {
-                    const label = new Date(`${day.date}T00:00:00`).toLocaleDateString('en-GB', {
-                      weekday: 'short',
-                      day: '2-digit',
-                      month: 'short',
-                    });
-                    return (
-                      <option key={day.date} value={day.date}>
-                        {idx === 0 ? `Today — ${label}` : idx === 1 ? `Tomorrow — ${label}` : label}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px' }}>
+              {hostAdmins.length > 0 && (
+                <div className="desk-form-group" style={{ marginBottom: 0 }}>
+                  <label htmlFor="meeting-host-picker" style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F' }}>
+                    Meet With *
+                  </label>
+                  <select
+                    id="meeting-host-picker"
+                    className="desk-form-select"
+                    value={selectedHostAdminId}
+                    onChange={(e) => {
+                      setSelectedHostAdminId(e.target.value);
+                      setFormHostAdminId(e.target.value);
+                      setHasCheckedSlots(false);
+                    }}
+                    data-testid="meeting-host-select"
+                  >
+                    {hostAdmins.map((adm) => (
+                      <option key={adm.id} value={adm.id}>
+                        {adm.fullName}
                       </option>
-                    );
-                  })}
-                </select>
+                    ))}
+                  </select>
+                </div>
               )}
-            </div>
-          </div>
 
-          <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <div className="desk-form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="meeting-date-picker" style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F' }}>
+                  Select Date * {!isAdmin ? '(Next 7 Days)' : ''}
+                </label>
+                {isAdmin ? (
+                  <input
+                    id="meeting-date-picker"
+                    type="date"
+                    className="desk-form-input"
+                    value={selectedDate}
+                    min={defaultSelectedDate}
+                    onChange={(e) => {
+                      setSelectedDate(e.target.value);
+                      setFormDate(e.target.value);
+                      setHasCheckedSlots(false);
+                    }}
+                  />
+                ) : (
+                  <select
+                    id="meeting-date-picker"
+                    className="desk-form-select"
+                    value={selectedDate}
+                    onChange={(e) => {
+                      setSelectedDate(e.target.value);
+                      setFormDate(e.target.value);
+                      setHasCheckedSlots(false);
+                    }}
+                  >
+                    {weekDays.map((day, idx) => {
+                      const label = new Date(`${day.date}T00:00:00`).toLocaleDateString('en-GB', {
+                        weekday: 'short',
+                        day: '2-digit',
+                        month: 'short',
+                      });
+                      return (
+                        <option key={day.date} value={day.date}>
+                          {idx === 0 ? `Today — ${label}` : idx === 1 ? `Tomorrow — ${label}` : label}
+                        </option>
+                      );
+                    })}
+                  </select>
+                )}
+              </div>
+            </div>
+
             <button
               type="button"
               className="desk-btn desk-btn-primary"
               onClick={() => {
                 setFormDate(selectedDate);
-                const el = document.querySelector('[data-testid="figma-meeting-slots"]');
-                el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                if (selectedHostAdminId) setFormHostAdminId(selectedHostAdminId);
+                setHasCheckedSlots(true);
               }}
-              style={{ minWidth: '220px', borderRadius: '999px', padding: '10px 24px', fontWeight: 700 }}
+              style={{ width: '100%', borderRadius: '999px', padding: '11px 20px', fontWeight: 700, justifyContent: 'center' }}
             >
               Check Available Slots
             </button>
           </div>
-        </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }} data-testid="figma-meeting-slots">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-            <div style={{ fontSize: '14px', fontWeight: 700, color: '#1D1D1F' }}>
-              Available Slots for {selectedDate} *
+          {!hasCheckedSlots ? (
+            <div
+              style={{
+                background: '#FAF8F5',
+                border: '1px dashed #D6CFC7',
+                borderRadius: '14px',
+                padding: '20px 16px',
+                textAlign: 'center',
+                color: '#686869',
+                fontSize: '13px',
+              }}
+              data-testid="figma-meeting-slots"
+            >
+              Select Project, Meet With, and Date above, then click <strong>Check Available Slots</strong> to see open studio times.
             </div>
-            <span style={{ fontSize: '12px', color: '#686869' }}>
-              Click any available slot to book
-            </span>
-          </div>
-          <div className="desk-figma-slot-list">
-            {FIXED_DAILY_SLOTS.map((slot) => {
-              const meetingInSlot = meetings.find(
-                (m) =>
-                  m.date === selectedDate &&
-                  m.status !== 'CANCELLED' &&
-                  m.status !== 'REJECTED' &&
-                  (!selectedHostAdminId || !m.hostAdminId || m.hostAdminId === selectedHostAdminId) &&
-                  m.slotTime.includes(slot.time.split('–')[0].trim())
-              );
-              const isSelectedSlot = formSlot === slot.time;
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }} data-testid="figma-meeting-slots">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                <div style={{ fontSize: '14px', fontWeight: 700, color: '#1D1D1F' }}>
+                  Available Slots — {new Date(`${selectedDate}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}
+                </div>
+                <span style={{ fontSize: '12px', color: '#027A48', fontWeight: 600 }}>
+                  Click any open slot to book
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {FIXED_DAILY_SLOTS.map((slot) => {
+                  const meetingInSlot = meetings.find(
+                    (m) =>
+                      m.date === selectedDate &&
+                      m.status !== 'CANCELLED' &&
+                      m.status !== 'REJECTED' &&
+                      (!selectedHostAdminId || !m.hostAdminId || m.hostAdminId === selectedHostAdminId) &&
+                      m.slotTime.includes(slot.time.split('–')[0].trim())
+                  );
 
-              return (
-                <button
-                  key={slot.id}
-                  type="button"
-                  data-testid={`reserve-slot-${slot.id}`}
-                  className={`desk-figma-slot-row ${isSelectedSlot ? 'selected' : ''} ${meetingInSlot ? 'booked' : ''}`}
-                  onClick={() => {
-                    setFormDate(selectedDate);
-                    setFormSlot(slot.time);
-                    if (selectedHostAdminId) setFormHostAdminId(selectedHostAdminId);
-                    if (meetingInSlot) {
-                      setActiveDetailMeeting(meetingInSlot);
-                    } else {
-                      setIsScheduleModalOpen(true);
-                    }
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                    <Clock size={16} style={{ color: '#BF935A' }} />
-                    <span style={{ fontSize: '14px', fontWeight: 600, color: '#1D1D1F' }}>
-                      {slot.time}
-                    </span>
-                    <span style={{ fontSize: '12px', color: '#686869' }}>
-                      ({slot.label})
-                    </span>
-                    {meetingInSlot && (
-                      <span style={{ fontSize: '12px', color: '#4A4A4C', fontWeight: 500 }}>
-                        • {meetingInSlot.projectName}
-                      </span>
-                    )}
-                  </div>
-                  {meetingInSlot ? (
-                    <span
+                  return (
+                    <button
+                      key={slot.id}
+                      type="button"
+                      data-testid={`reserve-slot-${slot.id}`}
+                      onClick={() => {
+                        setFormDate(selectedDate);
+                        setFormSlot(slot.time);
+                        if (selectedHostAdminId) setFormHostAdminId(selectedHostAdminId);
+                        if (meetingInSlot) {
+                          setActiveDetailMeeting(meetingInSlot);
+                        } else {
+                          setIsScheduleModalOpen(true);
+                        }
+                      }}
                       style={{
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        color: '#138A4B',
-                        background: '#ECFDF3',
-                        padding: '4px 10px',
-                        borderRadius: '999px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        padding: '12px 14px',
+                        borderRadius: '12px',
+                        background: meetingInSlot ? '#F9F9FB' : '#ECFDF3',
+                        border: `1px solid ${meetingInSlot ? '#E5E7EB' : '#ABEFC6'}`,
+                        cursor: 'pointer',
+                        textAlign: 'left',
                       }}
                     >
-                      Booked • View
-                    </span>
-                  ) : (
-                    <span
-                      style={{
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        color: '#FFFFFF',
-                        background: '#BF935A',
-                        padding: '5px 12px',
-                        borderRadius: '999px',
-                      }}
-                    >
-                      + {isAdmin ? 'Schedule Slot' : 'Request Slot'}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                        <Clock size={16} style={{ color: meetingInSlot ? '#686869' : '#027A48' }} />
+                        <span style={{ fontSize: '14px', fontWeight: 700, color: '#1D1D1F' }}>
+                          {slot.time}
+                        </span>
+                        <span style={{ fontSize: '12px', color: '#686869' }}>
+                          ({slot.label})
+                        </span>
+                        {meetingInSlot && (
+                          <span style={{ fontSize: '12px', color: '#4A4A4C', fontWeight: 500 }}>
+                            • {meetingInSlot.projectName}
+                          </span>
+                        )}
+                      </div>
+                      {meetingInSlot ? (
+                        <span
+                          style={{
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            color: '#686869',
+                            background: '#E5E7EB',
+                            padding: '4px 10px',
+                            borderRadius: '999px',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          Booked • View
+                        </span>
+                      ) : (
+                        <span
+                          style={{
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            color: '#FFFFFF',
+                            background: '#027A48',
+                            padding: '5px 12px',
+                            borderRadius: '999px',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          + {isAdmin ? 'Schedule' : 'Request'}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
-      </div>
 
-      {/* Filter Tabs + Meeting Cards Directory (Figma 853:12635 & 853:12856) */}
-      <div style={{ marginTop: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }} data-testid="meetings-directory-section">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
-          <h2 className="desk-section-title" style={{ margin: 0 }}>
-            All Consultations & Requests
-          </h2>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }} data-testid="meetings-filter-tabs">
+        {/* RIGHT COLUMN: Full Meeting History & Status Filters */}
+        <div
+          style={{
+            background: '#FFFFFF',
+            borderRadius: '18px',
+            border: '1px solid #EAE6E1',
+            padding: '20px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '16px',
+            boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
+          }}
+          data-testid="meetings-directory-section"
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+            <h2 className="desk-section-title" style={{ margin: 0 }}>
+              All Consultations &amp; Requests
+            </h2>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }} data-testid="meetings-filter-tabs">
             {(
               [
                 { key: 'ALL', label: `All (${counts.ALL})` },
@@ -994,6 +1063,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
             })}
           </div>
         )}
+        </div>
       </div>
 
       {/* Centered Schedule / Request Modal Dialog (Figma 853:12986) */}
