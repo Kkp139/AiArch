@@ -87,6 +87,15 @@ interface AdminAttendanceSession {
   }>;
 }
 
+function toLocalDateKey(isoOrDate: string | Date): string {
+  const d = new Date(isoOrDate);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 function formatTotalHours(inVal?: string | null, outVal?: string | null): string {
   if (!inVal || inVal === '—' || inVal === '------') return '—';
   const parseTime = (val: string): number | null => {
@@ -983,7 +992,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
 
     if (isAdmin && adminSessions.length > 0) {
       adminSessions.forEach((sess) => {
-        const sessionDate = sess.clockInAt ? sess.clockInAt.split('T')[0] : '';
+        const sessionDate = sess.clockInAt ? toLocalDateKey(sess.clockInAt) : '';
         sess.dailyUpdates.forEach((u) => {
           rows.push({
             id: u.id,
@@ -994,7 +1003,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             workSummary: u.workSummary,
             status: 'SUBMITTED',
             updatedOn: formatDateTimeShort(u.submittedAt),
-            rawDate: sessionDate,
+            rawDate: u.submittedAt ? toLocalDateKey(u.submittedAt) : sessionDate,
             adminRating: u.adminRating ?? null,
             ratingNote: u.ratingNote ?? null,
           });
@@ -1016,7 +1025,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
         }
       });
     } else if (liveStatus) {
-      const todayIso = new Date().toISOString().split('T')[0];
+      const todayIso = toLocalDateKey(new Date());
       (liveStatus.submittedUpdates || []).forEach((u: any) => {
         rows.push({
           id: u.id,
@@ -1027,7 +1036,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
           workSummary: u.workSummary,
           status: 'SUBMITTED',
           updatedOn: formatDateTimeShort(u.submittedAt),
-          rawDate: todayIso,
+          rawDate: u.submittedAt ? toLocalDateKey(u.submittedAt) : todayIso,
           adminRating: u.adminRating ?? null,
           ratingNote: u.ratingNote ?? null,
         });
@@ -1051,7 +1060,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   }, [activeUser.fullName, adminSessions, isAdmin, liveStatus, projects]);
 
   const filteredWorkUpdates = useMemo(() => {
-    const todayIso = new Date().toISOString().split('T')[0];
+    const todayIso = toLocalDateKey(new Date());
     return workUpdateRows.filter((row) => {
       if (updatesTab === 'TODAY' && row.rawDate && row.rawDate !== todayIso) {
         return false;
@@ -1554,15 +1563,15 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
           </div>
           <div className="desktop-metric-card">
             <div className="desktop-metric-top">
-              <span className="desktop-metric-label">Active Sessions</span>
-              <div className="desktop-metric-icon-wrap" style={{ background: '#F9F4EF' }}>
-                <Eye size={18} color="#695132" />
+              <span className="desktop-metric-label">Rated Updates</span>
+              <div className="desktop-metric-icon-wrap" style={{ background: '#FFFAEB' }}>
+                <Eye size={18} color="#B54708" />
               </div>
             </div>
-            <div className="desktop-metric-value">
-              {isAdmin ? adminSessions.filter((s) => !s.clockOutAt).length : (internalClockedIn ? 1 : 0)}
+            <div className="desktop-metric-value" style={{ color: '#B54708' }}>
+              {workUpdateRows.filter((r) => typeof r.adminRating === 'number' && r.adminRating > 0).length}
             </div>
-            <span className="desktop-metric-sub">Staff currently clocked in</span>
+            <span className="desktop-metric-sub">Reviewed with 5-star rating</span>
           </div>
         </div>
 
@@ -1712,7 +1721,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '12px', color: '#686869', fontSize: '13px' }}>
           <Info size={15} />
-          <span>Every scheduled daily work update must be submitted before staff can Clock Out.</span>
+          <span>Note: Daily work updates require Clock-In in the Attendance module and impact Attendance Clock-Out.</span>
         </div>
 
         {/* Modal: Submit Daily Work Update */}
@@ -1857,15 +1866,6 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
               <span>Geofence Area</span>
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={() => setIsUpdateModalOpen(true)}
-            className="desktop-btn desktop-btn-secondary"
-          >
-            <FileText size={16} />
-            <span>Submit Work Update</span>
-          </button>
         </div>
       </div>
 
@@ -1889,15 +1889,6 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
         >
           <span>{bannerMessage.text}</span>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            {bannerMessage.type === 'warning' && (
-              <button
-                type="button"
-                className="desktop-btn desktop-btn-sm desktop-btn-gold"
-                onClick={() => setIsUpdateModalOpen(true)}
-              >
-                Submit Pending Update
-              </button>
-            )}
             <button type="button" onClick={() => setBannerMessage(null)} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
               <X size={16} />
             </button>

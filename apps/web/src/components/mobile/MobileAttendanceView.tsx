@@ -38,6 +38,16 @@ import {
 
 const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
+function toLocalDateKey(isoOrDate?: string | Date | null): string {
+  if (!isoOrDate) return '';
+  const d = new Date(isoOrDate);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 function formatTimeOnly(iso?: string | null): string {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -192,6 +202,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   const [rosterRecords, setRosterRecords] = useState<AdminAttendanceRecord[]>([]);
   const [staffRoster, setStaffRoster] = useState<StaffRosterItem[]>([]);
   const [rosterSearch, setRosterSearch] = useState('');
+  const [mobileUpdatesFilter, setMobileUpdatesFilter] = useState<'TODAY' | 'ALL'>('TODAY');
+  const [mobileUpdatesSearch, setMobileUpdatesSearch] = useState('');
 
   // Regularization & Leave State
   const [regularizations, setRegularizations] = useState<RegularizationItem[]>([]);
@@ -961,21 +973,165 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
             )}
           </div>
         ) : activeTab === 'updates' ? (
-          <>
-            {isClockedIn ? (
-              <form
-                onSubmit={handleSubmitDailyUpdate}
-                style={{
-                  background: '#FFFFFF',
-                  borderRadius: '18px',
-                  padding: '16px',
-                  border: '1px solid rgba(0,0,0,0.04)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '10px',
-                }}
-              >
-                <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 700 }}>Submit Daily Work Log</h4>
+          userRole === 'ADMIN' ? (
+            (() => {
+              const todayKey = toLocalDateKey(new Date());
+              const q = mobileUpdatesSearch.trim().toLowerCase();
+              const allUpdates = rosterRecords
+                .filter((r) => r.role !== 'ADMIN')
+                .flatMap((rec) =>
+                  rec.dailyUpdates.map((u) => ({
+                    ...u,
+                    staffName: rec.staffName,
+                    dateKey: toLocalDateKey(u.submittedAt),
+                  }))
+                )
+                .filter((u) => {
+                  if (mobileUpdatesFilter === 'TODAY' && u.dateKey && u.dateKey !== todayKey) {
+                    return false;
+                  }
+                  if (!q) return true;
+                  return (
+                    u.staffName.toLowerCase().includes(q) ||
+                    u.workSummary.toLowerCase().includes(q) ||
+                    (u.projectCode || '').toLowerCase().includes(q) ||
+                    u.slot.toLowerCase().includes(q)
+                  );
+                })
+                .sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime());
+
+              return (
+                <>
+                  <div
+                    style={{
+                      display: 'flex',
+                      gap: '8px',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    {([
+                      { id: 'TODAY' as const, label: 'Today' },
+                      { id: 'ALL' as const, label: 'All Dates' },
+                    ]).map((opt) => {
+                      const active = mobileUpdatesFilter === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setMobileUpdatesFilter(opt.id)}
+                          style={{
+                            padding: '7px 13px',
+                            borderRadius: '999px',
+                            border: active ? 'none' : '1px solid #E5E7EB',
+                            background: active ? '#352618' : '#FFFFFF',
+                            color: active ? '#FFFFFF' : '#4A4A4C',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                    <input
+                      type="search"
+                      placeholder="Search staff, project, summary..."
+                      value={mobileUpdatesSearch}
+                      onChange={(e) => setMobileUpdatesSearch(e.target.value)}
+                      style={{
+                        flex: 1,
+                        minWidth: '160px',
+                        padding: '8px 12px',
+                        borderRadius: '10px',
+                        border: '1px solid #D1D5DB',
+                        fontSize: '12.5px',
+                        background: '#FFFFFF',
+                      }}
+                    />
+                  </div>
+
+                  {allUpdates.length === 0 ? (
+                    <div
+                      style={{
+                        background: '#FFFFFF',
+                        borderRadius: '16px',
+                        padding: '20px',
+                        textAlign: 'center',
+                        fontSize: '13px',
+                        color: '#686869',
+                      }}
+                    >
+                      No staff work updates found for this filter.
+                    </div>
+                  ) : (
+                    allUpdates.map((u) => (
+                      <div
+                        key={u.id}
+                        style={{
+                          background: '#FFFFFF',
+                          borderRadius: '16px',
+                          padding: '14px',
+                          border: '1px solid rgba(0,0,0,0.05)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '6px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#1D1D1F' }}>
+                            {u.staffName}
+                          </span>
+                          <span style={{ fontSize: '11px', color: '#686869' }}>
+                            {formatShortDateTime(u.submittedAt)}
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                          <span style={{ fontSize: '11px', fontWeight: 700, color: '#027A48', background: '#ECFDF3', padding: '2px 8px', borderRadius: '6px' }}>
+                            {u.slot}
+                          </span>
+                          {u.projectCode && (
+                            <span style={{ fontSize: '11px', fontWeight: 700, color: '#695132', background: '#F9F4EF', padding: '2px 8px', borderRadius: '6px' }}>
+                              {u.projectCode}
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: '13px', color: '#0C0C0D', wordBreak: 'break-word' }}>
+                          {u.workSummary}
+                        </div>
+                        <UpdateStarRating
+                          updateId={u.id}
+                          rating={u.adminRating}
+                          ratingNote={u.ratingNote}
+                          canRate={true}
+                          onRate={handleRateDailyUpdate}
+                        />
+                      </div>
+                    ))
+                  )}
+                </>
+              );
+            })()
+          ) : (
+            <>
+              {isClockedIn ? (
+                <form
+                  onSubmit={handleSubmitDailyUpdate}
+                  style={{
+                    background: '#FFFFFF',
+                    borderRadius: '18px',
+                    padding: '16px',
+                    border: '1px solid rgba(0,0,0,0.04)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '10px',
+                  }}
+                >
+                  <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 700 }}>Submit Daily Work Log</h4>
+                  <p style={{ margin: 0, fontSize: '11.5px', color: '#686869' }}>
+                    Note: Daily work updates are linked to your active shift and impact Attendance Clock-Out.
+                  </p>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                   <div>
@@ -1072,15 +1228,13 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                 style={{
                   background: '#FFFFFF',
                   borderRadius: '16px',
-                  padding: '20px',
+                  padding: '18px',
                   textAlign: 'center',
                   fontSize: '13px',
                   color: '#686869',
                 }}
               >
-                {userRole === 'ADMIN'
-                  ? 'Viewing staff updates from the Roster tab or clock in first to submit a personal log.'
-                  : 'Clock in on the Clock In / Out tab first before submitting daily updates.'}
+                Note: You are currently not clocked in. Please Clock In from the <strong>Attendance</strong> section first to submit daily work updates.
               </div>
             )}
 
@@ -1111,7 +1265,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                 />
               </div>
             ))}
-          </>
+            </>
+          )
         ) : activeTab === 'roster' ? (
           (() => {
             const q = rosterSearch.trim().toLowerCase();
@@ -1376,19 +1531,9 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                       {rec.dailyUpdates.length > 0 && (
                         <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid #F0F0F2', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                           {rec.dailyUpdates.map((u) => (
-                            <div key={u.id} style={{ fontSize: '12px', color: '#352618', background: '#F9F9FB', padding: '7px 10px', borderRadius: '8px', wordBreak: 'break-word', display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                              <div>
-                                <strong>{u.slot}</strong>
-                                {u.projectCode ? ` (${u.projectCode})` : ''}: {u.workSummary}
-                              </div>
-                              <UpdateStarRating
-                                updateId={u.id}
-                                rating={u.adminRating}
-                                ratingNote={u.ratingNote}
-                                canRate={userRole === 'ADMIN'}
-                                onRate={handleRateDailyUpdate}
-                                compact
-                              />
+                            <div key={u.id} style={{ fontSize: '12px', color: '#352618', background: '#F9F9FB', padding: '7px 10px', borderRadius: '8px', wordBreak: 'break-word' }}>
+                              <strong>{u.slot}</strong>
+                              {u.projectCode ? ` (${u.projectCode})` : ''}: {u.workSummary}
                             </div>
                           ))}
                         </div>

@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Calendar, Clock, Info } from 'lucide-react';
-import { UpdateStarRating } from './UpdateStarRating';
 
 export interface StaffSummaryTarget {
   userId: string;
@@ -553,24 +552,12 @@ export function AttendanceHistoryView({
                           fontSize: '11.5px',
                           color: '#4A4A4C',
                           background: '#F9F9FB',
-                          padding: '6px 8px',
+                          padding: '5px 8px',
                           borderRadius: '6px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '4px',
                         }}
                       >
-                        <div>
-                          <strong>{u.slot}</strong>
-                          {u.projectCode ? ` (${u.projectCode})` : ''}: {u.workSummary}
-                        </div>
-                        <UpdateStarRating
-                          updateId={u.id}
-                          rating={u.adminRating}
-                          ratingNote={u.ratingNote}
-                          canRate={false}
-                          compact
-                        />
+                        <strong>{u.slot}</strong>
+                        {u.projectCode ? ` (${u.projectCode})` : ''}: {u.workSummary}
                       </div>
                     ))}
                   </div>
