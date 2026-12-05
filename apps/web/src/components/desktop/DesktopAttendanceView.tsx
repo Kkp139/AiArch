@@ -1833,29 +1833,6 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
           {isStaff && (
             <button
               type="button"
-              data-testid="attendance-clock-in-btn"
-              disabled={actionBusy || Boolean(approvedLeaveToday)}
-              onClick={handleClockToggle}
-              title={approvedLeaveToday ? 'You are on approved leave today. Ask Admin to cancel your leave first.' : undefined}
-              className={`desktop-btn ${internalClockedIn ? 'desktop-btn-danger' : 'desktop-btn-gold'}`}
-            >
-              {internalClockedIn ? (
-                <>
-                  <LogOut size={16} />
-                  <span>Clock Out (Clocked in: {clockInTime})</span>
-                </>
-              ) : (
-                <>
-                  <Clock size={16} />
-                  <span>Clock In to Studio Geofence</span>
-                </>
-              )}
-            </button>
-          )}
-
-          {isStaff && (
-            <button
-              type="button"
               onClick={() => {
                 setRegType('REGULARIZATION');
                 setIsRegModalOpen(true);
@@ -1879,6 +1856,103 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
           )}
         </div>
       </div>
+
+      {/* Prominent Staff Clock-In / Clock-Out Card */}
+      {isStaff && (
+        <div
+          style={{
+            background: '#FFFFFF',
+            border: '1px solid #EAE6E1',
+            borderRadius: '16px',
+            padding: '18px 22px',
+            marginBottom: '18px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '16px',
+            boxShadow: '0 2px 10px rgba(12, 12, 13, 0.03)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <div
+              style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '12px',
+                background: internalClockedIn ? '#ECFDF3' : '#F9F4EF',
+                color: internalClockedIn ? '#027A48' : '#BF935A',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Clock size={22} />
+            </div>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '15.5px', fontWeight: 700, color: '#1D1D1F' }}>
+                  Today&apos;s Attendance
+                </span>
+                <span
+                  style={{
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    padding: '3px 10px',
+                    borderRadius: '999px',
+                    background: approvedLeaveToday
+                      ? '#FFFAEB'
+                      : internalClockedIn
+                        ? '#ECFDF3'
+                        : '#F5F5F7',
+                    color: approvedLeaveToday
+                      ? '#B54708'
+                      : internalClockedIn
+                        ? '#027A48'
+                        : '#686869',
+                  }}
+                >
+                  {approvedLeaveToday
+                    ? 'On Approved Leave'
+                    : internalClockedIn
+                      ? `Clocked In at ${clockInTime}`
+                      : 'Not Clocked In'}
+                </span>
+              </div>
+              <div style={{ fontSize: '12.5px', color: '#686869', marginTop: '4px' }}>
+                {approvedLeaveToday
+                  ? `Leave approved for ${approvedLeaveToday.targetDate}. Cancel leave via Admin to clock in.`
+                  : internalClockedIn
+                    ? 'Submit all scheduled daily work updates before clocking out.'
+                    : 'GPS location is required to clock in for your studio shift.'}
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            data-testid="attendance-clock-in-btn"
+            disabled={actionBusy || Boolean(approvedLeaveToday)}
+            onClick={handleClockToggle}
+            title={approvedLeaveToday ? 'You are on approved leave today. Ask Admin to cancel your leave first.' : undefined}
+            className={`desktop-btn ${internalClockedIn ? 'desktop-btn-danger' : 'desktop-btn-gold'}`}
+            style={{ padding: '12px 22px', fontSize: '14px', fontWeight: 700, borderRadius: '12px' }}
+          >
+            {internalClockedIn ? (
+              <>
+                <LogOut size={17} />
+                <span>Clock Out</span>
+              </>
+            ) : (
+              <>
+                <Clock size={17} />
+                <span>Clock In to Studio Geofence</span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
 
       {/* Inline Feedback Banner */}
       {bannerMessage && (

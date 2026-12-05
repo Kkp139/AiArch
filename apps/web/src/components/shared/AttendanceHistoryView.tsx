@@ -35,7 +35,7 @@ export interface StaffLeaveItem {
   targetDate?: string;
 }
 
-export type AttendanceRangeMode = '7d' | '30d' | '90d' | 'custom';
+export type AttendanceRangeMode = '7d' | '30d' | 'custom';
 
 interface AttendanceHistoryViewProps {
   staff: StaffSummaryTarget;
@@ -100,8 +100,6 @@ export function AttendanceHistoryView({
       rawStart = addDaysToKey(todayKey, -6);
     } else if (rangeMode === '30d') {
       rawStart = addDaysToKey(todayKey, -29);
-    } else if (rangeMode === '90d') {
-      rawStart = addDaysToKey(todayKey, -89);
     } else {
       rawStart = customFrom || addDaysToKey(todayKey, -29);
       rawEnd = customTo || todayKey;
@@ -235,7 +233,6 @@ export function AttendanceHistoryView({
         {([
           { id: '7d' as const, label: 'Last 7 Days' },
           { id: '30d' as const, label: '1 Month' },
-          { id: '90d' as const, label: '3 Months' },
           { id: 'custom' as const, label: 'Custom Date' },
         ]).map((opt) => {
           const active = rangeMode === opt.id;
