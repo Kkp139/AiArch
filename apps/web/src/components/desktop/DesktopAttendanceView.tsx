@@ -7,6 +7,7 @@ import {
   Users,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   ShieldCheck,
   ShieldX,
   Calendar,
@@ -2406,8 +2407,8 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       {/* TAB 1 (Staff): Clock In / Out ONLY */}
       {isStaff && activeTab === 'CLOCK_IN_OUT' && (() => {
         const rawClockInIso = liveStatus?.activeSession?.clockInAt || null;
-        const formattedClockIn = rawClockInIso
-          ? new Date(rawClockInIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })
+        const startedAtText = rawClockInIso
+          ? `${new Date(rawClockInIso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}, ${new Date(rawClockInIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}`
           : clockInTime || '—';
         const durationMins = rawClockInIso
           ? Math.max(0, Math.floor((Date.now() - new Date(rawClockInIso).getTime()) / 60000))
@@ -2415,214 +2416,157 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
         const durationText = internalClockedIn
           ? `${String(Math.floor(durationMins / 60)).padStart(2, '0')}h ${String(durationMins % 60).padStart(2, '0')}m`
           : '00h 00m';
+        const clockInAddress = liveStatus?.activeSession?.clockInAddress || 'Studio GPS Location';
 
         return (
           <div
             style={{
-              background: 'linear-gradient(135deg, #352618 0%, #24190F 100%)',
-              borderRadius: '18px',
+              background: '#FFFFFF',
+              borderRadius: '20px',
               padding: '24px 28px',
-              color: '#FFFFFF',
-              boxShadow: '0 8px 24px rgba(53, 38, 24, 0.16)',
+              border: '1px solid #EAE6E1',
+              boxShadow: '0 4px 18px rgba(12, 12, 13, 0.04)',
+              maxWidth: '640px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '16px',
             }}
           >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '20px',
-              }}
-            >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
               <div>
-                <div style={{ fontSize: '12.5px', color: '#D5C7B8', fontWeight: 500, marginBottom: '4px' }}>
-                  {internalClockedIn ? 'Clocked In At' : "Today's Status"}
+                <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#BF935A', letterSpacing: '0.04em' }}>
+                  ACTIVE SHIFT STATUS
                 </div>
-                <div style={{ fontSize: '28px', fontWeight: 800, letterSpacing: '-0.02em' }}>
+                <h3 style={{ margin: '3px 0 0', fontSize: '22px', fontWeight: 800, color: '#0C0C0D' }}>
                   {approvedLeaveToday
-                    ? 'On Leave'
+                    ? 'On Approved Leave'
                     : internalClockedIn
-                      ? formattedClockIn
+                      ? 'Clocked In'
                       : 'Not Clocked In'}
-                </div>
+                </h3>
               </div>
-
-              <div>
-                <div style={{ fontSize: '12.5px', color: '#D5C7B8', fontWeight: 500, marginBottom: '4px' }}>
-                  Working Duration
-                </div>
-                <div style={{ fontSize: '28px', fontWeight: 800, letterSpacing: '-0.02em' }}>
-                  {durationText}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                data-testid="attendance-clock-in-btn"
-                disabled={actionBusy || Boolean(approvedLeaveToday)}
-                onClick={handleClockToggle}
-                title={approvedLeaveToday ? 'You are on approved leave today. Ask Admin to cancel your leave first.' : undefined}
+              <span
                 style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '12px 22px',
-                  borderRadius: '12px',
-                  border: 'none',
-                  background: approvedLeaveToday
-                    ? '#6B7280'
-                    : internalClockedIn
-                      ? '#DC2626'
-                      : '#16A34A',
-                  color: '#FFFFFF',
-                  fontSize: '14px',
+                  fontSize: '12px',
                   fontWeight: 700,
-                  cursor: actionBusy || approvedLeaveToday ? 'not-allowed' : 'pointer',
-                  opacity: actionBusy || approvedLeaveToday ? 0.65 : 1,
+                  padding: '5px 12px',
+                  borderRadius: '999px',
+                  background: approvedLeaveToday
+                    ? '#FFFAEB'
+                    : internalClockedIn
+                      ? '#ECFDF3'
+                      : '#F2F4F7',
+                  color: approvedLeaveToday
+                    ? '#B54708'
+                    : internalClockedIn
+                      ? '#027A48'
+                      : '#475467',
                 }}
               >
-                {internalClockedIn ? (
-                  <>
-                    <LogOut size={17} />
-                    <span>Clock Out</span>
-                  </>
-                ) : (
-                  <>
-                    <Clock size={17} />
-                    <span>Clock In</span>
-                  </>
-                )}
-              </button>
+                {approvedLeaveToday
+                  ? 'On Leave'
+                  : internalClockedIn
+                    ? 'Active Session'
+                    : 'Offline'}
+              </span>
             </div>
 
-            <div
-              style={{
-                borderTop: '1px solid rgba(255, 255, 255, 0.14)',
-                marginTop: '16px',
-                paddingTop: '12px',
-                fontSize: '12.5px',
-                color: '#D5C7B8',
-              }}
-            >
-              {approvedLeaveToday
-                ? `Leave approved for ${approvedLeaveToday.targetDate}. Cancel leave via Admin to clock in.`
-                : internalClockedIn
-                  ? 'Submit all scheduled daily work updates before clocking out.'
-                  : 'GPS location is required to clock in for your studio shift.'}
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* TAB 1 (Staff): Clock In / Out ONLY */}
-      {isStaff && activeTab === 'CLOCK_IN_OUT' && (() => {
-        const rawClockInIso = liveStatus?.activeSession?.clockInAt || null;
-        const formattedClockIn = rawClockInIso
-          ? new Date(rawClockInIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })
-          : clockInTime || '—';
-        const durationMins = rawClockInIso
-          ? Math.max(0, Math.floor((Date.now() - new Date(rawClockInIso).getTime()) / 60000))
-          : 0;
-        const durationText = internalClockedIn
-          ? `${String(Math.floor(durationMins / 60)).padStart(2, '0')}h ${String(durationMins % 60).padStart(2, '0')}m`
-          : '00h 00m';
-
-        return (
-          <div
-            style={{
-              background: 'linear-gradient(135deg, #352618 0%, #24190F 100%)',
-              borderRadius: '18px',
-              padding: '24px 28px',
-              color: '#FFFFFF',
-              boxShadow: '0 8px 24px rgba(53, 38, 24, 0.16)',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '20px',
-              }}
-            >
-              <div>
-                <div style={{ fontSize: '12.5px', color: '#D5C7B8', fontWeight: 500, marginBottom: '4px' }}>
-                  {internalClockedIn ? 'Clocked In At' : "Today's Status"}
-                </div>
-                <div style={{ fontSize: '28px', fontWeight: 800, letterSpacing: '-0.02em' }}>
-                  {approvedLeaveToday
-                    ? 'On Leave'
-                    : internalClockedIn
-                      ? formattedClockIn
-                      : 'Not Clocked In'}
-                </div>
-              </div>
-
-              <div>
-                <div style={{ fontSize: '12.5px', color: '#D5C7B8', fontWeight: 500, marginBottom: '4px' }}>
-                  Working Duration
-                </div>
-                <div style={{ fontSize: '28px', fontWeight: 800, letterSpacing: '-0.02em' }}>
-                  {durationText}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                data-testid="attendance-clock-in-btn"
-                disabled={actionBusy || Boolean(approvedLeaveToday)}
-                onClick={handleClockToggle}
-                title={approvedLeaveToday ? 'You are on approved leave today. Ask Admin to cancel your leave first.' : undefined}
+            {internalClockedIn && (
+              <div
                 style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
+                  background: '#F9FAFB',
+                  borderRadius: '14px',
+                  padding: '14px 16px',
+                  display: 'flex',
+                  flexDirection: 'column',
                   gap: '8px',
-                  padding: '12px 22px',
-                  borderRadius: '12px',
-                  border: 'none',
-                  background: approvedLeaveToday
-                    ? '#6B7280'
-                    : internalClockedIn
-                      ? '#DC2626'
-                      : '#16A34A',
-                  color: '#FFFFFF',
-                  fontSize: '14px',
-                  fontWeight: 700,
-                  cursor: actionBusy || approvedLeaveToday ? 'not-allowed' : 'pointer',
-                  opacity: actionBusy || approvedLeaveToday ? 0.65 : 1,
+                  fontSize: '13.5px',
+                  color: '#344054',
                 }}
               >
-                {internalClockedIn ? (
-                  <>
-                    <LogOut size={17} />
-                    <span>Clock Out</span>
-                  </>
-                ) : (
-                  <>
-                    <Clock size={17} />
-                    <span>Clock In</span>
-                  </>
-                )}
-              </button>
-            </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Clock size={15} color="#667085" />
+                    <span>Started: <strong>{startedAtText}</strong></span>
+                  </div>
+                  <span style={{ fontWeight: 700, color: '#352618' }}>
+                    Working Duration: {durationText}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <MapPin size={15} color="#667085" />
+                  <span>{clockInAddress}</span>
+                </div>
+              </div>
+            )}
 
-            <div
+            {internalClockedIn && pendingSlots.length > 0 && (
+              <div
+                style={{
+                  background: '#FFFAEB',
+                  border: '1px solid #FEDF89',
+                  borderRadius: '12px',
+                  padding: '12px 14px',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '10px',
+                  fontSize: '13px',
+                  color: '#7A2E0E',
+                }}
+              >
+                <AlertTriangle size={16} color="#B54708" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <div>
+                  <strong>Clock-Out Hard Gate Active:</strong> Submit daily work updates for{' '}
+                  <strong>{pendingSlots.join(', ')}</strong> before clocking out.
+                </div>
+              </div>
+            )}
+
+            {!internalClockedIn && !approvedLeaveToday && (
+              <div style={{ fontSize: '13px', color: '#686869' }}>
+                GPS location is required to clock in for your studio shift.
+              </div>
+            )}
+
+            <button
+              type="button"
+              data-testid="attendance-clock-in-btn"
+              disabled={actionBusy || Boolean(approvedLeaveToday)}
+              onClick={handleClockToggle}
+              title={approvedLeaveToday ? 'You are on approved leave today. Ask Admin to cancel your leave first.' : undefined}
               style={{
-                borderTop: '1px solid rgba(255, 255, 255, 0.14)',
-                marginTop: '16px',
-                paddingTop: '12px',
-                fontSize: '12.5px',
-                color: '#D5C7B8',
+                width: '100%',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                padding: '14px 22px',
+                borderRadius: '12px',
+                border: 'none',
+                background: approvedLeaveToday
+                  ? '#6B7280'
+                  : internalClockedIn
+                    ? '#DC2626'
+                    : '#16A34A',
+                color: '#FFFFFF',
+                fontSize: '14.5px',
+                fontWeight: 700,
+                cursor: actionBusy || approvedLeaveToday ? 'not-allowed' : 'pointer',
+                opacity: actionBusy || approvedLeaveToday ? 0.65 : 1,
               }}
             >
-              {approvedLeaveToday
-                ? `Leave approved for ${approvedLeaveToday.targetDate}. Cancel leave via Admin to clock in.`
-                : internalClockedIn
-                  ? 'Submit all scheduled daily work updates before clocking out.'
-                  : 'GPS location is required to clock in for your studio shift.'}
-            </div>
+              {internalClockedIn ? (
+                <>
+                  <LogOut size={17} />
+                  <span>Clock Out with GPS</span>
+                </>
+              ) : (
+                <>
+                  <Clock size={17} />
+                  <span>Clock In with GPS</span>
+                </>
+              )}
+            </button>
           </div>
         );
       })()}
