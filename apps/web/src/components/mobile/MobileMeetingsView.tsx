@@ -736,66 +736,6 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
           </button>
         </div>
 
-        {/* Dynamic Horizontal Date Strip (starting today) */}
-        <div
-          style={{
-            display: 'flex',
-            gap: '8px',
-            overflowX: 'auto',
-            paddingBottom: '4px',
-            scrollbarWidth: 'none',
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => setSelectedDate('ALL')}
-            style={{
-              minWidth: '58px',
-              padding: '8px 10px',
-              borderRadius: '12px',
-              border: selectedDate === 'ALL' ? 'none' : '1px solid #E5E7EB',
-              background: selectedDate === 'ALL' ? '#352618' : '#FFFFFF',
-              color: selectedDate === 'ALL' ? '#FFFFFF' : '#4A4A4C',
-              fontSize: '12px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            All
-          </button>
-          {upcomingDays.map((d) => {
-            const active = selectedDate === d.iso;
-            return (
-              <button
-                key={d.iso}
-                type="button"
-                onClick={() => setSelectedDate(d.iso)}
-                style={{
-                  minWidth: '48px',
-                  padding: '8px 6px',
-                  borderRadius: '12px',
-                  border: active ? 'none' : '1px solid #E5E7EB',
-                  background: active ? '#352618' : '#FFFFFF',
-                  color: active ? '#FFFFFF' : '#0C0C0D',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  cursor: 'pointer',
-                  flexShrink: 0,
-                }}
-              >
-                <span style={{ fontSize: '10px', fontWeight: 600, opacity: active ? 0.85 : 0.65 }}>
-                  {d.dayLabel}
-                </span>
-                <span style={{ fontSize: '14px', fontWeight: 800, marginTop: '2px' }}>
-                  {d.numLabel}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
         {/* Status Filter Tabs */}
         <div
           style={{
@@ -905,7 +845,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                           cursor: 'pointer',
                         }}
                       >
-                        Available
+                        + {userRole === 'ADMIN' ? 'Schedule' : 'Request'}
                       </button>
                     )}
                   </div>

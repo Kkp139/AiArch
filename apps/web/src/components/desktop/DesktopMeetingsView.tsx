@@ -736,40 +736,16 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
               Check Available Slots
             </button>
           </div>
-
-          {/* Week Selector Bar */}
-          <div className="desk-calendar-week-bar" data-testid="calendar-week-bar">
-            {weekDays.map((day) => {
-              const isSelected = selectedDate === day.date;
-              const dayMeetings = meetings.filter(
-                (m) => m.date === day.date && m.status !== 'CANCELLED' && m.status !== 'REJECTED'
-              );
-
-              return (
-                <button
-                  key={day.date}
-                  type="button"
-                  className={`desk-week-day-btn ${isSelected ? 'active' : ''}`}
-                  onClick={() => {
-                    setSelectedDate(day.date);
-                    setFormDate(day.date);
-                  }}
-                  data-testid={`day-btn-${day.date}`}
-                >
-                  <span className="desk-day-name">{day.name}</span>
-                  <span className="desk-day-date">{day.date.split('-')[2]}</span>
-                  {dayMeetings.length > 0 && (
-                    <span className="desk-day-badge">{dayMeetings.length}</span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }} data-testid="figma-meeting-slots">
-          <div style={{ fontSize: '14px', fontWeight: 600, color: '#1D1D1F' }}>
-            Time slot *
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+            <div style={{ fontSize: '14px', fontWeight: 700, color: '#1D1D1F' }}>
+              Available Slots for {selectedDate} *
+            </div>
+            <span style={{ fontSize: '12px', color: '#686869' }}>
+              Click any available slot to book
+            </span>
           </div>
           <div className="desk-figma-slot-list">
             {FIXED_DAILY_SLOTS.map((slot) => {
@@ -787,6 +763,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                 <button
                   key={slot.id}
                   type="button"
+                  data-testid={`reserve-slot-${slot.id}`}
                   className={`desk-figma-slot-row ${isSelectedSlot ? 'selected' : ''} ${meetingInSlot ? 'booked' : ''}`}
                   onClick={() => {
                     setFormDate(selectedDate);
@@ -799,7 +776,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                     }
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                     <Clock size={16} style={{ color: '#BF935A' }} />
                     <span style={{ fontSize: '14px', fontWeight: 600, color: '#1D1D1F' }}>
                       {slot.time}
@@ -807,115 +784,43 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                     <span style={{ fontSize: '12px', color: '#686869' }}>
                       ({slot.label})
                     </span>
+                    {meetingInSlot && (
+                      <span style={{ fontSize: '12px', color: '#4A4A4C', fontWeight: 500 }}>
+                        • {meetingInSlot.projectName}
+                      </span>
+                    )}
                   </div>
-                  <span
-                    style={{
-                      fontSize: '12px',
-                      fontWeight: 600,
-                      color: meetingInSlot ? '#138A4B' : isSelectedSlot ? '#695132' : '#979798',
-                    }}
-                  >
-                    {meetingInSlot ? 'Booked' : isSelectedSlot ? 'Selected' : 'Available'}
-                  </span>
+                  {meetingInSlot ? (
+                    <span
+                      style={{
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        color: '#138A4B',
+                        background: '#ECFDF3',
+                        padding: '4px 10px',
+                        borderRadius: '999px',
+                      }}
+                    >
+                      Booked • View
+                    </span>
+                  ) : (
+                    <span
+                      style={{
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        color: '#FFFFFF',
+                        background: '#BF935A',
+                        padding: '5px 12px',
+                        borderRadius: '999px',
+                      }}
+                    >
+                      + {isAdmin ? 'Schedule Slot' : 'Request Slot'}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
-        </div>
-      </div>
-
-      {/* 3 Studio Daily Slots Grid */}
-      <div className="desk-slots-container" data-testid="daily-slots-grid">
-        <h2 className="desk-section-title">
-          Scheduled Slots for {selectedDate} ({FIXED_DAILY_SLOTS.length} Studio Windows)
-        </h2>
-
-        <div className="desk-daily-slots-grid">
-          {FIXED_DAILY_SLOTS.map((slot) => {
-            const meetingInSlot = meetings.find(
-              (m) =>
-                m.date === selectedDate &&
-                m.status !== 'CANCELLED' &&
-                m.status !== 'REJECTED' &&
-                m.slotTime.includes(slot.time.split('–')[0].trim())
-            );
-
-            return (
-              <div
-                key={slot.id}
-                className={`desk-slot-card ${meetingInSlot ? 'booked' : 'available'}`}
-                data-testid={`slot-card-${slot.id}`}
-              >
-                <div className="desk-slot-header">
-                  <div className="desk-slot-time-badge">
-                    <Clock size={15} />
-                    <span>{slot.time}</span>
-                  </div>
-                  <span className="desk-slot-label">{slot.label}</span>
-                </div>
-
-                {meetingInSlot ? (
-                  <div className="desk-slot-content">
-                    <div className="desk-slot-project-title">{meetingInSlot.projectName}</div>
-                    <div className="desk-slot-client-name">
-                      Client: {meetingInSlot.clientName}
-                      {meetingInSlot.hostAdminName ? ` • With: ${meetingInSlot.hostAdminName}` : ''}
-                    </div>
-                    <p className="desk-slot-agenda">{meetingInSlot.agenda}</p>
-
-                    <div className="desk-slot-footer">
-                      <div className="desk-slot-type">
-                        <span className="type-pill studio">
-                          <MapPin size={12} /> Meeting
-                        </span>
-                        <span className={`desk-status-pill ${meetingInSlot.status.toLowerCase()}`}>
-                          {meetingInSlot.status === 'CONFIRMED'
-                            ? 'Confirmed'
-                            : meetingInSlot.status === 'PENDING_APPROVAL'
-                            ? 'Pending Approval'
-                            : 'Rescheduled'}
-                        </span>
-                      </div>
-
-                      <div className="desk-slot-actions">
-                        <button
-                          type="button"
-                          className="desk-btn desk-btn-secondary"
-                          onClick={() => {
-                            setActiveRescheduleMeeting(meetingInSlot);
-                            setFormDate(meetingInSlot.date);
-                            setFormSlot(meetingInSlot.slotTime);
-                            setIsRescheduleModalOpen(true);
-                          }}
-                          data-testid={`reschedule-btn-${meetingInSlot.id}`}
-                        >
-                          <RotateCcw size={13} />
-                          <span>Reschedule</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="desk-slot-empty">
-                    <span className="desk-empty-text">Slot Available</span>
-                    <button
-                      type="button"
-                      className="desk-btn-reserve"
-                      onClick={() => {
-                        setFormDate(selectedDate);
-                        setFormSlot(slot.time);
-                        setIsScheduleModalOpen(true);
-                      }}
-                      data-testid={`reserve-slot-${slot.id}`}
-                    >
-                      <Plus size={14} />
-                      <span>{isAdmin ? 'Schedule Slot' : 'Request Slot'}</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
         </div>
       </div>
 
