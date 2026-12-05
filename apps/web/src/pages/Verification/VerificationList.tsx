@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { UserRole } from '../../context/AuthContext';
+import { ConfirmModal } from '../../components/shared/ConfirmModal';
 import {
   CheckCircle2,
   RotateCcw,
@@ -154,6 +155,8 @@ export function VerificationList({
     };
     fetchProjectFolders();
   }, [projectCode, getAuthHeaders]);
+
+  const [noticeModal, setNoticeModal] = useState<{ title: string; message: string } | null>(null);
 
   // Status Badge Helper
   const getStatusBadge = (status: VerificationStatus) => {
@@ -321,7 +324,10 @@ export function VerificationList({
   const handleOpenAccessiblePdfInNewTab = (item: VerificationItem) => {
     const newWindow = window.open('', '_blank');
     if (!newWindow) {
-      alert('Popup blocked. Please allow popups to open the PDF drawing sheet in a new tab.');
+      setNoticeModal({
+        title: 'Popup Blocked',
+        message: 'Popup blocked. Please allow popups to open the PDF drawing sheet in a new tab.',
+      });
       return;
     }
 
@@ -1430,7 +1436,10 @@ export function VerificationList({
                   </button>
                   <button
                     onClick={() => {
-                      alert(`Exporting official drawing sheet package: ${inspectingItem.drawingTitle}\nIncludes vector PDF sheet and DWG CAD drawing.`);
+                      setNoticeModal({
+                        title: 'Export Drawing Package',
+                        message: `Exporting official drawing sheet package: ${inspectingItem.drawingTitle} (includes vector PDF sheet and DWG CAD drawing).`,
+                      });
                     }}
                     style={{
                       display: 'inline-flex',
@@ -1946,6 +1955,16 @@ export function VerificationList({
           </div>
         </div>
       )}
+      <ConfirmModal
+        isOpen={Boolean(noticeModal)}
+        title={noticeModal?.title || ''}
+        message={noticeModal?.message || ''}
+        confirmLabel="OK"
+        cancelLabel="Close"
+        variant="primary"
+        onConfirm={() => setNoticeModal(null)}
+        onCancel={() => setNoticeModal(null)}
+      />
     </div>
   );
 }

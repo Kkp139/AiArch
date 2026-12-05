@@ -18,6 +18,7 @@ import {
 import { UserRole } from '../../context/AuthContext';
 import { AnnouncementItem, StudioPolicyItem } from '../../pages/Announcements/AnnouncementsPolicies';
 import { AuthHeadersInput, formatShortDate, resolveAuthHeaders } from './mobileAuth';
+import { ConfirmModal } from '../shared/ConfirmModal';
 import {
   ALLOWED_ATTACHMENT_ACCEPT,
   formatAttachmentSize,
@@ -93,6 +94,29 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [audiencesInput, setAudiencesInput] = useState<AnnouncementAudienceCode[]>(['ALL']);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmState, setConfirmState] = useState<{
+    type: 'delete-ann' | 'withdraw-ann' | 'withdraw-pol';
+    id: string;
+    title: string;
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+
+  const handleConfirmAction = async () => {
+    if (!confirmState) return;
+    setConfirmBusy(true);
+    try {
+      if (confirmState.type === 'delete-ann') {
+        await handleDeleteAnnouncement(confirmState.id);
+      } else if (confirmState.type === 'withdraw-ann') {
+        await handleWithdrawAnnouncement(confirmState.id);
+      } else {
+        await handleWithdrawPolicy(confirmState.id);
+      }
+      setConfirmState(null);
+    } finally {
+      setConfirmBusy(false);
+    }
+  };
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -638,7 +662,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                         {!ann.isWithdrawn && (
                           <button
                             type="button"
-                            onClick={() => handleWithdrawAnnouncement(ann.id)}
+                            onClick={() => setConfirmState({ type: 'withdraw-ann', id: ann.id, title: ann.title })}
                             style={{
                               border: 'none',
                               background: '#FFFAEB',
@@ -658,7 +682,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                         )}
                         <button
                           type="button"
-                          onClick={() => handleDeleteAnnouncement(ann.id)}
+                          onClick={() => setConfirmState({ type: 'delete-ann', id: ann.id, title: ann.title })}
                           style={{
                             border: 'none',
                             background: '#FEF3F2',
@@ -814,7 +838,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                   {userRole === 'ADMIN' && !pol.isWithdrawn && (
                     <button
                       type="button"
-                      onClick={() => handleWithdrawPolicy(pol.id)}
+                      onClick={() => setConfirmState({ type: 'withdraw-pol', id: pol.id, title: pol.title })}
                       style={{
                         border: 'none',
                         background: '#FEF3F2',
@@ -1068,6 +1092,26 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
           </form>
         </div>
       )}
+      <ConfirmModal
+        isOpen={Boolean(confirmState)}
+        title={
+          confirmState?.type === 'delete-ann'
+            ? 'Delete Announcement'
+            : confirmState?.type === 'withdraw-ann'
+              ? 'Withdraw Announcement'
+              : 'Withdraw Policy'
+        }
+        message={
+          confirmState?.type === 'delete-ann'
+            ? `Are you sure you want to permanently delete "${confirmState.title}"?`
+            : `Are you sure you want to withdraw "${confirmState?.title || ''}"?`
+        }
+        confirmLabel={confirmState?.type === 'delete-ann' ? 'Delete Permanently' : 'Withdraw'}
+        variant={confirmState?.type === 'delete-ann' ? 'danger' : 'warning'}
+        busy={confirmBusy}
+        onConfirm={() => void handleConfirmAction()}
+        onCancel={() => setConfirmState(null)}
+      />
     </div>
   );
 };

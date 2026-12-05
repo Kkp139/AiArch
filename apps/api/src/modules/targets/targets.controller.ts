@@ -6,6 +6,26 @@ import { resolveUserFromRequest } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
 import { computeEffectiveTargetStatus, validateTargetStatusTransition } from './targets.service';
 
+const START_DATE_TAG_REGEX = /\[\[START_DATE:(\d{4}-\d{2}-\d{2})\]\]\n?/;
+
+function parseTargetDescription(raw: string | null): { startDate: string | null; description: string | null } {
+  if (!raw) return { startDate: null, description: null };
+  const match = START_DATE_TAG_REGEX.exec(raw);
+  if (!match) return { startDate: null, description: raw };
+  const cleaned = raw.replace(START_DATE_TAG_REGEX, '').trim();
+  return {
+    startDate: match[1],
+    description: cleaned || null,
+  };
+}
+
+function formatTargetDescription(description?: string, startDate?: string | null): string | null {
+  const cleanDesc = description?.trim() || '';
+  const cleanStart = startDate?.trim() || '';
+  if (!cleanStart) return cleanDesc || null;
+  return cleanDesc ? `[[START_DATE:${cleanStart}]]\n${cleanDesc}` : `[[START_DATE:${cleanStart}]]`;
+}
+
 export async function targetRoutes(app: FastifyInstance) {
   // 1. List Targets (Admin sees all; Staff sees assigned only; Clients strictly 403 forbidden)
   app.get('/api/targets', async (request: FastifyRequest, reply: FastifyReply) => {
@@ -43,10 +63,12 @@ export async function targetRoutes(app: FastifyInstance) {
 
     return targets.map(t => {
       const effectiveStatus = computeEffectiveTargetStatus(t.status, t.dueDate);
+      const parsedDesc = parseTargetDescription(t.description);
       return {
         id: t.id,
         title: t.title,
-        description: t.description,
+        description: parsedDesc.description,
+        startDate: parsedDesc.startDate,
         dueDate: t.dueDate.toISOString().split('T')[0],
         status: effectiveStatus,
         rawStatus: t.status,
@@ -83,6 +105,7 @@ export async function targetRoutes(app: FastifyInstance) {
     const schema = z.object({
       title: z.string().min(2, 'Title is required'),
       description: z.string().optional(),
+      startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Start date must be in YYYY-MM-DD format').optional().or(z.literal('')).nullable(),
       dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Due date must be in YYYY-MM-DD format'),
       staffIds: z.array(z.string()).min(1, 'At least one staff member must be assigned'),
       projectIds: z.array(z.string()).optional().default([]),
@@ -93,10 +116,15 @@ export async function targetRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid target parameters' });
     }
 
-    const { title, description, dueDate, staffIds, projectIds } = parsed.data;
+    const { title, description, startDate, dueDate, staffIds, projectIds } = parsed.data;
     const trimmedTitle = title.trim();
     if (trimmedTitle.length < 2) {
       return reply.status(400).send({ error: 'Target title cannot be empty or whitespace only.' });
+    }
+
+    const cleanStartDate = startDate?.trim() || null;
+    if (cleanStartDate && cleanStartDate > dueDate) {
+      return reply.status(400).send({ error: 'Start date cannot be after due date.' });
     }
 
     const now = new Date();
@@ -118,7 +146,7 @@ export async function targetRoutes(app: FastifyInstance) {
     const target = await prisma.staffTarget.create({
       data: {
         title: trimmedTitle,
-        description: description || null,
+        description: formatTargetDescription(description, cleanStartDate),
         dueDate: new Date(dueDate),
         status: TargetStatus.PENDING,
         createdById: user.id,
@@ -157,7 +185,7 @@ export async function targetRoutes(app: FastifyInstance) {
       action: 'CREATE_TARGET',
       entityType: 'STAFF_TARGET',
       entityId: target.id,
-      newData: { title: target.title, dueDate, assignedStaffCount: staffIds.length },
+      newData: { title: target.title, startDate: cleanStartDate, dueDate, assignedStaffCount: staffIds.length },
     });
 
     return {

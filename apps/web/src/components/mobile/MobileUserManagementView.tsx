@@ -19,6 +19,7 @@ import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
+import { ConfirmModal } from '../shared/ConfirmModal';
 import { IndianPhoneInput } from '../common/IndianPhoneInput';
 import { formatIndianE164, INDIAN_MOBILE_ERROR, isValidIndianTenDigits } from '../../utils/phone';
 
@@ -225,14 +226,20 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
     }
   };
 
+  const [deleteUserId, setDeleteUserId] = useState<string | null>(null);
+  const [deletingUser, setDeletingUser] = useState(false);
+
   const handleUserStatusAction = async (
     userId: string,
     action: 'toggle-status' | 'approve' | 'resend-invite' | 'delete',
-    nextStatus?: string
+    nextStatus?: string,
+    confirmedDelete = false
   ) => {
-    if (action === 'delete' && !window.confirm('Delete this user account? Their login will be disabled while preserving studio history.')) {
+    if (action === 'delete' && !confirmedDelete) {
+      setDeleteUserId(userId);
       return;
     }
+    if (action === 'delete') setDeletingUser(true);
     setBanner(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
@@ -250,6 +257,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
         body: action === 'delete' ? undefined : JSON.stringify(nextStatus ? { status: nextStatus } : action === 'approve' ? { approved: true } : {}),
       });
       if (res.ok) {
+        if (action === 'delete') setDeleteUserId(null);
         setSelectedUser(null);
         setBanner({
           type: 'success',
@@ -269,6 +277,8 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
       }
     } catch {
       setBanner({ type: 'error', message: 'Network error processing user action.' });
+    } finally {
+      if (action === 'delete') setDeletingUser(false);
     }
   };
 
@@ -777,6 +787,18 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
           </div>
         </div>
       )}
+      <ConfirmModal
+        isOpen={Boolean(deleteUserId)}
+        title="Delete User Account"
+        message="Delete this user account? Their login will be disabled while preserving studio history."
+        confirmLabel="Delete User"
+        variant="danger"
+        busy={deletingUser}
+        onConfirm={() => {
+          if (deleteUserId) void handleUserStatusAction(deleteUserId, 'delete', undefined, true);
+        }}
+        onCancel={() => setDeleteUserId(null)}
+      />
     </div>
   );
 };

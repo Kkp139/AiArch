@@ -22,6 +22,7 @@ import {
   Download,
   Trash2,
 } from 'lucide-react';
+import { ConfirmModal } from '../../components/shared/ConfirmModal';
 import { UserRole } from '../../context/AuthContext';
 import {
   ALLOWED_ATTACHMENT_ACCEPT,
@@ -471,8 +472,15 @@ export function AnnouncementsPolicies({
     }
   };
 
-  const handleDeleteAnnouncement = async (item: AnnouncementItem) => {
-    if (!window.confirm(`Delete announcement "${item.title}" permanently?`)) return;
+  const [deleteAnnouncementTarget, setDeleteAnnouncementTarget] = useState<AnnouncementItem | null>(null);
+
+  const handleDeleteAnnouncement = (item: AnnouncementItem) => {
+    setDeleteAnnouncementTarget(item);
+  };
+
+  const confirmDeleteAnnouncement = async () => {
+    if (!deleteAnnouncementTarget) return;
+    const item = deleteAnnouncementTarget;
     setSubmitting(true);
     setBanner(null);
     try {
@@ -484,6 +492,7 @@ export function AnnouncementsPolicies({
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || 'Failed to delete announcement');
       }
+      setDeleteAnnouncementTarget(null);
       setBanner({ type: 'success', text: 'Announcement deleted.' });
       await fetchAll();
     } catch (err: any) {
@@ -1642,6 +1651,20 @@ export function AnnouncementsPolicies({
           </div>
         </div>
       )}
+      <ConfirmModal
+        isOpen={Boolean(deleteAnnouncementTarget)}
+        title="Delete Announcement"
+        message={
+          deleteAnnouncementTarget
+            ? `Are you sure you want to permanently delete "${deleteAnnouncementTarget.title}"? This action cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete Permanently"
+        variant="danger"
+        busy={submitting}
+        onConfirm={() => void confirmDeleteAnnouncement()}
+        onCancel={() => setDeleteAnnouncementTarget(null)}
+      />
     </div>
   );
 }

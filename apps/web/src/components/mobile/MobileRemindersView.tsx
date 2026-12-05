@@ -14,6 +14,7 @@ import {
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import { AuthHeadersInput, formatShortDateTime, resolveAuthHeaders } from './mobileAuth';
+import { ConfirmModal } from '../shared/ConfirmModal';
 
 const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
@@ -245,7 +246,11 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
     }
   };
 
+  const [deleteTarget, setDeleteTarget] = useState<ReminderItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
   const handleDelete = async (id: string) => {
+    setDeleting(true);
     setBanner(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
@@ -254,6 +259,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
         headers,
       });
       if (res.ok) {
+        setDeleteTarget(null);
         await fetchReminders();
       } else {
         const err = await res.json().catch(() => ({}));
@@ -261,6 +267,8 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
       }
     } catch {
       setBanner({ type: 'error', message: 'Network error deleting reminder.' });
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -540,7 +548,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDelete(item.id)}
+                    onClick={() => setDeleteTarget(item)}
                     aria-label="Delete reminder"
                     style={{
                       background: '#FEF3F2',
@@ -756,6 +764,18 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
           </form>
         </div>
       )}
+      <ConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        title="Delete Reminder"
+        message={deleteTarget ? `Delete reminder "${deleteTarget.title}"?` : ''}
+        confirmLabel="Delete"
+        variant="danger"
+        busy={deleting}
+        onConfirm={() => {
+          if (deleteTarget) void handleDelete(deleteTarget.id);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };

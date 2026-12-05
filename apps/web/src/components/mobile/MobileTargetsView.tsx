@@ -85,6 +85,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newDescription, setNewDescription] = useState('');
+  const [newStartDate, setNewStartDate] = useState('');
   const [newDueDate, setNewDueDate] = useState(new Date().toISOString().split('T')[0]);
   const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
@@ -188,6 +189,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
         body: JSON.stringify({
           title: newTitle.trim(),
           description: newDescription.trim() || undefined,
+          startDate: newStartDate || undefined,
           dueDate: newDueDate,
           staffIds: selectedStaffIds,
           projectIds: selectedProjectIds,
@@ -198,6 +200,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
         setShowCreateModal(false);
         setNewTitle('');
         setNewDescription('');
+        setNewStartDate('');
         setSelectedStaffIds([]);
         setSelectedProjectIds([]);
         setBanner({ type: 'success', message: 'Target assigned and staff notified.' });
@@ -756,24 +759,46 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
               />
             </div>
 
-            <div>
-              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Due Date *
-              </label>
-              <input
-                type="date"
-                required
-                value={newDueDate}
-                onChange={(e) => setNewDueDate(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '10px',
-                  borderRadius: '10px',
-                  border: '1px solid #E5E7EB',
-                  fontSize: '13px',
-                  boxSizing: 'border-box',
-                }}
-              />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                  Start Date
+                </label>
+                <input
+                  type="date"
+                  value={newStartDate}
+                  max={newDueDate || undefined}
+                  onChange={(e) => setNewStartDate(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px',
+                    borderRadius: '10px',
+                    border: '1px solid #E5E7EB',
+                    fontSize: '13px',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                  Due Date *
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={newDueDate}
+                  min={newStartDate || undefined}
+                  onChange={(e) => setNewDueDate(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px',
+                    borderRadius: '10px',
+                    border: '1px solid #E5E7EB',
+                    fontSize: '13px',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
             </div>
 
             <div>

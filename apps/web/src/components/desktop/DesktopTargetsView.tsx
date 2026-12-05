@@ -157,6 +157,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createTitle, setCreateTitle] = useState('');
   const [createDesc, setCreateDesc] = useState('');
+  const [createStartDate, setCreateStartDate] = useState('');
   const [createDueDate, setCreateDueDate] = useState(getDefaultDueDate);
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
   const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
@@ -257,6 +258,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
   const handleOpenCreate = () => {
     setCreateTitle('');
     setCreateDesc('');
+    setCreateStartDate('');
     setCreateDueDate(getDefaultDueDate());
     setSelectedProjectIds(projects.length > 0 ? [projects[0].id] : []);
     setSelectedStaffIds(staffDirectory.length > 0 ? [staffDirectory[0].id] : []);
@@ -287,6 +289,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
           body: JSON.stringify({
             title: createTitle.trim(),
             description: createDesc.trim() || undefined,
+            startDate: createStartDate || undefined,
             dueDate: createDueDate || getDefaultDueDate(),
             staffIds: selectedStaffIds,
             projectIds: selectedProjectIds,
@@ -840,15 +843,28 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                 />
               </div>
 
-              <div className="desktop-form-group">
-                <label>Due Date *</label>
-                <input
-                  type="date"
-                  className="desktop-form-input"
-                  value={createDueDate}
-                  onChange={(e) => setCreateDueDate(e.target.value)}
-                  required
-                />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div className="desktop-form-group">
+                  <label>Start Date (Optional)</label>
+                  <input
+                    type="date"
+                    className="desktop-form-input"
+                    value={createStartDate}
+                    max={createDueDate || undefined}
+                    onChange={(e) => setCreateStartDate(e.target.value)}
+                  />
+                </div>
+                <div className="desktop-form-group">
+                  <label>Due Date *</label>
+                  <input
+                    type="date"
+                    className="desktop-form-input"
+                    value={createDueDate}
+                    min={createStartDate || undefined}
+                    onChange={(e) => setCreateDueDate(e.target.value)}
+                    required
+                  />
+                </div>
               </div>
 
               <div className="desktop-form-group">

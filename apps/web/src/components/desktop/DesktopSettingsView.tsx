@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { RequiredMark } from '../common/RequiredMark';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
+import { ConfirmModal } from '../shared/ConfirmModal';
 import {
   Users,
   Sliders,
@@ -512,10 +513,15 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
     }
   };
 
-  const handleDeleteUser = async (user: ManagedUserItem) => {
-    if (!window.confirm(`Delete ${user.fullName}? Their login will be disabled while preserving studio history.`)) {
-      return;
-    }
+  const [deleteUserTarget, setDeleteUserTarget] = useState<ManagedUserItem | null>(null);
+
+  const handleDeleteUser = (user: ManagedUserItem) => {
+    setDeleteUserTarget(user);
+  };
+
+  const confirmDeleteUser = async () => {
+    if (!deleteUserTarget) return;
+    const user = deleteUserTarget;
     setSubmitting(true);
     setBanner(null);
     try {
@@ -527,6 +533,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || 'Failed to delete user');
       }
+      setDeleteUserTarget(null);
       setBanner({
         type: 'info',
         text: `${user.fullName} has been deleted.`,
@@ -1367,6 +1374,20 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
           </div>
         </div>
       )}
+      <ConfirmModal
+        isOpen={Boolean(deleteUserTarget)}
+        title="Delete User Account"
+        message={
+          deleteUserTarget
+            ? `Delete ${deleteUserTarget.fullName}? Their login will be disabled while preserving studio history.`
+            : ''
+        }
+        confirmLabel="Delete User"
+        variant="danger"
+        busy={submitting}
+        onConfirm={() => void confirmDeleteUser()}
+        onCancel={() => setDeleteUserTarget(null)}
+      />
     </div>
   );
 };

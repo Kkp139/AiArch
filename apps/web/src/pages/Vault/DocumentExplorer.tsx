@@ -5,6 +5,7 @@ import { UploadModal, UploadResult } from '../../components/vault/UploadModal';
 import { DwgViewer } from '../../components/vault/DwgViewer';
 import { UserRole, useAuth } from '../../context/AuthContext';
 import { Upload, LayoutGrid, ListFilter, CheckCircle2 } from 'lucide-react';
+import { ConfirmModal } from '../../components/shared/ConfirmModal';
 
 export interface DocumentExplorerProps {
   projectCode: string;
@@ -136,10 +137,16 @@ export function DocumentExplorer({
     }
   };
 
+  const [deleteFileTarget, setDeleteFileTarget] = useState<VaultFileItem | null>(null);
+
   const handleDeleteFile = (fileToDelete: VaultFileItem) => {
-    if (confirm(`Are you sure you want to delete "${fileToDelete.fileName}"?`)) {
-      setFiles((prev) => prev.filter((f) => f.id !== fileToDelete.id));
-    }
+    setDeleteFileTarget(fileToDelete);
+  };
+
+  const confirmDeleteFile = () => {
+    if (!deleteFileTarget) return;
+    setFiles((prev) => prev.filter((f) => f.id !== deleteFileTarget.id));
+    setDeleteFileTarget(null);
   };
 
   return (
@@ -319,6 +326,19 @@ export function DocumentExplorer({
           </div>
         </div>
       )}
+      <ConfirmModal
+        isOpen={Boolean(deleteFileTarget)}
+        title="Delete File"
+        message={
+          deleteFileTarget
+            ? `Are you sure you want to delete "${deleteFileTarget.fileName}"?`
+            : ''
+        }
+        confirmLabel="Delete"
+        variant="danger"
+        onConfirm={confirmDeleteFile}
+        onCancel={() => setDeleteFileTarget(null)}
+      />
     </div>
   );
 }

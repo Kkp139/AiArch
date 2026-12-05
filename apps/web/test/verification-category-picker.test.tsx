@@ -15,9 +15,15 @@ describe('Drawing Category Picker & Auto-Routed Filename Builder', () => {
     expect(parsed.categoryCode).toBe('12_CEILING_DRGS');
   });
 
-  it('DrawingCategoryPicker supports 2-segment tabs and cross-segment search', () => {
+  it('DrawingCategoryPicker supports 2-segment tabs, cross-segment search, and closes on select', () => {
     const onChange = vi.fn();
     render(<DrawingCategoryPicker value="01_SITE_DRGS" onChange={onChange} />);
+
+    // Initially closed
+    expect(screen.queryByTestId('category-option-01_SITE_DRGS')).not.toBeInTheDocument();
+
+    // Open dropdown
+    fireEvent.click(screen.getByTestId('category-picker-trigger'));
 
     // Concept tab shows 01 Site Drawings
     expect(screen.getByTestId('category-option-01_SITE_DRGS')).toBeInTheDocument();
@@ -26,10 +32,13 @@ describe('Drawing Category Picker & Auto-Routed Filename Builder', () => {
     fireEvent.click(screen.getByTestId('category-segment-CONSTRUCTION'));
     expect(screen.getByTestId('category-option-12_CEILING_DRGS')).toBeInTheDocument();
 
-    // Search across all categories
+    // Search across all categories and select
     fireEvent.change(screen.getByTestId('category-picker-search'), { target: { value: 'plumbing' } });
     fireEvent.click(screen.getByTestId('category-option-08_PLUMBING_DRGS'));
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ id: '08_PLUMBING_DRGS', token: 'PLUMBING' }));
+
+    // Closed after selecting
+    expect(screen.queryByTestId('category-option-08_PLUMBING_DRGS')).not.toBeInTheDocument();
   });
 
   it('DesktopVerificationView accepts arbitrary PDF filenames and rejects unsupported extensions', () => {
