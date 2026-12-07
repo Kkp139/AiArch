@@ -1352,28 +1352,6 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
 
             return (
               <>
-                {selectedDateHoliday && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      padding: '10px 12px',
-                      borderRadius: '12px',
-                      backgroundColor: '#FEF3C7',
-                      border: '1px solid #FDE68A',
-                      color: '#92400E',
-                      fontSize: '12px',
-                      fontWeight: 600,
-                    }}
-                  >
-                    <CalendarOff size={15} />
-                    <span>
-                      Holiday on {selectedDate}: <strong>{selectedDateHoliday.title}</strong>
-                    </span>
-                  </div>
-                )}
-
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <input
                     type="search"

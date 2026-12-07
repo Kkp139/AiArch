@@ -2009,29 +2009,6 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       {activeTab === 'ROSTER' && (() => {
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            {selectedDateHoliday && (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  padding: '12px 16px',
-                  borderRadius: '12px',
-                  backgroundColor: '#FEF3C7',
-                  border: '1px solid #FDE68A',
-                  color: '#92400E',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                }}
-              >
-                <CalendarOff size={16} />
-                <span>
-                  Studio Holiday on {selectedDate}: <strong>{selectedDateHoliday.title}</strong>
-                  {selectedDateHoliday.reason ? ` — ${selectedDateHoliday.reason}` : ''}
-                </span>
-              </div>
-            )}
-
             <div className="desktop-table-card" data-testid="attendance-roster-table">
               <div className="desktop-table-header-tools">
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', flex: 1 }}>

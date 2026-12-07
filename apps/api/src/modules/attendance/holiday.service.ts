@@ -21,13 +21,37 @@ export function toUtcDayBounds(ymd: string): { start: Date; end: Date } {
 }
 
 /**
+ * Validates that a YYYY-MM-DD string is a real calendar date (rejects e.g. 2026-02-30).
+ */
+export function isValidCalendarYmd(ymd: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return false;
+  const d = new Date(`${ymd}T00:00:00.000Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === ymd;
+}
+
+/**
  * Checks whether the given date (YYYY-MM-DD or Date) falls within any active Holiday range.
  */
 export async function findHolidayForDate(dateOrYmd: Date | string = new Date()) {
   const ymd = typeof dateOrYmd === 'string' ? dateOrYmd.slice(0, 10) : toIstDateString(dateOrYmd);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
+  if (!isValidCalendarYmd(ymd)) return null;
 
   const { start, end } = toUtcDayBounds(ymd);
+  return prisma.holiday.findFirst({
+    where: {
+      startDate: { lte: end },
+      endDate: { gte: start },
+    },
+    orderBy: { startDate: 'asc' },
+  });
+}
+
+/**
+ * Checks if any existing Holiday overlaps with [startYmd, endYmd].
+ */
+export async function findOverlappingHoliday(startYmd: string, endYmd: string) {
+  const { start } = toUtcDayBounds(startYmd);
+  const { end } = toUtcDayBounds(endYmd);
   return prisma.holiday.findFirst({
     where: {
       startDate: { lte: end },

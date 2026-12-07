@@ -7,7 +7,9 @@ import { resolveUserFromRequest } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
 import {
   findHolidayForDate,
+  findOverlappingHoliday,
   formatHolidayRangeLabel,
+  isValidCalendarYmd,
   toIstDateString,
   toUtcDayBounds,
 } from './holiday.service';
@@ -770,8 +772,23 @@ export async function attendanceRoutes(app: FastifyInstance) {
 
     const startYmd = body.data.startDate;
     const endYmd = body.data.endDate || startYmd;
+    if (!isValidCalendarYmd(startYmd) || !isValidCalendarYmd(endYmd)) {
+      return reply.status(400).send({ error: 'Invalid calendar date provided.' });
+    }
+    const todayYmd = toIstDateString(new Date());
+    if (startYmd < todayYmd) {
+      return reply.status(400).send({ error: 'Cannot create a holiday for a past date.' });
+    }
     if (endYmd < startYmd) {
       return reply.status(400).send({ error: 'End date cannot be earlier than start date.' });
+    }
+
+    const overlapping = await findOverlappingHoliday(startYmd, endYmd);
+    if (overlapping) {
+      const existingRange = formatHolidayRangeLabel(overlapping.startDate, overlapping.endDate);
+      return reply.status(409).send({
+        error: `Holiday dates overlap with existing holiday "${overlapping.title}" (${existingRange}). Please choose non-overlapping dates or remove the existing holiday first.`,
+      });
     }
 
     const { start } = toUtcDayBounds(startYmd);
@@ -1128,6 +1145,13 @@ export async function attendanceRoutes(app: FastifyInstance) {
       if (dayStart < startOfToday) {
         return reply.status(400).send({
           error: 'Leave requests cannot be submitted for past dates. Please use Regularization for past dates.',
+        });
+      }
+
+      const holidayOnTarget = await findHolidayForDate(parsed.data.targetDate);
+      if (holidayOnTarget) {
+        return reply.status(400).send({
+          error: `Cannot submit leave on ${parsed.data.targetDate} — Studio Holiday (${holidayOnTarget.title}).`,
         });
       }
 

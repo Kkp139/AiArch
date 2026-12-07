@@ -83,12 +83,28 @@ export const CreateHolidayModal: React.FC<CreateHolidayModalProps> = ({
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) {
-      setFeedback({ type: 'error', text: 'Please enter a holiday title.' });
+    if (!title.trim() || title.trim().length < 2) {
+      setFeedback({ type: 'error', text: 'Please enter a holiday title (at least 2 characters).' });
+      return;
+    }
+    if (startDate < today) {
+      setFeedback({ type: 'error', text: 'Cannot create a holiday for a past date.' });
       return;
     }
     if (endDate < startDate) {
       setFeedback({ type: 'error', text: 'End date cannot be earlier than start date.' });
+      return;
+    }
+    const overlapping = holidays.find((h) => h.startDate <= endDate && h.endDate >= startDate);
+    if (overlapping) {
+      const range =
+        overlapping.startDate === overlapping.endDate
+          ? formatShortYmd(overlapping.startDate)
+          : `${formatShortYmd(overlapping.startDate)} – ${formatShortYmd(overlapping.endDate)}`;
+      setFeedback({
+        type: 'error',
+        text: `Holiday dates overlap with existing holiday "${overlapping.title}" (${range}).`,
+      });
       return;
     }
 
@@ -302,6 +318,7 @@ export const CreateHolidayModal: React.FC<CreateHolidayModalProps> = ({
               <input
                 type="date"
                 value={startDate}
+                min={today}
                 onChange={(e) => {
                   const val = e.target.value;
                   setStartDate(val);
@@ -325,7 +342,7 @@ export const CreateHolidayModal: React.FC<CreateHolidayModalProps> = ({
               <input
                 type="date"
                 value={endDate}
-                min={startDate}
+                min={startDate >= today ? startDate : today}
                 onChange={(e) => setEndDate(e.target.value)}
                 required
                 style={{
