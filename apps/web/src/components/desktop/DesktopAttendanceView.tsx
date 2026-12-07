@@ -365,14 +365,8 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
     regularizations: StaffLeaveItem[];
   } | null>(null);
   const [myHistoryLoading, setMyHistoryLoading] = useState(false);
-  const todayYmd = useMemo(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  }, []);
-  const [selectedDate, setSelectedDate] = useState(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  });
+  const todayYmd = useMemo(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }), []);
+  const [selectedDate, setSelectedDate] = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
   const [regDateFilter, setRegDateFilter] = useState('');
   const [leaveDateFilter, setLeaveDateFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -551,7 +545,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [buildHeaders, isAdmin, isStaff, isTestEnv]);
+  }, [buildHeaders, isAdmin, isStaff, isTestEnv, selectedDate, todayYmd]);
 
   const fetchMyHistoryRange = useCallback(
     async (from: string, to: string) => {
@@ -579,7 +573,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
         setMyHistoryLoading(false);
       }
     },
-    [buildHeaders, isAdmin, isStaff, isTestEnv, selectedDate, todayYmd]
+    [buildHeaders, isStaff, isTestEnv]
   );
 
   useEffect(() => {
@@ -935,8 +929,12 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
     return true;
   });
 
-  const leaveRequests = effectiveRegularizationQueue.filter(
-    (req) => req.requestType === 'LEAVE' && (!leaveDateFilter || req.date === leaveDateFilter)
+  const leavesOnly = effectiveRegularizationQueue.filter(
+    (req) => req.requestType === 'LEAVE'
+  );
+
+  const leaveRequests = leavesOnly.filter(
+    (req) => !leaveDateFilter || req.date === leaveDateFilter
   );
 
   // Weekly Summary computation from live adminSessions
@@ -1991,7 +1989,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             onClick={() => setActiveTab('LEAVE')}
             className={`desktop-tab-btn ${activeTab === 'LEAVE' ? 'active' : ''}`}
           >
-            Leave ({leaveRequests.length})
+            Leave ({leavesOnly.length})
           </button>
           {!isStaff && (
             <button
@@ -2310,16 +2308,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                   aria-label="Filter leave requests by date"
                   data-testid="leave-date-filter"
                   value={leaveDateFilter}
-                  max={todayYmd}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val && val > todayYmd) {
-                      setLeaveDateFilter(todayYmd);
-                      setBannerMessage({ type: 'error', text: 'Future dates cannot be selected.' });
-                      return;
-                    }
-                    setLeaveDateFilter(val);
-                  }}
+                  onChange={(e) => setLeaveDateFilter(e.target.value)}
                   style={{
                     border: 'none',
                     outline: 'none',

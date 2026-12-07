@@ -181,10 +181,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     title: string;
     reason?: string | null;
   } | null>(null);
-  const todayYmd = (() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  })();
+  const todayYmd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const [selectedDate, setSelectedDate] = useState(todayYmd);
   const [regDateFilter, setRegDateFilter] = useState('');
   const [leaveDateFilter, setLeaveDateFilter] = useState('');
@@ -233,7 +230,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   const [showRegModal, setShowRegModal] = useState(false);
   const [regType, setRegType] = useState<'REGULARIZATION' | 'LEAVE'>('REGULARIZATION');
   const [regStaffUserId, setRegStaffUserId] = useState<string>('');
-  const [regDate, setRegDate] = useState(new Date().toISOString().split('T')[0]);
+  const [regDate, setRegDate] = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
   const [regClockInTime, setRegClockInTime] = useState('09:30');
   const [regClockOutTime, setRegClockOutTime] = useState('18:30');
   const [regReason, setRegReason] = useState('');
@@ -1016,14 +1013,14 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                 disabled={clockBusy || Boolean(approvedLeaveToday) || Boolean(holidayToday)}
                 onClick={handleClockOut}
                 style={{
-                  background: approvedLeaveToday ? '#9CA3AF' : pendingUpdates.length > 0 ? '#B54708' : '#B42318',
+                  background: approvedLeaveToday || holidayToday ? '#9CA3AF' : pendingUpdates.length > 0 ? '#B54708' : '#B42318',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '14px',
                   padding: '15px',
                   fontSize: '15px',
                   fontWeight: 700,
-                  cursor: approvedLeaveToday ? 'not-allowed' : 'pointer',
+                  cursor: approvedLeaveToday || holidayToday ? 'not-allowed' : 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -1600,10 +1597,10 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                       type="date"
                       aria-label={isLeaveTab ? 'Filter leave by date' : 'Filter regularizations by date'}
                       value={activeDateFilter}
-                      max={todayYmd}
+                      max={isLeaveTab ? undefined : todayYmd}
                       onChange={(e) => {
                         const val = e.target.value;
-                        if (val && val > todayYmd) {
+                        if (!isLeaveTab && val && val > todayYmd) {
                           setActiveDateFilter(todayYmd);
                           setBanner({ type: 'error', message: 'Future dates cannot be selected.' });
                           return;

@@ -21,6 +21,16 @@ export function toUtcDayBounds(ymd: string): { start: Date; end: Date } {
 }
 
 /**
+ * Converts a YYYY-MM-DD string to IST (Asia/Kolkata, +05:30) day bounds.
+ */
+export function toIstDayBounds(ymd: string): { start: Date; end: Date } {
+  return {
+    start: new Date(`${ymd}T00:00:00.000+05:30`),
+    end: new Date(`${ymd}T23:59:59.999+05:30`),
+  };
+}
+
+/**
  * Validates that a YYYY-MM-DD string is a real calendar date (rejects e.g. 2026-02-30).
  */
 export function isValidCalendarYmd(ymd: string): boolean {

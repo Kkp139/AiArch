@@ -11,6 +11,7 @@ import {
   formatHolidayRangeLabel,
   isValidCalendarYmd,
   toIstDateString,
+  toIstDayBounds,
   toUtcDayBounds,
 } from './holiday.service';
 
@@ -110,11 +111,8 @@ export async function attendanceRoutes(app: FastifyInstance) {
       return { isClockedIn: false, pendingUpdates: [], holidayToday };
     }
 
-    // Find active attendance session (clockOutAt is null) and today's approved leave
-    const startOfToday = new Date();
-    startOfToday.setUTCHours(0, 0, 0, 0);
-    const endOfToday = new Date();
-    endOfToday.setUTCHours(23, 59, 59, 999);
+    // Find active attendance session (clockOutAt is null) and today's approved leave (IST day)
+    const { start: startOfToday, end: endOfToday } = toUtcDayBounds(toIstDateString(new Date()));
 
     const [activeSession, approvedLeaveToday] = await Promise.all([
       prisma.attendance.findFirst({
@@ -216,10 +214,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
 
     const staffId = user.id;
 
-    const startOfToday = new Date();
-    startOfToday.setUTCHours(0, 0, 0, 0);
-    const endOfToday = new Date();
-    endOfToday.setUTCHours(23, 59, 59, 999);
+    const { start: startOfToday, end: endOfToday } = toUtcDayBounds(toIstDateString(new Date()));
 
     // 1. Block Clock-In if Staff has an APPROVED Leave today
     const approvedLeaveToday = await prisma.attendanceRegularization.findFirst({
@@ -479,10 +474,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
       });
     }
 
-    const startOfToday = new Date();
-    startOfToday.setUTCHours(0, 0, 0, 0);
-    const endOfToday = new Date();
-    endOfToday.setUTCHours(23, 59, 59, 999);
+    const { start: startOfToday, end: endOfToday } = toUtcDayBounds(toIstDateString(new Date()));
 
     const approvedLeaveToday = await prisma.attendanceRegularization.findFirst({
       where: {
@@ -647,20 +639,21 @@ export async function attendanceRoutes(app: FastifyInstance) {
 
     // Build target date's staffRoster for all active STAFF users
     const { start: startOfTarget, end: endOfTarget } = toUtcDayBounds(targetYmd);
+    const { start: startOfTargetIst, end: endOfTargetIst } = toIstDayBounds(targetYmd);
 
     const [activeStaff, targetSessions, targetLeaves, targetHoliday] = await Promise.all([
       prisma.user.findMany({
         where: {
           role: 'STAFF',
           status: 'ACTIVE',
-          createdAt: { lte: endOfTarget },
+          createdAt: { lte: endOfTargetIst },
         },
         select: { id: true, fullName: true, username: true, mobile: true, createdAt: true },
         orderBy: { fullName: 'asc' },
       }),
       prisma.attendance.findMany({
         where: {
-          clockInAt: { gte: startOfTarget, lte: endOfTarget },
+          clockInAt: { gte: startOfTargetIst, lte: endOfTargetIst },
         },
         include: { dailyUpdates: true },
         orderBy: { clockInAt: 'desc' },
@@ -1144,8 +1137,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
     dayEnd.setUTCHours(23, 59, 59, 999);
 
     if (parsed.data.requestType === 'LEAVE') {
-      const startOfToday = new Date();
-      startOfToday.setUTCHours(0, 0, 0, 0);
+      const { start: startOfToday } = toUtcDayBounds(toIstDateString(new Date()));
       if (dayStart < startOfToday) {
         return reply.status(400).send({
           error: 'Leave requests cannot be submitted for past dates. Please use Regularization for past dates.',
