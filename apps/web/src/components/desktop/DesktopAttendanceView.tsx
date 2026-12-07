@@ -896,10 +896,11 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
     );
   });
 
-  const filteredRegularizations = effectiveRegularizationQueue.filter((req) => {
-    if (regFilterType !== 'ALL' && (req.requestType || 'REGULARIZATION') !== regFilterType) {
-      return false;
-    }
+  const regularizationsOnly = effectiveRegularizationQueue.filter(
+    (req) => (req.requestType || 'REGULARIZATION') !== 'LEAVE'
+  );
+
+  const filteredRegularizations = regularizationsOnly.filter((req) => {
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       return (
@@ -1949,7 +1950,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             onClick={() => setActiveTab('REGULARIZATION')}
             className={`desktop-tab-btn ${activeTab === 'REGULARIZATION' ? 'active' : ''}`}
           >
-            Regularization ({effectiveRegularizationQueue.length})
+            Regularization ({regularizationsOnly.length})
           </button>
           <button
             type="button"
@@ -2165,23 +2166,9 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       {activeTab === 'REGULARIZATION' && (
         <div className="desktop-table-card" data-testid="attendance-regularization-queue">
           <div className="desktop-table-header-tools">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <h3 className="desktop-section-title" style={{ margin: 0 }}>
-                Attendance Regularizations
-              </h3>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                {(['ALL', 'REGULARIZATION', 'LEAVE'] as const).map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    onClick={() => setRegFilterType(f)}
-                    className={`desktop-btn desktop-btn-sm ${regFilterType === f ? 'desktop-btn-gold' : 'desktop-btn-secondary'}`}
-                  >
-                    {f === 'ALL' ? 'All' : f === 'REGULARIZATION' ? 'Regularization' : 'Leave'}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <h3 className="desktop-section-title" style={{ margin: 0 }}>
+              Attendance Regularizations
+            </h3>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
               <span className="desktop-table-count">{filteredRegularizations.length} Requests</span>
               <button
@@ -2679,7 +2666,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
               </button>
             </div>
             <div className="desktop-modal-body">
-              {!isStaff ? (
+              {!isStaff && (
                 <>
                   <div className="desktop-form-group">
                     <label>Select Staff Member *</label>
@@ -2702,18 +2689,6 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                       : 'Admin-entered regularization is automatically approved and updates attendance immediately.'}
                   </p>
                 </>
-              ) : (
-                <div className="desktop-form-group">
-                  <label>Request Type</label>
-                  <select
-                    className="desktop-form-select"
-                    value={regType}
-                    onChange={(e) => setRegType(e.target.value as 'REGULARIZATION' | 'LEAVE')}
-                  >
-                    <option value="REGULARIZATION">Attendance Regularization</option>
-                    <option value="LEAVE">Leave Request</option>
-                  </select>
-                </div>
               )}
               <div className="desktop-form-group">
                 <label>Target Date</label>

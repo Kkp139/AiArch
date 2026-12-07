@@ -79,9 +79,10 @@ export const ProfileSlidebar: React.FC<ProfileSlidebarProps> = ({
   if (!isOpen) return null;
 
   const isAdmin = user.role === 'ADMIN';
+  const lowerUsername = (user.username || '').trim().toLowerCase();
   const isMainAdmin =
     Boolean((user as any).isMainAdmin) ||
-    (user.role === 'ADMIN' && (user.username || '').trim().toLowerCase() === 'admin');
+    (user.role === 'ADMIN' && (lowerUsername === 'admin' || lowerUsername === 'superadmin'));
   const canSelfDelete = !isMainAdmin;
 
   const handleConfirmSelfDelete = async () => {

@@ -22,7 +22,8 @@ const PENDING_DELETION_PREFIX = 'PENDING_DELETION:';
 const SOFT_DELETED_PREFIX = 'SOFT_DELETED:';
 
 export function isMainAdminAccount(u: { username?: string | null; role: string }): boolean {
-  return u.role === 'ADMIN' && (u.username || '').trim().toLowerCase() === 'admin';
+  const uname = (u.username || '').trim().toLowerCase();
+  return u.role === 'ADMIN' && (uname === 'admin' || uname === 'superadmin');
 }
 
 async function finalizeExpiredPendingDeletions(): Promise<void> {

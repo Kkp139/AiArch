@@ -71,9 +71,10 @@ export const MobileProfileView: React.FC<MobileProfileViewProps> = ({
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const lowerUsername = (user.username || '').trim().toLowerCase();
   const isMainAdmin =
     Boolean(user.isMainAdmin) ||
-    (user.role === 'ADMIN' && (user.username || '').trim().toLowerCase() === 'admin');
+    (user.role === 'ADMIN' && (lowerUsername === 'admin' || lowerUsername === 'superadmin'));
   const canSelfDelete = !isMainAdmin;
 
   const handleConfirmDelete = async () => {

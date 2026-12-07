@@ -681,26 +681,6 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
             >
               <ShieldCheck size={14} /> Geofence
             </button>
-          ) : userRole === 'STAFF' ? (
-            <button
-              type="button"
-              onClick={() => setShowRegModal(true)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '5px',
-                background: '#F4EFEA',
-                color: '#352618',
-                border: 'none',
-                borderRadius: '10px',
-                padding: '8px 10px',
-                fontSize: '11px',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              <CalendarPlus size={14} /> + Request
-            </button>
           ) : null}
         </div>
 
@@ -1815,7 +1795,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
               <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800 }}>
                 {userRole === 'ADMIN'
                   ? (regType === 'LEAVE' ? 'Add Staff Leave' : 'Add Staff Regularization')
-                  : 'Request Attendance / Leave'}
+                  : (regType === 'LEAVE' ? 'Submit Leave Request' : 'Submit Regularization Request')}
               </h3>
               <button
                 type="button"
@@ -1826,7 +1806,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
               </button>
             </div>
 
-            {userRole === 'ADMIN' ? (
+            {userRole === 'ADMIN' && (
               <>
                 <div>
                   <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
@@ -1860,29 +1840,6 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                     : 'Admin-entered regularization is automatically approved and updates attendance immediately.'}
                 </p>
               </>
-            ) : (
-              <div style={{ display: 'flex', gap: '8px' }}>
-                {(['REGULARIZATION', 'LEAVE'] as const).map((typeOpt) => (
-                  <button
-                    key={typeOpt}
-                    type="button"
-                    onClick={() => setRegType(typeOpt)}
-                    style={{
-                      flex: 1,
-                      padding: '9px',
-                      borderRadius: '10px',
-                      border: regType === typeOpt ? 'none' : '1px solid #E5E7EB',
-                      background: regType === typeOpt ? '#352618' : '#FFFFFF',
-                      color: regType === typeOpt ? '#FFFFFF' : '#4A4A4C',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {typeOpt === 'REGULARIZATION' ? 'Regularization' : 'Leave Request'}
-                  </button>
-                ))}
-              </div>
             )}
 
             <div>
