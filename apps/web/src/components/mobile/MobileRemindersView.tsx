@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import {
   ChevronLeft,
   BellRing,
@@ -134,6 +135,10 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
   useEffect(() => {
     fetchReminders();
   }, [fetchReminders]);
+
+  useRealtimeSync(['reminders'], () => {
+    void fetchReminders();
+  });
 
   // Strict RBAC: Admin Only
   if (userRole !== 'ADMIN') {

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import {
   ChevronLeft,
   Search,
@@ -189,6 +190,10 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
   useEffect(() => {
     fetchFolderDrawings();
   }, [fetchFolderDrawings]);
+
+  useRealtimeSync(['documents', 'projects', 'verification'], () => {
+    void fetchFolderDrawings();
+  });
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

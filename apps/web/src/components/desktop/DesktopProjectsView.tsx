@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { UserRole } from '../../context/AuthContext';
 import type { ProjectSummary } from '../../App';
 import { parseDrawingFilename } from '../../utils/drawingNaming';
@@ -237,6 +238,10 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   useEffect(() => {
     void loadProjectDetails();
   }, [loadProjectDetails]);
+
+  useRealtimeSync(['projects', 'documents', 'verification'], () => {
+    void loadProjectDetails();
+  });
 
   const handleVaultUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

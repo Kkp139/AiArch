@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import {
   Bell,
   FileText,
@@ -229,6 +230,10 @@ export function AnnouncementsPolicies({
   useEffect(() => {
     void fetchAll();
   }, [fetchAll]);
+
+  useRealtimeSync(['announcements', 'policies'], () => {
+    void fetchAll();
+  });
 
   const filteredAnnouncements = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import {
   ChevronLeft,
   Megaphone,
@@ -155,6 +156,10 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
   useEffect(() => {
     fetchContent();
   }, [fetchContent]);
+
+  useRealtimeSync(['announcements', 'policies'], () => {
+    void fetchContent();
+  });
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();

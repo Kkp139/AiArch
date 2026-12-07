@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { UserRole } from '../../context/AuthContext';
 import type { ProjectSummary } from '../../App';
 import {
@@ -569,6 +570,10 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   useEffect(() => {
     void fetchAllAttendanceData();
   }, [fetchAllAttendanceData]);
+
+  useRealtimeSync(['attendance'], () => {
+    void fetchAllAttendanceData();
+  });
 
   // Effective lists: never fall back to dummy data in production
   const effectiveStaffList: StaffMemberRecord[] =

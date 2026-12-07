@@ -35,6 +35,7 @@ export interface MobileDashboardProps {
     allowMeetings?: boolean;
   };
   metrics?: MobileDashboardMetrics;
+  unreadByModule?: Record<string, number>;
   onNavigate: (tab: string) => void;
   onOpenProfileSlidebar?: () => void;
 }
@@ -46,7 +47,7 @@ interface ActionCardDef {
   count?: number;
 }
 
-export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics, onNavigate, onOpenProfileSlidebar }) => {
+export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics, unreadByModule = {}, onNavigate, onOpenProfileSlidebar }) => {
   const getMetricCount = (value?: number): number | undefined => {
     if (!metrics) return undefined;
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
@@ -117,6 +118,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
       <div className="figma-action-grid" style={{ boxSizing: 'border-box' }}>
         {actionCards.map((card) => {
           const IconComponent = card.icon;
+          const moduleUnread = unreadByModule[card.id] || 0;
           return (
             <button
               key={card.id}
@@ -125,32 +127,35 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
               style={{ position: 'relative', boxSizing: 'border-box', minWidth: 0 }}
               onClick={() => onNavigate(card.id)}
             >
-              {typeof card.count === 'number' && (
-                <span
-                  data-testid={`dashboard-count-${card.id}`}
-                  style={{
-                    position: 'absolute',
-                    top: '8px',
-                    right: '8px',
-                    minWidth: '20px',
-                    height: '20px',
-                    padding: '0 6px',
-                    borderRadius: '999px',
-                    background: card.count > 0 ? '#F4EFEB' : '#F5F5F7',
-                    color: card.count > 0 ? '#9E743F' : '#686869',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxSizing: 'border-box',
-                  }}
-                >
-                  {card.count}
-                </span>
-              )}
-              <div className="figma-card-icon-wrap">
+              <div className="figma-card-icon-wrap" style={{ position: 'relative' }}>
                 <IconComponent size={20} strokeWidth={2} />
+                {moduleUnread > 0 && (
+                  <span
+                    data-testid={`mobile-unread-${card.id}`}
+                    style={{
+                      position: 'absolute',
+                      top: '-7px',
+                      right: '-7px',
+                      minWidth: '18px',
+                      height: '18px',
+                      padding: '0 5px',
+                      borderRadius: '999px',
+                      backgroundColor: '#C62828',
+                      color: '#FFFFFF',
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      lineHeight: '18px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      border: '2px solid #FFFFFF',
+                      boxShadow: '0 2px 6px rgba(0, 0, 0, 0.2)',
+                      boxSizing: 'border-box',
+                    }}
+                  >
+                    {moduleUnread > 99 ? '99+' : moduleUnread}
+                  </span>
+                )}
               </div>
               <span style={{ wordBreak: 'break-word', maxWidth: '100%' }}>{card.label}</span>
             </button>

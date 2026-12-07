@@ -76,6 +76,7 @@ export interface DesktopDashboardViewProps {
   unreadChatsCount?: number;
   remindersCount?: number;
   unreadNotificationsCount?: number;
+  unreadByModule?: Record<string, number>;
   onNavigateTab?: (tab: string) => void;
   onOpenProfileSlidebar?: () => void;
   onOpenNewProject?: () => void;
@@ -97,6 +98,7 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
   unreadChatsCount = 0,
   remindersCount = 0,
   unreadNotificationsCount = 0,
+  unreadByModule = {},
   onNavigateTab,
   onOpenProfileSlidebar,
   onOpenNewProject,
@@ -390,6 +392,7 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
       <div className="desk-bento-grid" data-testid="dashboard-bento-grid">
         {bentoCards.map((card) => {
           const IconComp = card.icon;
+          const moduleUnread = unreadByModule[card.id] || 0;
           return (
             <button
               key={card.id}
@@ -400,8 +403,35 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
             >
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%' }}>
                 <div className="desk-bento-top">
-                  <div className="desk-bento-icon-box">
+                  <div className="desk-bento-icon-box" style={{ position: 'relative' }}>
                     <IconComp size={18} />
+                    {moduleUnread > 0 && (
+                      <span
+                        data-testid={`bento-unread-${card.id}`}
+                        style={{
+                          position: 'absolute',
+                          top: '-7px',
+                          right: '-7px',
+                          minWidth: '18px',
+                          height: '18px',
+                          padding: '0 5px',
+                          borderRadius: '999px',
+                          backgroundColor: '#C62828',
+                          color: '#FFFFFF',
+                          fontSize: '10px',
+                          fontWeight: 700,
+                          lineHeight: '18px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          border: '2px solid #FFFFFF',
+                          boxShadow: '0 2px 6px rgba(0, 0, 0, 0.2)',
+                          boxSizing: 'border-box',
+                        }}
+                      >
+                        {moduleUnread > 99 ? '99+' : moduleUnread}
+                      </span>
+                    )}
                   </div>
                   <span className={`desk-bento-pill ${card.tone}`}>{card.pill}</span>
                 </div>

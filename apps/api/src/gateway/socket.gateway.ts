@@ -21,6 +21,74 @@ export function getSocketIO(): SocketIOServer | null {
   return ioInstance;
 }
 
+export type RealtimeDomain =
+  | 'verification'
+  | 'projects'
+  | 'documents'
+  | 'payments'
+  | 'meetings'
+  | 'attendance'
+  | 'targets'
+  | 'announcements'
+  | 'policies'
+  | 'reminders'
+  | 'chat'
+  | 'notifications'
+  | 'users'
+  | 'settings';
+
+export function emitRealtimeUpdate(
+  domain: RealtimeDomain,
+  options?: {
+    projectId?: string;
+    projectCode?: string;
+    userIds?: string[];
+    roles?: string[];
+    action?: string;
+  },
+): void {
+  if (!ioInstance) return;
+
+  const payload = {
+    domain,
+    projectId: options?.projectId,
+    projectCode: options?.projectCode,
+    action: options?.action,
+    timestamp: Date.now(),
+  };
+
+  const rooms = new Set<string>();
+  if (options?.userIds) {
+    for (const uid of options.userIds) {
+      if (uid) rooms.add(`user:${uid}`);
+    }
+  }
+  if (options?.roles) {
+    for (const r of options.roles) {
+      if (r) rooms.add(`role:${r}`);
+    }
+  }
+  if (options?.projectId) {
+    rooms.add(`proj_sync:${options.projectId}`);
+    rooms.add('role:ADMIN');
+  }
+  if (options?.projectCode) {
+    rooms.add(`proj_sync:${options.projectCode}`);
+    rooms.add('role:ADMIN');
+  }
+
+  if (rooms.size === 0) {
+    ioInstance.emit('data:updated', payload);
+    return;
+  }
+
+  let broadcaster = ioInstance.to(Array.from(rooms)[0]);
+  for (const room of Array.from(rooms).slice(1)) {
+    broadcaster = broadcaster.to(room);
+  }
+  broadcaster.emit('data:updated', payload);
+}
+
 async function resolveSocketUser(token: string, auth: any): Promise<AuthenticatedSocket['user'] | null> {
   const cleanToken = token.replace(/^Bearer\s+/i, '').trim();
   if (!cleanToken) return null;
@@ -131,6 +199,17 @@ export function initializeSocketGateway(httpServer: HttpServer): SocketIOServer 
     if (!user) {
       socket.disconnect(true);
       return;
+    }
+
+    // Auto-join user, role, and project sync rooms for real-time data updates
+    socket.join(`user:${user.id}`);
+    socket.join(`role:${user.role}`);
+    for (const pid of user.projectIds) {
+      socket.join(`proj_sync:${pid}`);
+      // Keep chat rooms restricted to non-STAFF roles
+      if (user.role !== 'STAFF') {
+        socket.join(`project:${pid}`);
+      }
     }
 
     // Join Project Chat Room (Admin, assigned Client Leader, assigned Client Viewer; Staff strictly blocked)

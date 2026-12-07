@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import {
   ChevronLeft,
   Clock,
@@ -292,6 +293,10 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   useEffect(() => {
     fetchAttendanceData();
   }, [fetchAttendanceData]);
+
+  useRealtimeSync(['attendance'], () => {
+    void fetchAttendanceData();
+  });
 
   const fetchMyHistoryRange = useCallback(
     async (from: string, to: string) => {

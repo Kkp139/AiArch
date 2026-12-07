@@ -25,7 +25,7 @@ import { reminderRoutes } from './modules/reminders/reminders.controller';
 import { auditRoutes } from './modules/audit/audit.controller';
 import { settingsRoutes } from './modules/settings/settings.controller';
 import { reportsRoutes } from './modules/reports/reports.controller';
-import { initializeSocketGateway } from './gateway/socket.gateway';
+import { initializeSocketGateway, emitRealtimeUpdate, RealtimeDomain } from './gateway/socket.gateway';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
@@ -87,6 +87,45 @@ export async function buildApp(): Promise<FastifyInstance> {
     },
     staticCSP: true,
     transformStaticCSP: (header) => header,
+  });
+
+  // Real-time data synchronization broadcast after any successful mutation
+  const ROUTE_SYNC_RULES: Array<{
+    prefix: string;
+    domains: RealtimeDomain[];
+    roles?: string[];
+  }> = [
+    { prefix: '/api/verification', domains: ['verification', 'documents', 'projects', 'notifications'], roles: ['ADMIN', 'STAFF'] },
+    { prefix: '/api/vault', domains: ['documents', 'projects', 'notifications'] },
+    { prefix: '/api/projects', domains: ['projects', 'notifications'] },
+    { prefix: '/api/meetings', domains: ['meetings', 'notifications'], roles: ['ADMIN', 'CLIENT_LEADER'] },
+    { prefix: '/api/payments', domains: ['payments', 'notifications'], roles: ['ADMIN', 'CLIENT_LEADER', 'CLIENT_VIEWER'] },
+    { prefix: '/api/attendance', domains: ['attendance', 'notifications'], roles: ['ADMIN', 'STAFF'] },
+    { prefix: '/api/targets', domains: ['targets', 'notifications'], roles: ['ADMIN', 'STAFF'] },
+    { prefix: '/api/announcements', domains: ['announcements', 'notifications'] },
+    { prefix: '/api/policies', domains: ['policies', 'notifications'] },
+    { prefix: '/api/reminders', domains: ['reminders'], roles: ['ADMIN'] },
+    { prefix: '/api/chat', domains: ['chat', 'notifications'], roles: ['ADMIN', 'CLIENT_LEADER', 'CLIENT_VIEWER'] },
+    { prefix: '/api/settings', domains: ['settings'] },
+    { prefix: '/api/auth/users', domains: ['users', 'projects'], roles: ['ADMIN'] },
+    { prefix: '/api/auth/devices', domains: ['users'], roles: ['ADMIN'] },
+    { prefix: '/api/notifications', domains: ['notifications'] },
+  ];
+
+  app.addHook('onResponse', async (request, reply) => {
+    if (reply.statusCode < 200 || reply.statusCode >= 300) return;
+    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) return;
+
+    const urlPath = request.url.split('?')[0];
+    const matched = ROUTE_SYNC_RULES.find((rule) => urlPath.startsWith(rule.prefix));
+    if (!matched) return;
+
+    for (const domain of matched.domains) {
+      emitRealtimeUpdate(domain, {
+        roles: matched.roles,
+        action: request.method,
+      });
+    }
   });
 
   // Register all system controllers

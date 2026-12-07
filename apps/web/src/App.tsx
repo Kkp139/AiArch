@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { AuthProvider, useAuth, UserRole } from './context/AuthContext';
 import { LoginPage } from './pages/Auth/LoginPage';
 import { ResponsiveShell } from './components/layout/ResponsiveShell';
@@ -10,6 +10,7 @@ import { DesktopProjectsView } from './components/desktop/DesktopProjectsView';
 import { DesktopCreateProjectView } from './components/desktop/DesktopCreateProjectView';
 import { useResponsive } from './hooks/useResponsive';
 import { useAppHistory } from './hooks/useAppHistory';
+import { dispatchRealtimeSync, RealtimeSyncDetail } from './hooks/useRealtimeSync';
 import { DesktopProgressReportView } from './components/desktop/DesktopProgressReportView';
 import { DesktopMeetingsView, ScheduledMeeting } from './components/desktop/DesktopMeetingsView';
 import { DesktopPaymentsView } from './components/desktop/DesktopPaymentsView';
@@ -52,6 +53,9 @@ import { MobileHelpSupportView } from './components/mobile/MobileHelpSupportView
 import { AdminUserManagementModal } from './components/AdminUserManagementModal';
 import { PwaInstallPrompt } from './components/pwa/PwaInstallPrompt';
 import { PwaOfflineBanner } from './components/pwa/PwaOfflineBanner';
+import { NotificationToastContainer } from './components/common/NotificationToastContainer';
+import { computeUnreadByModule } from './utils/notificationModules';
+import { initNotificationSoundUnlock, playNotificationChime } from './utils/notificationSound';
 import { subscribeUserToPush } from './pwa/registerServiceWorker';
 import { io, Socket } from 'socket.io-client';
 
@@ -226,6 +230,10 @@ function MainApp() {
   const chatLoadError = chatHistoryError?.code === selectedProjectCode ? chatHistoryError.message : undefined;
   const [notifications, setNotifications] = useState<InAppNotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [toastQueue, setToastQueue] = useState<InAppNotificationItem[]>([]);
+  const knownNotificationIdsRef = useRef<Set<string>>(new Set());
+  const isInitialNotifLoadRef = useRef<boolean>(true);
+  const unreadByModule = useMemo(() => computeUnreadByModule(notifications), [notifications]);
   const [attendanceStatus, setAttendanceStatus] = useState<any>(null);
   const [targets, setTargets] = useState<any[]>([]);
   const [announcementsCount, setAnnouncementsCount] = useState(0);
@@ -408,6 +416,17 @@ function MainApp() {
     };
   }, [chatIsOpen, fetchChat, selectedProjectCode, user?.role, user?.id]);
 
+  // Reset notification tracking when user switches and unlock Web Audio on first gesture
+  useEffect(() => {
+    knownNotificationIdsRef.current = new Set();
+    isInitialNotifLoadRef.current = true;
+    setToastQueue([]);
+  }, [user?.id]);
+
+  useEffect(() => {
+    return initNotificationSoundUnlock();
+  }, []);
+
   // Fetch Notifications
   const fetchNotifications = useCallback(async () => {
     if (!user) return;
@@ -415,7 +434,33 @@ function MainApp() {
       const res = await fetch('/api/notifications', { headers: getAuthHeaders() });
       if (res.ok) {
         const data = await res.json();
-        const list = Array.isArray(data.notifications) ? data.notifications : Array.isArray(data) ? data : [];
+        const list: InAppNotificationItem[] = Array.isArray(data.notifications)
+          ? data.notifications
+          : Array.isArray(data)
+            ? data
+            : [];
+
+        if (isInitialNotifLoadRef.current) {
+          for (const n of list) {
+            knownNotificationIdsRef.current.add(n.id);
+          }
+          isInitialNotifLoadRef.current = false;
+        } else {
+          const freshUnread: InAppNotificationItem[] = [];
+          for (const n of list) {
+            if (!knownNotificationIdsRef.current.has(n.id)) {
+              knownNotificationIdsRef.current.add(n.id);
+              if (!n.isRead) {
+                freshUnread.push(n);
+              }
+            }
+          }
+          if (freshUnread.length > 0) {
+            setToastQueue((prev) => [...freshUnread, ...prev].slice(0, 8));
+            playNotificationChime();
+          }
+        }
+
         setNotifications(list);
         setUnreadCount(typeof data.unreadCount === 'number' ? data.unreadCount : list.filter((n: any) => !n.isRead).length);
       }
@@ -468,20 +513,110 @@ function MainApp() {
     }
   }, [user?.id, token]);
 
+  // Keep latest fetch callbacks in a ref so Socket.IO stays connected without churning
+  const syncRef = useRef({
+    fetchProjects,
+    fetchVerifications,
+    fetchPayments,
+    fetchMeetings,
+    fetchAttendance,
+    fetchTargets,
+    fetchNotifications,
+    fetchCounts,
+    fetchChat,
+    refreshAllData,
+    chatIsOpen,
+  });
+  syncRef.current = {
+    fetchProjects,
+    fetchVerifications,
+    fetchPayments,
+    fetchMeetings,
+    fetchAttendance,
+    fetchTargets,
+    fetchNotifications,
+    fetchCounts,
+    fetchChat,
+    refreshAllData,
+    chatIsOpen,
+  };
+
   // Real-time Socket.io Gateway Setup
   useEffect(() => {
     if (!user || !token) return;
 
+    let socket: Socket | null = null;
+    let hasConnectedOnce = false;
+
     try {
-      const socket = io({
+      socket = io({
         auth: { token },
         transports: ['websocket', 'polling'],
       });
       socketRef.current = socket;
 
+      socket.on('connect', () => {
+        if (hasConnectedOnce) {
+          void syncRef.current.refreshAllData();
+          dispatchRealtimeSync({ domain: '*' });
+        }
+        hasConnectedOnce = true;
+      });
+
       socket.on('notification:new', (notif: InAppNotificationItem) => {
-        setNotifications((prev) => [notif, ...prev]);
-        setUnreadCount((c) => c + 1);
+        if (!knownNotificationIdsRef.current.has(notif.id)) {
+          knownNotificationIdsRef.current.add(notif.id);
+          setNotifications((prev) => [notif, ...prev]);
+          setUnreadCount((c) => c + 1);
+          if (!notif.isRead) {
+            setToastQueue((prev) => [notif, ...prev].slice(0, 8));
+            playNotificationChime();
+          }
+        }
+      });
+
+      socket.on('data:updated', (detail: RealtimeSyncDetail) => {
+        const s = syncRef.current;
+        switch (detail?.domain) {
+          case 'verification':
+            void s.fetchVerifications();
+            break;
+          case 'projects':
+          case 'documents':
+            void s.fetchProjects();
+            break;
+          case 'payments':
+            void s.fetchPayments();
+            break;
+          case 'meetings':
+            void s.fetchMeetings();
+            break;
+          case 'attendance':
+            void s.fetchAttendance();
+            break;
+          case 'targets':
+            void s.fetchTargets();
+            break;
+          case 'announcements':
+          case 'policies':
+          case 'reminders':
+            void s.fetchCounts();
+            break;
+          case 'notifications':
+            void s.fetchNotifications();
+            break;
+          case 'chat':
+            if (s.chatIsOpen) {
+              const ctrl = new AbortController();
+              void s.fetchChat(ctrl.signal);
+            }
+            break;
+          default:
+            break;
+        }
+        if (detail) {
+          dispatchRealtimeSync(detail);
+        }
       });
 
       // Subscribe to Web Push if VAPID key is configured
@@ -493,14 +628,44 @@ function MainApp() {
           }
         })
         .catch(() => {});
-
-      return () => {
-        socket.disconnect();
-      };
     } catch (e) {
       console.warn('Socket connection skipped:', e);
     }
-  }, [user?.id, token, selectedProjectCode, getAuthHeaders]);
+
+    // Layer 2 Fallback: Tab-focus / visibility sync + 30s silent background sync
+    let lastSyncAt = Date.now();
+    const triggerFallbackSync = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastSyncAt < 5000) return;
+      lastSyncAt = now;
+      void syncRef.current.refreshAllData();
+      dispatchRealtimeSync({ domain: '*' });
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        triggerFallbackSync();
+      }
+    };
+
+    window.addEventListener('focus', triggerFallbackSync);
+    document.addEventListener('visibilitychange', handleVisibility);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        lastSyncAt = Date.now();
+        void syncRef.current.refreshAllData();
+        dispatchRealtimeSync({ domain: '*' });
+      }
+    }, 30000);
+
+    return () => {
+      socket?.disconnect();
+      window.removeEventListener('focus', triggerFallbackSync);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.clearInterval(intervalId);
+    };
+  }, [user?.id, token, getAuthHeaders]);
 
   // Notifications handlers
   const handleMarkAllNotificationsRead = async () => {
@@ -548,6 +713,21 @@ function MainApp() {
       } else if (notif.category === 'TARGET') {
         setActiveDesktopModule('targets');
         setMobileSubModule('targets');
+      } else if (notif.category === 'ATTENDANCE') {
+        setActiveDesktopModule('attendance');
+        setMobileTab('attendance');
+        setMobileSubModule(null);
+      } else if (notif.category === 'DAILY_UPDATE_RATED') {
+        setActiveDesktopModule('updates');
+        setDesktopAttendanceMode('updates');
+        setMobileSubModule('updates');
+      } else if (notif.category === 'PROJECT_UPDATE' || notif.category === 'DOCUMENT_UPLOADED') {
+        setActiveDesktopModule('projects');
+        setMobileTab('projects');
+        setMobileSubModule(null);
+      } else if (notif.category === 'REMINDER') {
+        setActiveDesktopModule('reminders');
+        setMobileSubModule('reminders');
       }
     } catch (err) {
       console.error('Notification click handler error', err);
@@ -589,6 +769,10 @@ function MainApp() {
       return { ...previous, [chatThreadKey]: [...thread, { ...message, attachmentName }] };
     });
   };
+
+  const dismissToast = useCallback((id: string) => {
+    setToastQueue((prev) => prev.filter((t) => t.id !== id));
+  }, []);
 
   if (!user) {
     return <LoginPage />;
@@ -639,6 +823,7 @@ function MainApp() {
           attendanceStatus={attendanceStatus}
           remindersCount={remindersCount}
           unreadNotificationsCount={unreadCount}
+          unreadByModule={unreadByModule}
           onNavigateTab={(tab) => {
             if (tab === 'policies') {
               setActiveDesktopModule('policies');
@@ -1183,6 +1368,7 @@ function MainApp() {
           {mobileTab === 'home' && (
             <MobileDashboard
               user={user}
+              unreadByModule={unreadByModule}
               onOpenProfileSlidebar={() => setIsProfileSlidebarOpen(true)}
               onNavigate={(tabKey) => {
                 if (tabKey === 'projects') {
@@ -1427,6 +1613,13 @@ function MainApp() {
           setIsOnboardingOpen(false);
           fetchProjects();
         }}
+      />
+
+      <NotificationToastContainer
+        toasts={toastQueue}
+        isMobile={!isDesktop}
+        onDismiss={dismissToast}
+        onSelect={handleNotificationClick}
       />
     </div>
   );

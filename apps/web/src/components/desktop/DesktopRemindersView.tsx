@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { RequiredMark } from '../common/RequiredMark';
 import {
   BellRing,
@@ -188,6 +189,10 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
   useEffect(() => {
     void fetchReminders();
   }, [fetchReminders]);
+
+  useRealtimeSync(['reminders'], () => {
+    void fetchReminders();
+  });
 
   useEffect(() => {
     setPage(1);
