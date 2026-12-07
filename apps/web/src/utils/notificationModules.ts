@@ -9,6 +9,7 @@ const CATEGORY_TO_MODULES: Record<string, string[]> = {
   POLICY: ['policies'],
   TARGET: ['targets'],
   ATTENDANCE: ['attendance'],
+  HOLIDAY: ['attendance'],
   DAILY_UPDATE_RATED: ['updates'],
   PROJECT_UPDATE: ['projects'],
   DOCUMENT_UPLOADED: ['projects'],

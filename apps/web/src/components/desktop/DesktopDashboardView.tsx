@@ -352,8 +352,8 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
 
   return (
     <div className="desk-dashboard" data-testid="desktop-dashboard-view">
-      {/* Role Quick Button (Staff / Client Leader only; Admin New Project removed) */}
-      {(isStaff || user.role === 'CLIENT_LEADER') && (
+      {/* Role Quick Button (Client Leader only) */}
+      {user.role === 'CLIENT_LEADER' && (
         <div
           className="desk-dashboard-header"
           style={{
@@ -362,28 +362,15 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
           }}
         >
           <div className="desk-header-actions" style={{ justifyContent: 'flex-end' }}>
-            {isStaff && (
-              <button
-                type="button"
-                className="desk-btn desk-btn-primary"
-                onClick={onPunchAttendance}
-                data-testid="dashboard-punch-btn"
-              >
-                <Clock size={16} />
-                <span>Punch Attendance</span>
-              </button>
-            )}
-            {user.role === 'CLIENT_LEADER' && (
-              <button
-                type="button"
-                className="desk-btn desk-btn-primary"
-                onClick={onScheduleMeeting}
-                data-testid="dashboard-request-meeting-btn"
-              >
-                <CalendarDays size={16} />
-                <span>Request Meeting</span>
-              </button>
-            )}
+            <button
+              type="button"
+              className="desk-btn desk-btn-primary"
+              onClick={onScheduleMeeting}
+              data-testid="dashboard-request-meeting-btn"
+            >
+              <CalendarDays size={16} />
+              <span>Request Meeting</span>
+            </button>
           </div>
         </div>
       )}

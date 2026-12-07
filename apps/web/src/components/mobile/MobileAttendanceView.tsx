@@ -17,8 +17,11 @@ import {
   Loader2,
   ShieldCheck,
   ChevronRight,
+  CalendarOff,
+  Calendar,
 } from 'lucide-react';
 import { GeofenceSettingsModal } from '../shared/GeofenceSettingsModal';
+import { CreateHolidayModal } from '../shared/CreateHolidayModal';
 import { StaffAttendanceDetailModal, type StaffSummaryTarget } from '../shared/StaffAttendanceDetailModal';
 import { AttendanceSummaryPanel } from '../shared/AttendanceSummaryPanel';
 import {
@@ -166,6 +169,25 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [showGeofenceModal, setShowGeofenceModal] = useState(false);
+  const [showHolidayModal, setShowHolidayModal] = useState(false);
+  const [holidayToday, setHolidayToday] = useState<{
+    id: string;
+    title: string;
+    startDate: string;
+    endDate: string;
+    reason?: string | null;
+  } | null>(null);
+  const [selectedDateHoliday, setSelectedDateHoliday] = useState<{
+    title: string;
+    reason?: string | null;
+  } | null>(null);
+  const todayYmd = (() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  })();
+  const [selectedDate, setSelectedDate] = useState(todayYmd);
+  const [regDateFilter, setRegDateFilter] = useState('');
+  const [leaveDateFilter, setLeaveDateFilter] = useState('');
   const [selectedStaffDetail, setSelectedStaffDetail] = useState<StaffSummaryTarget | null>(null);
   const [myHistory, setMyHistory] = useState<{
     staff: StaffSummaryTarget;
@@ -240,17 +262,20 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         setPendingUpdates(sData.pendingUpdates || []);
         setSubmittedUpdates(sData.submittedUpdates || []);
         setApprovedLeaveToday(sData.approvedLeaveToday || null);
+        setHolidayToday(sData.holidayToday || null);
         if (Array.isArray(sData.pendingUpdates) && sData.pendingUpdates.length > 0) {
           setUpdateSlot(sData.pendingUpdates[0] as any);
         }
       }
 
       if (userRole === 'ADMIN') {
-        const ovRes = await fetch('/api/attendance/admin/overview', { headers });
+        const safeDate = selectedDate > todayYmd ? todayYmd : selectedDate;
+        const ovRes = await fetch(`/api/attendance/admin/overview?date=${encodeURIComponent(safeDate)}`, { headers });
         if (ovRes.ok) {
           const ovData = await ovRes.json();
           setRosterRecords(ovData.records || []);
           setStaffRoster(ovData.staffRoster || []);
+          setSelectedDateHoliday(ovData.selectedDateHoliday || null);
         }
       } else if (userRole === 'STAFF' && !isTestEnv) {
         const mhRes = await fetch('/api/attendance/my-history', { headers });
@@ -288,7 +313,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [userRole, authHeaders, getAuthHeaders]);
+  }, [userRole, authHeaders, getAuthHeaders, selectedDate, todayYmd]);
 
   useEffect(() => {
     fetchAttendanceData();
@@ -667,25 +692,47 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           </div>
 
           {userRole === 'ADMIN' ? (
-            <button
-              type="button"
-              onClick={() => setShowGeofenceModal(true)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '5px',
-                background: '#F4EFEA',
-                color: '#352618',
-                border: 'none',
-                borderRadius: '10px',
-                padding: '8px 10px',
-                fontSize: '11px',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              <ShieldCheck size={14} /> Geofence
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <button
+                type="button"
+                onClick={() => setShowGeofenceModal(true)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  background: '#F4EFEA',
+                  color: '#352618',
+                  border: 'none',
+                  borderRadius: '10px',
+                  padding: '8px 9px',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                <ShieldCheck size={14} /> Geofence
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowHolidayModal(true)}
+                data-testid="mobile-create-holiday-btn"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  background: '#FEF3C7',
+                  color: '#92400E',
+                  border: 'none',
+                  borderRadius: '10px',
+                  padding: '8px 9px',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                <CalendarOff size={14} /> Holiday
+              </button>
+            </div>
           ) : null}
         </div>
 
@@ -918,20 +965,42 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
               </div>
             )}
 
+            {holidayToday && (
+              <div
+                style={{
+                  background: '#FEF3C7',
+                  border: '1px solid #FDE68A',
+                  borderRadius: '12px',
+                  padding: '12px',
+                  fontSize: '12px',
+                  color: '#92400E',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                }}
+              >
+                <CalendarOff size={16} color="#B45309" style={{ flexShrink: 0, marginTop: '1px' }} />
+                <div>
+                  <strong>Studio Holiday Today ({holidayToday.title}):</strong> Clock-In and Clock-Out are disabled on studio holidays.
+                  {holidayToday.reason ? ` (${holidayToday.reason})` : ''}
+                </div>
+              </div>
+            )}
+
             {!isClockedIn ? (
               <button
                 type="button"
-                disabled={clockBusy || Boolean(approvedLeaveToday)}
+                disabled={clockBusy || Boolean(approvedLeaveToday) || Boolean(holidayToday)}
                 onClick={handleClockIn}
                 style={{
-                  background: approvedLeaveToday ? '#9CA3AF' : '#352618',
+                  background: approvedLeaveToday || holidayToday ? '#9CA3AF' : '#16A34A',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '14px',
                   padding: '15px',
                   fontSize: '15px',
                   fontWeight: 700,
-                  cursor: approvedLeaveToday ? 'not-allowed' : 'pointer',
+                  cursor: approvedLeaveToday || holidayToday ? 'not-allowed' : 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -944,7 +1013,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
             ) : (
               <button
                 type="button"
-                disabled={clockBusy || Boolean(approvedLeaveToday)}
+                disabled={clockBusy || Boolean(approvedLeaveToday) || Boolean(holidayToday)}
                 onClick={handleClockOut}
                 style={{
                   background: approvedLeaveToday ? '#9CA3AF' : pendingUpdates.length > 0 ? '#B54708' : '#B42318',
@@ -1275,36 +1344,94 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
               return (
                 st.fullName.toLowerCase().includes(q) ||
                 st.username.toLowerCase().includes(q) ||
+                formatTimeOnly(st.clockInAt).toLowerCase().includes(q) ||
+                formatTimeOnly(st.clockOutAt).toLowerCase().includes(q) ||
                 statusLabel.includes(q)
-              );
-            });
-            const staffSessions = rosterRecords.filter((rec) => rec.role !== 'ADMIN');
-            const filteredSessions = staffSessions.filter((rec) => {
-              if (!q) return true;
-              return (
-                rec.staffName.toLowerCase().includes(q) ||
-                rec.username.toLowerCase().includes(q) ||
-                formatShortDate(rec.clockInAt).toLowerCase().includes(q)
               );
             });
 
             return (
               <>
-                <input
-                  type="search"
-                  value={rosterSearch}
-                  onChange={(e) => setRosterSearch(e.target.value)}
-                  placeholder="Search by staff name, in time, out time, or status..."
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: '12px',
-                    border: '1px solid #E5E7EB',
-                    background: '#FFFFFF',
-                    fontSize: '13px',
-                    boxSizing: 'border-box',
-                  }}
-                />
+                {selectedDateHoliday && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      padding: '10px 12px',
+                      borderRadius: '12px',
+                      backgroundColor: '#FEF3C7',
+                      border: '1px solid #FDE68A',
+                      color: '#92400E',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                    }}
+                  >
+                    <CalendarOff size={15} />
+                    <span>
+                      Holiday on {selectedDate}: <strong>{selectedDateHoliday.title}</strong>
+                    </span>
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <input
+                    type="search"
+                    value={rosterSearch}
+                    onChange={(e) => setRosterSearch(e.target.value)}
+                    placeholder="Search by staff name, time, or status..."
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      padding: '10px 12px',
+                      borderRadius: '12px',
+                      border: '1px solid #E5E7EB',
+                      background: '#FFFFFF',
+                      fontSize: '13px',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      padding: '8px 9px',
+                      borderRadius: '12px',
+                      border: '1px solid #E5E7EB',
+                      background: '#FFFFFF',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Calendar size={14} color="#686869" />
+                    <input
+                      type="date"
+                      aria-label="Filter roster by date"
+                      data-testid="mobile-roster-date-filter"
+                      value={selectedDate}
+                      max={todayYmd}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (!val) return;
+                        if (val > todayYmd) {
+                          setSelectedDate(todayYmd);
+                          setBanner({ type: 'error', message: 'Future dates cannot be selected for attendance.' });
+                          return;
+                        }
+                        setSelectedDate(val);
+                      }}
+                      style={{
+                        border: 'none',
+                        outline: 'none',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        color: '#1D1D1F',
+                        background: 'transparent',
+                        width: '108px',
+                      }}
+                    />
+                  </div>
+                </div>
 
                 {staffRoster.length === 0 ? (
                   <div
@@ -1422,119 +1549,6 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                     })}
                   </div>
                 )}
-
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginTop: '6px',
-                    padding: '0 2px',
-                  }}
-                >
-                  <span style={{ fontSize: '13px', fontWeight: 700, color: '#352618' }}>
-                    Date-wise Staff Attendance Log
-                  </span>
-                  <span style={{ fontSize: '11.5px', color: '#686869' }}>
-                    {filteredSessions.length} Sessions
-                  </span>
-                </div>
-
-                {filteredSessions.length === 0 ? (
-                  <div
-                    style={{
-                      background: '#FFFFFF',
-                      borderRadius: '18px',
-                      padding: '32px 20px',
-                      textAlign: 'center',
-                    }}
-                  >
-                    <Users size={32} color="#BF935A" style={{ margin: '0 auto 8px' }} />
-                    <h4 style={{ margin: '0 0 4px', fontSize: '14px', fontWeight: 700 }}>
-                      No attendance logs recorded
-                    </h4>
-                    <p style={{ margin: 0, fontSize: '12px', color: '#686869' }}>
-                      Date-wise staff clock-ins, clock-outs, and daily updates appear here.
-                    </p>
-                  </div>
-                ) : (
-                  filteredSessions.map((rec) => (
-                    <div
-                      key={rec.id}
-                      style={{
-                        background: '#FFFFFF',
-                        borderRadius: '16px',
-                        padding: '14px 16px',
-                        border: '1px solid rgba(0,0,0,0.04)',
-                        boxSizing: 'border-box',
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', marginBottom: '8px' }}>
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: '14.5px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
-                            {rec.staffName}
-                          </div>
-                          <div style={{ fontSize: '11px', color: '#686869' }}>
-                            {formatShortDate(rec.clockInAt)} • @{rec.username}
-                          </div>
-                        </div>
-                        <span
-                          style={{
-                            fontSize: '10.5px',
-                            fontWeight: 700,
-                            padding: '3px 8px',
-                            borderRadius: '999px',
-                            background: rec.clockOutAt ? '#ECFDF3' : '#FFFAEB',
-                            color: rec.clockOutAt ? '#027A48' : '#B54708',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {rec.clockOutAt ? 'Completed' : 'Active Shift'}
-                        </span>
-                      </div>
-
-                      <div
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                          gap: '8px',
-                          background: '#FAFAFB',
-                          borderRadius: '10px',
-                          padding: '8px 10px',
-                          fontSize: '11.5px',
-                        }}
-                      >
-                        <div>
-                          <div style={{ color: '#686869', fontSize: '10.5px' }}>In Time</div>
-                          <div style={{ fontWeight: 700, color: '#1D1D1F' }}>{formatTimeOnly(rec.clockInAt)}</div>
-                        </div>
-                        <div>
-                          <div style={{ color: '#686869', fontSize: '10.5px' }}>Out Time</div>
-                          <div style={{ fontWeight: 700, color: '#1D1D1F' }}>
-                            {rec.clockOutAt ? formatTimeOnly(rec.clockOutAt) : '------'}
-                          </div>
-                        </div>
-                        <div>
-                          <div style={{ color: '#686869', fontSize: '10.5px' }}>Total Hr</div>
-                          <div style={{ fontWeight: 700, color: '#1D1D1F' }}>
-                            {formatDurationShort(rec.clockInAt, rec.clockOutAt)}
-                          </div>
-                        </div>
-                      </div>
-
-                      {rec.dailyUpdates.length > 0 && (
-                        <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid #F0F0F2', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                          {rec.dailyUpdates.map((u) => (
-                            <div key={u.id} style={{ fontSize: '12px', color: '#352618', background: '#F9F9FB', padding: '7px 10px', borderRadius: '8px', wordBreak: 'break-word' }}>
-                              <strong>{u.slot}</strong>
-                              {u.projectCode ? ` (${u.projectCode})` : ''}: {u.workSummary}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ))
-                )}
               </>
             );
           })()
@@ -1570,9 +1584,14 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           />
         ) : (() => {
           const isLeaveTab = activeTab === 'leave';
-          const visibleItems = regularizations.filter((r) =>
-            isLeaveTab ? r.requestType === 'LEAVE' : r.requestType !== 'LEAVE'
-          );
+          const activeDateFilter = isLeaveTab ? leaveDateFilter : regDateFilter;
+          const setActiveDateFilter = isLeaveTab ? setLeaveDateFilter : setRegDateFilter;
+          const visibleItems = regularizations.filter((r) => {
+            const typeMatches = isLeaveTab ? r.requestType === 'LEAVE' : r.requestType !== 'LEAVE';
+            if (!typeMatches) return false;
+            if (activeDateFilter && r.targetDate !== activeDateFilter) return false;
+            return true;
+          });
           const openTypedRequest = () => {
             setRegType(isLeaveTab ? 'LEAVE' : 'REGULARIZATION');
             if (userRole === 'ADMIN' && !regStaffUserId && staffRoster.length > 0) {
@@ -1582,8 +1601,69 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           };
           return (
             <>
-              {(userRole === 'STAFF' || userRole === 'ADMIN') && (
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#1D1D1F' }}>
+                    {isLeaveTab ? 'Leave Requests' : 'Attendance Regularizations'}
+                  </span>
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      padding: '5px 8px',
+                      borderRadius: '9px',
+                      border: '1px solid #E5E7EB',
+                      background: '#FFFFFF',
+                    }}
+                  >
+                    <Calendar size={13} color="#686869" />
+                    <input
+                      type="date"
+                      aria-label={isLeaveTab ? 'Filter leave by date' : 'Filter regularizations by date'}
+                      value={activeDateFilter}
+                      max={todayYmd}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val && val > todayYmd) {
+                          setActiveDateFilter(todayYmd);
+                          setBanner({ type: 'error', message: 'Future dates cannot be selected.' });
+                          return;
+                        }
+                        setActiveDateFilter(val);
+                      }}
+                      style={{
+                        border: 'none',
+                        outline: 'none',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        color: '#1D1D1F',
+                        background: 'transparent',
+                        width: '104px',
+                      }}
+                    />
+                    {activeDateFilter && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveDateFilter('')}
+                        style={{
+                          background: '#F3F4F6',
+                          border: 'none',
+                          borderRadius: '6px',
+                          padding: '2px 6px',
+                          fontSize: '10.5px',
+                          fontWeight: 700,
+                          color: '#352618',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        All
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {(userRole === 'STAFF' || userRole === 'ADMIN') && (
                   <button
                     type="button"
                     onClick={openTypedRequest}
@@ -1595,18 +1675,18 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                       color: '#FFFFFF',
                       border: 'none',
                       borderRadius: '10px',
-                      padding: '9px 14px',
-                      fontSize: '12.5px',
+                      padding: '8px 12px',
+                      fontSize: '12px',
                       fontWeight: 700,
                       cursor: 'pointer',
                     }}
                   >
                     + {userRole === 'ADMIN'
-                      ? (isLeaveTab ? 'Add Staff Leave' : 'Add Staff Regularization')
+                      ? (isLeaveTab ? 'Add Leave' : 'Add Regularization')
                       : (isLeaveTab ? 'Request Leave' : 'Request Regularization')}
                   </button>
-                </div>
-              )}
+                )}
+              </div>
               {visibleItems.length === 0 ? (
                 <div
                   style={{
@@ -1957,6 +2037,15 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         getAuthHeaders={() => authHeaders || (typeof getAuthHeaders === 'function' ? getAuthHeaders() : getAuthHeaders) || resolveAuthHeaders()}
         onSaved={() => {
           setBanner({ type: 'success', message: 'Studio Geofence settings updated.' });
+        }}
+      />
+
+      <CreateHolidayModal
+        isOpen={showHolidayModal}
+        onClose={() => setShowHolidayModal(false)}
+        authHeaders={resolveAuthHeaders(authHeaders ?? getAuthHeaders)}
+        onHolidayChanged={() => {
+          void fetchAttendanceData();
         }}
       />
 

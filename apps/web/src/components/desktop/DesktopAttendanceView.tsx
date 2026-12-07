@@ -29,8 +29,10 @@ import {
   Info,
   CalendarClock,
   CalendarDays,
+  CalendarOff,
 } from 'lucide-react';
 import { GeofenceSettingsModal } from '../shared/GeofenceSettingsModal';
+import { CreateHolidayModal } from '../shared/CreateHolidayModal';
 import { StaffAttendanceDetailModal, type StaffSummaryTarget } from '../shared/StaffAttendanceDetailModal';
 import { AttendanceSummaryPanel } from '../shared/AttendanceSummaryPanel';
 import {
@@ -363,11 +365,22 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
     regularizations: StaffLeaveItem[];
   } | null>(null);
   const [myHistoryLoading, setMyHistoryLoading] = useState(false);
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const todayYmd = useMemo(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }, []);
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  });
+  const [regDateFilter, setRegDateFilter] = useState('');
+  const [leaveDateFilter, setLeaveDateFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [regFilterType, setRegFilterType] = useState<'ALL' | 'REGULARIZATION' | 'LEAVE'>('ALL');
   const [auditTarget, setAuditTarget] = useState<StaffMemberRecord | null>(null);
   const [isGeofenceModalOpen, setIsGeofenceModalOpen] = useState(false);
+  const [isHolidayModalOpen, setIsHolidayModalOpen] = useState(false);
+  const [selectedDateHoliday, setSelectedDateHoliday] = useState<{ title: string; reason?: string | null } | null>(null);
   const [selectedStaffDetail, setSelectedStaffDetail] = useState<StaffSummaryTarget | null>(null);
 
   // Clock In/Out state (synced with liveStatus or controlled prop)
@@ -462,7 +475,8 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
         fetch('/api/attendance/regularizations', { headers }),
       ];
       if (isAdmin) {
-        requests.push(fetch('/api/attendance/admin/overview', { headers }));
+        const safeDate = selectedDate > todayYmd ? todayYmd : selectedDate;
+        requests.push(fetch(`/api/attendance/admin/overview?date=${encodeURIComponent(safeDate)}`, { headers }));
       } else if (isStaff) {
         requests.push(fetch('/api/attendance/my-history', { headers }));
       }
@@ -495,6 +509,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       if (overviewRes?.ok) {
         const ovData = await overviewRes.json();
         setAdminSessions(ovData.records || []);
+        setSelectedDateHoliday(ovData.selectedDateHoliday || null);
         const rosterMapped: StaffMemberRecord[] = (ovData.staffRoster || []).map((s: any) => {
           const addr = s.clockInAddress || '';
           let status: StaffMemberRecord['status'] = 'ABSENT';
@@ -564,7 +579,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
         setMyHistoryLoading(false);
       }
     },
-    [buildHeaders, isStaff, isTestEnv]
+    [buildHeaders, isAdmin, isStaff, isTestEnv, selectedDate, todayYmd]
   );
 
   useEffect(() => {
@@ -906,6 +921,9 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   );
 
   const filteredRegularizations = regularizationsOnly.filter((req) => {
+    if (regDateFilter && req.date !== regDateFilter) {
+      return false;
+    }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       return (
@@ -918,7 +936,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   });
 
   const leaveRequests = effectiveRegularizationQueue.filter(
-    (req) => req.requestType === 'LEAVE'
+    (req) => req.requestType === 'LEAVE' && (!leaveDateFilter || req.date === leaveDateFilter)
   );
 
   // Weekly Summary computation from live adminSessions
@@ -1831,13 +1849,15 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   const pendingSlots: string[] = liveStatus?.pendingUpdates || [];
   const approvedLeaveToday: { id: string; reason: string; targetDate: string } | null =
     isStaff ? liveStatus?.approvedLeaveToday || null : null;
+  const holidayToday: { id: string; title: string; startDate: string; endDate: string; reason?: string | null } | null =
+    liveStatus?.holidayToday || null;
 
   return (
     <div className="desktop-view-container" data-testid="desktop-attendance-container">
-      {/* Action Header (Admin Geofence only; Staff uses in-tab buttons) */}
+      {/* Action Header (Admin Geofence & Create Holiday) */}
       {!isStaff && (
         <div className="desktop-view-header" style={{ justifyContent: 'flex-end' }}>
-          <div className="desktop-header-action-group">
+          <div className="desktop-header-action-group" style={{ display: 'flex', gap: '10px' }}>
             <button
               type="button"
               onClick={() => setIsGeofenceModalOpen(true)}
@@ -1845,6 +1865,15 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             >
               <ShieldCheck size={16} />
               <span>Geofence Area</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsHolidayModalOpen(true)}
+              data-testid="create-holiday-btn"
+              className="desktop-btn desktop-btn-secondary"
+            >
+              <CalendarOff size={16} />
+              <span>Create Holiday</span>
             </button>
           </div>
         </div>
@@ -1974,61 +2003,86 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             </button>
           )}
         </div>
-
-        {activeTab !== 'CLOCK_IN_OUT' && activeTab !== 'MY_ATTENDANCE' && activeTab !== 'SUMMARY' && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              background: '#FFFFFF',
-              border: '1px solid #E5E7EB',
-              borderRadius: '8px',
-              padding: '6px 12px',
-            }}
-          >
-            <Calendar size={16} color="#686869" />
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              style={{
-                border: 'none',
-                outline: 'none',
-                fontSize: '14px',
-                fontWeight: 600,
-                color: '#1D1D1F',
-                background: 'transparent',
-              }}
-            />
-          </div>
-        )}
       </div>
 
-      {/* TAB 1: Staff Roster (Live Status + Date-wise Attendance Log) */}
+      {/* TAB 1: Staff Roster (Live Status) */}
       {activeTab === 'ROSTER' && (() => {
-        const q = searchQuery.trim().toLowerCase();
-        const staffSessions = adminSessions.filter((s) => {
-          if (s.role === 'ADMIN') return false;
-          if (!q) return true;
-          return (
-            s.staffName.toLowerCase().includes(q) ||
-            formatDateShort(s.clockInAt).toLowerCase().includes(q)
-          );
-        });
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            {selectedDateHoliday && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  padding: '12px 16px',
+                  borderRadius: '12px',
+                  backgroundColor: '#FEF3C7',
+                  border: '1px solid #FDE68A',
+                  color: '#92400E',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                }}
+              >
+                <CalendarOff size={16} />
+                <span>
+                  Studio Holiday on {selectedDate}: <strong>{selectedDateHoliday.title}</strong>
+                  {selectedDateHoliday.reason ? ` — ${selectedDateHoliday.reason}` : ''}
+                </span>
+              </div>
+            )}
+
             <div className="desktop-table-card" data-testid="attendance-roster-table">
               <div className="desktop-table-header-tools">
-                <div className="desktop-search-input-wrap">
-                  <Search size={16} className="desktop-search-icon" />
-                  <input
-                    type="text"
-                    placeholder="Search by staff name, in time, out time, or status..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="desktop-search-input"
-                  />
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', flex: 1 }}>
+                  <div className="desktop-search-input-wrap" style={{ margin: 0 }}>
+                    <Search size={16} className="desktop-search-icon" />
+                    <input
+                      type="text"
+                      placeholder="Search by staff name, in time, out time, or status..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="desktop-search-input"
+                    />
+                  </div>
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      background: '#FFFFFF',
+                      border: '1px solid #E5E7EB',
+                      borderRadius: '8px',
+                      padding: '6px 10px',
+                    }}
+                  >
+                    <Calendar size={15} color="#686869" />
+                    <input
+                      type="date"
+                      aria-label="Filter staff roster by date"
+                      data-testid="roster-date-filter"
+                      value={selectedDate}
+                      max={todayYmd}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (!val) return;
+                        if (val > todayYmd) {
+                          setSelectedDate(todayYmd);
+                          setBannerMessage({ type: 'error', text: 'Future dates cannot be selected for attendance.' });
+                          return;
+                        }
+                        setSelectedDate(val);
+                      }}
+                      style={{
+                        border: 'none',
+                        outline: 'none',
+                        fontSize: '13.5px',
+                        fontWeight: 600,
+                        color: '#1D1D1F',
+                        background: 'transparent',
+                      }}
+                    />
+                  </div>
                 </div>
                 <span className="desktop-table-count">{filteredStaff.length} Staff Members</span>
               </div>
@@ -2097,72 +2151,6 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                 </tbody>
               </table>
             </div>
-
-            <div className="desktop-table-card" data-testid="attendance-register-table">
-              <div className="desktop-table-header-tools">
-                <h3 className="desktop-section-title">Date-wise Staff Attendance Log</h3>
-                <span className="desktop-table-count">{staffSessions.length} Sessions</span>
-              </div>
-
-              <table className="desktop-data-table">
-                <thead>
-                  <tr>
-                    <th>Staff Name</th>
-                    <th>Date</th>
-                    <th>In Time</th>
-                    <th>Out Time</th>
-                    <th>Total Hr</th>
-                    <th>Work Updates</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {staffSessions.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} style={{ textAlign: 'center', padding: '28px', color: '#686869' }}>
-                        {isAdmin
-                          ? (isLoading ? 'Loading attendance log...' : 'No staff attendance sessions recorded yet.')
-                          : 'Full studio attendance log is available to Admin users.'}
-                      </td>
-                    </tr>
-                  ) : (
-                    staffSessions.map((sess) => (
-                      <tr key={sess.id}>
-                        <td>
-                          <div className="desktop-user-cell">
-                            <div className="desktop-avatar-circle">{getInitials(sess.staffName)}</div>
-                            <span className="desktop-cell-primary">{sess.staffName}</span>
-                          </div>
-                        </td>
-                        <td>{formatDateShort(sess.clockInAt)}</td>
-                        <td>{formatTimeShort(sess.clockInAt)}</td>
-                        <td>{sess.clockOutAt ? formatTimeShort(sess.clockOutAt) : 'Active'}</td>
-                        <td style={{ fontWeight: 600, color: '#352618' }}>
-                          {formatTotalHours(sess.clockInAt, sess.clockOutAt)}
-                        </td>
-                        <td>
-                          <span>{sess.dailyUpdates.length} submitted</span>
-                          {sess.pendingUpdates.length > 0 && (
-                            <span style={{ color: '#B54708', marginLeft: '6px', fontSize: '12px' }}>
-                              ({sess.pendingUpdates.length} pending)
-                            </span>
-                          )}
-                        </td>
-                        <td>
-                          {sess.isRegularized ? (
-                            <span className="desktop-pill-pending">Regularized</span>
-                          ) : sess.clockOutAt ? (
-                            <span className="desktop-pill-confirmed">Completed</span>
-                          ) : (
-                            <span className="desktop-pill-confirmed">Active</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
           </div>
         );
       })()}
@@ -2171,9 +2159,66 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       {activeTab === 'REGULARIZATION' && (
         <div className="desktop-table-card" data-testid="attendance-regularization-queue">
           <div className="desktop-table-header-tools">
-            <h3 className="desktop-section-title" style={{ margin: 0 }}>
-              Attendance Regularizations
-            </h3>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+              <h3 className="desktop-section-title" style={{ margin: 0 }}>
+                Attendance Regularizations
+              </h3>
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  background: '#FFFFFF',
+                  border: '1px solid #E5E7EB',
+                  borderRadius: '8px',
+                  padding: '5px 10px',
+                }}
+              >
+                <Calendar size={14} color="#686869" />
+                <input
+                  type="date"
+                  aria-label="Filter regularizations by date"
+                  data-testid="regularization-date-filter"
+                  value={regDateFilter}
+                  max={todayYmd}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val && val > todayYmd) {
+                      setRegDateFilter(todayYmd);
+                      setBannerMessage({ type: 'error', text: 'Future dates cannot be selected.' });
+                      return;
+                    }
+                    setRegDateFilter(val);
+                  }}
+                  style={{
+                    border: 'none',
+                    outline: 'none',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    color: '#1D1D1F',
+                    background: 'transparent',
+                  }}
+                />
+                {regDateFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setRegDateFilter('')}
+                    style={{
+                      background: '#F3F4F6',
+                      border: 'none',
+                      borderRadius: '6px',
+                      padding: '2px 7px',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      color: '#352618',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    All
+                  </button>
+                )}
+              </div>
+            </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
               <span className="desktop-table-count">{filteredRegularizations.length} Requests</span>
               <button
@@ -2269,7 +2314,64 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       {activeTab === 'LEAVE' && (
         <div className="desktop-table-card" data-testid="attendance-leave-table">
           <div className="desktop-table-header-tools">
-            <h3 className="desktop-section-title" style={{ margin: 0 }}>Leave Requests</h3>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+              <h3 className="desktop-section-title" style={{ margin: 0 }}>Leave Requests</h3>
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  background: '#FFFFFF',
+                  border: '1px solid #E5E7EB',
+                  borderRadius: '8px',
+                  padding: '5px 10px',
+                }}
+              >
+                <Calendar size={14} color="#686869" />
+                <input
+                  type="date"
+                  aria-label="Filter leave requests by date"
+                  data-testid="leave-date-filter"
+                  value={leaveDateFilter}
+                  max={todayYmd}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val && val > todayYmd) {
+                      setLeaveDateFilter(todayYmd);
+                      setBannerMessage({ type: 'error', text: 'Future dates cannot be selected.' });
+                      return;
+                    }
+                    setLeaveDateFilter(val);
+                  }}
+                  style={{
+                    border: 'none',
+                    outline: 'none',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    color: '#1D1D1F',
+                    background: 'transparent',
+                  }}
+                />
+                {leaveDateFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setLeaveDateFilter('')}
+                    style={{
+                      background: '#F3F4F6',
+                      border: 'none',
+                      borderRadius: '6px',
+                      padding: '2px 7px',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      color: '#352618',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    All
+                  </button>
+                )}
+              </div>
+            </div>
             <button
               type="button"
               className="desktop-btn desktop-btn-sm desktop-btn-gold"
@@ -2514,7 +2616,29 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
               </div>
             )}
 
-            {!internalClockedIn && !approvedLeaveToday && (
+            {holidayToday && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '10px',
+                  padding: '12px 14px',
+                  borderRadius: '10px',
+                  background: '#FEF3C7',
+                  border: '1px solid #FDE68A',
+                  fontSize: '13px',
+                  color: '#92400E',
+                }}
+              >
+                <CalendarOff size={16} color="#B45309" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <div>
+                  <strong>Studio Holiday Today ({holidayToday.title}):</strong> Clock-In and Clock-Out are disabled on studio holidays.
+                  {holidayToday.reason ? ` (${holidayToday.reason})` : ''}
+                </div>
+              </div>
+            )}
+
+            {!internalClockedIn && !approvedLeaveToday && !holidayToday && (
               <div style={{ fontSize: '13px', color: '#686869' }}>
                 GPS location is required to clock in for your studio shift.
               </div>
@@ -2523,9 +2647,15 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             <button
               type="button"
               data-testid="attendance-clock-in-btn"
-              disabled={actionBusy || Boolean(approvedLeaveToday)}
+              disabled={actionBusy || Boolean(approvedLeaveToday) || Boolean(holidayToday)}
               onClick={handleClockToggle}
-              title={approvedLeaveToday ? 'You are on approved leave today. Ask Admin to cancel your leave first.' : undefined}
+              title={
+                holidayToday
+                  ? `Studio Holiday: ${holidayToday.title}`
+                  : approvedLeaveToday
+                    ? 'You are on approved leave today. Ask Admin to cancel your leave first.'
+                    : undefined
+              }
               style={{
                 width: '100%',
                 display: 'inline-flex',
@@ -2535,7 +2665,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                 padding: '14px 22px',
                 borderRadius: '12px',
                 border: 'none',
-                background: approvedLeaveToday
+                background: approvedLeaveToday || holidayToday
                   ? '#6B7280'
                   : internalClockedIn
                     ? '#DC2626'
@@ -2543,8 +2673,8 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                 color: '#FFFFFF',
                 fontSize: '14.5px',
                 fontWeight: 700,
-                cursor: actionBusy || approvedLeaveToday ? 'not-allowed' : 'pointer',
-                opacity: actionBusy || approvedLeaveToday ? 0.65 : 1,
+                cursor: actionBusy || approvedLeaveToday || holidayToday ? 'not-allowed' : 'pointer',
+                opacity: actionBusy || approvedLeaveToday || holidayToday ? 0.65 : 1,
               }}
             >
               {internalClockedIn ? (
@@ -2844,6 +2974,15 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
         onClose={() => setIsGeofenceModalOpen(false)}
         onSaved={() => {
           setBannerMessage({ type: 'success', text: 'Studio Geofence area updated successfully.' });
+        }}
+      />
+
+      <CreateHolidayModal
+        isOpen={isHolidayModalOpen}
+        onClose={() => setIsHolidayModalOpen(false)}
+        authHeaders={buildHeaders()}
+        onHolidayChanged={() => {
+          void fetchAllAttendanceData();
         }}
       />
 

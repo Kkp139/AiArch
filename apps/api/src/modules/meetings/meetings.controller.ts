@@ -6,6 +6,7 @@ import { sendMeetingConfirmationEmail } from '../../lib/email.service';
 import { resolveUserFromRequest, userHasProjectAccess } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
 import { isFutureDate, isRoleAllowedToRequestMeeting } from './meetings.service';
+import { findHolidayForDate } from '../attendance/holiday.service';
 
 export const VALID_SLOT_STRINGS = ['12:00–13:30', '16:00–17:30', '18:00–19:30'] as const;
 
@@ -209,6 +210,13 @@ export async function meetingRoutes(app: FastifyInstance) {
 
     if (!isFutureDate(bookingDate)) {
       return reply.status(400).send({ error: 'Cannot book meetings on a past calendar date.' });
+    }
+
+    const holidayOnDate = await findHolidayForDate(bookingDate);
+    if (holidayOnDate) {
+      return reply.status(400).send({
+        error: `Meetings cannot be booked on ${bookingDate} — Studio Holiday (${holidayOnDate.title}).`,
+      });
     }
 
     // Enforce 7-day rolling booking window for all non-Admin roles
@@ -722,6 +730,13 @@ export async function meetingRoutes(app: FastifyInstance) {
 
     if (!isFutureDate(bookingDate)) {
       return reply.status(400).send({ error: 'Cannot reschedule meetings to a past calendar date.' });
+    }
+
+    const holidayOnDate = await findHolidayForDate(bookingDate);
+    if (holidayOnDate) {
+      return reply.status(400).send({
+        error: `Meetings cannot be rescheduled to ${bookingDate} — Studio Holiday (${holidayOnDate.title}).`,
+      });
     }
 
     if (user.role !== 'ADMIN') {

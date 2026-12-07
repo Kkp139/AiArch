@@ -107,6 +107,7 @@ model User {
   reviewedRegularizations AttendanceRegularization[] @relation("RegularizationReviewer")
   devices                DeviceSession[]        @relation("DeviceOwner")
   approvedDevices        DeviceSession[]        @relation("DeviceApprover")
+  createdHolidays        Holiday[]              @relation("CreatedHolidays")
 }
 
 model Project {
@@ -549,5 +550,19 @@ model StudioSetting {
   geofenceLng                  Float?
   geofenceRadiusMeters         Int      @default(100)
   updatedAt                    DateTime @updatedAt
+}
+
+model Holiday {
+  id          String   @id @default(uuid())
+  title       String
+  startDate   DateTime
+  endDate     DateTime
+  reason      String?
+  createdById String
+  createdAt   DateTime @default(now())
+
+  createdBy   User     @relation("CreatedHolidays", fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([startDate, endDate])
 }
 

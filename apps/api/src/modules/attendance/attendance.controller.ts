@@ -5,6 +5,12 @@ import { prisma } from '../../lib/prisma';
 import { validateClockIn, validateClockOutWithWorkUpdatesGate } from './attendance.service';
 import { resolveUserFromRequest } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
+import {
+  findHolidayForDate,
+  formatHolidayRangeLabel,
+  toIstDateString,
+  toUtcDayBounds,
+} from './holiday.service';
 
 /** Haversine distance in meters between two WGS84 coordinates. */
 function calculateDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -86,9 +92,20 @@ export async function attendanceRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Access denied: Attendance tracking is restricted to Staff and Admin.' });
     }
 
+    const holidayTodayRecord = await findHolidayForDate(new Date());
+    const holidayToday = holidayTodayRecord
+      ? {
+          id: holidayTodayRecord.id,
+          title: holidayTodayRecord.title,
+          startDate: holidayTodayRecord.startDate.toISOString().slice(0, 10),
+          endDate: holidayTodayRecord.endDate.toISOString().slice(0, 10),
+          reason: holidayTodayRecord.reason,
+        }
+      : null;
+
     const targetStaffId = user.role === 'STAFF' ? user.id : (await prisma.user.findFirst({ where: { role: 'STAFF' } }))?.id;
     if (!targetStaffId) {
-      return { isClockedIn: false, pendingUpdates: [] };
+      return { isClockedIn: false, pendingUpdates: [], holidayToday };
     }
 
     // Find active attendance session (clockOutAt is null) and today's approved leave
@@ -137,6 +154,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
         activeSession: null,
         pendingUpdates: [],
         approvedLeaveToday: leavePayload,
+        holidayToday,
       };
     }
 
@@ -153,6 +171,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
       },
       pendingUpdates: pendingSlots,
       approvedLeaveToday: leavePayload,
+      holidayToday,
       submittedUpdates: activeSession.dailyUpdates.map(u => ({
         id: u.id,
         slot: u.scheduledSlot,
@@ -184,6 +203,13 @@ export async function attendanceRoutes(app: FastifyInstance) {
     const body = schema.safeParse(request.body);
     if (!body.success) {
       return reply.status(400).send({ error: 'Valid GPS coordinates (lat, lng) are mandatory' });
+    }
+
+    const holidayToday = await findHolidayForDate(new Date());
+    if (holidayToday) {
+      return reply.status(403).send({
+        error: `Studio is closed today for holiday (${holidayToday.title}). Clock-In is disabled on holidays.`,
+      });
     }
 
     const staffId = user.id;
@@ -444,6 +470,13 @@ export async function attendanceRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: 'Valid GPS coordinates (lat, lng) are mandatory' });
     }
 
+    const holidayToday = await findHolidayForDate(new Date());
+    if (holidayToday) {
+      return reply.status(403).send({
+        error: `Studio is closed today for holiday (${holidayToday.title}). Clock-Out is disabled on holidays.`,
+      });
+    }
+
     const startOfToday = new Date();
     startOfToday.setUTCHours(0, 0, 0, 0);
     const endOfToday = new Date();
@@ -525,13 +558,24 @@ export async function attendanceRoutes(app: FastifyInstance) {
   });
 
   // Admin Overview of all staff attendance sessions and work logs
-  app.get('/api/attendance/admin/overview', async (request: FastifyRequest, reply: FastifyReply) => {
+  app.get('/api/attendance/admin/overview', async (
+    request: FastifyRequest<{ Querystring: { date?: string } }>,
+    reply: FastifyReply
+  ) => {
     const user = await resolveUserFromRequest(request);
     if (!user) {
       return reply.status(401).send({ error: 'Authentication required.' });
     }
     if (user.role !== 'ADMIN') {
       return reply.status(403).send({ error: 'Access denied: Restricted to Admin.' });
+    }
+
+    const todayYmd = toIstDateString(new Date());
+    const requestedDate = (request.query?.date || '').trim();
+    const targetYmd = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? requestedDate : todayYmd;
+
+    if (targetYmd > todayYmd) {
+      return reply.status(400).send({ error: 'Future dates cannot be selected for attendance.' });
     }
 
     const scheduledSlots = ['Slot 12:00', 'Slot 17:30'];
@@ -599,13 +643,10 @@ export async function attendanceRoutes(app: FastifyInstance) {
       };
     });
 
-    // Build today's staffRoster for all active STAFF users
-    const startOfToday = new Date();
-    startOfToday.setUTCHours(0, 0, 0, 0);
-    const endOfToday = new Date();
-    endOfToday.setUTCHours(23, 59, 59, 999);
+    // Build target date's staffRoster for all active STAFF users
+    const { start: startOfTarget, end: endOfTarget } = toUtcDayBounds(targetYmd);
 
-    const [activeStaff, todaySessions, todayLeaves] = await Promise.all([
+    const [activeStaff, targetSessions, targetLeaves, targetHoliday] = await Promise.all([
       prisma.user.findMany({
         where: { role: 'STAFF', status: 'ACTIVE' },
         select: { id: true, fullName: true, username: true, mobile: true, createdAt: true },
@@ -613,7 +654,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
       }),
       prisma.attendance.findMany({
         where: {
-          clockInAt: { gte: startOfToday, lte: endOfToday },
+          clockInAt: { gte: startOfTarget, lte: endOfTarget },
         },
         include: { dailyUpdates: true },
         orderBy: { clockInAt: 'desc' },
@@ -622,22 +663,23 @@ export async function attendanceRoutes(app: FastifyInstance) {
         where: {
           requestType: RegularizationType.LEAVE,
           status: ReviewStatus.APPROVED,
-          targetDate: startOfToday,
+          targetDate: { gte: startOfTarget, lte: endOfTarget },
         },
         select: { userId: true },
       }),
+      findHolidayForDate(targetYmd),
     ]);
 
-    const leaveUserIds = new Set(todayLeaves.map((l) => l.userId));
+    const leaveUserIds = new Set(targetLeaves.map((l) => l.userId));
     const staffRoster = activeStaff.map((staff) => {
-      const todaySession = todaySessions.find((s) => s.userId === staff.id);
+      const targetSession = targetSessions.find((s) => s.userId === staff.id);
       let todayStatus: 'CLOCKED_IN' | 'CLOCKED_OUT' | 'ON_LEAVE' | 'ABSENT' = 'ABSENT';
       let pendingUpdatesCount = 0;
 
-      if (todaySession) {
-        if (!todaySession.clockOutAt) {
+      if (targetSession) {
+        if (!targetSession.clockOutAt) {
           todayStatus = 'CLOCKED_IN';
-          const submitted = todaySession.dailyUpdates.map((u) => u.scheduledSlot);
+          const submitted = targetSession.dailyUpdates.map((u) => u.scheduledSlot);
           pendingUpdatesCount = scheduledSlots.filter((slot) => !submitted.includes(slot)).length;
         } else {
           todayStatus = 'CLOCKED_OUT';
@@ -652,10 +694,10 @@ export async function attendanceRoutes(app: FastifyInstance) {
         username: staff.username,
         mobile: staff.mobile,
         todayStatus,
-        activeSessionId: todaySession?.id || null,
-        clockInAt: todaySession?.clockInAt || null,
-        clockOutAt: todaySession?.clockOutAt || null,
-        clockInAddress: todaySession?.clockInAddress || null,
+        activeSessionId: targetSession?.id || null,
+        clockInAt: targetSession?.clockInAt || null,
+        clockOutAt: targetSession?.clockOutAt || null,
+        clockInAddress: targetSession?.clockInAddress || null,
         pendingUpdatesCount,
         accountCreatedAt: staff.createdAt.toISOString(),
       };
@@ -664,9 +706,175 @@ export async function attendanceRoutes(app: FastifyInstance) {
     return {
       records,
       staffRoster,
+      selectedDate: targetYmd,
+      selectedDateHoliday: targetHoliday
+        ? {
+            id: targetHoliday.id,
+            title: targetHoliday.title,
+            startDate: targetHoliday.startDate.toISOString().slice(0, 10),
+            endDate: targetHoliday.endDate.toISOString().slice(0, 10),
+            reason: targetHoliday.reason,
+          }
+        : null,
       totalCount: records.length,
       activeCount: records.filter(r => !r.clockOutAt).length,
     };
+  });
+
+  // List Studio Holidays (All authenticated users)
+  app.get('/api/attendance/holidays', async (request: FastifyRequest, reply: FastifyReply) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+
+    const holidays = await prisma.holiday.findMany({
+      include: {
+        createdBy: { select: { fullName: true } },
+      },
+      orderBy: { startDate: 'asc' },
+    });
+
+    return holidays.map((h) => ({
+      id: h.id,
+      title: h.title,
+      startDate: h.startDate.toISOString().slice(0, 10),
+      endDate: h.endDate.toISOString().slice(0, 10),
+      reason: h.reason,
+      createdByName: h.createdBy?.fullName || 'Admin',
+      createdAt: h.createdAt,
+    }));
+  });
+
+  // Create Studio Holiday (Admin only; notifies all active users & warns on existing meetings)
+  app.post('/api/attendance/holidays', async (request: FastifyRequest, reply: FastifyReply) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Only Admin can create holidays.' });
+    }
+
+    const schema = z.object({
+      title: z.string().trim().min(2, 'Holiday title is required').max(120),
+      startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Start date must be YYYY-MM-DD'),
+      endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'End date must be YYYY-MM-DD').optional(),
+      reason: z.string().trim().max(300).optional(),
+    });
+
+    const body = schema.safeParse(request.body);
+    if (!body.success) {
+      return reply.status(400).send({ error: body.error.errors[0]?.message || 'Invalid holiday payload.' });
+    }
+
+    const startYmd = body.data.startDate;
+    const endYmd = body.data.endDate || startYmd;
+    if (endYmd < startYmd) {
+      return reply.status(400).send({ error: 'End date cannot be earlier than start date.' });
+    }
+
+    const { start } = toUtcDayBounds(startYmd);
+    const { end } = toUtcDayBounds(endYmd);
+
+    const existingMeetingsCount = await prisma.meeting.count({
+      where: {
+        bookingDate: { gte: start, lte: end },
+        status: { in: ['REQUESTED', 'CONFIRMED', 'RESCHEDULE_PENDING'] },
+      },
+    });
+
+    const holiday = await prisma.holiday.create({
+      data: {
+        title: body.data.title,
+        startDate: start,
+        endDate: end,
+        reason: body.data.reason || null,
+        createdById: user.id,
+      },
+    });
+
+    const activeUsers = await prisma.user.findMany({
+      where: { status: 'ACTIVE' },
+      select: { id: true },
+    });
+
+    const dateLabel = formatHolidayRangeLabel(start, end);
+    if (activeUsers.length > 0) {
+      await prisma.notification.createMany({
+        data: activeUsers.map((u) => ({
+          recipientId: u.id,
+          category: 'HOLIDAY',
+          title: `Studio Holiday: ${holiday.title}`,
+          message: `Studio will be closed on ${dateLabel}${holiday.reason ? ` (${holiday.reason})` : ''}. Clock-in/out and meetings are disabled.`,
+          deepLink: '/attendance',
+        })),
+      });
+    }
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'HOLIDAY_CREATED',
+      entityType: 'HOLIDAY',
+      entityId: holiday.id,
+      newData: { title: holiday.title, startDate: startYmd, endDate: endYmd, existingMeetingsCount },
+    });
+
+    return {
+      success: true,
+      holiday: {
+        id: holiday.id,
+        title: holiday.title,
+        startDate: startYmd,
+        endDate: endYmd,
+        reason: holiday.reason,
+        createdAt: holiday.createdAt,
+      },
+      existingMeetingsCount,
+      warning:
+        existingMeetingsCount > 0
+          ? `Note: ${existingMeetingsCount} existing meeting(s) fall within this holiday range. New bookings are blocked.`
+          : null,
+    };
+  });
+
+  // Delete Studio Holiday (Admin only)
+  app.delete('/api/attendance/holidays/:id', async (
+    request: FastifyRequest<{ Params: { id: string } }>,
+    reply: FastifyReply
+  ) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Only Admin can delete holidays.' });
+    }
+
+    const existing = await prisma.holiday.findUnique({ where: { id: request.params.id } });
+    if (!existing) {
+      return reply.status(404).send({ error: 'Holiday not found.' });
+    }
+
+    await prisma.holiday.delete({ where: { id: existing.id } });
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'HOLIDAY_DELETED',
+      entityType: 'HOLIDAY',
+      entityId: existing.id,
+      oldData: {
+        title: existing.title,
+        startDate: existing.startDate.toISOString().slice(0, 10),
+        endDate: existing.endDate.toISOString().slice(0, 10),
+      },
+    });
+
+    return { success: true };
   });
 
   // Self Attendance History for Staff (and Admin) clamped to account creation date

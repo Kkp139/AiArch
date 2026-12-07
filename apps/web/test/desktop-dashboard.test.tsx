@@ -44,10 +44,11 @@ describe('Task 3: DesktopDashboardView', () => {
     expect(screen.queryByTestId('bento-card-payments')).not.toBeInTheDocument();
     expect(screen.queryByTestId('bento-card-meetings')).not.toBeInTheDocument();
 
-    // Staff sees assigned targets, verification, and attendance punch action
+    // Staff sees assigned targets, verification, and attendance card (Punch Attendance quick button removed)
     expect(screen.getByTestId('bento-card-targets')).toBeInTheDocument();
     expect(screen.getByTestId('bento-card-verification')).toBeInTheDocument();
-    expect(screen.getByTestId('dashboard-punch-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('bento-card-attendance')).toBeInTheDocument();
+    expect(screen.queryByTestId('dashboard-punch-btn')).not.toBeInTheDocument();
   });
 
   it('CLIENT_LEADER role renders Projects & Progress and only displays Payments when showPricing is true', () => {
