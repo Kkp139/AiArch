@@ -650,7 +650,11 @@ export async function attendanceRoutes(app: FastifyInstance) {
 
     const [activeStaff, targetSessions, targetLeaves, targetHoliday] = await Promise.all([
       prisma.user.findMany({
-        where: { role: 'STAFF', status: 'ACTIVE' },
+        where: {
+          role: 'STAFF',
+          status: 'ACTIVE',
+          createdAt: { lte: endOfTarget },
+        },
         select: { id: true, fullName: true, username: true, mobile: true, createdAt: true },
         orderBy: { fullName: 'asc' },
       }),
