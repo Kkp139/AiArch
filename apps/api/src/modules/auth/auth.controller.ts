@@ -1,13 +1,14 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
-import { generateOtp, verifyOtp } from './otp.service';
+// OTP disabled:
+// import { generateOtp, verifyOtp } from './otp.service';
 import {
   hashPassword,
   verifyPassword,
-  createTempToken,
-  verifyTempToken,
-  consumeTempToken,
+  // createTempToken,
+  // verifyTempToken,
+  // consumeTempToken,
   createSetupToken,
   verifySetupToken,
   validateAdminDeactivation,
@@ -92,7 +93,7 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Your account has been deleted. Please contact your studio administrator.' });
     }
 
-    let pendingReactivation = false;
+    let reactivated = false;
     if (user.setupToken?.startsWith(PENDING_DELETION_PREFIX)) {
       if (!user.setupTokenExpiresAt || user.setupTokenExpiresAt.getTime() <= Date.now()) {
         await prisma.user.update({
@@ -107,7 +108,27 @@ export async function authRoutes(app: FastifyInstance) {
           error: 'Your account was permanently deleted after the 15-day grace period. Please contact your studio administrator.',
         });
       }
-      pendingReactivation = true;
+
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          status: 'ACTIVE',
+          setupToken: null,
+          setupTokenExpiresAt: null,
+        },
+      });
+      reactivated = true;
+
+      await recordAuditLog({
+        actorId: user.id,
+        actorName: user.fullName,
+        actorRole: user.role,
+        action: 'ACCOUNT_REACTIVATED',
+        entityType: 'USER',
+        entityId: user.id,
+        oldData: { status: 'DEACTIVATED', pendingDeletion: true },
+        newData: { status: 'ACTIVE', reactivatedWithinGracePeriod: true },
+      });
     } else if (user.status === 'DEACTIVATED') {
       return reply.status(403).send({ error: 'Your account has been deactivated. Please contact your studio administrator.' });
     }
@@ -125,8 +146,54 @@ export async function authRoutes(app: FastifyInstance) {
       }
     }
 
-    // MANDATORY USER REQUIREMENT:
-    // ALL user roles (Admin, Staff, Client Leader, Client Viewer) require 6-digit WhatsApp OTP verification!
+    const visibleProjects = user.role === 'ADMIN'
+      ? user.assignedProjects
+      : user.assignedProjects.filter((p) => p.project.status === 'ACTIVE');
+
+    // Generate cryptographically signed session token directly (OTP disabled)
+    const token = generateSessionToken({ id: user.id, role: user.role });
+
+    // Pricing visibility rule: Staff is NEVER allowed; Clients depend on project toggle
+    const canSeePricing = user.role === 'ADMIN'
+      ? true
+      : user.role === 'STAFF'
+      ? false
+      : visibleProjects.some(p =>
+          user.role === 'CLIENT_LEADER' ? p.project.showPricingClientLeader : p.project.showPricingClientViewer
+        );
+
+    // Client meetings dynamic permission rule
+    const canAccessMeetings = user.role === 'ADMIN'
+      ? true
+      : user.role === 'STAFF'
+      ? false
+      : visibleProjects.some(p => p.project.allowClientMeetings);
+
+    return {
+      success: true,
+      requireOtp: false,
+      token,
+      reactivated,
+      user: {
+        id: user.id,
+        username: user.username,
+        fullName: user.fullName,
+        role: user.role,
+        isMainAdmin: isMainAdminAccount(user),
+        mobile: user.mobile,
+        email: user.email,
+        approvalPending: user.approvalPending,
+        showPricing: canSeePricing,
+        allowMeetings: canAccessMeetings,
+        assignedProjects: visibleProjects.map(p => ({
+          id: p.project.id,
+          projectCode: p.project.projectCode,
+          name: p.project.name,
+        })),
+      },
+    };
+
+    /* OTP flow commented out:
     const tempToken = createTempToken({
       id: user.id,
       username: user.username,
@@ -150,8 +217,10 @@ export async function authRoutes(app: FastifyInstance) {
         mobile: user.mobile,
       },
     };
+    */
   });
 
+  /* OTP endpoints commented out:
   // Step 2: Send WhatsApp OTP
   app.post('/api/auth/send-otp', async (request: FastifyRequest, reply: FastifyReply) => {
     const schema = z.object({
@@ -336,6 +405,7 @@ export async function authRoutes(app: FastifyInstance) {
       },
     };
   });
+  */
 
   // Check current session
   app.get('/api/auth/me', async (request: FastifyRequest, reply: FastifyReply) => {

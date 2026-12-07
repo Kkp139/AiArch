@@ -2,23 +2,14 @@ import React, { useState } from 'react';
 import './auth.css';
 import { EditorialPanel } from './EditorialPanel';
 import { SignInForm } from './SignInForm';
-import { ConfirmDetailsForm } from './ConfirmDetailsForm';
-import { OtpVerificationForm } from './OtpVerificationForm';
 import { SetupPasswordForm } from './SetupPasswordForm';
 import { useAuth } from '../../context/AuthContext';
 import { useResponsive } from '../../hooks/useResponsive';
 import { usePwaInstall } from '../../pwa/usePwaInstall';
 import { ArrowRight, X, ShieldCheck, Headphones, Users, Download } from 'lucide-react';
 
-type AuthStep = 'SIGN_IN' | 'CONFIRM_DETAILS' | 'VERIFY_OTP' | 'SETUP_PASSWORD';
+type AuthStep = 'SIGN_IN' | 'SETUP_PASSWORD';
 type InfoModalTopic = 'help' | 'privacy' | 'team' | null;
-
-interface IntermediateAuthData {
-  tempToken: string;
-  fullName: string;
-  mobile: string;
-  debugOtp?: string;
-}
 
 const INFO_MODAL_CONTENT: Record<Exclude<InfoModalTopic, null>, { title: string; body: string }> = {
   help: {
@@ -31,7 +22,7 @@ const INFO_MODAL_CONTENT: Record<Exclude<InfoModalTopic, null>, { title: string;
   },
   team: {
     title: 'Contact Your Project Team',
-    body: 'If your setup invitation expired or your WhatsApp OTP number changed, ask your Studio Administrator to re-issue a secure access link.',
+    body: 'If your setup invitation expired or you need assistance with your account, ask your Studio Administrator to re-issue a secure access link.',
   },
 };
 
@@ -51,7 +42,6 @@ export const LoginPage: React.FC = () => {
   const [setupToken] = useState(initialSetupToken);
   const [prefilledUsername, setPrefilledUsername] = useState('');
   const [setupSuccessMsg, setSetupSuccessMsg] = useState<string | null>(null);
-  const [intermediateData, setIntermediateData] = useState<IntermediateAuthData | null>(null);
   const [infoModal, setInfoModal] = useState<InfoModalTopic>(null);
 
   const clearSetupUrl = () => {
@@ -68,41 +58,13 @@ export const LoginPage: React.FC = () => {
   };
 
   const handleSignInSuccess = (data: {
-    requireOtp: boolean;
-    tempToken?: string;
+    requireOtp?: boolean;
     token?: string;
     user: any;
   }) => {
-    if (!data.requireOtp && data.token) {
+    if (data.token) {
       login(data.user, data.token);
-    } else if (data.requireOtp && data.tempToken) {
-      setIntermediateData({
-        tempToken: data.tempToken,
-        fullName: data.user.fullName || '',
-        mobile: data.user.mobile || '',
-      });
-      setStep('CONFIRM_DETAILS');
     }
-  };
-
-  const handleDetailsConfirmed = (data: {
-    fullName: string;
-    mobile: string;
-    debugOtp?: string;
-  }) => {
-    if (intermediateData) {
-      setIntermediateData({
-        ...intermediateData,
-        fullName: data.fullName,
-        mobile: data.mobile,
-        debugOtp: data.debugOtp,
-      });
-    }
-    setStep('VERIFY_OTP');
-  };
-
-  const handleOtpVerified = (data: { token: string; user: any }) => {
-    login(data.user, data.token);
   };
 
   const renderInfoModal = () => {
@@ -318,26 +280,6 @@ export const LoginPage: React.FC = () => {
                 onSuccess={handleSignInSuccess}
               />
             )}
-
-            {step === 'CONFIRM_DETAILS' && intermediateData && (
-              <ConfirmDetailsForm
-                initialFullName={intermediateData.fullName}
-                initialMobile={intermediateData.mobile}
-                tempToken={intermediateData.tempToken}
-                onBack={() => setStep('SIGN_IN')}
-                onSuccess={handleDetailsConfirmed}
-              />
-            )}
-
-            {step === 'VERIFY_OTP' && intermediateData && (
-              <OtpVerificationForm
-                mobile={intermediateData.mobile}
-                tempToken={intermediateData.tempToken}
-                debugOtp={intermediateData.debugOtp}
-                onBack={() => setStep('CONFIRM_DETAILS')}
-                onSuccess={handleOtpVerified}
-              />
-            )}
           </div>
         </div>
         {renderInfoModal()}
@@ -417,26 +359,6 @@ export const LoginPage: React.FC = () => {
               initialUsername={prefilledUsername}
               setupSuccessMessage={setupSuccessMsg}
               onSuccess={handleSignInSuccess}
-            />
-          )}
-
-          {step === 'CONFIRM_DETAILS' && intermediateData && (
-            <ConfirmDetailsForm
-              initialFullName={intermediateData.fullName}
-              initialMobile={intermediateData.mobile}
-              tempToken={intermediateData.tempToken}
-              onBack={() => setStep('SIGN_IN')}
-              onSuccess={handleDetailsConfirmed}
-            />
-          )}
-
-          {step === 'VERIFY_OTP' && intermediateData && (
-            <OtpVerificationForm
-              mobile={intermediateData.mobile}
-              tempToken={intermediateData.tempToken}
-              debugOtp={intermediateData.debugOtp}
-              onBack={() => setStep('CONFIRM_DETAILS')}
-              onSuccess={handleOtpVerified}
             />
           )}
         </div>

@@ -5,8 +5,7 @@ interface SignInFormProps {
   initialUsername?: string;
   setupSuccessMessage?: string | null;
   onSuccess: (data: {
-    requireOtp: boolean;
-    tempToken?: string;
+    requireOtp?: boolean;
     token?: string;
     user: any;
   }) => void;
