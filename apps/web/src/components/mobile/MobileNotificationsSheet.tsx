@@ -59,6 +59,7 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
 }) => {
   const [localNotifications, setLocalNotifications] = useState<InAppNotificationItem[]>([]);
   const [localUnread, setLocalUnread] = useState(0);
+  const [timeFilter, setTimeFilter] = useState<'ALL' | '24H' | '7D' | '1M'>('ALL');
 
   const fetchNotifications = useCallback(async () => {
     try {
@@ -87,6 +88,20 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
   if (!isOpen) return null;
 
   const notifications = propNotifications ?? localNotifications;
+  const filteredNotifications = React.useMemo(() => {
+    if (timeFilter === 'ALL') return notifications;
+    const now = Date.now();
+    const cutoffMs =
+      timeFilter === '24H'
+        ? now - 24 * 60 * 60 * 1000
+        : timeFilter === '7D'
+          ? now - 7 * 24 * 60 * 60 * 1000
+          : now - 30 * 24 * 60 * 60 * 1000;
+    return notifications.filter((n) => {
+      const ts = new Date(n.createdAt).getTime();
+      return !Number.isNaN(ts) && ts >= cutoffMs;
+    });
+  }, [notifications, timeFilter]);
   const unreadCount =
     typeof propUnreadCount === 'number' ? propUnreadCount : localUnread;
 
@@ -193,6 +208,47 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
           </div>
         </div>
 
+        {/* Time Range Filter Bar */}
+        <div
+          style={{
+            display: 'flex',
+            gap: '6px',
+            padding: '10px 16px',
+            borderBottom: '1px solid #F0F0F2',
+            background: '#FAF8F5',
+            flexWrap: 'wrap',
+          }}
+        >
+          {[
+            { id: 'ALL' as const, label: 'All' },
+            { id: '24H' as const, label: 'Last 24h' },
+            { id: '7D' as const, label: 'Last 7 Days' },
+            { id: '1M' as const, label: '1 Month' },
+          ].map((opt) => {
+            const active = timeFilter === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                data-testid={`notif-filter-${opt.id}`}
+                onClick={() => setTimeFilter(opt.id)}
+                style={{
+                  border: active ? '1px solid #352618' : '1px solid #E5DFD5',
+                  background: active ? '#352618' : '#FFFFFF',
+                  color: active ? '#FFFFFF' : '#4A4A4C',
+                  borderRadius: '999px',
+                  padding: '5px 11px',
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
         <div
           style={{
             flex: 1,
@@ -203,18 +259,20 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
             gap: '10px',
           }}
         >
-          {notifications.length === 0 ? (
+          {filteredNotifications.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '50px 20px', color: '#686869' }}>
               <Bell size={38} color="#979798" style={{ opacity: 0.4, margin: '0 auto 12px auto' }} />
               <div style={{ fontSize: '15px', fontWeight: 700, color: '#0C0C0D', marginBottom: '4px' }}>
-                No notifications yet
+                {notifications.length === 0 ? 'No notifications yet' : 'No notifications in this period'}
               </div>
               <div style={{ fontSize: '13px' }}>
-                Updates on drawings, meetings, and payments appear here.
+                {notifications.length === 0
+                  ? 'Updates on drawings, meetings, and payments appear here.'
+                  : 'Try switching the time filter above to see older updates.'}
               </div>
             </div>
           ) : (
-            notifications.map((notif) => {
+            filteredNotifications.map((notif) => {
               const cat = getCategoryStyle(notif.category);
               const Icon = cat.icon;
               return (

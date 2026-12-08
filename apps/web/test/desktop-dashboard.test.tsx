@@ -23,16 +23,8 @@ describe('Task 3: DesktopDashboardView', () => {
     expect(screen.getByTestId('bento-card-meetings')).toBeInTheDocument();
     expect(screen.getByTestId('bento-card-payments')).toBeInTheDocument();
     expect(screen.getByTestId('bento-card-verification')).toBeInTheDocument();
-    expect(screen.getByTestId('dashboard-next-move-bar')).toBeInTheDocument();
-
-    // Quick Action buttons in Make the next move bar
-    const uploadBtn = screen.getByTestId('quick-action-upload');
-    fireEvent.click(uploadBtn);
-    expect(onOpenUpload).toHaveBeenCalledTimes(1);
-
-    const scheduleBtn = screen.getByTestId('quick-action-schedule');
-    fireEvent.click(scheduleBtn);
-    expect(onScheduleMeeting).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('bento-card-devices')).toBeInTheDocument();
+    expect(screen.queryByTestId('dashboard-next-move-bar')).not.toBeInTheDocument();
   });
 
   it('STAFF role strictly hides Payments and Meetings per RBAC specification', () => {
@@ -44,10 +36,11 @@ describe('Task 3: DesktopDashboardView', () => {
     expect(screen.queryByTestId('bento-card-payments')).not.toBeInTheDocument();
     expect(screen.queryByTestId('bento-card-meetings')).not.toBeInTheDocument();
 
-    // Staff sees assigned targets, verification, and attendance card (Punch Attendance quick button removed)
+    // Staff sees assigned targets, verification, attendance card, and bottom quick bar (Punch Attendance quick button removed)
     expect(screen.getByTestId('bento-card-targets')).toBeInTheDocument();
     expect(screen.getByTestId('bento-card-verification')).toBeInTheDocument();
     expect(screen.getByTestId('bento-card-attendance')).toBeInTheDocument();
+    expect(screen.getByTestId('dashboard-next-move-bar')).toBeInTheDocument();
     expect(screen.queryByTestId('dashboard-punch-btn')).not.toBeInTheDocument();
   });
 

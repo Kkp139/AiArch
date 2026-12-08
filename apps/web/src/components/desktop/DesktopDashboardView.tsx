@@ -444,132 +444,134 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
         })}
       </div>
 
-      {/* Figma "Make the next move." Bottom Action Bar */}
-      <div
-        className="desk-next-move-bar"
-        data-testid="dashboard-next-move-bar"
-        style={{
-          background: '#FFFFFF',
-          border: '1px solid #EAEAEA',
-          borderRadius: '14px',
-          padding: '12px 18px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '16px',
-          flexWrap: 'wrap',
-        }}
-      >
-        <div style={{ minWidth: '180px' }}>
-          <div style={{ fontSize: '14px', fontWeight: 700, color: '#1E1E1F' }}>
-            Make the next move.
-          </div>
-          <div style={{ fontSize: '12px', color: '#686869', marginTop: '2px' }}>
-            Everyday studio tools, one click away.
-          </div>
-        </div>
-
+      {/* Bottom Action Bar (shown for Staff & Clients only; hidden for Admin) */}
+      {!isAdmin && (
         <div
+          className="desk-next-move-bar"
+          data-testid="dashboard-next-move-bar"
           style={{
+            background: '#FFFFFF',
+            border: '1px solid #EAEAEA',
+            borderRadius: '14px',
+            padding: '12px 18px',
             display: 'flex',
             alignItems: 'center',
-            gap: '12px',
-            flex: 1,
+            justifyContent: 'space-between',
+            gap: '16px',
             flexWrap: 'wrap',
-            justifyContent: 'flex-end',
           }}
         >
-          {(isAdmin || isStaff) && (
-            <button
-              type="button"
-              onClick={onOpenUpload}
-              data-testid="quick-action-upload"
-              style={{
-                flex: '1 1 180px',
-                maxWidth: '240px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '10px',
-                padding: '10px 14px',
-                borderRadius: '10px',
-                border: '1px solid #ECE8E1',
-                background: '#FAF8F5',
-                color: '#1E1E1F',
-                fontSize: '13px',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                <FileText size={15} color="#686869" />
-                <span>Upload drawing</span>
-              </span>
-              <ArrowUpRight size={15} color="#686869" />
-            </button>
-          )}
+          <div style={{ minWidth: '180px' }}>
+            <div style={{ fontSize: '14px', fontWeight: 700, color: '#1E1E1F' }}>
+              Make the next move.
+            </div>
+            <div style={{ fontSize: '12px', color: '#686869', marginTop: '2px' }}>
+              Everyday studio tools, one click away.
+            </div>
+          </div>
 
-          {(isAdmin || user.role === 'CLIENT_LEADER') && (
-            <button
-              type="button"
-              onClick={onScheduleMeeting}
-              data-testid="quick-action-schedule"
-              style={{
-                flex: '1 1 180px',
-                maxWidth: '240px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '10px',
-                padding: '10px 14px',
-                borderRadius: '10px',
-                border: '1px solid #ECE8E1',
-                background: '#FAF8F5',
-                color: '#1E1E1F',
-                fontSize: '13px',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                <CalendarDays size={15} color="#686869" />
-                <span>Schedule meeting</span>
-              </span>
-              <ArrowUpRight size={15} color="#686869" />
-            </button>
-          )}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '12px',
+              flex: 1,
+              flexWrap: 'wrap',
+              justifyContent: 'flex-end',
+            }}
+          >
+            {isStaff && (
+              <button
+                type="button"
+                onClick={onOpenUpload}
+                data-testid="quick-action-upload"
+                style={{
+                  flex: '1 1 180px',
+                  maxWidth: '240px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  border: '1px solid #ECE8E1',
+                  background: '#FAF8F5',
+                  color: '#1E1E1F',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                  <FileText size={15} color="#686869" />
+                  <span>Upload drawing</span>
+                </span>
+                <ArrowUpRight size={15} color="#686869" />
+              </button>
+            )}
 
-          {(isAdmin || isStaff) && (
-            <button
-              type="button"
-              onClick={() => onNavigateTab?.('verification')}
-              data-testid="quick-action-approvals"
-              style={{
-                flex: '1 1 180px',
-                maxWidth: '240px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '10px',
-                padding: '10px 14px',
-                borderRadius: '10px',
-                border: '1px solid #ECE8E1',
-                background: '#FAF8F5',
-                color: '#1E1E1F',
-                fontSize: '13px',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                <CheckSquare size={15} color="#686869" />
-                <span>Review Approvals</span>
-              </span>
-              <ArrowUpRight size={15} color="#686869" />
-            </button>
-          )}
+            {user.role === 'CLIENT_LEADER' && (
+              <button
+                type="button"
+                onClick={onScheduleMeeting}
+                data-testid="quick-action-schedule"
+                style={{
+                  flex: '1 1 180px',
+                  maxWidth: '240px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  border: '1px solid #ECE8E1',
+                  background: '#FAF8F5',
+                  color: '#1E1E1F',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                  <CalendarDays size={15} color="#686869" />
+                  <span>Schedule meeting</span>
+                </span>
+                <ArrowUpRight size={15} color="#686869" />
+              </button>
+            )}
+
+            {isStaff && (
+              <button
+                type="button"
+                onClick={() => onNavigateTab?.('verification')}
+                data-testid="quick-action-approvals"
+                style={{
+                  flex: '1 1 180px',
+                  maxWidth: '240px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  border: '1px solid #ECE8E1',
+                  background: '#FAF8F5',
+                  color: '#1E1E1F',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                  <CheckSquare size={15} color="#686869" />
+                  <span>Review Approvals</span>
+                </span>
+                <ArrowUpRight size={15} color="#686869" />
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };
