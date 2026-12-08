@@ -848,6 +848,9 @@ function MainApp() {
             } else if (tab === 'updates') {
               setActiveDesktopModule('updates');
               setDesktopAttendanceMode('updates');
+            } else if (tab === 'devices') {
+              setActiveDesktopModule('settings');
+              setDesktopSettingsTab('devices');
             } else {
               setActiveDesktopModule(tab);
             }

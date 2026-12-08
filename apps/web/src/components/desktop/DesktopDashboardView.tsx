@@ -23,6 +23,7 @@ import {
   CalendarClock,
   BookOpen,
   ClipboardList,
+  Smartphone,
 } from 'lucide-react';
 import './desktop.css';
 
@@ -347,6 +348,15 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
       cta: 'View Policies',
       icon: BookOpen,
       visible: true,
+    },
+    {
+      id: 'devices',
+      title: 'Device Approvals',
+      pill: 'Security Gate',
+      tone: 'amber' as const,
+      cta: 'Review Devices',
+      icon: Smartphone,
+      visible: isAdmin,
     },
   ].filter((c) => c.visible);
 

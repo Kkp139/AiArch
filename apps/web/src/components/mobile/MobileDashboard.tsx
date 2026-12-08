@@ -12,6 +12,7 @@ import {
   MessageSquare,
   BellRing,
   ShieldCheck,
+  Smartphone,
   LucideIcon,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
@@ -68,6 +69,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
         { id: 'chat', label: 'Chat', icon: MessageSquare, count: getMetricCount(metrics?.unreadChatCount) },
         { id: 'reminders', label: 'Reminders', icon: BellRing, count: getMetricCount(metrics?.remindersCount) },
         { id: 'policies', label: 'Policies', icon: ShieldCheck },
+        { id: 'devices', label: 'Device Approvals', icon: Smartphone },
       ];
     }
 
