@@ -394,7 +394,10 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
   // Submit Schedule / Request
   const handleSaveMeeting = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formAgenda.trim()) return;
+    if (!formAgenda.trim()) {
+      setActionError('Please enter a meeting agenda.');
+      return;
+    }
     setActionError(null);
     setActionBusy(true);
 
@@ -456,6 +459,8 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
       if (onScheduleSuccess) onScheduleSuccess(newMeeting);
       setIsScheduleModalOpen(false);
       setFormAgenda('');
+      setFormLocation('');
+      setActionError(null);
     } catch (err: any) {
       setActionError(err?.message || 'Failed to save meeting.');
     } finally {
@@ -1077,6 +1082,11 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
             </div>
 
             <form onSubmit={handleSaveMeeting} className="desk-modal-body">
+              {actionError && (
+                <div style={{ padding: '10px 12px', borderRadius: '8px', background: '#FEF2F2', color: '#B91C1C', fontSize: '12.5px', fontWeight: 600, marginBottom: '12px' }}>
+                  {actionError}
+                </div>
+              )}
               {projects.length > 0 && (
                 <div className="desk-form-group">
                   <label>Project *</label>

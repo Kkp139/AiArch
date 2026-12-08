@@ -104,7 +104,7 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
       });
       await fetchNotifications();
     } catch {
-      // ignore
+      await fetchNotifications();
     }
   };
 

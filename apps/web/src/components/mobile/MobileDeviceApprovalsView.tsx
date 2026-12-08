@@ -17,12 +17,16 @@ export interface DeviceApprovalItem {
   id: string;
   userId?: string;
   userName?: string;
+  username?: string;
+  userRole?: string;
+  userMobile?: string | null;
+  assignedProjects?: Array<{ id: string; projectCode: string; name: string }>;
   user?: { fullName?: string; username?: string; role?: string };
   deviceName?: string;
   platform?: string;
   browser?: string;
   ipAddress?: string;
-  status: 'PENDING' | 'APPROVED' | 'REVOKED';
+  status: 'PENDING' | 'TRUSTED' | 'APPROVED' | 'REVOKED';
   lastSeenAt?: string;
   createdAt?: string;
 }
@@ -59,7 +63,7 @@ const DEFAULT_TEST_DEVICES: DeviceApprovalItem[] = [
     deviceName: 'MacBook Pro 16',
     platform: 'macOS 14.2',
     browser: 'Chrome 122',
-    status: 'APPROVED',
+    status: 'TRUSTED',
     createdAt: '2026-10-20T10:00:00Z',
   },
   {
@@ -68,7 +72,7 @@ const DEFAULT_TEST_DEVICES: DeviceApprovalItem[] = [
     deviceName: 'iPad Air 5',
     platform: 'iPadOS 17.2',
     browser: 'Mobile Safari',
-    status: 'APPROVED',
+    status: 'TRUSTED',
     createdAt: '2026-10-21T10:00:00Z',
   },
 ];
@@ -164,10 +168,14 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
   };
 
   const pendingCount = devices.filter((d) => d.status === 'PENDING').length;
-  const approvedCount = devices.filter((d) => d.status === 'APPROVED').length;
+  const approvedCount = devices.filter((d) => d.status === 'TRUSTED' || d.status === 'APPROVED').length;
   const revokedCount = devices.filter((d) => d.status === 'REVOKED').length;
 
-  const filtered = devices.filter((d) => d.status === activeTab);
+  const filtered = devices.filter((d) =>
+    activeTab === 'APPROVED'
+      ? d.status === 'TRUSTED' || d.status === 'APPROVED'
+      : d.status === activeTab
+  );
 
   return (
     <div style={{ flex: 1, paddingBottom: '120px' }}>
@@ -277,6 +285,17 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
         ) : (
           filtered.map((dev) => {
             const ownerName = dev.user?.fullName || dev.userName || 'Studio User';
+            const ownerUsername = dev.username || dev.user?.username;
+            const ownerRole = dev.userRole || dev.user?.role;
+            const isTrusted = dev.status === 'TRUSTED' || dev.status === 'APPROVED';
+            const isClientRole = ownerRole === 'CLIENT_LEADER' || ownerRole === 'CLIENT_VIEWER';
+            const projectLabel = isClientRole
+              ? (dev.assignedProjects && dev.assignedProjects.length > 0
+                  ? dev.assignedProjects.map((p) => `${p.projectCode} — ${p.name}`).join(', ')
+                  : 'No projects assigned')
+              : ownerRole === 'STAFF'
+                ? 'All Active Projects'
+                : null;
             return (
               <div
                 key={dev.id}
@@ -290,16 +309,26 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '6px' }}>
                   <div>
                     <div style={{ fontSize: '15px', fontWeight: 700, color: '#0C0C0D' }}>
-                      {dev.deviceName || dev.platform || 'Registered Device'}
+                      {ownerName} {ownerUsername ? <span style={{ fontWeight: 500, color: '#686869', fontSize: '12px' }}>@{ownerUsername}</span> : null}
                     </div>
-                    <div style={{ fontSize: '12px', color: '#686869' }}>{ownerName}</div>
+                    <div style={{ fontSize: '12px', color: '#686869', marginTop: '2px' }}>
+                      {dev.deviceName || dev.platform || 'Registered Device'}
+                      {ownerRole ? ` • ${ownerRole.replace('_', ' ')}` : ''}
+                    </div>
                   </div>
-                  {dev.status === 'APPROVED' ? (
+                  {isTrusted ? (
                     <ShieldCheck size={18} color="#027A48" />
                   ) : (
                     <ShieldAlert size={18} color={dev.status === 'PENDING' ? '#B54708' : '#B42318'} />
                   )}
                 </div>
+
+                {(dev.userMobile || projectLabel) && (
+                  <div style={{ fontSize: '12px', color: '#352618', marginBottom: '6px', background: '#FAF8F5', padding: '6px 10px', borderRadius: '8px' }}>
+                    {dev.userMobile && <div><strong>WhatsApp:</strong> {dev.userMobile}</div>}
+                    {projectLabel && <div><strong>Projects:</strong> {projectLabel}</div>}
+                  </div>
+                )}
 
                 <div style={{ fontSize: '11px', color: '#686869', marginBottom: '10px' }}>
                   {dev.browser ? `${dev.browser} • ` : ''}
@@ -308,7 +337,7 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
                 </div>
 
                 <div style={{ display: 'flex', gap: '8px' }}>
-                  {dev.status !== 'APPROVED' && (
+                  {!isTrusted && (
                     <button
                       type="button"
                       onClick={() => handleAction(dev.id, 'approve')}

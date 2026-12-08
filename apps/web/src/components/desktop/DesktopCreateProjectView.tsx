@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { RequiredMark } from '../common/RequiredMark';
+import { blockInvalidNumberKeys, PROJECT_CODE_REGEX, sanitizeProjectCodeInput } from '../../utils/validation';
 import { Upload, X, Search, CheckCircle2, AlertCircle } from 'lucide-react';
 import './desktop.css';
 
@@ -130,8 +131,26 @@ export const DesktopCreateProjectView: React.FC<DesktopCreateProjectViewProps> =
       setErrorMsg('Project Name and Project Code are required.');
       return;
     }
+    if (!PROJECT_CODE_REGEX.test(finalCode)) {
+      setErrorMsg('Project Code must be 2–32 characters (letters, numbers, - or _ only).');
+      return;
+    }
     if (!category) {
       setErrorMsg('Please select a Project Category.');
+      return;
+    }
+    if (!siteLocation.trim()) {
+      setErrorMsg('Site Location is required.');
+      return;
+    }
+    const feeNum = Number(totalAgreedFee) || 0;
+    const advNum = Number(advancePaymentReceived) || 0;
+    if (feeNum < 0 || advNum < 0) {
+      setErrorMsg('Fee amounts cannot be negative.');
+      return;
+    }
+    if (advNum > feeNum) {
+      setErrorMsg('Advance payment received cannot exceed total agreed fee.');
       return;
     }
 
@@ -294,6 +313,7 @@ export const DesktopCreateProjectView: React.FC<DesktopCreateProjectViewProps> =
                     type="text"
                     className="desk-form-input"
                     placeholder="e.g. Northside Office Renovation"
+                    maxLength={120}
                     value={projectName}
                     onChange={(e) => handleNameChange(e.target.value)}
                     required
@@ -306,10 +326,11 @@ export const DesktopCreateProjectView: React.FC<DesktopCreateProjectViewProps> =
                     type="text"
                     className="desk-form-input"
                     placeholder="Auto-generated after creation"
+                    maxLength={32}
                     value={projectCode}
                     onChange={(e) => {
                       setCodeManuallyEdited(true);
-                      setProjectCode(e.target.value.toUpperCase());
+                      setProjectCode(sanitizeProjectCodeInput(e.target.value));
                     }}
                     style={{ background: '#F9F9FB' }}
                     data-testid="create-project-code-input"
@@ -341,6 +362,7 @@ export const DesktopCreateProjectView: React.FC<DesktopCreateProjectViewProps> =
                     type="text"
                     className="desk-form-input"
                     placeholder="e.g. Ahmedabad, Gujarat"
+                    maxLength={200}
                     value={siteLocation}
                     onChange={(e) => setSiteLocation(e.target.value)}
                     required
@@ -385,6 +407,7 @@ export const DesktopCreateProjectView: React.FC<DesktopCreateProjectViewProps> =
                   <input
                     type="number"
                     min={0}
+                    onKeyDown={(e) => blockInvalidNumberKeys(e, false)}
                     className="desk-form-input"
                     placeholder="Enter Amount"
                     value={totalAgreedFee}
@@ -397,6 +420,7 @@ export const DesktopCreateProjectView: React.FC<DesktopCreateProjectViewProps> =
                   <input
                     type="number"
                     min={0}
+                    onKeyDown={(e) => blockInvalidNumberKeys(e, false)}
                     className="desk-form-input"
                     placeholder="Enter Amount"
                     value={advancePaymentReceived}

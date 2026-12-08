@@ -163,7 +163,10 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!titleInput.trim()) return;
+    if (!titleInput.trim()) {
+      setBanner({ type: 'error', message: 'Title is required.' });
+      return;
+    }
     setSubmitting(true);
     setBanner(null);
 
@@ -914,6 +917,12 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
               </button>
             </div>
 
+            {banner?.type === 'error' && (
+              <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', padding: '8px 10px', borderRadius: '10px', fontSize: '12px', fontWeight: 600 }}>
+                {banner.message}
+              </div>
+            )}
+
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                 Title *
@@ -921,6 +930,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
               <input
                 type="text"
                 required
+                maxLength={140}
                 placeholder="Enter circular headline..."
                 value={titleInput}
                 onChange={(e) => setTitleInput(e.target.value)}
@@ -953,6 +963,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
               </label>
               <textarea
                 rows={4}
+                maxLength={2000}
                 placeholder="Write the official notice details..."
                 value={bodyInput}
                 onChange={(e) => setBodyInput(e.target.value)}

@@ -93,6 +93,7 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -302,7 +303,8 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
 
   const handleRenameSubmit = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
-    if (!renameText.trim()) return;
+    if (!renameText.trim() || actionBusy) return;
+    setActionBusy(true);
     setStatusBanner(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
@@ -322,11 +324,15 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
       }
     } catch {
       setStatusBanner({ type: 'error', message: 'Network error renaming document.' });
+    } finally {
+      setActionBusy(false);
     }
   };
 
   const handleDeleteDocument = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
+    if (actionBusy) return;
+    setActionBusy(true);
     setStatusBanner(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
@@ -344,6 +350,8 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
       }
     } catch {
       setStatusBanner({ type: 'error', message: 'Network error deleting document.' });
+    } finally {
+      setActionBusy(false);
     }
   };
 
@@ -502,6 +510,7 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
           {canUpload && !searchQuery && (
             <button
               type="button"
+              disabled={isUploading}
               onClick={() => fileInputRef.current?.click()}
               style={{
                 backgroundColor: '#352618',
@@ -511,10 +520,11 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
                 padding: '10px 18px',
                 fontSize: '13px',
                 fontWeight: 700,
-                cursor: 'pointer',
+                cursor: isUploading ? 'not-allowed' : 'pointer',
+                opacity: isUploading ? 0.6 : 1,
               }}
             >
-              Upload Drawing
+              {isUploading ? 'Uploading...' : 'Upload Drawing'}
             </button>
           )}
         </div>
@@ -656,6 +666,7 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
                     >
                       <input
                         type="text"
+                        maxLength={120}
                         value={renameText}
                         onChange={(e) => setRenameText(e.target.value)}
                         style={{
@@ -670,6 +681,7 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
                       />
                       <button
                         type="button"
+                        disabled={actionBusy || !renameText.trim()}
                         onClick={(e) => handleRenameSubmit(e, drawing.id)}
                         style={{
                           border: 'none',
@@ -678,6 +690,7 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
                           borderRadius: '6px',
                           padding: '4px 6px',
                           cursor: 'pointer',
+                          opacity: actionBusy || !renameText.trim() ? 0.5 : 1,
                         }}
                       >
                         <Check size={14} />
@@ -798,6 +811,7 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
                             (isConfirmingDelete ? (
                               <button
                                 type="button"
+                                disabled={actionBusy}
                                 onClick={(e) => handleDeleteDocument(e, drawing.id)}
                                 style={{
                                   border: 'none',
@@ -808,9 +822,10 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
                                   fontSize: '10px',
                                   fontWeight: 700,
                                   cursor: 'pointer',
+                                  opacity: actionBusy ? 0.6 : 1,
                                 }}
                               >
-                                Confirm
+                                {actionBusy ? '...' : 'Confirm'}
                               </button>
                             ) : (
                               <button

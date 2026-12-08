@@ -65,8 +65,8 @@ export const SetupPasswordForm: React.FC<SetupPasswordFormProps> = ({
     e.preventDefault();
     setErrorMessage(null);
 
-    if (newPassword.length < 6) {
-      setErrorMessage('Password must be at least 6 characters long.');
+    if (!newPassword.trim() || newPassword.trim().length < 6) {
+      setErrorMessage('Password must be at least 6 non-space characters long.');
       return;
     }
     if (newPassword !== confirmPassword) {

@@ -21,6 +21,9 @@ import {
   Download,
   Database,
   Send,
+  Eye,
+  EyeOff,
+  KeyRound,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import type { ProjectSummary } from '../../App';
@@ -34,6 +37,7 @@ import {
   INDIAN_MOBILE_ERROR,
   isValidIndianTenDigits,
 } from '../../utils/phone';
+import { sanitizeUsernameInput, USERNAME_REGEX } from '../../utils/validation';
 
 export type GovernanceTab = 'users' | 'studio' | 'audit' | 'devices';
 
@@ -82,10 +86,13 @@ interface DeviceSessionItem {
   id: string;
   userId?: string;
   userName: string;
+  username?: string;
   userRole?: string;
+  userMobile?: string | null;
+  assignedProjects?: Array<{ id: string; projectCode: string; name: string }>;
   deviceLabel: string;
   ipAddress?: string;
-  status: 'PENDING' | 'APPROVED' | 'REVOKED';
+  status: 'PENDING' | 'TRUSTED' | 'APPROVED' | 'REVOKED';
   lastSeenAt?: string;
   createdAt?: string;
 }
@@ -110,6 +117,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
   const [banner, setBanner] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(
     null,
   );
+  const [modalError, setModalError] = useState<string | null>(null);
 
   // Tab 1: Users
   const [users, setUsers] = useState<ManagedUserItem[]>([]);
@@ -121,7 +129,8 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
   const [inviteFullName, setInviteFullName] = useState<string>('');
   const [inviteUsername, setInviteUsername] = useState<string>('');
   const [inviteMobile, setInviteMobile] = useState<string>('');
-  const [inviteEmail, setInviteEmail] = useState<string>('');
+  const [invitePassword, setInvitePassword] = useState<string>('');
+  const [showInvitePassword, setShowInvitePassword] = useState<boolean>(false);
   const [inviteRole, setInviteRole] = useState<UserRole>('STAFF');
   const [inviteProjects, setInviteProjects] = useState<string[]>([]);
   const [generatedInvite, setGeneratedInvite] = useState<{
@@ -132,12 +141,16 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
     recipientName?: string;
   } | null>(null);
 
-  // Edit User Modal (profile + role + assigned projects)
+  // Edit User Modal (profile + role + assigned projects + credential view/reset)
   const [editUserTarget, setEditUserTarget] = useState<ManagedUserItem | null>(null);
   const [editUserFullName, setEditUserFullName] = useState<string>('');
   const [editUserMobile, setEditUserMobile] = useState<string>('');
   const [editUserRole, setEditUserRole] = useState<UserRole>('STAFF');
   const [editUserProjectIds, setEditUserProjectIds] = useState<string[]>([]);
+  const [revealedPassword, setRevealedPassword] = useState<string | null>(null);
+  const [revealingPassword, setRevealingPassword] = useState<boolean>(false);
+  const [resetPasswordInput, setResetPasswordInput] = useState<string>('');
+  const [showResetPassword, setShowResetPassword] = useState<boolean>(false);
 
   // Tab 2: Studio Configuration
   const [studioSettings, setStudioSettings] = useState<StudioSettingsState>({
@@ -182,15 +195,19 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
               mobile: u.mobile || '',
               email: u.email || '',
               role: (u.role || 'STAFF') as UserRole,
+              isMainAdmin: Boolean(u.isMainAdmin),
+              setupToken: u.setupToken ?? null,
               status: u.approvalPending
                 ? 'PENDING_APPROVAL'
                 : (u.status || 'ACTIVE') as ManagedUserItem['status'],
               approvalPending: Boolean(u.approvalPending || u.status === 'PENDING_APPROVAL'),
               assignedProjectIds: Array.isArray(u.assignedProjectIds)
                 ? u.assignedProjectIds.map(String)
-                : Array.isArray(u.projects)
-                  ? u.projects.map((p: any) => String(p.projectId || p.id))
-                  : [],
+                : Array.isArray(u.assignedProjects)
+                  ? u.assignedProjects.map((p: any) => String(p.id || p.projectId))
+                  : Array.isArray(u.projects)
+                    ? u.projects.map((p: any) => String(p.projectId || p.id))
+                    : [],
               createdAt: u.createdAt,
             })),
           );
@@ -236,10 +253,13 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
               id: String(d.id),
               userId: d.userId,
               userName: d.userName || d.user?.fullName || 'Studio Account',
+              username: d.username || d.user?.username,
               userRole: d.userRole || d.user?.role,
+              userMobile: d.userMobile || null,
+              assignedProjects: Array.isArray(d.assignedProjects) ? d.assignedProjects : [],
               deviceLabel: d.deviceLabel || d.userAgent || d.deviceName || 'Registered Browser',
               ipAddress: d.ipAddress || d.lastIp,
-              status: (d.status || (d.isApproved === false ? 'PENDING' : 'APPROVED')) as DeviceSessionItem['status'],
+              status: (d.status || (d.isApproved === false ? 'PENDING' : 'TRUSTED')) as DeviceSessionItem['status'],
               lastSeenAt: d.lastSeenAt || d.updatedAt,
               createdAt: d.createdAt,
             })),
@@ -387,17 +407,41 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
     );
   }
 
+  const closeInviteModal = () => {
+    setShowInviteModal(false);
+    setInviteFullName('');
+    setInviteUsername('');
+    setInviteMobile('');
+    setInvitePassword('');
+    setShowInvitePassword(false);
+    setInviteRole('STAFF');
+    setInviteProjects([]);
+    setGeneratedInvite(null);
+    setModalError(null);
+  };
+
   const handleInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteFullName.trim()) {
-      setBanner({ type: 'error', text: 'Full Name is required.' });
+    setModalError(null);
+    if (!inviteFullName.trim() || inviteFullName.trim().length < 2) {
+      setModalError('Full Name must be at least 2 characters.');
       return;
     }
     if (!isValidIndianTenDigits(inviteMobile)) {
-      setBanner({ type: 'error', text: INDIAN_MOBILE_ERROR });
+      setModalError(INDIAN_MOBILE_ERROR);
+      return;
+    }
+    const cleanUsername = inviteUsername.trim().toLowerCase();
+    if (cleanUsername && !USERNAME_REGEX.test(cleanUsername)) {
+      setModalError('Username must be 2–40 characters (letters, numbers, ., _, - only).');
+      return;
+    }
+    if (invitePassword && (invitePassword.length < 8 || /\s/.test(invitePassword))) {
+      setModalError('Password must be at least 8 characters with no spaces.');
       return;
     }
     const formattedMobile = formatIndianE164(inviteMobile);
+    const isClientInviteRole = inviteRole === 'CLIENT_LEADER' || inviteRole === 'CLIENT_VIEWER';
     setSubmitting(true);
     setBanner(null);
     try {
@@ -406,37 +450,36 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
         headers: authHeaders(),
         body: JSON.stringify({
           fullName: inviteFullName.trim(),
-          username: inviteUsername.trim() || undefined,
+          username: cleanUsername || undefined,
+          password: invitePassword || undefined,
           mobile: formattedMobile,
-          email: inviteEmail.trim() || undefined,
           role: inviteRole,
-          assignedProjectIds: inviteProjects,
+          assignedProjectIds: isClientInviteRole ? inviteProjects : [],
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to invite user');
+        throw new Error(data.error || 'Failed to create user');
       }
       setGeneratedInvite({
-        setupLink: data.setupLink || '',
+        setupLink: '',
         invitationTemplate: data.invitationTemplate,
-        emailSent: data.emailSent,
         recipientMobile: formattedMobile,
         recipientName: inviteFullName.trim(),
       });
       setInviteFullName('');
       setInviteUsername('');
       setInviteMobile('');
-      setInviteEmail('');
+      setInvitePassword('');
       setInviteProjects([]);
       setBanner({
         type: 'success',
-        text: 'User account provisioned with single-use invitation link.',
+        text: 'User account created successfully.',
       });
       await loadTabData('users');
       await onProjectsRefresh?.();
     } catch (err: any) {
-      setBanner({ type: 'error', text: err?.message || 'Unable to provision user.' });
+      setModalError(err?.message || 'Unable to provision user.');
     } finally {
       setSubmitting(false);
     }
@@ -455,18 +498,11 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
     setSubmitting(true);
     setBanner(null);
     try {
-      let res = await fetch(`/api/auth/users/${user.id}/approve`, {
+      const res = await fetch(`/api/auth/users/${user.id}/approve-access`, {
         method: 'POST',
         headers: authHeaders(),
-        body: JSON.stringify({}),
+        body: JSON.stringify({ approved: true }),
       });
-      if (res.status === 404) {
-        res = await fetch(`/api/auth/users/${user.id}`, {
-          method: 'PATCH',
-          headers: authHeaders(),
-          body: JSON.stringify({ approvalPending: false, status: 'ACTIVE' }),
-        });
-      }
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || 'Failed to approve user');
@@ -560,9 +596,8 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
         throw new Error(data.error || 'Failed to generate invitation link');
       }
       setGeneratedInvite({
-        setupLink: data.setupLink || '',
+        setupLink: '',
         invitationTemplate: data.invitationTemplate,
-        emailSent: data.emailSent,
         recipientMobile: target.mobile,
         recipientName: target.fullName,
       });
@@ -575,15 +610,76 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
     }
   };
 
+  const closeEditUserModal = () => {
+    setEditUserTarget(null);
+    setRevealedPassword(null);
+    setRevealingPassword(false);
+    setResetPasswordInput('');
+    setShowResetPassword(false);
+    setModalError(null);
+  };
+
+  const handleRevealUserPassword = async () => {
+    if (!editUserTarget || revealingPassword) return;
+    setRevealingPassword(true);
+    setModalError(null);
+    try {
+      const res = await fetch(`/api/auth/users/${editUserTarget.id}/credential`, {
+        headers: authHeaders(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Saved password not available for this account.');
+      }
+      setRevealedPassword(data.password);
+    } catch (err: any) {
+      setModalError(err?.message || 'Unable to reveal password.');
+    } finally {
+      setRevealingPassword(false);
+    }
+  };
+
+  const handleAdminResetPassword = async () => {
+    if (!editUserTarget) return;
+    if (!resetPasswordInput || resetPasswordInput.length < 8 || /\s/.test(resetPasswordInput)) {
+      setModalError('New password must be at least 8 characters with no spaces.');
+      return;
+    }
+    setSubmitting(true);
+    setModalError(null);
+    try {
+      const res = await fetch('/api/auth/admin/change-user-password', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          userId: editUserTarget.id,
+          newPassword: resetPasswordInput,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to update password.');
+      }
+      setRevealedPassword(resetPasswordInput);
+      setResetPasswordInput('');
+      setBanner({ type: 'success', text: `Password updated for ${editUserTarget.fullName}.` });
+    } catch (err: any) {
+      setModalError(err?.message || 'Unable to update password.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleSaveUserEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editUserTarget) return;
+    setModalError(null);
     if (!editUserFullName.trim()) {
-      setBanner({ type: 'error', text: 'Full Name is required.' });
+      setModalError('Full Name is required.');
       return;
     }
     if (!isValidIndianTenDigits(editUserMobile)) {
-      setBanner({ type: 'error', text: INDIAN_MOBILE_ERROR });
+      setModalError(INDIAN_MOBILE_ERROR);
       return;
     }
     setSubmitting(true);
@@ -610,20 +706,23 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
         const err = await roleRes.json().catch(() => ({}));
         throw new Error(err.error || 'Failed to update role');
       }
-      const projRes = await fetch(`/api/auth/users/${editUserTarget.id}/projects`, {
-        method: 'PUT',
-        headers: authHeaders(),
-        body: JSON.stringify({ assignedProjectIds: editUserProjectIds }),
-      });
-      if (!projRes.ok && projRes.status !== 404) {
-        const err = await projRes.json().catch(() => ({}));
-        throw new Error(err.error || 'Failed to update assigned projects');
+      if (editUserRole === 'CLIENT_LEADER' || editUserRole === 'CLIENT_VIEWER') {
+        const projRes = await fetch(`/api/auth/users/${editUserTarget.id}/assignments`, {
+          method: 'PUT',
+          headers: authHeaders(),
+          body: JSON.stringify({ projectIds: editUserProjectIds }),
+        });
+        if (!projRes.ok) {
+          const err = await projRes.json().catch(() => ({}));
+          throw new Error(err.error || 'Failed to update assigned projects');
+        }
       }
-      setEditUserTarget(null);
-      setBanner({ type: 'success', text: `Updated permissions for ${editUserTarget.fullName}.` });
+      const updatedName = editUserTarget.fullName;
+      closeEditUserModal();
+      setBanner({ type: 'success', text: `Updated permissions for ${updatedName}.` });
       await loadTabData('users');
     } catch (err: any) {
-      setBanner({ type: 'error', text: err?.message || 'Unable to update user assignments.' });
+      setModalError(err?.message || 'Unable to update user assignments.');
     } finally {
       setSubmitting(false);
     }
@@ -631,8 +730,24 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
 
   const handleSaveStudioSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     setBanner(null);
+    if (!studioSettings.firmName.trim()) {
+      setBanner({ type: 'error', text: 'Studio / Firm Name is required.' });
+      return;
+    }
+    if (
+      !Number.isFinite(studioSettings.maxFileSizeMb) ||
+      studioSettings.maxFileSizeMb < 1 ||
+      studioSettings.maxFileSizeMb > 500
+    ) {
+      setBanner({ type: 'error', text: 'Max file size must be between 1 MB and 500 MB.' });
+      return;
+    }
+    if (!studioSettings.allowedExtensions.trim()) {
+      setBanner({ type: 'error', text: 'Allowed file extensions cannot be empty.' });
+      return;
+    }
+    setSubmitting(true);
     try {
       const res = await fetch('/api/settings', {
         method: 'PATCH',
@@ -888,12 +1003,19 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                                 setEditUserMobile(extractIndianTenDigits(u.mobile));
                                 setEditUserRole(u.role);
                                 setEditUserProjectIds(u.assignedProjectIds);
+                                setRevealedPassword(null);
+                                setRevealingPassword(false);
+                                setResetPasswordInput('');
+                                setShowResetPassword(false);
+                                setModalError(null);
                               }}
                             >
                               <Edit3 size={13} />
                               <span>Edit</span>
                             </button>
-                            {u.role === 'ADMIN' && (u.username || '').trim().toLowerCase() === 'admin' ? (
+                            {((u as any).isMainAdmin ||
+                              (u.role === 'ADMIN' &&
+                                ['admin', 'superadmin'].includes((u.username || '').trim().toLowerCase()))) ? (
                               <span
                                 style={{
                                   fontSize: '11.5px',
@@ -957,6 +1079,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
               <input
                 id="studio-brand-title"
                 type="text"
+                maxLength={100}
                 className="desk-form-input"
                 value={studioSettings.firmName}
                 onChange={(e) =>
@@ -991,6 +1114,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                   type="number"
                   min={1}
                   max={500}
+                  onKeyDown={(e) => { if (['e', 'E', '+', '-', '.'].includes(e.key)) e.preventDefault(); }}
                   className="desk-form-input"
                   value={studioSettings.maxFileSizeMb}
                   onChange={(e) =>
@@ -1008,6 +1132,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
               <input
                 id="studio-extensions"
                 type="text"
+                maxLength={200}
                 className="desk-form-input"
                 value={studioSettings.allowedExtensions}
                 onChange={(e) =>
@@ -1125,30 +1250,47 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
             </div>
           ) : (
             <div className="desk-list-stack">
-              {devices.map((d) => (
+              {devices.map((d) => {
+                const isTrusted = d.status === 'TRUSTED' || d.status === 'APPROVED';
+                const isClientDevice = d.userRole === 'CLIENT_LEADER' || d.userRole === 'CLIENT_VIEWER';
+                const projectsLabel = isClientDevice
+                  ? (d.assignedProjects && d.assignedProjects.length > 0
+                      ? d.assignedProjects.map((p) => `${p.projectCode} — ${p.name}`).join(', ')
+                      : 'No projects assigned')
+                  : d.userRole === 'STAFF'
+                    ? 'All Active Projects'
+                    : null;
+                return (
                 <div key={d.id} className="desk-list-row-card">
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                       <span
                         className={`desk-pill ${
-                          d.status === 'APPROVED'
+                          isTrusted
                             ? 'green'
                             : d.status === 'REVOKED'
                               ? 'red'
                               : 'amber'
                         }`}
                       >
-                        {d.status}
+                        {isTrusted ? 'TRUSTED' : d.status}
                       </span>
-                      {d.userRole && <span className="desk-pill gold">{d.userRole}</span>}
+                      {d.userRole && <span className="desk-pill gold">{d.userRole.replace('_', ' ')}</span>}
                     </div>
-                    <div style={{ fontWeight: 700, fontSize: 15 }}>{d.userName}</div>
+                    <div style={{ fontWeight: 700, fontSize: 15 }}>
+                      {d.userName}{' '}
+                      {d.username && <span style={{ fontWeight: 500, fontSize: 13, color: 'var(--text-secondary)' }}>@{d.username}</span>}
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-primary)', marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
+                      {d.userMobile && <span><strong>WhatsApp:</strong> {d.userMobile}</span>}
+                      {projectsLabel && <span><strong>Projects:</strong> {projectsLabel}</span>}
+                    </div>
                     <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
                       {d.deviceLabel} {d.ipAddress ? `· IP ${d.ipAddress}` : ''}
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 8 }}>
-                    {d.status !== 'APPROVED' && (
+                    {!isTrusted && (
                       <button
                         type="button"
                         className="desk-btn desk-btn-sm desk-btn-primary"
@@ -1172,7 +1314,8 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -1187,13 +1330,18 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
               <button
                 type="button"
                 className="desk-btn-close"
-                onClick={() => setShowInviteModal(false)}
+                onClick={closeInviteModal}
               >
                 <X size={16} />
               </button>
             </div>
             <form onSubmit={handleInviteSubmit}>
               <div className="desk-modal-body">
+                {modalError && (
+                  <div style={{ padding: '10px 12px', borderRadius: '8px', background: '#FEF2F2', color: '#B91C1C', fontSize: '12.5px', fontWeight: 600, marginBottom: '12px' }}>
+                    {modalError}
+                  </div>
+                )}
                 {generatedInvite ? (
                   <InvitationSharePanel
                     setupLink={generatedInvite.setupLink}
@@ -1210,13 +1358,14 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                           type="text"
                           className="desk-form-input"
                           placeholder="Full Name"
+                          maxLength={80}
                           value={inviteFullName}
                           onChange={(e) => setInviteFullName(e.target.value)}
                           required
                         />
                       </div>
                       <div className="desk-form-group">
-                        <label>Mobile Number <RequiredMark /></label>
+                        <label>WhatsApp Number <RequiredMark /></label>
                         <IndianPhoneInput
                           value={inviteMobile}
                           onChange={setInviteMobile}
@@ -1230,7 +1379,13 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                       <select
                         className="desk-form-select"
                         value={inviteRole}
-                        onChange={(e) => setInviteRole(e.target.value as UserRole)}
+                        onChange={(e) => {
+                          const nextRole = e.target.value as UserRole;
+                          setInviteRole(nextRole);
+                          if (nextRole !== 'CLIENT_LEADER' && nextRole !== 'CLIENT_VIEWER') {
+                            setInviteProjects([]);
+                          }
+                        }}
                       >
                         <option value="STAFF">Studio Staff</option>
                         <option value="CLIENT_LEADER">Client Leader</option>
@@ -1238,39 +1393,68 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                         <option value="ADMIN">Studio Admin</option>
                       </select>
                     </div>
-                    <div className="desk-form-group">
-                      <label>Assign Projects</label>
-                      <MultiSelectDropdown
-                        placeholder="Select projects..."
-                        emptyText="No projects created yet."
-                        options={projects.map((p) => ({
-                          value: p.id,
-                          label: `${p.projectCode} — ${p.name}`,
-                        }))}
-                        selectedValues={inviteProjects}
-                        onChange={setInviteProjects}
-                      />
-                    </div>
+                    {(inviteRole === 'CLIENT_LEADER' || inviteRole === 'CLIENT_VIEWER') && (
+                      <div className="desk-form-group">
+                        <label>Assign Projects</label>
+                        <MultiSelectDropdown
+                          placeholder="Select projects..."
+                          emptyText="No projects created yet."
+                          options={projects.map((p) => ({
+                            value: p.id,
+                            label: `${p.projectCode} — ${p.name}`,
+                          }))}
+                          selectedValues={inviteProjects}
+                          onChange={setInviteProjects}
+                        />
+                      </div>
+                    )}
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                       <div className="desk-form-group">
-                        <label>Username</label>
+                        <label>Create Username</label>
                         <input
                           type="text"
                           className="desk-form-input"
-                          placeholder="e.g. a.sharma"
+                          placeholder="Optional (auto-generated if blank)"
+                          maxLength={40}
                           value={inviteUsername}
-                          onChange={(e) => setInviteUsername(e.target.value)}
+                          onChange={(e) => setInviteUsername(sanitizeUsernameInput(e.target.value))}
                         />
                       </div>
                       <div className="desk-form-group">
-                        <label>Email</label>
-                        <input
-                          type="email"
-                          className="desk-form-input"
-                          placeholder="name@domain.com"
-                          value={inviteEmail}
-                          onChange={(e) => setInviteEmail(e.target.value)}
-                        />
+                        <label>Create Password</label>
+                        <div style={{ position: 'relative' }}>
+                          <input
+                            type={showInvitePassword ? 'text' : 'password'}
+                            className="desk-form-input"
+                            placeholder="Optional (auto-generated if blank)"
+                            maxLength={128}
+                            style={{ paddingRight: 36 }}
+                            value={invitePassword}
+                            onChange={(e) => setInvitePassword(e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowInvitePassword((p) => !p)}
+                            aria-label={showInvitePassword ? 'Hide password' : 'Show password'}
+                            style={{
+                              position: 'absolute',
+                              right: 10,
+                              top: '50%',
+                              transform: 'translateY(-50%)',
+                              background: 'none',
+                              border: 'none',
+                              cursor: 'pointer',
+                              color: 'var(--text-secondary)',
+                              padding: 0,
+                              display: 'flex',
+                            }}
+                          >
+                            {showInvitePassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                          </button>
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                          Optional — leave blank to auto-generate. If entered: min 8 chars, no spaces.
+                        </div>
                       </div>
                     </div>
                   </>
@@ -1280,7 +1464,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                 <button
                   type="button"
                   className="desk-btn desk-btn-secondary"
-                  onClick={() => setShowInviteModal(false)}
+                  onClick={closeInviteModal}
                 >
                   Close
                 </button>
@@ -1304,18 +1488,24 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
               <button
                 type="button"
                 className="desk-btn-close"
-                onClick={() => setEditUserTarget(null)}
+                onClick={closeEditUserModal}
               >
                 <X size={16} />
               </button>
             </div>
             <form onSubmit={handleSaveUserEdit}>
               <div className="desk-modal-body">
+                {modalError && (
+                  <div className="desk-alert desk-alert-error" style={{ marginBottom: 12 }}>
+                    {modalError}
+                  </div>
+                )}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   <div className="desk-form-group">
                     <label>Full Name</label>
                     <input
                       type="text"
+                      maxLength={80}
                       className="desk-form-input"
                       value={editUserFullName}
                       onChange={(e) => setEditUserFullName(e.target.value)}
@@ -1323,7 +1513,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                     />
                   </div>
                   <div className="desk-form-group">
-                    <label>Mobile Number</label>
+                    <label>WhatsApp Number</label>
                     <IndianPhoneInput
                       value={editUserMobile}
                       onChange={setEditUserMobile}
@@ -1336,6 +1526,11 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                   <select
                     className="desk-form-select"
                     value={editUserRole}
+                    disabled={
+                      Boolean((editUserTarget as any)?.isMainAdmin) ||
+                      (editUserTarget?.role === 'ADMIN' &&
+                        ['admin', 'superadmin'].includes((editUserTarget?.username || '').trim().toLowerCase()))
+                    }
                     onChange={(e) => setEditUserRole(e.target.value as UserRole)}
                   >
                     <option value="ADMIN">Studio Admin</option>
@@ -1344,25 +1539,78 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                     <option value="CLIENT_VIEWER">Client Viewer</option>
                   </select>
                 </div>
-                <div className="desk-form-group">
-                  <label>Assigned Projects</label>
-                  <MultiSelectDropdown
-                    placeholder="Select projects..."
-                    emptyText="No projects created yet."
-                    options={projects.map((p) => ({
-                      value: p.id,
-                      label: `${p.projectCode} · ${p.name}`,
-                    }))}
-                    selectedValues={editUserProjectIds}
-                    onChange={setEditUserProjectIds}
-                  />
+                {(editUserRole === 'CLIENT_LEADER' || editUserRole === 'CLIENT_VIEWER') && (
+                  <div className="desk-form-group">
+                    <label>Assigned Projects</label>
+                    <MultiSelectDropdown
+                      placeholder="Select projects..."
+                      emptyText="No projects created yet."
+                      options={projects.map((p) => ({
+                        value: p.id,
+                        label: `${p.projectCode} · ${p.name}`,
+                      }))}
+                      selectedValues={editUserProjectIds}
+                      onChange={setEditUserProjectIds}
+                    />
+                  </div>
+                )}
+
+                {/* Admin Credential View & Password Reset */}
+                <div style={{ marginTop: 12, padding: 12, borderRadius: 10, background: '#FAF8F5', border: '1px solid #EAE4DA' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                    <span style={{ fontSize: 12.5, fontWeight: 700, color: '#352618', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <KeyRound size={14} color="#BF935A" /> Login Password
+                    </span>
+                    <button
+                      type="button"
+                      className="desk-btn desk-btn-sm desk-btn-secondary"
+                      disabled={revealingPassword}
+                      onClick={() => (revealedPassword ? setRevealedPassword(null) : void handleRevealUserPassword())}
+                    >
+                      {revealedPassword ? <EyeOff size={13} /> : <Eye size={13} />}
+                      <span>{revealingPassword ? 'Loading...' : revealedPassword ? 'Hide' : 'View Password'}</span>
+                    </button>
+                  </div>
+                  {revealedPassword && (
+                    <div style={{ fontFamily: 'monospace', fontSize: 13, background: '#FFFFFF', padding: '6px 10px', borderRadius: 8, border: '1px solid #E5DFD5', marginBottom: 8 }}>
+                      {revealedPassword}
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <div style={{ position: 'relative', flex: 1 }}>
+                      <input
+                        type={showResetPassword ? 'text' : 'password'}
+                        className="desk-form-input"
+                        placeholder="Set new password (min 8 chars, no spaces)"
+                        maxLength={128}
+                        style={{ paddingRight: 34 }}
+                        value={resetPasswordInput}
+                        onChange={(e) => setResetPasswordInput(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowResetPassword((p) => !p)}
+                        style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)', padding: 0, display: 'flex' }}
+                      >
+                        {showResetPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="desk-btn desk-btn-sm desk-btn-secondary"
+                      disabled={submitting || !resetPasswordInput}
+                      onClick={() => void handleAdminResetPassword()}
+                    >
+                      Update Password
+                    </button>
+                  </div>
                 </div>
               </div>
               <div className="desk-modal-footer">
                 <button
                   type="button"
                   className="desk-btn desk-btn-secondary"
-                  onClick={() => setEditUserTarget(null)}
+                  onClick={closeEditUserModal}
                 >
                   Cancel
                 </button>

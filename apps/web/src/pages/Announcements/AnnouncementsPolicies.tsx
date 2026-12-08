@@ -357,7 +357,10 @@ export function AnnouncementsPolicies({
 
   const handleSaveAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!annTitle.trim()) return;
+    if (!annTitle.trim()) {
+      setBanner({ type: 'error', text: 'Announcement headline is required.' });
+      return;
+    }
     setSubmitting(true);
     setBanner(null);
     try {
@@ -413,7 +416,10 @@ export function AnnouncementsPolicies({
 
   const handleSavePolicy = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!polTitle.trim()) return;
+    if (!polTitle.trim()) {
+      setBanner({ type: 'error', text: 'Policy title is required.' });
+      return;
+    }
     setSubmitting(true);
     setBanner(null);
     try {
@@ -1484,6 +1490,11 @@ export function AnnouncementsPolicies({
             </div>
             <form onSubmit={handleSaveAnnouncement}>
               <div className="desk-modal-body">
+                {banner?.type === 'error' && (
+                  <div className="desk-alert desk-alert-error" style={{ marginBottom: 12 }}>
+                    {banner.text}
+                  </div>
+                )}
                 <div className="desk-form-group">
                   <label>Headline</label>
                   <input
@@ -1492,6 +1503,7 @@ export function AnnouncementsPolicies({
                     placeholder="e.g. Updated CAD Submission Cutoff for Weekly Reviews"
                     value={annTitle}
                     onChange={(e) => setAnnTitle(e.target.value)}
+                    maxLength={140}
                     required
                   />
                 </div>
@@ -1507,6 +1519,7 @@ export function AnnouncementsPolicies({
                     placeholder="Write the full circular or notice..."
                     value={annBody}
                     onChange={(e) => setAnnBody(e.target.value)}
+                    maxLength={2000}
                   />
                 </div>
                 {renderAttachmentUploader(
@@ -1558,6 +1571,11 @@ export function AnnouncementsPolicies({
             </div>
             <form onSubmit={handleSavePolicy}>
               <div className="desk-modal-body">
+                {banner?.type === 'error' && (
+                  <div className="desk-alert desk-alert-error" style={{ marginBottom: 12 }}>
+                    {banner.text}
+                  </div>
+                )}
                 <div className="desk-form-group">
                   <label>Policy Title</label>
                   <input
@@ -1566,6 +1584,7 @@ export function AnnouncementsPolicies({
                     placeholder="e.g. BIM Naming Standards & Drawing QA Policy"
                     value={polTitle}
                     onChange={(e) => setPolTitle(e.target.value)}
+                    maxLength={140}
                     required
                   />
                 </div>
@@ -1577,6 +1596,7 @@ export function AnnouncementsPolicies({
                     placeholder="State official rules, workflows, and compliance expectations..."
                     value={polContent}
                     onChange={(e) => setPolContent(e.target.value)}
+                    maxLength={2000}
                     required
                   />
                 </div>

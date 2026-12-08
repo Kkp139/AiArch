@@ -203,13 +203,22 @@ export function GeofenceSettingsModal({ isOpen, onClose, onSaved, getAuthHeaders
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const parsedLat = Number(geofenceLat);
-    const parsedLng = Number(geofenceLng);
-    if (geofenceEnabled && (Number.isNaN(parsedLat) || Number.isNaN(parsedLng))) {
-      setError('Please provide valid Latitude and Longitude coordinates.');
+    const latStr = String(geofenceLat).trim();
+    const lngStr = String(geofenceLng).trim();
+    const parsedLat = latStr === '' ? NaN : Number(latStr);
+    const parsedLng = lngStr === '' ? NaN : Number(lngStr);
+    if (
+      geofenceEnabled &&
+      (Number.isNaN(parsedLat) || Number.isNaN(parsedLng) || parsedLat < -90 || parsedLat > 90 || parsedLng < -180 || parsedLng > 180)
+    ) {
+      setError('Please provide valid Latitude (-90 to 90) and Longitude (-180 to 180) coordinates.');
       return;
     }
-    if (geofenceRadiusMeters < 10 || geofenceRadiusMeters > 10000) {
+    if (
+      !Number.isFinite(geofenceRadiusMeters) ||
+      geofenceRadiusMeters < 10 ||
+      geofenceRadiusMeters > 10000
+    ) {
       setError('Radius must be between 10m and 10,000m.');
       return;
     }
@@ -413,6 +422,8 @@ export function GeofenceSettingsModal({ isOpen, onClose, onSaved, getAuthHeaders
                 <input
                   type="number"
                   step="any"
+                  min={-90}
+                  max={90}
                   value={geofenceLat}
                   onChange={(e) => setGeofenceLat(e.target.value)}
                   style={{ width: '100%', padding: '9px 10px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '13px', boxSizing: 'border-box' }}
@@ -425,6 +436,8 @@ export function GeofenceSettingsModal({ isOpen, onClose, onSaved, getAuthHeaders
                 <input
                   type="number"
                   step="any"
+                  min={-180}
+                  max={180}
                   value={geofenceLng}
                   onChange={(e) => setGeofenceLng(e.target.value)}
                   style={{ width: '100%', padding: '9px 10px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '13px', boxSizing: 'border-box' }}
@@ -471,7 +484,11 @@ export function GeofenceSettingsModal({ isOpen, onClose, onSaved, getAuthHeaders
                 min={10}
                 max={10000}
                 value={geofenceRadiusMeters}
-                onChange={(e) => setGeofenceRadiusMeters(Math.max(10, Number(e.target.value) || 100))}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  if (!Number.isFinite(val)) return;
+                  setGeofenceRadiusMeters(Math.min(10000, Math.max(0, val)));
+                }}
                 style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '13px', boxSizing: 'border-box' }}
               />
             </div>

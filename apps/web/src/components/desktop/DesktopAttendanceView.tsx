@@ -732,7 +732,10 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
 
   // Submit Regularization or Leave Request
   const handleSubmitRegularization = async () => {
-    if (regReason.trim().length < 3) return;
+    if (regReason.trim().length < 3) {
+      setBannerMessage({ type: 'error', text: 'Please enter a reason (at least 3 characters).' });
+      return;
+    }
 
     if (isTestEnv) {
       setIsRegModalOpen(false);
@@ -745,16 +748,29 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       return;
     }
 
+    if (regType === 'LEAVE' && regDate < todayYmd) {
+      setBannerMessage({ type: 'error', text: 'Leave cannot be requested for a past date.' });
+      return;
+    }
+    if (regType === 'REGULARIZATION' && regDate > todayYmd) {
+      setBannerMessage({ type: 'error', text: 'Regularization cannot be submitted for a future date.' });
+      return;
+    }
+    if (regType === 'REGULARIZATION' && regClockInTime && regClockOutTime && regClockOutTime <= regClockInTime) {
+      setBannerMessage({ type: 'error', text: 'Clock Out time must be later than Clock In time.' });
+      return;
+    }
+
     setActionBusy(true);
     setBannerMessage(null);
     try {
       const requestedClockIn =
         regType === 'REGULARIZATION' && regClockInTime
-          ? new Date(`${regDate}T${regClockInTime}:00`).toISOString()
+          ? new Date(`${regDate}T${regClockInTime}:00+05:30`).toISOString()
           : null;
       const requestedClockOut =
         regType === 'REGULARIZATION' && regClockOutTime
-          ? new Date(`${regDate}T${regClockOutTime}:00`).toISOString()
+          ? new Date(`${regDate}T${regClockOutTime}:00+05:30`).toISOString()
           : null;
 
       const res = await fetch('/api/attendance/regularizations', {
@@ -1951,22 +1967,13 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       >
         <div className="desktop-tabs-bar" style={{ marginBottom: 0 }}>
           {isStaff ? (
-            <>
-              <button
-                type="button"
-                onClick={() => setActiveTab('CLOCK_IN_OUT')}
-                className={`desktop-tab-btn ${activeTab === 'CLOCK_IN_OUT' ? 'active' : ''}`}
-              >
-                Clock In / Out
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('MY_ATTENDANCE')}
-                className={`desktop-tab-btn ${activeTab === 'MY_ATTENDANCE' ? 'active' : ''}`}
-              >
-                My Attendance
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => setActiveTab('CLOCK_IN_OUT')}
+              className={`desktop-tab-btn ${activeTab === 'CLOCK_IN_OUT' ? 'active' : ''}`}
+            >
+              Clock In / Out
+            </button>
           ) : (
             <button
               type="button"
@@ -1991,7 +1998,15 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
           >
             Leave ({leavesOnly.length})
           </button>
-          {!isStaff && (
+          {isStaff ? (
+            <button
+              type="button"
+              onClick={() => setActiveTab('MY_ATTENDANCE')}
+              className={`desktop-tab-btn ${activeTab === 'MY_ATTENDANCE' ? 'active' : ''}`}
+            >
+              My Attendance
+            </button>
+          ) : (
             <button
               type="button"
               onClick={() => setActiveTab('SUMMARY')}
@@ -2767,6 +2782,11 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
               </button>
             </div>
             <div className="desktop-modal-body">
+              {bannerMessage?.type === 'error' && (
+                <div className="desktop-alert desktop-alert-error" style={{ marginBottom: '12px' }}>
+                  {bannerMessage.text}
+                </div>
+              )}
               {!isStaff && (
                 <>
                   <div className="desktop-form-group">
@@ -2797,7 +2817,8 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                   type="date"
                   className="desktop-form-select"
                   value={regDate}
-                  min={regType === 'LEAVE' ? new Date().toISOString().split('T')[0] : undefined}
+                  min={regType === 'LEAVE' ? todayYmd : undefined}
+                  max={regType === 'REGULARIZATION' ? todayYmd : undefined}
                   onChange={(e) => setRegDate(e.target.value)}
                 />
               </div>
@@ -2828,6 +2849,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                 <textarea
                   className="desktop-form-textarea"
                   rows={3}
+                  maxLength={500}
                   placeholder="Explain the reason for regularization or leave..."
                   value={regReason}
                   onChange={(e) => setRegReason(e.target.value)}

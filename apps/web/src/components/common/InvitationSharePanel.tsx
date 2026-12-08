@@ -45,66 +45,68 @@ export const InvitationSharePanel: React.FC<InvitationSharePanelProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-      {/* 1. Setup Link Box + Copy Link Button */}
-      <div
-        style={{
-          padding: '12px 14px',
-          borderRadius: '12px',
-          backgroundColor: '#FAF8F5',
-          border: '1px solid #EAE4DA',
-        }}
-      >
+      {/* 1. Setup Link Box + Copy Link Button (only shown when setupLink is present) */}
+      {Boolean(setupLink && setupLink.trim()) && (
         <div
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '8px',
-            marginBottom: '6px',
+            padding: '12px 14px',
+            borderRadius: '12px',
+            backgroundColor: '#FAF8F5',
+            border: '1px solid #EAE4DA',
           }}
         >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#352618' }}>
-            <Link2 size={14} color="#BF935A" />
-            <span>Single-Use Setup Link</span>
-          </span>
-          <button
-            type="button"
-            onClick={() => void copyToClipboard(setupLink, 'link')}
-            data-testid="copy-setup-link-btn"
+          <div
             style={{
-              display: 'inline-flex',
+              display: 'flex',
               alignItems: 'center',
-              gap: '5px',
-              padding: '5px 10px',
-              borderRadius: '8px',
-              border: '1px solid #E5DFD5',
-              backgroundColor: copiedLink ? '#ECFDF3' : '#FFFFFF',
-              color: copiedLink ? '#027A48' : '#352618',
-              fontSize: '12px',
-              fontWeight: 600,
-              cursor: 'pointer',
+              justifyContent: 'space-between',
+              gap: '8px',
+              marginBottom: '6px',
             }}
           >
-            {copiedLink ? <Check size={13} /> : <Copy size={13} />}
-            <span>{copiedLink ? 'Link Copied' : 'Copy Link'}</span>
-          </button>
-        </div>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#352618' }}>
+              <Link2 size={14} color="#BF935A" />
+              <span>Single-Use Setup Link</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => void copyToClipboard(setupLink, 'link')}
+              data-testid="copy-setup-link-btn"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '5px 10px',
+                borderRadius: '8px',
+                border: '1px solid #E5DFD5',
+                backgroundColor: copiedLink ? '#ECFDF3' : '#FFFFFF',
+                color: copiedLink ? '#027A48' : '#352618',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              {copiedLink ? <Check size={13} /> : <Copy size={13} />}
+              <span>{copiedLink ? 'Link Copied' : 'Copy Link'}</span>
+            </button>
+          </div>
 
-        <div
-          style={{
-            fontSize: '12px',
-            fontFamily: 'monospace',
-            wordBreak: 'break-all',
-            color: '#4B5563',
-            backgroundColor: '#FFFFFF',
-            padding: '8px 10px',
-            borderRadius: '8px',
-            border: '1px solid #EFECE6',
-          }}
-        >
-          {setupLink}
+          <div
+            style={{
+              fontSize: '12px',
+              fontFamily: 'monospace',
+              wordBreak: 'break-all',
+              color: '#4B5563',
+              backgroundColor: '#FFFFFF',
+              padding: '8px 10px',
+              borderRadius: '8px',
+              border: '1px solid #EFECE6',
+            }}
+          >
+            {setupLink}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* 2. Editable Invitation Message Box + Copy Message & WhatsApp Buttons */}
       <div

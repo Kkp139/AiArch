@@ -672,23 +672,37 @@ function MainApp() {
     try {
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
       setUnreadCount(0);
-      await fetch('/api/notifications/read-all', {
+      const res = await fetch('/api/notifications/read-all', {
         method: 'POST',
         headers: getAuthHeaders(),
+        body: JSON.stringify({}),
       });
+      if (!res.ok) {
+        await fetchNotifications();
+      }
     } catch (err) {
       console.error('Failed to mark notifications read', err);
+      await fetchNotifications();
     }
   };
 
   const handleNotificationClick = async (notif: InAppNotificationItem) => {
     try {
-      setNotifications((prev) => prev.map((n) => (n.id === notif.id ? { ...n, isRead: true } : n)));
-      setUnreadCount((c) => Math.max(0, c - 1));
-      fetch(`/api/notifications/${notif.id}/read`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-      }).catch(() => {});
+      if (!notif.isRead) {
+        setNotifications((prev) => prev.map((n) => (n.id === notif.id ? { ...n, isRead: true } : n)));
+        setUnreadCount((c) => Math.max(0, c - 1));
+        fetch(`/api/notifications/${encodeURIComponent(notif.id)}/read`, {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({}),
+        })
+          .then((res) => {
+            if (!res.ok) void fetchNotifications();
+          })
+          .catch(() => {
+            void fetchNotifications();
+          });
+      }
 
       if (notif.category === 'MEETING' || notif.deepLink === '/meetings') {
         if (user?.role !== 'ADMIN' && user?.role !== 'CLIENT_LEADER') return;

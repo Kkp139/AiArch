@@ -149,6 +149,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null,
   );
@@ -263,6 +264,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
     setSelectedProjectIds(projects.length > 0 ? [projects[0].id] : []);
     setSelectedStaffIds(staffDirectory.length > 0 ? [staffDirectory[0].id] : []);
     setFeedback(null);
+    setModalError(null);
     setIsCreateOpen(true);
     if (isAdmin && getAuthHeaders && staffDirectory.length === 0) {
       void fetchStaffDirectory();
@@ -271,17 +273,25 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!createTitle.trim()) return;
+    if (!createTitle.trim()) {
+      setModalError('Target title is required.');
+      return;
+    }
+    if (createStartDate && createDueDate && createDueDate < createStartDate) {
+      setModalError('Due date cannot be earlier than start date.');
+      return;
+    }
 
     const firstProject = projects.find((p) => selectedProjectIds.includes(p.id));
 
     if (getAuthHeaders) {
       if (selectedStaffIds.length === 0) {
-        setFeedback({ type: 'error', text: 'Please assign at least one staff member.' });
+        setModalError('Please assign at least one staff member.');
         return;
       }
       setSubmitting(true);
       setFeedback(null);
+      setModalError(null);
       try {
         const res = await fetch('/api/targets', {
           method: 'POST',
@@ -300,6 +310,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
           throw new Error(err.error || 'Failed to create target');
         }
         setIsCreateOpen(false);
+        setModalError(null);
         setFeedback({ type: 'success', text: 'Target created and assigned.' });
         if (onRefresh) {
           await onRefresh();
@@ -307,7 +318,9 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
           await fetchTargetsFromApi();
         }
       } catch (err: any) {
-        setFeedback({ type: 'error', text: err?.message || 'Unable to create target.' });
+        const msg = err?.message || 'Unable to create target.';
+        setModalError(msg);
+        setFeedback({ type: 'error', text: msg });
       } finally {
         setSubmitting(false);
       }
@@ -820,6 +833,11 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
               </button>
             </div>
             <form onSubmit={handleCreateSubmit} className="desktop-modal-body">
+              {modalError && (
+                <div className="desktop-alert desktop-alert-error" style={{ marginBottom: '12px' }}>
+                  {modalError}
+                </div>
+              )}
               <div className="desktop-form-group">
                 <label>Target Title *</label>
                 <input
@@ -828,6 +846,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                   placeholder="e.g. Complete Ground Floor Electrical Layouts"
                   value={createTitle}
                   onChange={(e) => setCreateTitle(e.target.value)}
+                  maxLength={120}
                   required
                 />
               </div>
@@ -840,6 +859,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                   placeholder="Coordinate with MEP consultant and finalize conduit drops..."
                   value={createDesc}
                   onChange={(e) => setCreateDesc(e.target.value)}
+                  maxLength={1000}
                 />
               </div>
 
@@ -940,6 +960,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                   placeholder="e.g. All DWG layouts finalized. Layer standards checked against studio guidelines..."
                   value={submitNotes}
                   onChange={(e) => setSubmitNotes(e.target.value)}
+                  maxLength={1000}
                 />
               </div>
             </div>

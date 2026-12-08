@@ -433,8 +433,10 @@ describe('V2 Backend Endpoints: Reminders, Regularizations, Audit Logs, Devices,
         });
         expect(resendRes.statusCode).toBe(200);
         const resendBody = JSON.parse(resendRes.body);
-        expect(resendBody.setupToken).toHaveLength(64);
-        expect(resendBody.setupLink).toContain(resendBody.setupToken);
+        expect(resendBody.success).toBe(true);
+        expect(resendBody.setupLink).toBe('');
+        expect(resendBody.invitationTemplate).toContain('Username:');
+        expect(resendBody.invitationTemplate).toContain('Password:');
       } finally {
         await prisma.user.delete({ where: { id: pendingUser.id } }).catch(() => {});
       }
@@ -628,9 +630,20 @@ describe('V2 Backend Endpoints: Reminders, Regularizations, Audit Logs, Devices,
       const readAll1 = await app.inject({
         method: 'POST',
         url: '/api/notifications/read-all',
-        headers: { authorization: tokenFor(leaderUserId, 'CLIENT_LEADER') },
+        headers: {
+          authorization: tokenFor(leaderUserId, 'CLIENT_LEADER'),
+          'content-type': 'application/json',
+        },
       });
       expect(readAll1.statusCode).toBe(200);
+
+      const notifAfterReadAll = await app.inject({
+        method: 'GET',
+        url: '/api/notifications',
+        headers: { authorization: tokenFor(leaderUserId, 'CLIENT_LEADER') },
+      });
+      expect(notifAfterReadAll.statusCode).toBe(200);
+      expect(JSON.parse(notifAfterReadAll.body).unreadCount).toBe(0);
 
       const readAll2 = await app.inject({
         method: 'POST',

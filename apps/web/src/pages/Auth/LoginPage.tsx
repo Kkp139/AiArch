@@ -1,15 +1,72 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import './auth.css';
 import { EditorialPanel } from './EditorialPanel';
 import { SignInForm } from './SignInForm';
-import { SetupPasswordForm } from './SetupPasswordForm';
 import { useAuth } from '../../context/AuthContext';
 import { useResponsive } from '../../hooks/useResponsive';
 import { usePwaInstall } from '../../pwa/usePwaInstall';
-import { ArrowRight, X, ShieldCheck, Headphones, Users, Download } from 'lucide-react';
+import { ArrowRight, X, ShieldCheck, Headphones, Users, Download, Smartphone, Loader2, CheckCircle2, RefreshCw } from 'lucide-react';
 
-type AuthStep = 'SIGN_IN' | 'SETUP_PASSWORD';
+type AuthStep = 'SIGN_IN' | 'DEVICE_CONFIRM' | 'DEVICE_WAITING';
 type InfoModalTopic = 'help' | 'privacy' | 'team' | null;
+
+interface DeviceApprovalPreview {
+  id: string;
+  username: string;
+  fullName: string;
+  mobile?: string | null;
+  role: string;
+  projects?: Array<{ id: string; projectCode: string; name: string }>;
+}
+
+function getOrCreateDeviceFingerprint(): string {
+  const key = 'ab_device_fp_v1';
+  try {
+    const existing = window.localStorage.getItem(key);
+    if (existing && existing.length >= 8) return existing;
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `fp_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    window.localStorage.setItem(key, generated);
+    return generated;
+  } catch {
+    return `fp_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
+function detectDeviceMetadata(): { deviceName: string; deviceType: string; os: string } {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  let os = 'Web Browser';
+  let deviceType = 'DESKTOP';
+  if (/android/i.test(ua)) {
+    os = 'Android';
+    deviceType = 'MOBILE';
+  } else if (/iphone|ipad|ipod/i.test(ua)) {
+    os = 'iOS';
+    deviceType = 'MOBILE';
+  } else if (/windows/i.test(ua)) {
+    os = 'Windows';
+  } else if (/mac os x|macintosh/i.test(ua)) {
+    os = 'macOS';
+  } else if (/linux/i.test(ua)) {
+    os = 'Linux';
+  }
+  const browser = /edg\//i.test(ua)
+    ? 'Edge'
+    : /chrome/i.test(ua)
+      ? 'Chrome'
+      : /safari/i.test(ua)
+        ? 'Safari'
+        : /firefox/i.test(ua)
+          ? 'Firefox'
+          : 'Browser';
+  return {
+    deviceName: `${browser} on ${os}`,
+    deviceType,
+    os,
+  };
+}
 
 const INFO_MODAL_CONTENT: Record<Exclude<InfoModalTopic, null>, { title: string; body: string }> = {
   help: {
@@ -30,41 +87,114 @@ export const LoginPage: React.FC = () => {
   const { login } = useAuth();
   const { isMobile } = useResponsive();
   const { canShowInstallButton, triggerInstall } = usePwaInstall();
-  const initialSetupToken =
-    typeof window !== 'undefined' && window.location.pathname === '/setup-password'
-      ? new URLSearchParams(window.location.search).get('token') || ''
-      : '';
-  const [step, setStep] = useState<AuthStep>(
-    typeof window !== 'undefined' && window.location.pathname === '/setup-password'
-      ? 'SETUP_PASSWORD'
-      : 'SIGN_IN',
-  );
-  const [setupToken] = useState(initialSetupToken);
-  const [prefilledUsername, setPrefilledUsername] = useState('');
-  const [setupSuccessMsg, setSetupSuccessMsg] = useState<string | null>(null);
+  const [step, setStep] = useState<AuthStep>('SIGN_IN');
+  const [approvalChallengeToken, setApprovalChallengeToken] = useState('');
+  const [userPreview, setUserPreview] = useState<DeviceApprovalPreview | null>(null);
+  const [deviceBusy, setDeviceBusy] = useState(false);
+  const [deviceError, setDeviceError] = useState<string | null>(null);
+  const [deviceApprovedSuccess, setDeviceApprovedSuccess] = useState(false);
   const [infoModal, setInfoModal] = useState<InfoModalTopic>(null);
 
-  const clearSetupUrl = () => {
+  useEffect(() => {
     if (typeof window !== 'undefined' && window.location.pathname === '/setup-password') {
       window.history.replaceState({}, '', '/');
     }
-  };
-
-  const handleSetupSuccess = (configuredUsername: string) => {
-    clearSetupUrl();
-    setPrefilledUsername(configuredUsername);
-    setSetupSuccessMsg('Password configured successfully! Please sign in with your new password.');
-    setStep('SIGN_IN');
-  };
+  }, []);
 
   const handleSignInSuccess = (data: {
-    requireOtp?: boolean;
+    requireDeviceApproval?: boolean;
+    approvalChallengeToken?: string;
+    userPreview?: DeviceApprovalPreview;
     token?: string;
-    user: any;
+    user?: any;
   }) => {
-    if (data.token) {
+    if (data.requireDeviceApproval && data.approvalChallengeToken && data.userPreview) {
+      setApprovalChallengeToken(data.approvalChallengeToken);
+      setUserPreview(data.userPreview);
+      setDeviceError(null);
+      setDeviceApprovedSuccess(false);
+      setStep('DEVICE_CONFIRM');
+      return;
+    }
+    if (data.token && data.user) {
       login(data.user, data.token);
     }
+  };
+
+  const handleRequestDeviceApproval = async () => {
+    if (!approvalChallengeToken || deviceBusy) return;
+    setDeviceBusy(true);
+    setDeviceError(null);
+    try {
+      const fingerprint = getOrCreateDeviceFingerprint();
+      const meta = detectDeviceMetadata();
+      const res = await fetch('/api/auth/devices/request-approval', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          approvalChallengeToken,
+          deviceName: meta.deviceName,
+          deviceType: meta.deviceType,
+          os: meta.os,
+          fingerprint,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDeviceError(data.error || 'Unable to submit device approval request.');
+        return;
+      }
+      setStep('DEVICE_WAITING');
+    } catch {
+      setDeviceError('Network error submitting device approval request.');
+    } finally {
+      setDeviceBusy(false);
+    }
+  };
+
+  const pollApprovalStatus = useCallback(async () => {
+    if (!approvalChallengeToken || step !== 'DEVICE_WAITING' || deviceApprovedSuccess || deviceError) return;
+    try {
+      const fingerprint = getOrCreateDeviceFingerprint();
+      const res = await fetch('/api/auth/devices/poll-approval', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalChallengeToken, fingerprint }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDeviceError(data.error || 'Approval session expired. Please sign in again.');
+        return;
+      }
+      if (data.status === 'REVOKED') {
+        setDeviceError(data.error || 'Your device approval request was declined by Administrator.');
+        return;
+      }
+      if (data.status === 'TRUSTED' && data.token && data.user) {
+        setDeviceApprovedSuccess(true);
+        setTimeout(() => {
+          login(data.user, data.token);
+        }, 600);
+      }
+    } catch {
+      // silent retry on transient poll error
+    }
+  }, [approvalChallengeToken, step, login]);
+
+  useEffect(() => {
+    if (step !== 'DEVICE_WAITING' || deviceApprovedSuccess || deviceError) return;
+    const timer = window.setInterval(() => {
+      void pollApprovalStatus();
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [step, deviceApprovedSuccess, deviceError, pollApprovalStatus]);
+
+  const resetToSignIn = () => {
+    setStep('SIGN_IN');
+    setApprovalChallengeToken('');
+    setUserPreview(null);
+    setDeviceError(null);
+    setDeviceApprovedSuccess(false);
   };
 
   const renderInfoModal = () => {
@@ -145,6 +275,134 @@ export const LoginPage: React.FC = () => {
       </div>
     );
   };
+
+  const renderAuthStepContent = () => (
+    <>
+      {step === 'SIGN_IN' && <SignInForm onSuccess={handleSignInSuccess} />}
+
+      {step === 'DEVICE_CONFIRM' && userPreview && (
+        <div className="form-body-wrapper" data-testid="device-approval-confirm">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
+            <div style={{ width: '36px', height: '36px', borderRadius: '10px', backgroundColor: '#FAF5ED', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Smartphone size={18} color="#BF935A" />
+            </div>
+            <h2 className="form-heading" style={{ margin: 0 }}>Device Approval Required</h2>
+          </div>
+          <p className="form-description" style={{ marginBottom: '16px' }}>
+            Verify your account details below and send a device approval request to your Studio Administrator.
+          </p>
+
+          {deviceError && (
+            <div className="form-alert-error" style={{ marginBottom: '14px' }}>
+              <span>{deviceError}</span>
+            </div>
+          )}
+
+          <div className="form-group">
+            <label className="form-label">Full Name</label>
+            <input
+              type="text"
+              className="form-input"
+              value={userPreview.fullName}
+              readOnly
+              disabled
+              style={{ backgroundColor: '#F5F5F7', color: '#1D1D1F', cursor: 'not-allowed' }}
+            />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">WhatsApp Number</label>
+            <input
+              type="text"
+              className="form-input"
+              value={userPreview.mobile || '—'}
+              readOnly
+              disabled
+              style={{ backgroundColor: '#F5F5F7', color: '#1D1D1F', cursor: 'not-allowed' }}
+            />
+          </div>
+
+          <div style={{ fontSize: '12px', color: '#686869', marginBottom: '16px', padding: '10px 12px', borderRadius: '10px', backgroundColor: '#FAF8F5', border: '1px solid #EAE4DA' }}>
+            <div><strong>Username:</strong> @{userPreview.username} • <strong>Role:</strong> {userPreview.role.replace('_', ' ')}</div>
+            {(userPreview.role === 'CLIENT_LEADER' || userPreview.role === 'CLIENT_VIEWER') && userPreview.projects && userPreview.projects.length > 0 && (
+              <div style={{ marginTop: '4px' }}>
+                <strong>Projects:</strong> {userPreview.projects.map((p) => `${p.projectCode} — ${p.name}`).join(', ')}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            className="form-primary-btn"
+            disabled={deviceBusy}
+            onClick={() => void handleRequestDeviceApproval()}
+            data-testid="send-device-approval-btn"
+          >
+            {deviceBusy ? (
+              <>
+                <Loader2 size={18} className="animate-spin" />
+                <span>Sending Request...</span>
+              </>
+            ) : (
+              <span>Send Device Approval Request</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={resetToSignIn}
+            style={{ width: '100%', marginTop: '10px', padding: '10px', border: 'none', background: 'transparent', color: '#686869', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
+          >
+            Back to Sign In
+          </button>
+        </div>
+      )}
+
+      {step === 'DEVICE_WAITING' && userPreview && (
+        <div className="form-body-wrapper" data-testid="device-approval-waiting">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
+            <div style={{ width: '36px', height: '36px', borderRadius: '10px', backgroundColor: deviceApprovedSuccess ? '#ECFDF3' : '#FAF5ED', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              {deviceApprovedSuccess ? <CheckCircle2 size={20} color="#027A48" /> : <Loader2 size={18} color="#BF935A" className="animate-spin" />}
+            </div>
+            <h2 className="form-heading" style={{ margin: 0 }}>
+              {deviceApprovedSuccess ? 'Device Approved!' : 'Waiting for Admin Approval'}
+            </h2>
+          </div>
+          <p className="form-description" style={{ marginBottom: '16px' }}>
+            {deviceApprovedSuccess
+              ? 'Your device is approved! Signing you in to the studio portal...'
+              : `Your request has been sent to the Studio Administrator for ${userPreview.fullName} (@${userPreview.username}). Once approved, you will be logged in automatically.`}
+          </p>
+
+          {deviceError && (
+            <div className="form-alert-error" style={{ marginBottom: '14px' }}>
+              <span>{deviceError}</span>
+            </div>
+          )}
+
+          {!deviceApprovedSuccess && (
+            <button
+              type="button"
+              className="form-primary-btn"
+              onClick={() => void pollApprovalStatus()}
+              data-testid="check-approval-status-btn"
+            >
+              <RefreshCw size={16} />
+              <span>Check Approval Status</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={resetToSignIn}
+            style={{ width: '100%', marginTop: '10px', padding: '10px', border: 'none', background: 'transparent', color: '#686869', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
+          >
+            Back to Sign In
+          </button>
+        </div>
+      )}
+    </>
+  );
 
   if (isMobile) {
     return (
@@ -245,7 +503,7 @@ export const LoginPage: React.FC = () => {
 
           {/* Curved Bottom Sheet (Figma: 21:3645, 17:123) */}
           <div
-            className={`mobile-auth-sheet${step === 'SETUP_PASSWORD' ? ' mobile-auth-setup-sheet' : ''}`}
+            className="mobile-auth-sheet"
             style={{
               backgroundColor: '#E8E8E8',
               borderTop: '2px solid #FFFFFF',
@@ -262,24 +520,7 @@ export const LoginPage: React.FC = () => {
               boxShadow: '0 -8px 32px rgba(0, 0, 0, 0.25)',
             }}
           >
-            {step === 'SETUP_PASSWORD' && (
-              <SetupPasswordForm
-                token={setupToken}
-                onBackToSignIn={() => {
-                  clearSetupUrl();
-                  setStep('SIGN_IN');
-                }}
-                onSuccess={handleSetupSuccess}
-              />
-            )}
-
-            {step === 'SIGN_IN' && (
-              <SignInForm
-                initialUsername={prefilledUsername}
-                setupSuccessMessage={setupSuccessMsg}
-                onSuccess={handleSignInSuccess}
-              />
-            )}
+            {renderAuthStepContent()}
           </div>
         </div>
         {renderInfoModal()}
@@ -343,24 +584,7 @@ export const LoginPage: React.FC = () => {
         </div>
 
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-          {step === 'SETUP_PASSWORD' && (
-            <SetupPasswordForm
-              token={setupToken}
-              onBackToSignIn={() => {
-                clearSetupUrl();
-                setStep('SIGN_IN');
-              }}
-              onSuccess={handleSetupSuccess}
-            />
-          )}
-
-          {step === 'SIGN_IN' && (
-            <SignInForm
-              initialUsername={prefilledUsername}
-              setupSuccessMessage={setupSuccessMsg}
-              onSuccess={handleSignInSuccess}
-            />
-          )}
+          {renderAuthStepContent()}
         </div>
 
         <div className="form-footer-section">

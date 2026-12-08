@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { UserPlus, X, CheckCircle2, AlertCircle, Shield, Users, Copy, Check, ExternalLink } from 'lucide-react';
+import { UserPlus, X, CheckCircle2, AlertCircle, Shield, Users, Copy, Check, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { RequiredMark } from './common/RequiredMark';
+import { IndianPhoneInput } from './common/IndianPhoneInput';
+import { formatIndianE164, INDIAN_MOBILE_ERROR, isValidIndianTenDigits } from '../utils/phone';
+import { sanitizeUsernameInput, USERNAME_REGEX } from '../utils/validation';
 
 interface UserRecord {
   id: string;
@@ -35,12 +38,13 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
   const [inviteResult, setInviteResult] = useState<{ setupLink: string; template: string } | null>(null);
   const [copied, setCopied] = useState(false);
 
-  // Form state (NO PERMANENT PASSWORD!)
+  // Form state
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState<'ADMIN' | 'STAFF' | 'CLIENT_LEADER' | 'CLIENT_VIEWER'>('STAFF');
-  const [mobile, setMobile] = useState('+91 ');
-  const [email, setEmail] = useState('');
+  const [mobile, setMobile] = useState('');
   const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
 
   const authToken = token || (typeof window !== 'undefined' ? localStorage.getItem('pronex_auth_token') : '');
@@ -79,6 +83,13 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
       fetchProjects();
       setFeedback(null);
       setInviteResult(null);
+    } else {
+      setFullName('');
+      setUsername('');
+      setRole('STAFF');
+      setMobile('');
+      setPassword('');
+      setSelectedProjects([]);
     }
   }, [isOpen]);
 
@@ -92,8 +103,27 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName.trim() || !mobile.trim()) {
-      setFeedback({ type: 'error', message: 'Full Name and WhatsApp Mobile number are required.' });
+    if (!fullName.trim() || fullName.trim().length < 2) {
+      setFeedback({ type: 'error', message: 'Full Name must be at least 2 characters.' });
+      return;
+    }
+    if (!isValidIndianTenDigits(mobile)) {
+      setFeedback({ type: 'error', message: INDIAN_MOBILE_ERROR });
+      return;
+    }
+    const cleanUsername = username.trim().toLowerCase();
+    if (cleanUsername && !USERNAME_REGEX.test(cleanUsername)) {
+      setFeedback({
+        type: 'error',
+        message: 'Username must be 2–40 characters (letters, numbers, ., _, - only).',
+      });
+      return;
+    }
+    if (password && (password.length < 8 || /\s/.test(password))) {
+      setFeedback({
+        type: 'error',
+        message: 'Password must be at least 8 characters with no spaces.',
+      });
       return;
     }
 
@@ -109,12 +139,12 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
           Authorization: `Bearer ${authToken}`,
         },
         body: JSON.stringify({
-          username: username.trim() || undefined,
+          username: cleanUsername || undefined,
+          password: password || undefined,
           fullName: fullName.trim(),
           role,
-          mobile: mobile.trim(),
-          email: email.trim() || undefined,
-          assignedProjectIds: selectedProjects,
+          mobile: formatIndianE164(mobile),
+          assignedProjectIds: role === 'CLIENT_LEADER' || role === 'CLIENT_VIEWER' ? selectedProjects : [],
         }),
       });
 
@@ -126,19 +156,19 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
 
       setFeedback({
         type: 'success',
-        message: `User '${data.user.fullName}' (${data.user.role}) created successfully! A single-use setup link has been generated.`,
+        message: `User '${data.user.fullName}' (${data.user.role}) created successfully!`,
       });
 
       setInviteResult({
-        setupLink: data.user.setupLink,
-        template: data.user.invitationTemplate,
+        setupLink: '',
+        template: data.user.invitationTemplate || data.invitationTemplate,
       });
 
       // Reset form
       setFullName('');
       setUsername('');
-      setMobile('+91 ');
-      setEmail('');
+      setPassword('');
+      setMobile('');
       setSelectedProjects([]);
       fetchUsers();
     } catch (err) {
@@ -250,7 +280,7 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
             >
               <div className="aum-invite-header">
                 <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--accent-gold)', textTransform: 'uppercase' }}>
-                  Secure Single-Use Setup Invitation Ready
+                  Studio Invitation Ready
                 </span>
                 <button
                   type="button"
@@ -301,6 +331,7 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
                   type="text"
                   placeholder="e.g. Farhaz Patel"
                   value={fullName}
+                  maxLength={80}
                   onChange={(e) => setFullName(e.target.value)}
                   style={{
                     width: '100%',
@@ -316,22 +347,14 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
 
               <div>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: '6px' }}>
-                  WhatsApp Mobile Number <RequiredMark />
+                  WhatsApp Number <RequiredMark />
                 </label>
-                <input
-                  type="text"
-                  placeholder="+91 98251 00000"
+                <IndianPhoneInput
+                  id="aum-whatsapp-number"
                   value={mobile}
-                  onChange={(e) => setMobile(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    backgroundColor: 'var(--bg-surface)',
-                    border: '1px solid var(--border-subtle)',
-                    borderRadius: 'var(--radius-sm)',
-                    color: 'var(--text-primary)',
-                    fontSize: '14px',
-                  }}
+                  onChange={setMobile}
+                  disabled={isLoading}
+                  required
                 />
               </div>
             </div>
@@ -342,7 +365,13 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
               </label>
               <select
                 value={role}
-                onChange={(e: any) => setRole(e.target.value)}
+                onChange={(e: any) => {
+                  const nextRole = e.target.value;
+                  setRole(nextRole);
+                  if (nextRole !== 'CLIENT_LEADER' && nextRole !== 'CLIENT_VIEWER') {
+                    setSelectedProjects([]);
+                  }
+                }}
                 style={{
                   width: '100%',
                   boxSizing: 'border-box',
@@ -361,67 +390,70 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
               </select>
             </div>
 
-            {/* Multi-Project Assignment Section */}
-            <div>
-              <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                Multi-Project Assignment (Select one or more active studio projects)
-              </label>
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: '8px',
-                  padding: '12px',
-                  backgroundColor: 'var(--bg-surface)',
-                  border: '1px solid var(--border-subtle)',
-                  borderRadius: 'var(--radius-md)',
-                }}
-              >
-                {projects.length === 0 ? (
-                  <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                    No active studio projects created yet.
-                  </span>
-                ) : (
-                  projects.map(p => {
-                    const isChecked = selectedProjects.includes(p.id);
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => toggleProjectSelection(p.id)}
-                        style={{
-                          padding: '6px 14px',
-                          borderRadius: '20px',
-                          border: isChecked ? '1px solid var(--accent-gold)' : '1px solid var(--border-subtle)',
-                          backgroundColor: isChecked ? 'rgba(217, 119, 6, 0.15)' : 'var(--bg-tertiary)',
-                          color: isChecked ? 'var(--accent-gold)' : 'var(--text-secondary)',
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                        }}
-                      >
-                        <span>{isChecked ? '✓' : '+'}</span>
-                        <span>{p.projectCode} — {p.name}</span>
-                      </button>
-                    );
-                  })
-                )}
+            {/* Multi-Project Assignment Section (Client roles only) */}
+            {(role === 'CLIENT_LEADER' || role === 'CLIENT_VIEWER') && (
+              <div>
+                <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: '8px' }}>
+                  Multi-Project Assignment (Select one or more active studio projects)
+                </label>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '8px',
+                    padding: '12px',
+                    backgroundColor: 'var(--bg-surface)',
+                    border: '1px solid var(--border-subtle)',
+                    borderRadius: 'var(--radius-md)',
+                  }}
+                >
+                  {projects.length === 0 ? (
+                    <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                      No active studio projects created yet.
+                    </span>
+                  ) : (
+                    projects.map(p => {
+                      const isChecked = selectedProjects.includes(p.id);
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => toggleProjectSelection(p.id)}
+                          style={{
+                            padding: '6px 14px',
+                            borderRadius: '20px',
+                            border: isChecked ? '1px solid var(--accent-gold)' : '1px solid var(--border-subtle)',
+                            backgroundColor: isChecked ? 'rgba(217, 119, 6, 0.15)' : 'var(--bg-tertiary)',
+                            color: isChecked ? 'var(--accent-gold)' : 'var(--text-secondary)',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                          }}
+                        >
+                          <span>{isChecked ? '✓' : '+'}</span>
+                          <span>{p.projectCode} — {p.name}</span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="aum-form-grid">
               <div>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: '6px' }}>
-                  Username
+                  Create Username
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. farhaz_p"
+                  placeholder="Optional (auto-generated if blank)"
                   value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  maxLength={40}
+                  onChange={(e) => setUsername(sanitizeUsernameInput(e.target.value))}
                   style={{
                     width: '100%',
                     padding: '10px 12px',
@@ -436,23 +468,49 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
 
               <div>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: '6px' }}>
-                  Email
+                  Create Password
                 </label>
-                <input
-                  type="email"
-                  placeholder="name@domain.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    backgroundColor: 'var(--bg-surface)',
-                    border: '1px solid var(--border-subtle)',
-                    borderRadius: 'var(--radius-sm)',
-                    color: 'var(--text-primary)',
-                    fontSize: '14px',
-                  }}
-                />
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    placeholder="Optional (auto-generated if blank)"
+                    value={password}
+                    maxLength={128}
+                    onChange={(e) => setPassword(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '10px 38px 10px 12px',
+                      backgroundColor: 'var(--bg-surface)',
+                      border: '1px solid var(--border-subtle)',
+                      borderRadius: 'var(--radius-sm)',
+                      color: 'var(--text-primary)',
+                      fontSize: '14px',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    style={{
+                      position: 'absolute',
+                      right: '10px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                      color: 'var(--text-secondary)',
+                      padding: 0,
+                      display: 'flex',
+                    }}
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+                <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                  Optional — leave blank to auto-generate. If entered: min 8 characters, no spaces.
+                </div>
               </div>
             </div>
 
@@ -476,7 +534,7 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
                 }}
               >
                 <UserPlus size={16} />
-                <span>{isLoading ? 'Creating Setup Link...' : 'Issue Setup Link & Onboard User'}</span>
+                <span>{isLoading ? 'Creating Account...' : 'Create User & Generate Invitation'}</span>
               </button>
             </div>
           </form>
@@ -492,7 +550,7 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
                   <tr style={{ borderBottom: '1px solid var(--border-subtle)', textAlign: 'left', color: 'var(--text-muted)' }}>
                     <th style={{ padding: '8px 12px' }}>User</th>
                     <th style={{ padding: '8px 12px' }}>Role</th>
-                    <th style={{ padding: '8px 12px' }}>Mobile (WhatsApp OTP)</th>
+                    <th style={{ padding: '8px 12px' }}>WhatsApp Number</th>
                     <th style={{ padding: '8px 12px' }}>Assigned Projects</th>
                     <th style={{ padding: '8px 12px' }}>Status</th>
                   </tr>

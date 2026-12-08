@@ -4,6 +4,70 @@ import { prisma } from './prisma';
 import { UserRole } from '@prisma/client';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'pronex-archai-super-secret-key-2026';
+const CREDENTIAL_KEY = crypto.createHash('sha256').update(`${JWT_SECRET}:ab-cred-v1`).digest();
+export const ENC_CRED_PREFIX = 'ENC_CRED_V1:';
+
+export function encryptCredential(plain: string): string {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', CREDENTIAL_KEY, iv);
+  const encrypted = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${ENC_CRED_PREFIX}${iv.toString('base64url')}.${tag.toString('base64url')}.${encrypted.toString('base64url')}`;
+}
+
+export function decryptCredential(stored?: string | null): string | null {
+  if (!stored || !stored.startsWith(ENC_CRED_PREFIX)) return null;
+  try {
+    const body = stored.slice(ENC_CRED_PREFIX.length);
+    const [ivB64, tagB64, dataB64] = body.split('.');
+    if (!ivB64 || !tagB64 || !dataB64) return null;
+    const decipher = crypto.createDecipheriv(
+      'aes-256-gcm',
+      CREDENTIAL_KEY,
+      Buffer.from(ivB64, 'base64url')
+    );
+    decipher.setAuthTag(Buffer.from(tagB64, 'base64url'));
+    const decrypted = Buffer.concat([
+      decipher.update(Buffer.from(dataB64, 'base64url')),
+      decipher.final(),
+    ]);
+    return decrypted.toString('utf8');
+  } catch {
+    return null;
+  }
+}
+
+export function generateDeviceChallengeToken(userId: string, nonce: string, ttlMinutes = 15): string {
+  const issuedAt = Date.now();
+  const expiresAt = issuedAt + ttlMinutes * 60 * 1000;
+  const payload = `${userId}:${nonce}:${issuedAt}:${expiresAt}`;
+  const sig = crypto.createHmac('sha256', JWT_SECRET).update(`devchal:${payload}`).digest('hex');
+  return `devchal_${Buffer.from(payload).toString('base64url')}.${sig}`;
+}
+
+export function verifyDeviceChallengeToken(
+  token: string
+): { userId: string; nonce: string; issuedAt: number } | null {
+  if (!token || !token.startsWith('devchal_') || !token.includes('.')) return null;
+  try {
+    const withoutPrefix = token.slice(8);
+    const [b64Payload, sig] = withoutPrefix.split('.');
+    if (!b64Payload || !sig) return null;
+    const payload = Buffer.from(b64Payload, 'base64url').toString('utf8');
+    const expectedSig = crypto.createHmac('sha256', JWT_SECRET).update(`devchal:${payload}`).digest('hex');
+    const sigBuf = Buffer.from(sig);
+    const expBuf = Buffer.from(expectedSig);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+    const [userId, nonce, issuedAtStr, expiresAtStr] = payload.split(':');
+    const issuedAt = Number(issuedAtStr);
+    const expiresAt = Number(expiresAtStr);
+    if (!userId || !nonce || !Number.isFinite(issuedAt) || !Number.isFinite(expiresAt)) return null;
+    if (Date.now() > expiresAt) return null;
+    return { userId, nonce, issuedAt };
+  } catch {
+    return null;
+  }
+}
 
 export interface AuthenticatedUser {
   id: string;
@@ -29,11 +93,33 @@ export interface AuthenticatedUser {
   }>;
 }
 
-// Generate signed authentication session token
-export function generateSessionToken(user: { id: string; role: string }): string {
-  const payload = `${user.id}:${user.role}:${Date.now()}`;
+// Generate signed authentication session token (optionally bound to a DeviceSession)
+export function generateSessionToken(user: { id: string; role: string; deviceSessionId?: string }): string {
+  const payload = user.deviceSessionId
+    ? `${user.id}:${user.role}:${Date.now()}:${user.deviceSessionId}`
+    : `${user.id}:${user.role}:${Date.now()}`;
   const sig = crypto.createHmac('sha256', JWT_SECRET).update(payload).digest('hex');
   return `auth_${Buffer.from(payload).toString('base64url')}.${sig}`;
+}
+
+export function extractSessionDeviceId(request: FastifyRequest): string | null {
+  const authHeader = request.headers.authorization;
+  if (!authHeader) return null;
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+  if (!token.startsWith('auth_') || !token.includes('.')) return null;
+  try {
+    const [b64Payload, sig] = token.slice(5).split('.');
+    if (!b64Payload || !sig) return null;
+    const payload = Buffer.from(b64Payload, 'base64url').toString('utf8');
+    const expectedSig = crypto.createHmac('sha256', JWT_SECRET).update(payload).digest('hex');
+    const sigBuf = Buffer.from(sig);
+    const expBuf = Buffer.from(expectedSig);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+    const parts = payload.split(':');
+    return parts[3] || null;
+  } catch {
+    return null;
+  }
 }
 
 // Resolve user from authorization header
@@ -46,6 +132,7 @@ export async function resolveUserFromRequest(request: FastifyRequest): Promise<A
 
   try {
     let targetUserId: string | null = null;
+    let tokenDeviceSessionId: string | null = null;
 
     // 1. Check if token is signed: auth_<b64payload>.<sig>
     if (token.startsWith('auth_') && token.includes('.')) {
@@ -54,9 +141,12 @@ export async function resolveUserFromRequest(request: FastifyRequest): Promise<A
       if (b64Payload && sig) {
         const payload = Buffer.from(b64Payload, 'base64url').toString('utf8');
         const expectedSig = crypto.createHmac('sha256', JWT_SECRET).update(payload).digest('hex');
-        if (crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) {
-          const [userId] = payload.split(':');
+        const sigBuf = Buffer.from(sig);
+        const expBuf = Buffer.from(expectedSig);
+        if (sigBuf.length === expBuf.length && crypto.timingSafeEqual(sigBuf, expBuf)) {
+          const [userId, _role, _ts, deviceSessionId] = payload.split(':');
           targetUserId = userId;
+          tokenDeviceSessionId = deviceSessionId || null;
         }
       }
     }
@@ -164,6 +254,17 @@ export async function resolveUserFromRequest(request: FastifyRequest): Promise<A
     });
 
     if (!user || user.status !== 'ACTIVE') return null;
+
+    // If token is bound to a DeviceSession (all non-Admin logins), verify it is still TRUSTED
+    if (tokenDeviceSessionId && user.role !== 'ADMIN') {
+      const ds = await prisma.deviceSession.findUnique({
+        where: { id: tokenDeviceSessionId },
+        select: { userId: true, status: true },
+      });
+      if (!ds || ds.userId !== user.id || ds.status !== 'TRUSTED') {
+        return null;
+      }
+    }
 
     return user as AuthenticatedUser;
   } catch (err) {

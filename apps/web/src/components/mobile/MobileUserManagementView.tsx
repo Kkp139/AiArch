@@ -14,6 +14,9 @@ import {
   Ban,
   FolderKanban,
   Trash2,
+  Eye,
+  EyeOff,
+  KeyRound,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
@@ -21,7 +24,9 @@ import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { ConfirmModal } from '../shared/ConfirmModal';
 import { IndianPhoneInput } from '../common/IndianPhoneInput';
+import { InvitationSharePanel } from '../common/InvitationSharePanel';
 import { formatIndianE164, INDIAN_MOBILE_ERROR, isValidIndianTenDigits } from '../../utils/phone';
+import { sanitizeUsernameInput, USERNAME_REGEX } from '../../utils/validation';
 
 export interface MobileUserDirectoryItem {
   id: string;
@@ -57,19 +62,30 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   // Create Modal
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [mobile, setMobile] = useState('');
   const [role, setRole] = useState<UserRole>('CLIENT_LEADER');
   const [selectedProjIds, setSelectedProjIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [generatedInvite, setGeneratedInvite] = useState<{
+    invitationTemplate: string;
+    recipientMobile?: string;
+    recipientName?: string;
+  } | null>(null);
 
   // Manage User Modal
   const [selectedUser, setSelectedUser] = useState<MobileUserDirectoryItem | null>(null);
+  const [revealedPassword, setRevealedPassword] = useState<string | null>(null);
+  const [revealingPassword, setRevealingPassword] = useState(false);
+  const [resetPasswordInput, setResetPasswordInput] = useState('');
+  const [showResetPassword, setShowResetPassword] = useState(false);
   const [editRole, setEditRole] = useState<UserRole>('STAFF');
   const [editProjectIds, setEditProjectIds] = useState<string[]>([]);
 
@@ -82,10 +98,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
     setLoading(true);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
-      let res = await fetch('/api/admin/users', { headers });
-      if (!res.ok) {
-        res = await fetch('/api/auth/users', { headers });
-      }
+      const res = await fetch('/api/auth/users', { headers });
       if (res.ok) {
         const data = await res.json();
         const rows = Array.isArray(data) ? data : data.users || [];
@@ -133,15 +146,26 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName.trim()) {
-      setBanner({ type: 'error', message: 'Full Name is required.' });
+    setModalError(null);
+    if (!fullName.trim() || fullName.trim().length < 2) {
+      setModalError('Full Name must be at least 2 characters.');
       return;
     }
     if (!isValidIndianTenDigits(mobile)) {
-      setBanner({ type: 'error', message: INDIAN_MOBILE_ERROR });
+      setModalError(INDIAN_MOBILE_ERROR);
+      return;
+    }
+    const cleanUsername = username.trim().toLowerCase();
+    if (cleanUsername && !USERNAME_REGEX.test(cleanUsername)) {
+      setModalError('Username must be 2–40 characters (letters, numbers, ., _, - only).');
+      return;
+    }
+    if (password && (password.length < 8 || /\s/.test(password))) {
+      setModalError('Password must be at least 8 characters with no spaces.');
       return;
     }
     const formattedMobile = formatIndianE164(mobile);
+    const isClientCreateRole = role === 'CLIENT_LEADER' || role === 'CLIENT_VIEWER';
     setSubmitting(true);
     setBanner(null);
     try {
@@ -152,39 +176,57 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
         body: JSON.stringify({
           fullName: fullName.trim(),
           mobile: formattedMobile,
-          username: username.trim() ? username.trim().toLowerCase() : undefined,
-          email: email.trim() || undefined,
+          username: cleanUsername || undefined,
+          password: password || undefined,
           role,
-          assignedProjectIds: selectedProjIds,
+          assignedProjectIds: isClientCreateRole ? selectedProjIds : [],
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setShowCreateModal(false);
+        setGeneratedInvite({
+          invitationTemplate: data.invitationTemplate || '',
+          recipientMobile: formattedMobile,
+          recipientName: fullName.trim(),
+        });
         setFullName('');
         setUsername('');
-        setEmail('');
+        setPassword('');
         setMobile('');
         setSelectedProjIds([]);
-        setBanner({ type: 'success', message: `User "${data.user?.fullName || fullName}" provisioned.` });
+        setModalError(null);
+        setBanner({ type: 'success', message: `User "${data.user?.fullName || fullName}" created.` });
         await fetchUsersAndProjects();
       } else {
-        setBanner({ type: 'error', message: data.error || 'Could not create user.' });
+        setModalError(data.error || 'Could not create user.');
       }
     } catch {
-      setBanner({ type: 'error', message: 'Network error provisioning user.' });
+      setModalError('Network error provisioning user.');
     } finally {
       setSubmitting(false);
     }
   };
 
+  const closeManageModal = () => {
+    setSelectedUser(null);
+    setRevealedPassword(null);
+    setRevealingPassword(false);
+    setResetPasswordInput('');
+    setShowResetPassword(false);
+  };
+
   const openManageModal = (u: MobileUserDirectoryItem) => {
     setSelectedUser(u);
     setEditRole(u.role);
+    const rawProjects = (u as any).assignedProjects || u.projects;
     const ids =
       u.assignedProjectIds ||
-      (Array.isArray(u.projects) ? u.projects.map((p) => p.id) : []);
+      (Array.isArray(rawProjects) ? rawProjects.map((p: any) => String(p.id || p.projectId)) : []);
     setEditProjectIds(ids);
+    setRevealedPassword(null);
+    setRevealingPassword(false);
+    setResetPasswordInput('');
+    setShowResetPassword(false);
   };
 
   const handleSaveUserEdits = async () => {
@@ -193,32 +235,40 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
     setBanner(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
-      let res = await fetch(`/api/admin/users/${encodeURIComponent(selectedUser.id)}`, {
-        method: 'PATCH',
-        headers,
-        body: JSON.stringify({
-          role: editRole,
-          assignedProjectIds: editProjectIds,
-        }),
-      });
-      if (res.status === 404) {
-        res = await fetch(`/api/auth/users/${encodeURIComponent(selectedUser.id)}`, {
+      const isPrimary =
+        Boolean((selectedUser as any).isMainAdmin) ||
+        (selectedUser.role === 'ADMIN' &&
+          ['admin', 'superadmin'].includes((selectedUser.username || '').trim().toLowerCase()));
+
+      if (!isPrimary) {
+        const roleRes = await fetch(`/api/auth/users/${encodeURIComponent(selectedUser.id)}/role`, {
           method: 'PATCH',
           headers,
-          body: JSON.stringify({
-            role: editRole,
-            assignedProjectIds: editProjectIds,
-          }),
+          body: JSON.stringify({ role: editRole }),
         });
+        if (!roleRes.ok) {
+          const err = await roleRes.json().catch(() => ({}));
+          setBanner({ type: 'error', message: err.error || 'Failed to update role.' });
+          return;
+        }
       }
-      if (res.ok) {
-        setSelectedUser(null);
-        setBanner({ type: 'success', message: 'User role and project assignments updated.' });
-        await fetchUsersAndProjects();
-      } else {
-        const err = await res.json().catch(() => ({}));
-        setBanner({ type: 'error', message: err.error || 'Update not supported on server.' });
+
+      if (editRole === 'CLIENT_LEADER' || editRole === 'CLIENT_VIEWER') {
+        const projRes = await fetch(`/api/auth/users/${encodeURIComponent(selectedUser.id)}/assignments`, {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify({ projectIds: editProjectIds }),
+        });
+        if (!projRes.ok) {
+          const err = await projRes.json().catch(() => ({}));
+          setBanner({ type: 'error', message: err.error || 'Failed to update project assignments.' });
+          return;
+        }
       }
+
+      closeManageModal();
+      setBanner({ type: 'success', message: 'User role and project assignments updated.' });
+      await fetchUsersAndProjects();
     } catch {
       setBanner({ type: 'error', message: 'Network error updating user.' });
     } finally {
@@ -258,7 +308,23 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
       });
       if (res.ok) {
         if (action === 'delete') setDeleteUserId(null);
-        setSelectedUser(null);
+        if (action === 'resend-invite') {
+          const data = await res.json().catch(() => ({}));
+          const targetUserObj = users.find((usr) => usr.id === userId) || selectedUser;
+          closeManageModal();
+          if (data.invitationTemplate) {
+            setGeneratedInvite({
+              invitationTemplate: data.invitationTemplate,
+              recipientMobile: targetUserObj?.mobile || undefined,
+              recipientName: targetUserObj?.fullName || undefined,
+            });
+            setShowCreateModal(true);
+          }
+          setBanner({ type: 'success', message: 'Studio invitation ready to share.' });
+          await fetchUsersAndProjects();
+          return;
+        }
+        closeManageModal();
         setBanner({
           type: 'success',
           message:
@@ -266,8 +332,6 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
               ? 'User account deleted.'
               : action === 'approve'
               ? 'Pending user access approved.'
-              : action === 'resend-invite'
-              ? 'Setup invitation dispatched.'
               : `User status updated to ${nextStatus}.`,
         });
         await fetchUsersAndProjects();
@@ -492,100 +556,182 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
               <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800 }}>Provision New User</h3>
               <button
                 type="button"
-                onClick={() => setShowCreateModal(false)}
+                onClick={() => {
+                  setShowCreateModal(false);
+                  setGeneratedInvite(null);
+                  setFullName('');
+                  setUsername('');
+                  setPassword('');
+                  setMobile('');
+                  setSelectedProjIds([]);
+                  setModalError(null);
+                }}
                 style={{ background: '#F5F5F7', border: 'none', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer' }}
               >
                 <X size={16} />
               </button>
             </div>
 
-            <div>
-              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Full Name <RequiredMark />
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="Full Name"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '14px', boxSizing: 'border-box' }}
-              />
-            </div>
-            <div>
-              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                WhatsApp Mobile <RequiredMark />
-              </label>
-              <IndianPhoneInput
-                value={mobile}
-                onChange={setMobile}
-                required
-              />
-            </div>
+            {modalError && (
+              <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#FEF2F2', color: '#B91C1C', fontSize: '12.5px', fontWeight: 600 }}>
+                {modalError}
+              </div>
+            )}
 
-            <div>
-              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Role <RequiredMark />
-              </label>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value as UserRole)}
-                style={{ width: '100%', padding: '10px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '13px', background: '#FFFFFF', boxSizing: 'border-box' }}
-              >
-                <option value="ADMIN">Admin</option>
-                <option value="STAFF">Staff Architect</option>
-                <option value="CLIENT_LEADER">Client Leader</option>
-                <option value="CLIENT_VIEWER">Client Viewer</option>
-              </select>
-            </div>
+            {generatedInvite ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <InvitationSharePanel
+                  setupLink=""
+                  invitationTemplate={generatedInvite.invitationTemplate}
+                  recipientMobile={generatedInvite.recipientMobile}
+                  recipientName={generatedInvite.recipientName}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGeneratedInvite(null);
+                    setShowCreateModal(false);
+                  }}
+                  style={{
+                    background: '#352618',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    borderRadius: '12px',
+                    padding: '12px',
+                    fontSize: '14px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                    Full Name <RequiredMark />
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={80}
+                    placeholder="Full Name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '14px', boxSizing: 'border-box' }}
+                  />
+                </div>
 
-            <div>
-              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '6px' }}>
-                Assign Projects
-              </label>
-              <MultiSelectDropdown
-                placeholder="Select projects..."
-                emptyText="No projects created yet."
-                options={projectList.map((p) => ({
-                  value: p.id,
-                  label: `${p.projectCode} — ${p.name}`,
-                }))}
-                selectedValues={selectedProjIds}
-                onChange={setSelectedProjIds}
-              />
-            </div>
+                <div>
+                  <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                    WhatsApp Number <RequiredMark />
+                  </label>
+                  <IndianPhoneInput
+                    value={mobile}
+                    onChange={setMobile}
+                    required
+                  />
+                </div>
 
-            <input
-              type="text"
-              placeholder="Username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '14px', boxSizing: 'border-box' }}
-            />
-            <input
-              type="email"
-              placeholder="Email Address"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '14px', boxSizing: 'border-box' }}
-            />
+                <div>
+                  <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                    Role <RequiredMark />
+                  </label>
+                  <select
+                    value={role}
+                    onChange={(e) => {
+                      const nextRole = e.target.value as UserRole;
+                      setRole(nextRole);
+                      if (nextRole !== 'CLIENT_LEADER' && nextRole !== 'CLIENT_VIEWER') {
+                        setSelectedProjIds([]);
+                      }
+                    }}
+                    style={{ width: '100%', padding: '10px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '13px', background: '#FFFFFF', boxSizing: 'border-box' }}
+                  >
+                    <option value="ADMIN">Admin</option>
+                    <option value="STAFF">Staff Architect</option>
+                    <option value="CLIENT_LEADER">Client Leader</option>
+                    <option value="CLIENT_VIEWER">Client Viewer</option>
+                  </select>
+                </div>
 
-            <button
-              type="submit"
-              disabled={submitting}
-              style={{
-                background: '#352618',
-                color: '#FFFFFF',
-                border: 'none',
-                borderRadius: '12px',
-                padding: '14px',
-                fontSize: '14px',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              {submitting ? 'Creating User...' : 'Create Account'}
-            </button>
+                {(role === 'CLIENT_LEADER' || role === 'CLIENT_VIEWER') && (
+                  <div>
+                    <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '6px' }}>
+                      Assign Projects
+                    </label>
+                    <MultiSelectDropdown
+                      placeholder="Select projects..."
+                      emptyText="No projects created yet."
+                      options={projectList.map((p) => ({
+                        value: p.id,
+                        label: `${p.projectCode} — ${p.name}`,
+                      }))}
+                      selectedValues={selectedProjIds}
+                      onChange={setSelectedProjIds}
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                    Create Username
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Optional (auto-generated if blank)"
+                    maxLength={40}
+                    value={username}
+                    onChange={(e) => setUsername(sanitizeUsernameInput(e.target.value))}
+                    style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '14px', boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                    Create Password
+                  </label>
+                  <div style={{ position: 'relative' }}>
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      placeholder="Optional (auto-generated if blank)"
+                      maxLength={128}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      style={{ width: '100%', padding: '10px 38px 10px 12px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '14px', boxSizing: 'border-box' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((p) => !p)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#686869', padding: 0, display: 'flex' }}
+                    >
+                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#686869', marginTop: '4px' }}>
+                    Optional — leave blank to auto-generate. If entered: min 8 chars, no spaces.
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  style={{
+                    background: '#352618',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    borderRadius: '12px',
+                    padding: '14px',
+                    fontSize: '14px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {submitting ? 'Creating User...' : 'Create Account'}
+                </button>
+              </>
+            )}
           </form>
         </div>
       )}
@@ -629,12 +775,18 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedUser(null)}
+                onClick={closeManageModal}
                 style={{ background: '#F5F5F7', border: 'none', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer' }}
               >
                 <X size={16} />
               </button>
             </div>
+
+            {banner?.type === 'error' && (
+              <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', padding: '8px 10px', borderRadius: '10px', fontSize: '12px', fontWeight: 600 }}>
+                {banner.message}
+              </div>
+            )}
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
@@ -642,6 +794,11 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
               </label>
               <select
                 value={editRole}
+                disabled={
+                  Boolean((selectedUser as any).isMainAdmin) ||
+                  (selectedUser.role === 'ADMIN' &&
+                    ['admin', 'superadmin'].includes((selectedUser.username || '').trim().toLowerCase()))
+                }
                 onChange={(e) => setEditRole(e.target.value as UserRole)}
                 style={{ width: '100%', padding: '10px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '13px', background: '#FFFFFF' }}
               >
@@ -652,7 +809,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
               </select>
             </div>
 
-            {projectList.length > 0 && (
+            {projectList.length > 0 && (editRole === 'CLIENT_LEADER' || editRole === 'CLIENT_VIEWER') && (
               <div>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '6px' }}>
                   <FolderKanban size={13} /> Project Access
@@ -687,10 +844,102 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
               Save Role &amp; Projects
             </button>
 
+            <div style={{ padding: '10px 12px', borderRadius: '12px', background: '#FAF8F5', border: '1px solid #EAE4DA', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '12px', fontWeight: 700, color: '#352618', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                  <KeyRound size={13} color="#BF935A" /> Login Password
+                </span>
+                <button
+                  type="button"
+                  disabled={revealingPassword}
+                  onClick={async () => {
+                    if (revealedPassword) {
+                      setRevealedPassword(null);
+                      return;
+                    }
+                    setRevealingPassword(true);
+                    try {
+                      const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
+                      const res = await fetch(`/api/auth/users/${encodeURIComponent(selectedUser.id)}/credential`, { headers });
+                      const data = await res.json().catch(() => ({}));
+                      if (res.ok && data.password) {
+                        setRevealedPassword(data.password);
+                      } else {
+                        setBanner({ type: 'error', message: data.error || 'Saved password unavailable.' });
+                      }
+                    } finally {
+                      setRevealingPassword(false);
+                    }
+                  }}
+                  style={{ border: '1px solid #E5DFD5', background: '#FFFFFF', borderRadius: '8px', padding: '4px 10px', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                >
+                  {revealedPassword ? <EyeOff size={12} /> : <Eye size={12} />}
+                  <span>{revealingPassword ? '...' : revealedPassword ? 'Hide' : 'View'}</span>
+                </button>
+              </div>
+              {revealedPassword && (
+                <div style={{ fontFamily: 'monospace', fontSize: '13px', background: '#FFFFFF', padding: '6px 10px', borderRadius: '8px', border: '1px solid #E5DFD5' }}>
+                  {revealedPassword}
+                </div>
+              )}
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <div style={{ position: 'relative', flex: 1 }}>
+                  <input
+                    type={showResetPassword ? 'text' : 'password'}
+                    placeholder="New password (min 8 chars)"
+                    maxLength={128}
+                    value={resetPasswordInput}
+                    onChange={(e) => setResetPasswordInput(e.target.value)}
+                    style={{ width: '100%', padding: '8px 30px 8px 10px', borderRadius: '8px', border: '1px solid #E5E7EB', fontSize: '12.5px', boxSizing: 'border-box' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowResetPassword((p) => !p)}
+                    style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#686869', padding: 0, display: 'flex' }}
+                  >
+                    {showResetPassword ? <EyeOff size={13} /> : <Eye size={13} />}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  disabled={submitting || !resetPasswordInput}
+                  onClick={async () => {
+                    if (!resetPasswordInput || resetPasswordInput.length < 8 || /\s/.test(resetPasswordInput)) {
+                      setBanner({ type: 'error', message: 'Password must be min 8 characters, no spaces.' });
+                      return;
+                    }
+                    setSubmitting(true);
+                    try {
+                      const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
+                      const res = await fetch('/api/auth/admin/change-user-password', {
+                        method: 'POST',
+                        headers,
+                        body: JSON.stringify({ userId: selectedUser.id, newPassword: resetPasswordInput }),
+                      });
+                      const data = await res.json().catch(() => ({}));
+                      if (res.ok) {
+                        setRevealedPassword(resetPasswordInput);
+                        setResetPasswordInput('');
+                        setBanner({ type: 'success', message: 'Password updated.' });
+                      } else {
+                        setBanner({ type: 'error', message: data.error || 'Failed to update password.' });
+                      }
+                    } finally {
+                      setSubmitting(false);
+                    }
+                  }}
+                  style={{ background: '#FAF5ED', color: '#352618', border: '1px solid #E5DFD5', borderRadius: '8px', padding: '0 10px', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Reset
+                </button>
+              </div>
+            </div>
+
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', paddingTop: '6px', borderTop: '1px solid #F0F0F2' }}>
               {selectedUser.status !== 'ACTIVE' && (
                 <button
                   type="button"
+                  disabled={submitting}
                   onClick={() => handleUserStatusAction(selectedUser.id, 'approve')}
                   style={{
                     flex: 1,
@@ -714,6 +963,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
 
               <button
                 type="button"
+                disabled={submitting}
                 onClick={() => handleUserStatusAction(selectedUser.id, 'resend-invite')}
                 style={{
                   flex: 1,
@@ -734,55 +984,78 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
                 <Send size={13} /> Resend Invite
               </button>
 
-              <button
-                type="button"
-                onClick={() =>
-                  handleUserStatusAction(
-                    selectedUser.id,
-                    'toggle-status',
-                    selectedUser.status === 'ACTIVE' ? 'DEACTIVATED' : 'ACTIVE'
-                  )
-                }
-                style={{
-                  flex: 1,
-                  padding: '10px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: selectedUser.status === 'ACTIVE' ? '#FEF3F2' : '#ECFDF3',
-                  color: selectedUser.status === 'ACTIVE' ? '#B42318' : '#027A48',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '4px',
-                }}
-              >
-                <Ban size={13} /> {selectedUser.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-              </button>
+              {(selectedUser as any).isMainAdmin ||
+              (selectedUser.role === 'ADMIN' &&
+                ['admin', 'superadmin'].includes((selectedUser.username || '').trim().toLowerCase())) ? (
+                <span
+                  style={{
+                    flex: 2,
+                    textAlign: 'center',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    color: '#695132',
+                    background: '#F9F4EF',
+                    padding: '10px',
+                    borderRadius: '10px',
+                  }}
+                >
+                  Primary Admin
+                </span>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() =>
+                      handleUserStatusAction(
+                        selectedUser.id,
+                        'toggle-status',
+                        selectedUser.status === 'ACTIVE' ? 'DEACTIVATED' : 'ACTIVE'
+                      )
+                    }
+                    style={{
+                      flex: 1,
+                      padding: '10px',
+                      borderRadius: '10px',
+                      border: 'none',
+                      background: selectedUser.status === 'ACTIVE' ? '#FEF3F2' : '#ECFDF3',
+                      color: selectedUser.status === 'ACTIVE' ? '#B42318' : '#027A48',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '4px',
+                    }}
+                  >
+                    <Ban size={13} /> {selectedUser.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => handleUserStatusAction(selectedUser.id, 'delete')}
-                style={{
-                  flex: 1,
-                  padding: '10px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: '#FEF3F2',
-                  color: '#D92D20',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '4px',
-                }}
-              >
-                <Trash2 size={13} /> Delete
-              </button>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => handleUserStatusAction(selectedUser.id, 'delete')}
+                    style={{
+                      flex: 1,
+                      padding: '10px',
+                      borderRadius: '10px',
+                      border: 'none',
+                      background: '#FEF3F2',
+                      color: '#D92D20',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '4px',
+                    }}
+                  >
+                    <Trash2 size={13} /> Delete
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>

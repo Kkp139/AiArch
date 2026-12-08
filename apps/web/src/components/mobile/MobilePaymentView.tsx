@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { RequiredMark } from '../common/RequiredMark';
+import { blockInvalidNumberKeys } from '../../utils/validation';
 import {
   ChevronLeft,
   Plus,
@@ -88,6 +89,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
   const [localPayments, setLocalPayments] = useState<PaymentRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   // Modals
   const [receiptModal, setReceiptModal] = useState<PaymentRecord | null>(null);
@@ -321,9 +323,14 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
 
   const handleSavePayment = async (e: React.FormEvent) => {
     e.preventDefault();
+    setModalError(null);
     const numericAmount = Number(amountInput);
     if (!numericAmount || numericAmount <= 0 || !formProjectCode) {
-      setBanner({ type: 'error', message: 'Please enter a valid positive amount and project.' });
+      setModalError('Please enter a valid positive amount and select a project.');
+      return;
+    }
+    if (!milestoneTitle.trim()) {
+      setModalError('Please enter a milestone title.');
       return;
     }
 
@@ -332,7 +339,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
     try {
       if (editingPayment) {
         const updatePayload = {
-          milestoneTitle: milestoneTitle.trim() || undefined,
+          milestoneTitle: milestoneTitle.trim(),
           amount: numericAmount,
           paymentMode,
           referenceNumber: referenceNumber.trim() || undefined,
@@ -350,7 +357,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
           });
           if (!res.ok) {
             const err = await res.json().catch(() => ({}));
-            setBanner({ type: 'error', message: err.error || 'Failed to update payment.' });
+            setModalError(err.error || 'Failed to update payment.');
             setSubmitting(false);
             return;
           }
@@ -359,7 +366,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
       } else {
         const createPayload = {
           projectCode: formProjectCode,
-          milestoneTitle: milestoneTitle.trim() || 'Milestone Payment',
+          milestoneTitle: milestoneTitle.trim(),
           amount: numericAmount,
           paymentMode,
           referenceNumber: referenceNumber.trim() || undefined,
@@ -379,7 +386,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
           });
           if (!res.ok) {
             const err = await res.json().catch(() => ({}));
-            setBanner({ type: 'error', message: err.error || 'Failed to record payment.' });
+            setModalError(err.error || 'Failed to record payment.');
             setSubmitting(false);
             return;
           }
@@ -388,9 +395,10 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
       }
 
       setShowRecordModal(false);
+      setModalError(null);
       await refreshData();
     } catch {
-      setBanner({ type: 'error', message: 'Network error saving payment.' });
+      setModalError('Network error saving payment.');
     } finally {
       setSubmitting(false);
     }
@@ -398,7 +406,12 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
 
   const handleDiscrepancySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!discrepancyModal || !discrepancyNote.trim()) return;
+    if (!discrepancyModal) return;
+    if (!discrepancyNote.trim()) {
+      setModalError('Please enter a discrepancy note.');
+      return;
+    }
+    setModalError(null);
     setSubmitting(true);
     setBanner(null);
     try {
@@ -1137,6 +1150,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
                 </label>
                 <select
                   value={formProjectCode}
+                  required
                   onChange={(e) => setFormProjectCode(e.target.value)}
                   style={{
                     width: '100%',
@@ -1147,6 +1161,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
                     background: '#FFFFFF',
                   }}
                 >
+                  <option value="">Select project...</option>
                   {projects.map((p) => (
                     <option key={p.id} value={p.projectCode}>
                       {p.projectCode} — {p.name}
@@ -1156,13 +1171,20 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
               </div>
             )}
 
+            {modalError && (
+              <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#FEF2F2', color: '#B91C1C', fontSize: '12.5px', fontWeight: 600 }}>
+                {modalError}
+              </div>
+            )}
+
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Milestone Title
+                Milestone Title <RequiredMark />
               </label>
               <input
                 type="text"
                 required
+                maxLength={120}
                 placeholder="e.g. Concept Sign-Off Tranche"
                 value={milestoneTitle}
                 onChange={(e) => setMilestoneTitle(e.target.value)}
@@ -1186,6 +1208,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
                   type="number"
                   required
                   min={1}
+                  onKeyDown={(e) => blockInvalidNumberKeys(e, false)}
                   placeholder="0"
                   value={amountInput}
                   onChange={(e) => setAmountInput(e.target.value)}

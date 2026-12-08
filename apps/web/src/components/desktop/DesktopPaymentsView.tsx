@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { RequiredMark } from '../common/RequiredMark';
+import { blockInvalidNumberKeys } from '../../utils/validation';
 import {
   IndianRupee,
   Plus,
@@ -201,6 +202,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
   const [banner, setBanner] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(
     null,
   );
+  const [modalError, setModalError] = useState<string | null>(null);
 
   // Filters & view state
   const [projectFilter, setProjectFilter] = useState<string>(selectedProjectCode || 'ALL');
@@ -465,6 +467,10 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
   };
 
   const handleApplyFiltersPopover = () => {
+    if (draftDateFrom && draftDateTo && draftDateTo < draftDateFrom) {
+      setBanner({ type: 'error', text: 'End date cannot be earlier than start date.' });
+      return;
+    }
     setProjectFilter(draftProjectFilter);
     setDateFrom(draftDateFrom);
     setDateTo(draftDateTo);
@@ -589,16 +595,21 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
 
   const handleDiscrepancySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!discrepancyTarget || !discrepancyNote.trim()) return;
+    if (!discrepancyTarget) return;
+    if (!discrepancyNote.trim()) {
+      setBanner({ type: 'error', text: 'Please enter a discrepancy note.' });
+      return;
+    }
     const targetId = discrepancyTarget.id;
     const cleanNote = discrepancyNote.trim();
-    setDiscrepancyTarget(null);
-    setDiscrepancyNote('');
     setSubmitting(true);
     setBanner(null);
     try {
       if (onSubmitDiscrepancy) {
-        await onSubmitDiscrepancy(targetId, cleanNote);
+        const result = onSubmitDiscrepancy(targetId, cleanNote) as unknown;
+        if (result && typeof (result as Promise<unknown>).then === 'function') {
+          await result;
+        }
       } else {
         const res = await fetch(`/api/payments/${targetId}/discrepancy`, {
           method: 'POST',
@@ -610,6 +621,8 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
           throw new Error(err.error || 'Failed to submit discrepancy note');
         }
       }
+      setDiscrepancyTarget(null);
+      setDiscrepancyNote('');
       setBanner({
         type: 'info',
         text: 'Discrepancy flagged for Studio Admin review.',
@@ -1275,13 +1288,25 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
               <button
                 type="button"
                 className="desk-btn-close"
-                onClick={() => setShowCreateModal(false)}
+                onClick={() => {
+                  setShowCreateModal(false);
+                  setCreateAmount('');
+                  setCreateTitle('');
+                  setCreateRef('');
+                  setCreateBank('');
+                  setModalError(null);
+                }}
               >
                 <X size={16} />
               </button>
             </div>
             <form onSubmit={handleCreateSubmit}>
               <div className="desk-modal-body">
+                {modalError && (
+                  <div style={{ padding: '10px 12px', borderRadius: '8px', background: '#FEF2F2', color: '#B91C1C', fontSize: '12.5px', fontWeight: 600, marginBottom: '12px' }}>
+                    {modalError}
+                  </div>
+                )}
                 <div className="desk-form-group">
                   <label>Project <RequiredMark /></label>
                   <select
@@ -1335,6 +1360,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
                       type="number"
                       min="1"
                       step="1"
+                      onKeyDown={(e) => blockInvalidNumberKeys(e, false)}
                       className="desk-form-input"
                       placeholder="150000"
                       value={createAmount}

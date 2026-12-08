@@ -6,8 +6,11 @@ interface SignInFormProps {
   setupSuccessMessage?: string | null;
   onSuccess: (data: {
     requireOtp?: boolean;
+    requireDeviceApproval?: boolean;
+    approvalChallengeToken?: string;
+    userPreview?: any;
     token?: string;
-    user: any;
+    user?: any;
   }) => void;
 }
 
@@ -95,6 +98,7 @@ export const SignInForm: React.FC<SignInFormProps> = ({
               id="auth-username"
               type="text"
               autoComplete="username"
+              maxLength={40}
               className={`form-input ${errorMessage ? 'has-error' : ''}`}
               placeholder="admin"
               value={username}
@@ -114,6 +118,7 @@ export const SignInForm: React.FC<SignInFormProps> = ({
               id="auth-password"
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
+              maxLength={128}
               className={`form-input ${errorMessage ? 'has-error' : ''}`}
               placeholder="••••••••••••"
               value={password}
@@ -157,7 +162,7 @@ export const SignInForm: React.FC<SignInFormProps> = ({
               lineHeight: 1.5,
             }}
           >
-            Password resets are issued securely by your Studio Administrator. Contact admin@afdesign.studio or your project coordinator for a single-use reset link.
+            Please contact your Studio Administrator to reset or change your password.
           </div>
         )}
 

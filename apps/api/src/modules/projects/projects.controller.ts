@@ -217,12 +217,15 @@ export async function projectRoutes(app: FastifyInstance) {
     }
 
     const schema = z.object({
-      projectCode: z.string().min(2).max(32),
-      name: z.string().min(1),
-      category: z.string().min(1),
-      siteLocation: z.string().min(1),
-      totalAgreedFee: z.number().optional().default(0),
-      advancePaymentReceived: z.number().optional().default(0),
+      projectCode: z
+        .string()
+        .trim()
+        .regex(/^[A-Za-z0-9_-]{2,32}$/, 'Project code must be 2–32 characters (letters, numbers, - or _ only)'),
+      name: z.string().trim().min(1, 'Project name is required').max(120),
+      category: z.string().trim().min(1, 'Category is required').max(80),
+      siteLocation: z.string().trim().min(1, 'Site location is required').max(200),
+      totalAgreedFee: z.number().min(0, 'Total agreed fee cannot be negative').optional().default(0),
+      advancePaymentReceived: z.number().min(0, 'Advance payment cannot be negative').optional().default(0),
       allowClientMeetings: z.boolean().optional().default(true),
       showPricingClientLeader: z.boolean().optional().default(true),
       showPricingClientViewer: z.boolean().optional().default(false),
@@ -231,6 +234,12 @@ export async function projectRoutes(app: FastifyInstance) {
     const body = schema.safeParse(request.body);
     if (!body.success) {
       return reply.status(400).send({ error: body.error.errors[0]?.message || 'Invalid project data' });
+    }
+
+    if (body.data.advancePaymentReceived > body.data.totalAgreedFee) {
+      return reply.status(400).send({
+        error: 'Advance payment received cannot exceed the total agreed fee.',
+      });
     }
 
     const existing = await prisma.project.findUnique({

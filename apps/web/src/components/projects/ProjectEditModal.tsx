@@ -353,6 +353,7 @@ export const ProjectEditModal: React.FC<ProjectEditModalProps> = ({
                   </label>
                   <input
                     type="text"
+                    maxLength={120}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     required
@@ -425,6 +426,7 @@ export const ProjectEditModal: React.FC<ProjectEditModalProps> = ({
                   </label>
                   <input
                     type="text"
+                    maxLength={120}
                     value={siteLocation}
                     onChange={(e) => setSiteLocation(e.target.value)}
                     placeholder="e.g. Ahmedabad, Gujarat"
@@ -448,6 +450,7 @@ export const ProjectEditModal: React.FC<ProjectEditModalProps> = ({
                   <input
                     type="number"
                     min={0}
+                    onKeyDown={(e) => { if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault(); }}
                     value={totalAgreedFee}
                     onChange={(e) => setTotalAgreedFee(e.target.value)}
                     style={{
@@ -467,6 +470,7 @@ export const ProjectEditModal: React.FC<ProjectEditModalProps> = ({
                   <input
                     type="number"
                     min={0}
+                    onKeyDown={(e) => { if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault(); }}
                     value={advancePaymentReceived}
                     onChange={(e) => setAdvancePaymentReceived(e.target.value)}
                     style={{

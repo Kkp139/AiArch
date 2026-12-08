@@ -102,7 +102,7 @@ describe('Full-Stack Auth Controller API Routes', () => {
     });
     const adminToken = JSON.parse(adminLogin.body).token;
 
-    // 2. Admin onboards a new staff member (No permanent password - single-use setup link issued)
+    // 2. Admin creates a new staff member with auto-generated password (no setup link)
     const testUsername = `priya_${Date.now()}`;
     const createRes = await app.inject({
       method: 'POST',
@@ -120,27 +120,63 @@ describe('Full-Stack Auth Controller API Routes', () => {
     const createBody = JSON.parse(createRes.body);
     expect(createBody.success).toBe(true);
     expect(createBody.user.username).toBe(testUsername);
-    expect(createBody.setupLink).toBeDefined();
+    expect(createBody.plainPassword).toBeDefined();
+    expect(createBody.plainPassword.length).toBeGreaterThanOrEqual(8);
+    expect(createBody.invitationTemplate).toContain(`Username: ${testUsername}`);
+    expect(createBody.invitationTemplate).toContain(`Password: ${createBody.plainPassword}`);
+    expect(createBody.invitationTemplate).not.toContain('/setup-password');
 
-    // 3. User completes password setup using single-use link
-    const setupRes = await app.inject({
+    // 2b. Duplicate username returns 409; whitespace/short password returns 400
+    const dupRes = await app.inject({
       method: 'POST',
-      url: '/api/auth/setup-password',
+      url: '/api/auth/users',
+      headers: { authorization: `Bearer ${adminToken}` },
       payload: {
-        setupToken: createBody.setupToken,
-        newPassword: 'SecureStaffPassword123!',
+        username: testUsername,
+        fullName: 'Duplicate User',
+        role: 'STAFF',
+        mobile: '+919876543211',
       },
     });
-    expect(setupRes.statusCode).toBe(200);
+    expect(dupRes.statusCode).toBe(409);
 
-    // 4. New staff member attempts direct Login (OTP disabled)
-    // Note: With 0 active projects assigned, RBAC blocks login with 403
+    const badPassRes = await app.inject({
+      method: 'POST',
+      url: '/api/auth/users',
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: {
+        username: `bad_${Date.now()}`,
+        password: 'has space123',
+        fullName: 'Bad Pass User',
+        role: 'STAFF',
+        mobile: '+919876543212',
+      },
+    });
+    expect(badPassRes.statusCode).toBe(400);
+
+    // 2c. Admin can decrypt/view saved password; non-admin gets 403
+    const credRes = await app.inject({
+      method: 'GET',
+      url: `/api/auth/users/${createBody.user.id}/credential`,
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    expect(credRes.statusCode).toBe(200);
+    expect(JSON.parse(credRes.body).password).toBe(createBody.plainPassword);
+
+    const nonAdminCredRes = await app.inject({
+      method: 'GET',
+      url: `/api/auth/users/${createBody.user.id}/credential`,
+      headers: { authorization: 'Bearer jwt_session_staff' },
+    });
+    expect(nonAdminCredRes.statusCode).toBe(403);
+
+    // 3. New staff member attempts Login -> receives Device Approval challenge (NO JWT yet!)
     const loginRes = await app.inject({
       method: 'POST',
       url: '/api/auth/login',
       payload: {
         username: testUsername,
-        password: 'SecureStaffPassword123!',
+        password: createBody.plainPassword,
       },
     });
 
@@ -148,16 +184,119 @@ describe('Full-Stack Auth Controller API Routes', () => {
     const loginBody = JSON.parse(loginRes.body);
     if (loginRes.statusCode === 200) {
       expect(loginBody.success).toBe(true);
-      expect(loginBody.requireOtp).toBe(false);
-      expect(loginBody.token).toBeDefined();
-      expect(loginBody.user.fullName).toBe('Ar. Priya Sharma');
-      expect(loginBody.user.role).toBe('STAFF');
+      expect(loginBody.requireDeviceApproval).toBe(true);
+      expect(loginBody.token).toBeUndefined();
+      expect(loginBody.approvalChallengeToken).toMatch(/^devchal_/);
+      expect(loginBody.userPreview.fullName).toBe('Ar. Priya Sharma');
+      expect(loginBody.userPreview.mobile).toBe('+919876543210');
+
+      // Security check: challenge token CANNOT be used as a session Bearer token
+      const bypassRes = await app.inject({
+        method: 'GET',
+        url: '/api/auth/me',
+        headers: { authorization: `Bearer ${loginBody.approvalChallengeToken}` },
+      });
+      expect(bypassRes.statusCode).toBe(401);
+
+      // 4. Staff sends Device Approval Request
+      const fp = `test-fp-${Date.now()}`;
+      const reqApprovalRes = await app.inject({
+        method: 'POST',
+        url: '/api/auth/devices/request-approval',
+        payload: {
+          approvalChallengeToken: loginBody.approvalChallengeToken,
+          deviceName: 'Chrome on Windows',
+          deviceType: 'DESKTOP',
+          os: 'Windows',
+          fingerprint: fp,
+        },
+      });
+      expect(reqApprovalRes.statusCode).toBe(200);
+      const reqApprovalBody = JSON.parse(reqApprovalRes.body);
+      expect(reqApprovalBody.status).toBe('PENDING');
+
+      // Poll before approval -> still PENDING, no token
+      const pollPendingRes = await app.inject({
+        method: 'POST',
+        url: '/api/auth/devices/poll-approval',
+        payload: {
+          approvalChallengeToken: loginBody.approvalChallengeToken,
+          fingerprint: fp,
+        },
+      });
+      expect(pollPendingRes.statusCode).toBe(200);
+      expect(JSON.parse(pollPendingRes.body).status).toBe('PENDING');
+      expect(JSON.parse(pollPendingRes.body).token).toBeUndefined();
+
+      // 5. Admin approves the device
+      const approveRes = await app.inject({
+        method: 'POST',
+        url: `/api/auth/devices/${reqApprovalBody.deviceId}/approve`,
+        headers: { authorization: `Bearer ${adminToken}` },
+      });
+      expect(approveRes.statusCode).toBe(200);
+
+      // Poll after approval -> TRUSTED + receives JWT token
+      const pollTrustedRes = await app.inject({
+        method: 'POST',
+        url: '/api/auth/devices/poll-approval',
+        payload: {
+          approvalChallengeToken: loginBody.approvalChallengeToken,
+          fingerprint: fp,
+        },
+      });
+      expect(pollTrustedRes.statusCode).toBe(200);
+      const trustedBody = JSON.parse(pollTrustedRes.body);
+      expect(trustedBody.status).toBe('TRUSTED');
+      expect(trustedBody.token).toBeDefined();
+      expect(trustedBody.user.role).toBe('STAFF');
+
+      // Replay check: reusing same challenge token fails with 401
+      const replayRes = await app.inject({
+        method: 'POST',
+        url: '/api/auth/devices/poll-approval',
+        payload: {
+          approvalChallengeToken: loginBody.approvalChallengeToken,
+          fingerprint: fp,
+        },
+      });
+      expect(replayRes.statusCode).toBe(401);
+
+      // Logout revokes the device session token immediately
+      const logoutRes = await app.inject({
+        method: 'POST',
+        url: '/api/auth/logout',
+        headers: { authorization: `Bearer ${trustedBody.token}` },
+      });
+      expect(logoutRes.statusCode).toBe(200);
+
+      const postLogoutMe = await app.inject({
+        method: 'GET',
+        url: '/api/auth/me',
+        headers: { authorization: `Bearer ${trustedBody.token}` },
+      });
+      expect(postLogoutMe.statusCode).toBe(401);
+
+      // Re-login after logout requires fresh Device Approval again
+      const reloginRes = await app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: {
+          username: testUsername,
+          password: createBody.plainPassword,
+        },
+      });
+      expect(reloginRes.statusCode).toBe(200);
+      expect(JSON.parse(reloginRes.body).requireDeviceApproval).toBe(true);
+      expect(JSON.parse(reloginRes.body).token).toBeUndefined();
     } else {
       expect(loginBody.error).toContain('No active projects');
     }
 
-    // Clean up temporary test user so DB stays clean
+    // Clean up temporary test user & device sessions so DB stays clean
     const { prisma } = await import('../src/lib/prisma');
+    await prisma.notification.deleteMany({ where: { recipientId: createBody.user.id } });
+    await prisma.deviceSession.deleteMany({ where: { userId: createBody.user.id } });
     await prisma.auditLog.deleteMany({ where: { entityId: createBody.user.id } });
     await prisma.user.deleteMany({ where: { id: createBody.user.id } });
     await app.close();

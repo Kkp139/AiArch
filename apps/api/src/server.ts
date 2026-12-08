@@ -30,6 +30,21 @@ import { initializeSocketGateway, emitRealtimeUpdate, RealtimeDomain } from './g
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
 
+  // Allow empty request bodies when clients (e.g. fetch with getAuthHeaders) send Content-Type: application/json
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
+    const raw = typeof body === 'string' ? body.trim() : '';
+    if (!raw) {
+      done(null, {});
+      return;
+    }
+    try {
+      done(null, JSON.parse(raw));
+    } catch (err: any) {
+      err.statusCode = 400;
+      done(err, undefined);
+    }
+  });
+
   await app.register(cors, {
     origin: true,
     credentials: true,

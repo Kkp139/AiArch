@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { RequiredMark } from '../common/RequiredMark';
+import { blockInvalidNumberKeys, PROJECT_CODE_REGEX, sanitizeProjectCodeInput } from '../../utils/validation';
 import {
   ChevronLeft,
   FolderPlus,
@@ -56,8 +57,27 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.projectCode.trim() || !formData.projectName.trim()) {
+    const cleanCode = formData.projectCode.trim().toUpperCase();
+    if (!cleanCode || !formData.projectName.trim()) {
       setErrorMsg('Project Code and Project Name are required.');
+      return;
+    }
+    if (!PROJECT_CODE_REGEX.test(cleanCode)) {
+      setErrorMsg('Project Code must be 2–32 characters (letters, numbers, - or _ only).');
+      return;
+    }
+    if (!formData.siteLocation.trim()) {
+      setErrorMsg('Site Location is required.');
+      return;
+    }
+    const feeNum = Number(formData.totalAgreedFee) || 0;
+    const advNum = Number(formData.advancePaymentReceived) || 0;
+    if (feeNum < 0 || advNum < 0) {
+      setErrorMsg('Fee amounts cannot be negative.');
+      return;
+    }
+    if (advNum > feeNum) {
+      setErrorMsg('Advance payment received cannot exceed total agreed fee.');
       return;
     }
 
@@ -231,9 +251,10 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
               <input
                 type="text"
                 required
+                maxLength={32}
                 placeholder="e.g. AF-RES-04"
                 value={formData.projectCode}
-                onChange={(e) => setFormData({ ...formData, projectCode: e.target.value })}
+                onChange={(e) => setFormData({ ...formData, projectCode: sanitizeProjectCodeInput(e.target.value) })}
                 style={{
                   width: '100%',
                   padding: '12px',
@@ -252,6 +273,7 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
               <input
                 type="text"
                 required
+                maxLength={120}
                 placeholder="Enter project title"
                 value={formData.projectName}
                 onChange={(e) => setFormData({ ...formData, projectName: e.target.value })}
@@ -300,6 +322,7 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
                 <input
                   type="text"
                   required
+                  maxLength={200}
                   placeholder="City / Locality"
                   value={formData.siteLocation}
                   onChange={(e) => setFormData({ ...formData, siteLocation: e.target.value })}
@@ -341,6 +364,8 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
               </label>
               <input
                 type="number"
+                min={0}
+                onKeyDown={(e) => blockInvalidNumberKeys(e, false)}
                 placeholder="0"
                 value={formData.totalAgreedFee}
                 onChange={(e) => setFormData({ ...formData, totalAgreedFee: e.target.value })}
@@ -361,6 +386,8 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
               </label>
               <input
                 type="number"
+                min={0}
+                onKeyDown={(e) => blockInvalidNumberKeys(e, false)}
                 placeholder="0"
                 value={formData.advancePaymentReceived}
                 onChange={(e) => setFormData({ ...formData, advancePaymentReceived: e.target.value })}

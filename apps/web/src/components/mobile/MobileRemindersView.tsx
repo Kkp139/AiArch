@@ -188,7 +188,10 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle.trim() || !newDueDate) return;
+    if (!newTitle.trim() || !newDueDate) {
+      setBanner({ type: 'error', message: 'Reminder title and due date are required.' });
+      return;
+    }
     const dueDateObj = new Date(`${newDueDate}T${newDueTime || '09:00'}:00`);
     if (Number.isNaN(dueDateObj.getTime())) {
       setBanner({ type: 'error', message: 'Please enter a valid due date and time.' });
@@ -615,6 +618,12 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
               </button>
             </div>
 
+            {banner?.type === 'error' && (
+              <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', padding: '8px 10px', borderRadius: '10px', fontSize: '12px', fontWeight: 600 }}>
+                {banner.message}
+              </div>
+            )}
+
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                 Reminder Title *
@@ -622,6 +631,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
               <input
                 type="text"
                 required
+                maxLength={140}
                 placeholder="e.g. Follow up on material approval"
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
@@ -735,6 +745,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
               </label>
               <textarea
                 rows={2}
+                maxLength={1000}
                 placeholder="Additional details or context..."
                 value={newNotes}
                 onChange={(e) => setNewNotes(e.target.value)}

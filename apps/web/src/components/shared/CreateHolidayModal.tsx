@@ -66,8 +66,15 @@ export const CreateHolidayModal: React.FC<CreateHolidayModalProps> = ({
       setFeedback(null);
       setConfirmDeleteId(null);
       void fetchHolidays();
+    } else {
+      setTitle('');
+      setReason('');
+      setStartDate(today);
+      setEndDate(today);
+      setConfirmDeleteId(null);
+      setFeedback(null);
     }
-  }, [isOpen, fetchHolidays]);
+  }, [isOpen, fetchHolidays, today]);
 
   const sortedHolidays = useMemo(() => {
     const upcoming = holidays.filter((h) => h.endDate >= today).sort((a, b) => a.startDate.localeCompare(b.startDate));
@@ -292,6 +299,7 @@ export const CreateHolidayModal: React.FC<CreateHolidayModalProps> = ({
             <input
               type="text"
               placeholder="e.g. Diwali Break, Republic Day"
+              maxLength={120}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               required
@@ -360,6 +368,7 @@ export const CreateHolidayModal: React.FC<CreateHolidayModalProps> = ({
             <input
               type="text"
               placeholder="e.g. Studio closed for festival"
+              maxLength={300}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               style={{

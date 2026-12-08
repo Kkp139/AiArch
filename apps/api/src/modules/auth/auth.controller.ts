@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import crypto from 'crypto';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 // OTP disabled:
@@ -14,13 +15,43 @@ import {
   validateAdminDeactivation,
 } from './auth.service';
 import { sendInvitationEmail } from '../../lib/email.service';
-import { resolveUserFromRequest, generateSessionToken } from '../../lib/auth-guard';
+import {
+  resolveUserFromRequest,
+  generateSessionToken,
+  encryptCredential,
+  decryptCredential,
+  ENC_CRED_PREFIX,
+  generateDeviceChallengeToken,
+  verifyDeviceChallengeToken,
+  extractSessionDeviceId,
+} from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
 import { normalizeIndianMobile, INDIAN_MOBILE_ERROR } from '../../utils/phone';
 
 const SELF_DELETE_GRACE_DAYS = 15;
 const PENDING_DELETION_PREFIX = 'PENDING_DELETION:';
 const SOFT_DELETED_PREFIX = 'SOFT_DELETED:';
+const consumedChallengeNonces = new Map<string, number>();
+
+function markChallengeNonceConsumed(nonce: string) {
+  const now = Date.now();
+  consumedChallengeNonces.set(nonce, now + 15 * 60 * 1000);
+  if (consumedChallengeNonces.size > 500) {
+    for (const [k, exp] of consumedChallengeNonces.entries()) {
+      if (exp <= now) consumedChallengeNonces.delete(k);
+    }
+  }
+}
+
+function generateStrongPassword(length = 10): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+  let out = '';
+  const bytes = crypto.randomBytes(length);
+  for (let i = 0; i < length; i++) {
+    out += chars[bytes[i] % chars.length];
+  }
+  return out;
+}
 
 export function isMainAdminAccount(u: { username?: string | null; role: string }): boolean {
   const uname = (u.username || '').trim().toLowerCase();
@@ -150,27 +181,37 @@ export async function authRoutes(app: FastifyInstance) {
       ? user.assignedProjects
       : user.assignedProjects.filter((p) => p.project.status === 'ACTIVE');
 
-    // Generate cryptographically signed session token directly (OTP disabled)
+    // Non-Admin users (STAFF, CLIENT_LEADER, CLIENT_VIEWER) require Admin Device Approval on EVERY login
+    if (user.role !== 'ADMIN') {
+      const nonce = crypto.randomBytes(12).toString('hex');
+      const approvalChallengeToken = generateDeviceChallengeToken(user.id, nonce, 15);
+      return {
+        success: true,
+        requireDeviceApproval: true,
+        requireOtp: false,
+        approvalChallengeToken,
+        reactivated,
+        userPreview: {
+          id: user.id,
+          username: user.username,
+          fullName: user.fullName,
+          mobile: user.mobile,
+          role: user.role,
+          projects: visibleProjects.map((p) => ({
+            id: p.project.id,
+            projectCode: p.project.projectCode,
+            name: p.project.name,
+          })),
+        },
+      };
+    }
+
+    // Admin users log in directly without device approval
     const token = generateSessionToken({ id: user.id, role: user.role });
-
-    // Pricing visibility rule: Staff is NEVER allowed; Clients depend on project toggle
-    const canSeePricing = user.role === 'ADMIN'
-      ? true
-      : user.role === 'STAFF'
-      ? false
-      : visibleProjects.some(p =>
-          user.role === 'CLIENT_LEADER' ? p.project.showPricingClientLeader : p.project.showPricingClientViewer
-        );
-
-    // Client meetings dynamic permission rule
-    const canAccessMeetings = user.role === 'ADMIN'
-      ? true
-      : user.role === 'STAFF'
-      ? false
-      : visibleProjects.some(p => p.project.allowClientMeetings);
 
     return {
       success: true,
+      requireDeviceApproval: false,
       requireOtp: false,
       token,
       reactivated,
@@ -183,8 +224,8 @@ export async function authRoutes(app: FastifyInstance) {
         mobile: user.mobile,
         email: user.email,
         approvalPending: user.approvalPending,
-        showPricing: canSeePricing,
-        allowMeetings: canAccessMeetings,
+        showPricing: true,
+        allowMeetings: true,
         assignedProjects: visibleProjects.map(p => ({
           id: p.project.id,
           projectCode: p.project.projectCode,
@@ -449,8 +490,15 @@ export async function authRoutes(app: FastifyInstance) {
     };
   });
 
-  // Logout
-  app.post('/api/auth/logout', async () => {
+  // Logout (invalidates device session token if bound)
+  app.post('/api/auth/logout', async (request: FastifyRequest) => {
+    const deviceSessionId = extractSessionDeviceId(request);
+    if (deviceSessionId) {
+      await prisma.deviceSession.updateMany({
+        where: { id: deviceSessionId },
+        data: { status: 'REVOKED' },
+      }).catch(() => {});
+    }
     return { success: true };
   });
 
@@ -499,12 +547,13 @@ export async function authRoutes(app: FastifyInstance) {
           status: u.status,
           accountStatus: u.status === 'DEACTIVATED'
             ? (isPendingDeletion ? 'PENDING_DELETION' : 'DISABLED')
-            : u.setupToken
+            : (u.setupToken && !u.setupToken.startsWith(ENC_CRED_PREFIX))
             ? 'INVITE_PENDING'
             : 'ACTIVE',
+          hasSavedPassword: Boolean(u.setupToken?.startsWith(ENC_CRED_PREFIX)),
           pendingDeletionUntil: isPendingDeletion ? u.setupTokenExpiresAt : null,
           approvalPending: u.approvalPending,
-          setupToken: u.setupToken,
+          setupToken: u.setupToken && !u.setupToken.startsWith(ENC_CRED_PREFIX) ? u.setupToken : null,
           assignedProjects: u.assignedProjects.map(p => ({
             id: p.project.id,
             projectCode: p.project.projectCode,
@@ -556,7 +605,34 @@ export async function authRoutes(app: FastifyInstance) {
     }));
   });
 
-  // Admin user management: Onboard new user (Admin Only - Single-use Setup Link)
+  // Admin-only: Decrypt and reveal a user's saved credential
+  app.get('/api/auth/users/:id/credential', async (
+    request: FastifyRequest<{ Params: { id: string } }>,
+    reply: FastifyReply
+  ) => {
+    const actor = await resolveUserFromRequest(request);
+    if (!actor) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (actor.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Only Admins can view credentials.' });
+    }
+
+    const target = await prisma.user.findUnique({
+      where: { id: request.params.id },
+      select: { id: true, username: true, setupToken: true },
+    });
+    if (!target) {
+      return reply.status(404).send({ error: 'User not found.' });
+    }
+    const password = decryptCredential(target.setupToken);
+    if (!password) {
+      return reply.status(404).send({ error: 'No saved password available for this account. Use Change Password to set a new one.' });
+    }
+    return { success: true, username: target.username, password };
+  });
+
+  // Admin creates a new user account with optional username & password (auto-generated if omitted)
   app.post('/api/auth/users', async (request: FastifyRequest, reply: FastifyReply) => {
     const user = await resolveUserFromRequest(request);
     if (!user) {
@@ -567,11 +643,24 @@ export async function authRoutes(app: FastifyInstance) {
     }
 
     const schema = z.object({
-      username: z.string().min(2, 'Username must be at least 2 characters').optional(),
-      fullName: z.string().min(2, 'Full Name is required'),
+      username: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .regex(/^[a-z0-9._-]{2,40}$/, 'Username must be 2–40 characters (letters, numbers, ., _, - only)')
+        .optional()
+        .or(z.literal('')),
+      password: z
+        .string()
+        .min(8, 'Password must be at least 8 characters')
+        .max(128, 'Password cannot exceed 128 characters')
+        .refine((val) => !/\s/.test(val), 'Password cannot contain spaces')
+        .optional()
+        .or(z.literal('')),
+      fullName: z.string().trim().min(2, 'Full Name must be at least 2 characters').max(80),
       role: z.enum(['ADMIN', 'STAFF', 'CLIENT_LEADER', 'CLIENT_VIEWER']),
-      mobile: z.string().min(10, 'Valid WhatsApp mobile number is required'),
-      email: z.string().email().optional(),
+      mobile: z.string().min(10, 'Valid WhatsApp number is required'),
+      email: z.string().trim().email('Invalid email address').max(120).optional().or(z.literal('')),
       assignedProjectIds: z.array(z.string()).optional().default([]),
     });
 
@@ -585,11 +674,11 @@ export async function authRoutes(app: FastifyInstance) {
     if (!normalizedMobile) {
       return reply.status(400).send({ error: INDIAN_MOBILE_ERROR });
     }
-    
+
     // Auto-generate username if not entered
     let username = body.data.username ? body.data.username.trim().toLowerCase() : '';
     if (!username) {
-      const sanitizedName = fullName.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const sanitizedName = fullName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'user';
       username = `${sanitizedName}_${Math.floor(100 + Math.random() * 900)}`;
     }
 
@@ -598,14 +687,18 @@ export async function authRoutes(app: FastifyInstance) {
     });
 
     if (existingUser) {
-      return reply.status(409).send({ error: `User with username '${username}' already exists.` });
+      return reply.status(409).send({ error: `Username '${username}' already exists. Please choose another.` });
     }
 
-    // Generate single-use, time-limited setup link (48 hours)
-    const { token: setupToken, expiresAt: setupTokenExpiresAt } = createSetupToken(48);
+    // Use Admin-entered password or auto-generate a secure 10-char password
+    const plainPassword = body.data.password && body.data.password.length >= 8
+      ? body.data.password
+      : generateStrongPassword(10);
+    const passwordHash = await hashPassword(plainPassword);
+    const encryptedCredential = encryptCredential(plainPassword);
 
-    // Initial placeholder password hash until user sets their own password
-    const temporaryHash = await hashPassword(setupToken);
+    const isClientRole = role === 'CLIENT_LEADER' || role === 'CLIENT_VIEWER';
+    const effectiveProjectIds = isClientRole ? (assignedProjectIds || []) : [];
 
     const newUser = await prisma.user.create({
       data: {
@@ -613,23 +706,29 @@ export async function authRoutes(app: FastifyInstance) {
         fullName: fullName.trim(),
         role,
         mobile: normalizedMobile,
-        email: email?.trim(),
-        passwordHash: temporaryHash,
-        setupToken,
-        setupTokenExpiresAt,
+        email: email?.trim() || undefined,
+        passwordHash,
+        setupToken: encryptedCredential,
+        setupTokenExpiresAt: null,
         status: 'ACTIVE',
       },
     });
 
     // Multi-project assignment
-    if (assignedProjectIds && assignedProjectIds.length > 0) {
+    let assignedProjectNames: string[] = [];
+    if (effectiveProjectIds.length > 0) {
       await prisma.projectAssignment.createMany({
-        data: assignedProjectIds.map(projectId => ({
+        data: effectiveProjectIds.map(projectId => ({
           userId: newUser.id,
           projectId,
         })),
         skipDuplicates: true,
       });
+      const assignedProjs = await prisma.project.findMany({
+        where: { id: { in: effectiveProjectIds } },
+        select: { projectCode: true, name: true },
+      });
+      assignedProjectNames = assignedProjs.map(p => `${p.projectCode} — ${p.name}`);
     } else if (role === 'STAFF') {
       // By default, Staff is assigned to all active projects
       const activeProjects = await prisma.project.findMany({ where: { status: 'ACTIVE' }, select: { id: true } });
@@ -642,27 +741,12 @@ export async function authRoutes(app: FastifyInstance) {
       });
     }
 
-    const clientAppUrl = process.env.CLIENT_APP_URL || 'http://localhost:5173';
-    const setupLink = `${clientAppUrl}/setup-password?token=${setupToken}`;
+    const clientAppUrl = process.env.CLIENT_APP_URL || 'https://aandfdesign.sahajai.tech';
+    const projectLine = isClientRole && assignedProjectNames.length > 0
+      ? `\nProjects: ${assignedProjectNames.join(', ')}`
+      : '';
 
-    // Specification-compliant safe invitation template
-    const invitationTemplate = `A&F Design | Studio Invitation\nPortal URL: ${clientAppUrl}\nRole: ${role}\nUsername: ${username}\nPassword setup: ${setupLink}\nNote: Please use the secure single-use link to create your password.`;
-
-    // Automatically send invitation email via Resend if email was provided
-    let emailSent = false;
-    if (newUser.email) {
-      try {
-        const mailRes = await sendInvitationEmail(newUser.email, {
-          fullName: newUser.fullName,
-          role: newUser.role,
-          username: newUser.username,
-          setupLink,
-        });
-        emailSent = mailRes.success;
-      } catch (err) {
-        console.error('Failed to send Resend invitation email:', err);
-      }
-    }
+    const invitationTemplate = `A&F Design | Studio Invitation\nPortal URL: ${clientAppUrl}\nUsername: ${username}\nPassword: ${plainPassword}${projectLine}`;
 
     await recordAuditLog({
       actorId: user.id,
@@ -676,23 +760,20 @@ export async function authRoutes(app: FastifyInstance) {
         fullName: newUser.fullName,
         role: newUser.role,
         mobile: newUser.mobile,
-        assignedProjectIds: assignedProjectIds || [],
+        assignedProjectIds: effectiveProjectIds,
       },
     });
 
     return {
       success: true,
-      setupToken,
-      setupLink,
+      plainPassword,
       invitationTemplate,
-      emailSent,
       user: {
         id: newUser.id,
         username: newUser.username,
         fullName: newUser.fullName,
         role: newUser.role,
         mobile: newUser.mobile,
-        setupLink,
         invitationTemplate,
       },
     };
@@ -824,9 +905,15 @@ export async function authRoutes(app: FastifyInstance) {
     }
 
     const newHash = await hashPassword(body.data.newPassword);
+    const keepDeletionMarker =
+      dbUser.setupToken?.startsWith(PENDING_DELETION_PREFIX) ||
+      dbUser.setupToken?.startsWith(SOFT_DELETED_PREFIX);
     await prisma.user.update({
       where: { id: user.id },
-      data: { passwordHash: newHash },
+      data: {
+        passwordHash: newHash,
+        ...(keepDeletionMarker ? {} : { setupToken: encryptCredential(body.data.newPassword) }),
+      },
     });
 
     await recordAuditLog({
@@ -857,7 +944,11 @@ export async function authRoutes(app: FastifyInstance) {
 
     const schema = z.object({
       userId: z.string().min(1, 'Target userId is required'),
-      newPassword: z.string().min(8, 'New password must be at least 8 characters'),
+      newPassword: z
+        .string()
+        .min(8, 'New password must be at least 8 characters')
+        .max(128, 'Password cannot exceed 128 characters')
+        .refine((val) => !/\s/.test(val), 'Password cannot contain spaces'),
     });
 
     const parsed = schema.safeParse(request.body);
@@ -871,9 +962,15 @@ export async function authRoutes(app: FastifyInstance) {
     }
 
     const newHash = await hashPassword(parsed.data.newPassword);
+    const keepDeletionMarker =
+      targetUser.setupToken?.startsWith(PENDING_DELETION_PREFIX) ||
+      targetUser.setupToken?.startsWith(SOFT_DELETED_PREFIX);
     await prisma.user.update({
       where: { id: targetUser.id },
-      data: { passwordHash: newHash },
+      data: {
+        passwordHash: newHash,
+        ...(keepDeletionMarker ? {} : { setupToken: encryptCredential(parsed.data.newPassword) }),
+      },
     });
 
     await recordAuditLog({
@@ -1203,6 +1300,10 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.status(404).send({ error: 'User not found' });
     }
 
+    if (isMainAdminAccount(targetUser) && body.data.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'The primary studio admin role cannot be changed.' });
+    }
+
     const updated = await prisma.user.update({
       where: { id: targetUser.id },
       data: { role: body.data.role },
@@ -1251,6 +1352,18 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.status(404).send({ error: 'User not found' });
     }
 
+    if (!body.data.approved && isMainAdminAccount(targetUser)) {
+      return reply.status(403).send({ error: 'The primary studio admin account cannot be deactivated.' });
+    }
+
+    if (!body.data.approved && targetUser.role === 'ADMIN' && targetUser.status === 'ACTIVE') {
+      const activeAdmins = await prisma.user.count({ where: { role: 'ADMIN', status: 'ACTIVE' } });
+      const guard = validateAdminDeactivation(activeAdmins);
+      if (!guard.allowed) {
+        return reply.status(400).send({ error: guard.error });
+      }
+    }
+
     const nextStatus = body.data.approved ? 'ACTIVE' : 'DEACTIVATED';
     const updated = await prisma.user.update({
       where: { id: targetUser.id },
@@ -1296,48 +1409,52 @@ export async function authRoutes(app: FastifyInstance) {
     };
   });
 
-  // Resend single-use setup invite link (Admin Only)
+  // Resend / Regenerate Studio Invitation (Admin Only)
   app.post('/api/auth/users/:id/resend-invite', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
     const user = await resolveUserFromRequest(request);
     if (!user) {
       return reply.status(401).send({ error: 'Authentication required.' });
     }
     if (user.role !== 'ADMIN') {
-      return reply.status(403).send({ error: 'Access denied: Only Admins can resend setup invitations.' });
+      return reply.status(403).send({ error: 'Access denied: Only Admins can resend invitations.' });
     }
 
-    const targetUser = await prisma.user.findUnique({ where: { id: request.params.id } });
+    const targetUser = await prisma.user.findUnique({
+      where: { id: request.params.id },
+      include: {
+        assignedProjects: {
+          include: { project: { select: { projectCode: true, name: true, status: true } } },
+        },
+      },
+    });
     if (!targetUser) {
       return reply.status(404).send({ error: 'User not found' });
     }
 
-    const { token: setupToken, expiresAt: setupTokenExpiresAt } = createSetupToken(48);
-    await prisma.user.update({
-      where: { id: targetUser.id },
-      data: {
-        setupToken,
-        setupTokenExpiresAt,
-      },
-    });
-
-    const clientAppUrl = process.env.CLIENT_APP_URL || 'http://localhost:5173';
-    const setupLink = `${clientAppUrl}/setup-password?token=${setupToken}`;
-    const invitationTemplate = `A&F Design | Studio Invitation\nPortal URL: ${clientAppUrl}\nRole: ${targetUser.role}\nUsername: ${targetUser.username}\nPassword setup: ${setupLink}\nNote: Please use the secure single-use link to create your password.`;
-
-    let emailSent = false;
-    if (targetUser.email) {
-      try {
-        const mailRes = await sendInvitationEmail(targetUser.email, {
-          fullName: targetUser.fullName,
-          role: targetUser.role,
-          username: targetUser.username,
-          setupLink,
-        });
-        emailSent = mailRes.success;
-      } catch (err) {
-        console.error('Failed to resend invitation email:', err);
-      }
+    let plainPassword = decryptCredential(targetUser.setupToken);
+    if (!plainPassword) {
+      plainPassword = generateStrongPassword(10);
+      const newHash = await hashPassword(plainPassword);
+      await prisma.user.update({
+        where: { id: targetUser.id },
+        data: {
+          passwordHash: newHash,
+          setupToken: encryptCredential(plainPassword),
+          setupTokenExpiresAt: null,
+        },
+      });
     }
+
+    const clientAppUrl = process.env.CLIENT_APP_URL || 'https://aandfdesign.sahajai.tech';
+    const isClientRole = targetUser.role === 'CLIENT_LEADER' || targetUser.role === 'CLIENT_VIEWER';
+    const activeProjectNames = targetUser.assignedProjects
+      .filter((ap) => ap.project.status === 'ACTIVE')
+      .map((ap) => `${ap.project.projectCode} — ${ap.project.name}`);
+    const projectLine = isClientRole && activeProjectNames.length > 0
+      ? `\nProjects: ${activeProjectNames.join(', ')}`
+      : '';
+
+    const invitationTemplate = `A&F Design | Studio Invitation\nPortal URL: ${clientAppUrl}\nUsername: ${targetUser.username}\nPassword: ${plainPassword}${projectLine}`;
 
     await recordAuditLog({
       actorId: user.id,
@@ -1346,15 +1463,13 @@ export async function authRoutes(app: FastifyInstance) {
       action: 'RESEND_USER_INVITE',
       entityType: 'USER',
       entityId: targetUser.id,
-      newData: { username: targetUser.username, emailSent },
+      newData: { username: targetUser.username },
     });
 
     return {
       success: true,
-      setupToken,
-      setupLink,
+      setupLink: '',
       invitationTemplate,
-      emailSent,
     };
   });
 
@@ -1379,7 +1494,20 @@ export async function authRoutes(app: FastifyInstance) {
     const devices = await prisma.deviceSession.findMany({
       where,
       include: {
-        user: { select: { id: true, fullName: true, username: true, role: true } },
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            username: true,
+            role: true,
+            mobile: true,
+            assignedProjects: {
+              include: {
+                project: { select: { id: true, projectCode: true, name: true, status: true } },
+              },
+            },
+          },
+        },
         approvedBy: { select: { id: true, fullName: true } },
       },
       orderBy: [{ status: 'asc' }, { lastActiveAt: 'desc' }],
@@ -1392,6 +1520,14 @@ export async function authRoutes(app: FastifyInstance) {
         userName: d.user.fullName,
         username: d.user.username,
         userRole: d.user.role,
+        userMobile: d.user.mobile || null,
+        assignedProjects: d.user.assignedProjects
+          .filter((ap) => ap.project.status === 'ACTIVE')
+          .map((ap) => ({
+            id: ap.project.id,
+            projectCode: ap.project.projectCode,
+            name: ap.project.name,
+          })),
         deviceName: d.deviceName,
         deviceType: d.deviceType,
         os: d.os,
@@ -1404,6 +1540,229 @@ export async function authRoutes(app: FastifyInstance) {
         lastActiveAt: d.lastActiveAt.toISOString(),
         createdAt: d.createdAt.toISOString(),
       })),
+    };
+  });
+
+  // Pre-login: Submit Device Approval Request (requires valid approvalChallengeToken from /login)
+  app.post('/api/auth/devices/request-approval', async (request: FastifyRequest, reply: FastifyReply) => {
+    const schema = z.object({
+      approvalChallengeToken: z.string().min(10, 'Approval challenge token is required'),
+      deviceName: z.string().min(1, 'Device name is required').max(120),
+      deviceType: z.string().optional().default('WEB'),
+      os: z.string().min(1, 'Operating system is required').max(80),
+      fingerprint: z.string().min(4, 'Device fingerprint is required').max(160),
+      location: z.string().optional(),
+    });
+
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid device request payload' });
+    }
+
+    const challenge = verifyDeviceChallengeToken(parsed.data.approvalChallengeToken);
+    if (!challenge || consumedChallengeNonces.has(challenge.nonce)) {
+      return reply.status(401).send({ error: 'Login session expired. Please sign in again.' });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: challenge.userId },
+      select: { id: true, fullName: true, username: true, role: true, status: true, mobile: true },
+    });
+    if (!user || user.status !== 'ACTIVE') {
+      return reply.status(403).send({ error: 'Account is inactive or unavailable.' });
+    }
+
+    const ipAddress = request.ip || null;
+    const fp = parsed.data.fingerprint.trim();
+
+    // Always set status to PENDING so every login request requires fresh Admin approval
+    const device = await prisma.deviceSession.upsert({
+      where: {
+        userId_fingerprint: {
+          userId: user.id,
+          fingerprint: fp,
+        },
+      },
+      update: {
+        deviceName: parsed.data.deviceName.trim(),
+        deviceType: parsed.data.deviceType.trim().toUpperCase(),
+        os: parsed.data.os.trim(),
+        ipAddress,
+        location: parsed.data.location?.trim() || null,
+        status: 'PENDING',
+        approvedById: null,
+        lastActiveAt: new Date(),
+      },
+      create: {
+        userId: user.id,
+        deviceName: parsed.data.deviceName.trim(),
+        deviceType: parsed.data.deviceType.trim().toUpperCase(),
+        os: parsed.data.os.trim(),
+        fingerprint: fp,
+        ipAddress,
+        location: parsed.data.location?.trim() || null,
+        status: 'PENDING',
+      },
+    });
+
+    try {
+      const admins = await prisma.user.findMany({
+        where: { role: 'ADMIN', status: 'ACTIVE' },
+        select: { id: true },
+      });
+      if (admins.length > 0) {
+        await prisma.notification.createMany({
+          data: admins.map((a) => ({
+            recipientId: a.id,
+            category: 'SECURITY',
+            title: 'New Device Approval Request',
+            message: `${user.fullName} (@${user.username}) requested login approval from ${device.deviceName} (${device.os}).`,
+            deepLink: '/devices',
+          })),
+        });
+      }
+    } catch (err) {
+      console.error('[Devices] Failed to notify admins:', err);
+    }
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'REQUEST_DEVICE_APPROVAL',
+      entityType: 'DEVICE_SESSION',
+      entityId: device.id,
+      newData: { deviceName: device.deviceName, deviceType: device.deviceType, os: device.os, status: 'PENDING' },
+    });
+
+    return {
+      success: true,
+      status: 'PENDING',
+      deviceId: device.id,
+    };
+  });
+
+  // Pre-login: Poll Device Approval Status & exchange for JWT once Admin approves
+  app.post('/api/auth/devices/poll-approval', async (request: FastifyRequest, reply: FastifyReply) => {
+    const schema = z.object({
+      approvalChallengeToken: z.string().min(10, 'Approval challenge token is required'),
+      fingerprint: z.string().min(4, 'Device fingerprint is required').max(160),
+    });
+
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid poll payload' });
+    }
+
+    const challenge = verifyDeviceChallengeToken(parsed.data.approvalChallengeToken);
+    if (!challenge || consumedChallengeNonces.has(challenge.nonce)) {
+      return reply.status(401).send({ error: 'Login challenge expired or already used. Please sign in again.' });
+    }
+
+    const device = await prisma.deviceSession.findUnique({
+      where: {
+        userId_fingerprint: {
+          userId: challenge.userId,
+          fingerprint: parsed.data.fingerprint.trim(),
+        },
+      },
+    });
+
+    if (!device) {
+      return { status: 'NONE' };
+    }
+    if (device.status === 'PENDING') {
+      return { status: 'PENDING' };
+    }
+    if (device.status === 'REVOKED') {
+      return {
+        status: 'REVOKED',
+        error: 'Your device approval request was declined or revoked by Administrator.',
+      };
+    }
+
+    // Must be approved after this login challenge was created
+    if (device.updatedAt.getTime() < challenge.issuedAt) {
+      return { status: 'PENDING' };
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: challenge.userId },
+      include: {
+        assignedProjects: {
+          include: {
+            project: {
+              select: {
+                id: true,
+                projectCode: true,
+                name: true,
+                status: true,
+                showPricingClientLeader: true,
+                showPricingClientViewer: true,
+                allowClientMeetings: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!user || user.status !== 'ACTIVE') {
+      return reply.status(403).send({ error: 'Account is inactive. Please contact your studio administrator.' });
+    }
+
+    const visibleProjects = user.role === 'ADMIN'
+      ? user.assignedProjects
+      : user.assignedProjects.filter((p) => p.project.status === 'ACTIVE');
+
+    if (user.role !== 'ADMIN' && visibleProjects.length === 0) {
+      return reply.status(403).send({ error: 'No active projects are assigned to your account.' });
+    }
+
+    // Single-use exchange: consume challenge nonce so it cannot be replayed
+    markChallengeNonceConsumed(challenge.nonce);
+
+    const token = generateSessionToken({
+      id: user.id,
+      role: user.role,
+      deviceSessionId: device.id,
+    });
+
+    const canSeePricing = user.role === 'ADMIN'
+      ? true
+      : user.role === 'STAFF'
+      ? false
+      : visibleProjects.some(p =>
+          user.role === 'CLIENT_LEADER' ? p.project.showPricingClientLeader : p.project.showPricingClientViewer
+        );
+
+    const canAccessMeetings = user.role === 'ADMIN'
+      ? true
+      : user.role === 'STAFF'
+      ? false
+      : visibleProjects.some(p => p.project.allowClientMeetings);
+
+    return {
+      status: 'TRUSTED',
+      success: true,
+      token,
+      user: {
+        id: user.id,
+        username: user.username,
+        fullName: user.fullName,
+        role: user.role,
+        isMainAdmin: isMainAdminAccount(user),
+        mobile: user.mobile,
+        email: user.email,
+        approvalPending: user.approvalPending,
+        showPricing: canSeePricing,
+        allowMeetings: canAccessMeetings,
+        assignedProjects: visibleProjects.map(p => ({
+          id: p.project.id,
+          projectCode: p.project.projectCode,
+          name: p.project.name,
+        })),
+      },
     };
   });
 
@@ -1560,7 +1919,7 @@ export async function authRoutes(app: FastifyInstance) {
           recipientId: updated.userId,
           category: 'SECURITY',
           title: 'Device Approved',
-          message: `Your device "${updated.deviceName}" has been trusted by ${user.fullName}.`,
+          message: `Your device "${updated.deviceName}" is approved by ${user.fullName}. You can now log in to the studio portal.`,
           deepLink: '/devices',
         },
       });

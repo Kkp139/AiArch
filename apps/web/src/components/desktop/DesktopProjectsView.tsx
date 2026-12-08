@@ -142,6 +142,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [vaultActionBusy, setVaultActionBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -313,7 +314,8 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
 
   const handleVaultRename = async (docId: string) => {
     const nextName = renameText.trim();
-    if (!nextName) return;
+    if (!nextName || vaultActionBusy) return;
+    setVaultActionBusy(true);
     setVaultBanner(null);
     try {
       const headers = { ...resolveHeaders(), 'Content-Type': 'application/json' };
@@ -332,10 +334,14 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
       await loadProjectDetails();
     } catch (err: any) {
       setVaultBanner({ type: 'error', text: err?.message || 'Unable to rename document.' });
+    } finally {
+      setVaultActionBusy(false);
     }
   };
 
   const handleVaultDelete = async (docId: string) => {
+    if (vaultActionBusy) return;
+    setVaultActionBusy(true);
     setVaultBanner(null);
     try {
       const res = await fetch(`/api/vault/document/${encodeURIComponent(docId)}`, {
@@ -352,6 +358,8 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
       await onRefreshProjects?.();
     } catch (err: any) {
       setVaultBanner({ type: 'error', text: err?.message || 'Unable to delete document.' });
+    } finally {
+      setVaultActionBusy(false);
     }
   };
 
@@ -1344,6 +1352,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                     >
                       <input
                         type="text"
+                        maxLength={120}
                         value={renameText}
                         onChange={(e) => setRenameText(e.target.value)}
                         placeholder="New file name (e.g. Plan_Rev2.pdf)"
@@ -1358,6 +1367,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                       <button
                         type="button"
                         className="desk-btn desk-btn-primary"
+                        disabled={vaultActionBusy || !renameText.trim()}
                         onClick={() => handleVaultRename(sheet.id)}
                         title="Save Name"
                       >

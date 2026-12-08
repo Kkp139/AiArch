@@ -17,6 +17,7 @@ import { ProjectSummary } from '../../App';
 import { StaffTargetItem } from '../../pages/Targets/StaffTargets';
 import { AuthHeadersInput, formatShortDate, isMobileClientRole, resolveAuthHeaders } from './mobileAuth';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
+import { getTodayIstYmd } from '../../utils/validation';
 
 export interface MobileTargetsViewProps {
   userRole: UserRole;
@@ -86,10 +87,11 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
   const [newTitle, setNewTitle] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [newStartDate, setNewStartDate] = useState('');
-  const [newDueDate, setNewDueDate] = useState(new Date().toISOString().split('T')[0]);
+  const [newDueDate, setNewDueDate] = useState(getTodayIstYmd);
   const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   // Staff Submission Modal
   const [submitModalTarget, setSubmitModalTarget] = useState<StaffTargetItem | null>(null);
@@ -172,15 +174,17 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
   const handleCreateTarget = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newDueDate || selectedStaffIds.length === 0) {
-      setBanner({
-        type: 'error',
-        message: 'Title, due date, and at least one assigned staff member are required.',
-      });
+      setModalError('Title, due date, and at least one assigned staff member are required.');
+      return;
+    }
+    if (newStartDate && newDueDate < newStartDate) {
+      setModalError('Due date cannot be earlier than start date.');
       return;
     }
 
     setSubmitting(true);
     setBanner(null);
+    setModalError(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
       const res = await fetch('/api/targets', {
@@ -198,6 +202,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setShowCreateModal(false);
+        setModalError(null);
         setNewTitle('');
         setNewDescription('');
         setNewStartDate('');
@@ -206,10 +211,10 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
         setBanner({ type: 'success', message: 'Target assigned and staff notified.' });
         await fetchTargetsAndUsers();
       } else {
-        setBanner({ type: 'error', message: data.error || 'Could not create target.' });
+        setModalError(data.error || 'Could not create target.');
       }
     } catch {
-      setBanner({ type: 'error', message: 'Network error assigning target.' });
+      setModalError('Network error assigning target.');
     } finally {
       setSubmitting(false);
     }
@@ -220,7 +225,13 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
     nextStatus: 'IN_PROGRESS' | 'SUBMITTED' | 'COMPLETED',
     notes?: string
   ) => {
+    if (nextStatus === 'SUBMITTED' && !notes?.trim()) {
+      setModalError('Please enter completion notes before submitting.');
+      return;
+    }
+    setSubmitting(true);
     setBanner(null);
+    setModalError(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
       const res = await fetch(`/api/targets/${encodeURIComponent(targetId)}/status`, {
@@ -234,6 +245,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setSubmitModalTarget(null);
+        setModalError(null);
         setSubmissionNotes('');
         setBanner({
           type: 'success',
@@ -246,10 +258,22 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
         });
         await fetchTargetsAndUsers();
       } else {
-        setBanner({ type: 'error', message: data.error || 'Status update rejected.' });
+        const msg = data.error || 'Status update rejected.';
+        if (nextStatus === 'SUBMITTED') {
+          setModalError(msg);
+        } else {
+          setBanner({ type: 'error', message: msg });
+        }
       }
     } catch {
-      setBanner({ type: 'error', message: 'Network error updating target.' });
+      const msg = 'Network error updating target.';
+      if (nextStatus === 'SUBMITTED') {
+        setModalError(msg);
+      } else {
+        setBanner({ type: 'error', message: msg });
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -656,16 +680,25 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
               <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800 }}>Submit Target</h3>
               <button
                 type="button"
-                onClick={() => setSubmitModalTarget(null)}
+                onClick={() => {
+                  setSubmitModalTarget(null);
+                  setModalError(null);
+                }}
                 style={{ background: '#F5F5F7', border: 'none', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer' }}
               >
                 <X size={16} />
               </button>
             </div>
+            {modalError && (
+              <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', padding: '8px 10px', borderRadius: '10px', fontSize: '12px', fontWeight: 600 }}>
+                {modalError}
+              </div>
+            )}
             <div style={{ fontSize: '12px', color: '#686869' }}>{submitModalTarget.title}</div>
             <textarea
               rows={3}
               required
+              maxLength={1000}
               placeholder="Summarize completed deliverables or folder updates..."
               value={submissionNotes}
               onChange={(e) => setSubmissionNotes(e.target.value)}
@@ -681,6 +714,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
             />
             <button
               type="submit"
+              disabled={submitting || !submissionNotes.trim()}
               style={{
                 background: '#352618',
                 color: '#FFFFFF',
@@ -690,9 +724,10 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
                 fontSize: '14px',
                 fontWeight: 700,
                 cursor: 'pointer',
+                opacity: submitting || !submissionNotes.trim() ? 0.6 : 1,
               }}
             >
-              Submit to Admin
+              {submitting ? 'Submitting...' : 'Submit to Admin'}
             </button>
           </form>
         </div>
@@ -731,12 +766,21 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
               <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800 }}>Assign New Target</h3>
               <button
                 type="button"
-                onClick={() => setShowCreateModal(false)}
+                onClick={() => {
+                  setShowCreateModal(false);
+                  setModalError(null);
+                }}
                 style={{ background: '#F5F5F7', border: 'none', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer' }}
               >
                 <X size={16} />
               </button>
             </div>
+
+            {modalError && (
+              <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', padding: '8px 10px', borderRadius: '10px', fontSize: '12px', fontWeight: 600 }}>
+                {modalError}
+              </div>
+            )}
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
@@ -745,6 +789,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
               <input
                 type="text"
                 required
+                maxLength={120}
                 placeholder="e.g. Complete Electrical Conduit Drawings"
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
@@ -807,6 +852,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
               </label>
               <textarea
                 rows={2}
+                maxLength={1000}
                 placeholder="Deliverable expectations..."
                 value={newDescription}
                 onChange={(e) => setNewDescription(e.target.value)}

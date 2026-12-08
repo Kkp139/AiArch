@@ -165,6 +165,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   const [hostAdmins, setHostAdmins] = useState<Array<{ id: string; fullName: string; username?: string }>>([]);
   const [formHostAdminIds, setFormHostAdminIds] = useState<string[]>([]);
@@ -352,17 +353,15 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
 
   const handleSubmitNewMeeting = async (e: React.FormEvent) => {
     e.preventDefault();
+    setModalError(null);
     if (!formAgenda.trim() || !formDate || !formSlot) {
-      setBanner({ type: 'error', message: 'Please provide an agenda, date, and time slot.' });
+      setModalError('Please provide an agenda, date, and time slot.');
       return;
     }
 
     const maxClientDate = upcomingDays[upcomingDays.length - 1]?.iso;
     if (isClient && maxClientDate && formDate > maxClientDate) {
-      setBanner({
-        type: 'error',
-        message: 'Client leaders can book meetings within the next 7 days only.',
-      });
+      setModalError('Client leaders can book meetings within the next 7 days only.');
       return;
     }
 
@@ -372,10 +371,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
       .filter(Boolean);
 
     if (formHostAdminIds.length === 0 && hostAdmins.length > 0) {
-      setBanner({
-        type: 'error',
-        message: 'Please select at least one person you would like to meet with.',
-      });
+      setModalError('Please select at least one person you would like to meet with.');
       return;
     }
 
@@ -407,7 +403,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          setBanner({ type: 'error', message: data.error || 'Could not schedule meeting.' });
+          setModalError(data.error || 'Could not schedule meeting.');
           setSubmitting(false);
           return;
         }
@@ -416,6 +412,8 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
       setShowFormModal(false);
       setFormAgenda('');
       setFormAttendeesText('');
+      setFormLocation('');
+      setModalError(null);
       setBanner({
         type: 'success',
         message:
@@ -425,7 +423,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
       });
       await refreshData();
     } catch (err: any) {
-      setBanner({ type: 'error', message: err?.message || 'Error saving meeting.' });
+      setModalError(err?.message || 'Error saving meeting.');
     } finally {
       setSubmitting(false);
     }
@@ -1247,7 +1245,13 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
               </h3>
               <button
                 type="button"
-                onClick={() => setShowFormModal(false)}
+                onClick={() => {
+                  setShowFormModal(false);
+                  setFormAgenda('');
+                  setFormAttendeesText('');
+                  setFormLocation('');
+                  setModalError(null);
+                }}
                 style={{
                   background: '#F5F5F7',
                   border: 'none',
@@ -1260,6 +1264,12 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                 <X size={16} />
               </button>
             </div>
+
+            {modalError && (
+              <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#FEF2F2', color: '#B91C1C', fontSize: '12.5px', fontWeight: 600 }}>
+                {modalError}
+              </div>
+            )}
 
             {bookableProjects.length > 0 && (
               <div>

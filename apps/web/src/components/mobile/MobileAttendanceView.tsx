@@ -531,7 +531,10 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
 
   const handleSubmitDailyUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!updateSummary.trim()) return;
+    if (!updateSummary.trim()) {
+      setBanner({ type: 'error', message: 'Please enter a daily work summary.' });
+      return;
+    }
     setSubmittingUpdate(true);
     setBanner(null);
     try {
@@ -567,6 +570,18 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       setBanner({ type: 'error', message: 'Date and a reason (at least 3 characters) are required.' });
       return;
     }
+    if (regType === 'LEAVE' && regDate < todayYmd) {
+      setBanner({ type: 'error', message: 'Leave cannot be requested for a past date.' });
+      return;
+    }
+    if (regType === 'REGULARIZATION' && regDate > todayYmd) {
+      setBanner({ type: 'error', message: 'Regularization cannot be submitted for a future date.' });
+      return;
+    }
+    if (regType === 'REGULARIZATION' && regClockInTime && regClockOutTime && regClockOutTime <= regClockInTime) {
+      setBanner({ type: 'error', message: 'Clock Out time must be later than Clock In time.' });
+      return;
+    }
     setSubmittingReg(true);
     setBanner(null);
     try {
@@ -585,10 +600,10 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       };
       if (regType === 'REGULARIZATION') {
         if (regClockInTime) {
-          payload.requestedClockIn = new Date(`${regDate}T${regClockInTime}:00`).toISOString();
+          payload.requestedClockIn = new Date(`${regDate}T${regClockInTime}:00+05:30`).toISOString();
         }
         if (regClockOutTime) {
-          payload.requestedClockOut = new Date(`${regDate}T${regClockOutTime}:00`).toISOString();
+          payload.requestedClockOut = new Date(`${regDate}T${regClockOutTime}:00+05:30`).toISOString();
         }
       }
       const res = await fetch('/api/attendance/regularizations', {
@@ -748,9 +763,9 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
               ? [{ id: 'updates', label: `Daily Updates (${submittedUpdates.length})` }]
               : [
                   { id: 'session', label: 'Clock In / Out' },
-                  { id: 'my-history', label: 'My Attendance' },
                   { id: 'regularizations', label: `Regularization (${regOnly.length})` },
                   { id: 'leave', label: `Leave (${leaveOnly.length})` },
+                  { id: 'my-history', label: 'My Attendance' },
                 ];
 
           return (
@@ -1866,6 +1881,12 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
               </button>
             </div>
 
+            {banner?.type === 'error' && (
+              <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', padding: '8px 10px', borderRadius: '10px', fontSize: '12px', fontWeight: 600 }}>
+                {banner.message}
+              </div>
+            )}
+
             {userRole === 'ADMIN' && (
               <>
                 <div>
@@ -1910,7 +1931,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                 type="date"
                 required
                 value={regDate}
-                min={regType === 'LEAVE' ? new Date().toISOString().split('T')[0] : undefined}
+                min={regType === 'LEAVE' ? todayYmd : undefined}
+                max={regType === 'REGULARIZATION' ? todayYmd : undefined}
                 onChange={(e) => setRegDate(e.target.value)}
                 style={{
                   width: '100%',

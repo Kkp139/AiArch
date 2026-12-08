@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { UserRole } from '../../context/AuthContext';
 import { ShieldX, CreditCard, AlertCircle, FileText, CheckCircle2, Clock, Plus } from 'lucide-react';
+import { blockInvalidNumberKeys } from '../../utils/validation';
 
 export interface PaymentRecord {
   id: string;
@@ -401,6 +402,7 @@ export function PaymentLedger({
 
             <textarea
               placeholder="e.g. Transaction receipt UTR shows Rs 3,50,000 paid on 18 Oct via NEFT..."
+              maxLength={500}
               value={discrepancyNote}
               onChange={(e) => setDiscrepancyNote(e.target.value)}
               style={{
@@ -424,8 +426,10 @@ export function PaymentLedger({
                 Cancel
               </button>
               <button
+                disabled={!discrepancyNote.trim()}
                 onClick={() => {
-                  if (onSubmitDiscrepancy) onSubmitDiscrepancy(selectedPayment.id, discrepancyNote);
+                  if (!discrepancyNote.trim()) return;
+                  if (onSubmitDiscrepancy) onSubmitDiscrepancy(selectedPayment.id, discrepancyNote.trim());
                   setSelectedPayment(null);
                   setDiscrepancyNote('');
                 }}
@@ -436,6 +440,7 @@ export function PaymentLedger({
                   borderRadius: 'var(--radius-sm)',
                   fontSize: '12px',
                   fontWeight: 600,
+                  opacity: !discrepancyNote.trim() ? 0.5 : 1,
                 }}
               >
                 Submit Discrepancy Note
@@ -569,6 +574,7 @@ export function PaymentLedger({
                 </label>
                 <input
                   type="text"
+                  maxLength={140}
                   placeholder="e.g. Milestone 4: Structural RCC Casting Release"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
@@ -593,7 +599,9 @@ export function PaymentLedger({
                   </label>
                   <input
                     type="number"
-                    min="1"
+                    min="0.01"
+                    step="0.01"
+                    onKeyDown={blockInvalidNumberKeys}
                     placeholder="e.g. 450000"
                     value={newAmount}
                     onChange={(e) => setNewAmount(e.target.value)}
@@ -643,6 +651,7 @@ export function PaymentLedger({
                   </label>
                   <input
                     type="text"
+                    maxLength={80}
                     placeholder="e.g. UTR-HDFC9823412"
                     value={newRef}
                     onChange={(e) => setNewRef(e.target.value)}

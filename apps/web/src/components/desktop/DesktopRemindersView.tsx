@@ -783,6 +783,7 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
                     placeholder="e.g. Follow up with Municipal Architect on elevation approval"
                     value={formTitle}
                     onChange={(e) => setFormTitle(e.target.value)}
+                    maxLength={140}
                     required
                   />
                 </div>
@@ -842,6 +843,7 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
                     placeholder="Add context, call numbers, or filing references..."
                     value={formNotes}
                     onChange={(e) => setFormNotes(e.target.value)}
+                    maxLength={1000}
                   />
                 </div>
               </div>
