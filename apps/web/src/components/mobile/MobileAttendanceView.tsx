@@ -23,6 +23,17 @@ import {
 import { GeofenceSettingsModal } from '../shared/GeofenceSettingsModal';
 import { CreateHolidayModal } from '../shared/CreateHolidayModal';
 import { StaffAttendanceDetailModal, type StaffSummaryTarget } from '../shared/StaffAttendanceDetailModal';
+import { RegularizationFilterBar, type StaffFilterOption } from '../shared/RegularizationFilterBar';
+import {
+  DEFAULT_REGULARIZATION_FILTERS,
+  type RegularizationFilterState,
+  filterRegularizationItems,
+} from '../../utils/dateFilters';
+import {
+  DEFAULT_WORK_UPDATE_SLOTS,
+  WorkUpdateSlot,
+  normalizeWorkUpdateSlots,
+} from '../../utils/workSlots';
 import { AttendanceSummaryPanel } from '../shared/AttendanceSummaryPanel';
 import {
   AttendanceHistoryView,
@@ -59,11 +70,21 @@ function formatTimeOnly(iso?: string | null): string {
   return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
+function toIstYmdLocal(input: string | Date): string {
+  const d = typeof input === 'string' ? new Date(input) : input;
+  if (Number.isNaN(d.getTime())) return '';
+  return new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
+}
+
 function formatDurationShort(clockInIso?: string | null, clockOutIso?: string | null): string {
   if (!clockInIso) return '—';
   const start = new Date(clockInIso).getTime();
+  if (Number.isNaN(start)) return '—';
+  if (!clockOutIso && toIstYmdLocal(clockInIso) < toIstYmdLocal(new Date())) {
+    return '— (Missing)';
+  }
   const end = clockOutIso ? new Date(clockOutIso).getTime() : Date.now();
-  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return '—';
+  if (Number.isNaN(end) || end < start) return '—';
   const totalMins = Math.floor((end - start) / 60000);
   const hrs = Math.floor(totalMins / 60);
   const mins = totalMins % 60;
@@ -183,8 +204,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   } | null>(null);
   const todayYmd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const [selectedDate, setSelectedDate] = useState(todayYmd);
-  const [regDateFilter, setRegDateFilter] = useState('');
-  const [leaveDateFilter, setLeaveDateFilter] = useState('');
+  const [regFilters, setRegFilters] = useState<RegularizationFilterState>(DEFAULT_REGULARIZATION_FILTERS);
+  const [leaveFilters, setLeaveFilters] = useState<RegularizationFilterState>(DEFAULT_REGULARIZATION_FILTERS);
   const [selectedStaffDetail, setSelectedStaffDetail] = useState<StaffSummaryTarget | null>(null);
   const [myHistory, setMyHistory] = useState<{
     staff: StaffSummaryTarget;
@@ -212,9 +233,11 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   const [leaveCancelRequested, setLeaveCancelRequested] = useState(false);
 
   // Daily Update Form
+  const [configuredSlots, setConfiguredSlots] = useState<WorkUpdateSlot[]>(DEFAULT_WORK_UPDATE_SLOTS);
+  const [notApplicableSlots, setNotApplicableSlots] = useState<Array<{ label: string; reason: string }>>([]);
   const [projectOptions, setProjectOptions] = useState<ProjectSummary[]>(projects);
   const [updateProjectCode, setUpdateProjectCode] = useState(projects[0]?.projectCode || '');
-  const [updateSlot, setUpdateSlot] = useState<'Slot 12:00' | 'Slot 17:30'>('Slot 12:00');
+  const [updateSlot, setUpdateSlot] = useState<string>(DEFAULT_WORK_UPDATE_SLOTS[0].label);
   const [updateSummary, setUpdateSummary] = useState('');
   const [submittingUpdate, setSubmittingUpdate] = useState(false);
 
@@ -254,14 +277,21 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       const statusRes = await fetch('/api/attendance/status', { headers });
       if (statusRes.ok) {
         const sData = await statusRes.json();
+        const nextSlots = normalizeWorkUpdateSlots(sData.scheduledSlots);
+        setConfiguredSlots(nextSlots);
         setIsClockedIn(Boolean(sData.isClockedIn));
         setActiveSession(sData.activeSession || null);
         setPendingUpdates(sData.pendingUpdates || []);
+        setNotApplicableSlots(Array.isArray(sData.notApplicableSlots) ? sData.notApplicableSlots : []);
         setSubmittedUpdates(sData.submittedUpdates || []);
         setApprovedLeaveToday(sData.approvedLeaveToday || null);
         setHolidayToday(sData.holidayToday || null);
         if (Array.isArray(sData.pendingUpdates) && sData.pendingUpdates.length > 0) {
-          setUpdateSlot(sData.pendingUpdates[0] as any);
+          setUpdateSlot(sData.pendingUpdates[0]);
+        } else if (nextSlots.length > 0) {
+          setUpdateSlot((prev) =>
+            nextSlots.some((s) => s.label === prev) ? prev : nextSlots[0].label
+          );
         }
       }
 
@@ -1208,6 +1238,21 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                     Note: Daily work updates are linked to your active shift and impact Attendance Clock-Out.
                   </p>
 
+                  {notApplicableSlots.length > 0 && (
+                    <div
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: '10px',
+                        background: '#F4F4F6',
+                        fontSize: '11px',
+                        color: '#52525B',
+                      }}
+                    >
+                      <strong>Not Applicable:</strong>{' '}
+                      {notApplicableSlots.map((na) => na.label).join(', ')}
+                    </div>
+                  )}
+
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                   <div>
                     <label style={{ fontSize: '11px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
@@ -1215,7 +1260,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                     </label>
                     <select
                       value={updateSlot}
-                      onChange={(e) => setUpdateSlot(e.target.value as any)}
+                      onChange={(e) => setUpdateSlot(e.target.value)}
                       style={{
                         width: '100%',
                         padding: '9px',
@@ -1225,8 +1270,11 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                         background: '#FFFFFF',
                       }}
                     >
-                      <option value="Slot 12:00">Slot 12:00</option>
-                      <option value="Slot 17:30">Slot 17:30</option>
+                      {configuredSlots.map((s) => (
+                        <option key={s.id || s.label} value={s.label}>
+                          {s.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
 
@@ -1524,7 +1572,11 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                             <div>
                               <div style={{ color: '#686869', fontSize: '10.5px' }}>Out Time</div>
                               <div style={{ fontWeight: 700, color: '#1D1D1F' }}>
-                                {st.clockOutAt ? formatTimeOnly(st.clockOutAt) : '------'}
+                                {st.clockOutAt
+                                  ? formatTimeOnly(st.clockOutAt)
+                                  : st.clockInAt && toIstYmdLocal(st.clockInAt) < todayYmd
+                                    ? 'Missing'
+                                    : '------'}
                               </div>
                             </div>
                             <div>
@@ -1574,14 +1626,27 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           />
         ) : (() => {
           const isLeaveTab = activeTab === 'leave';
-          const activeDateFilter = isLeaveTab ? leaveDateFilter : regDateFilter;
-          const setActiveDateFilter = isLeaveTab ? setLeaveDateFilter : setRegDateFilter;
-          const visibleItems = regularizations.filter((r) => {
-            const typeMatches = isLeaveTab ? r.requestType === 'LEAVE' : r.requestType !== 'LEAVE';
-            if (!typeMatches) return false;
-            if (activeDateFilter && r.targetDate !== activeDateFilter) return false;
-            return true;
-          });
+          const activeFilters = isLeaveTab ? leaveFilters : regFilters;
+          const setActiveFilters = isLeaveTab ? setLeaveFilters : setRegFilters;
+          const staffOpts: StaffFilterOption[] = (() => {
+            const m = new Map<string, string>();
+            staffRoster.forEach((s) => {
+              if (s.id && s.fullName) m.set(s.id, s.fullName);
+            });
+            regularizations.forEach((r) => {
+              const k = r.userId || r.staffName;
+              if (k && r.staffName && !m.has(k)) m.set(k, r.staffName);
+            });
+            return Array.from(m.entries()).map(([id, name]) => ({ id, name }));
+          })();
+          const byType = regularizations.filter((r) =>
+            isLeaveTab ? r.requestType === 'LEAVE' : r.requestType !== 'LEAVE'
+          );
+          const { filtered: visibleItems, rangeError } = filterRegularizationItems(
+            byType,
+            activeFilters,
+            todayYmd
+          );
           const openTypedRequest = () => {
             setRegType(isLeaveTab ? 'LEAVE' : 'REGULARIZATION');
             if (userRole === 'ADMIN' && !regStaffUserId && staffRoster.length > 0) {
@@ -1591,91 +1656,46 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           };
           return (
             <>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                   <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#1D1D1F' }}>
                     {isLeaveTab ? 'Leave Requests' : 'Attendance Regularizations'}
                   </span>
-                  <div
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      padding: '5px 8px',
-                      borderRadius: '9px',
-                      border: '1px solid #E5E7EB',
-                      background: '#FFFFFF',
-                    }}
-                  >
-                    <Calendar size={13} color="#686869" />
-                    <input
-                      type="date"
-                      aria-label={isLeaveTab ? 'Filter leave by date' : 'Filter regularizations by date'}
-                      value={activeDateFilter}
-                      max={isLeaveTab ? undefined : todayYmd}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (!isLeaveTab && val && val > todayYmd) {
-                          setActiveDateFilter(todayYmd);
-                          setBanner({ type: 'error', message: 'Future dates cannot be selected.' });
-                          return;
-                        }
-                        setActiveDateFilter(val);
-                      }}
+                  {(userRole === 'STAFF' || userRole === 'ADMIN') && (
+                    <button
+                      type="button"
+                      onClick={openTypedRequest}
                       style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        background: '#352618',
+                        color: '#FFFFFF',
                         border: 'none',
-                        outline: 'none',
+                        borderRadius: '10px',
+                        padding: '8px 12px',
                         fontSize: '12px',
-                        fontWeight: 600,
-                        color: '#1D1D1F',
-                        background: 'transparent',
-                        width: '104px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
                       }}
-                    />
-                    {activeDateFilter && (
-                      <button
-                        type="button"
-                        onClick={() => setActiveDateFilter('')}
-                        style={{
-                          background: '#F3F4F6',
-                          border: 'none',
-                          borderRadius: '6px',
-                          padding: '2px 6px',
-                          fontSize: '10.5px',
-                          fontWeight: 700,
-                          color: '#352618',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        All
-                      </button>
-                    )}
-                  </div>
+                    >
+                      + {userRole === 'ADMIN'
+                        ? (isLeaveTab ? 'Add Leave' : 'Add Regularization')
+                        : (isLeaveTab ? 'Request Leave' : 'Request Regularization')}
+                    </button>
+                  )}
                 </div>
-
-                {(userRole === 'STAFF' || userRole === 'ADMIN') && (
-                  <button
-                    type="button"
-                    onClick={openTypedRequest}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      background: '#352618',
-                      color: '#FFFFFF',
-                      border: 'none',
-                      borderRadius: '10px',
-                      padding: '8px 12px',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    + {userRole === 'ADMIN'
-                      ? (isLeaveTab ? 'Add Leave' : 'Add Regularization')
-                      : (isLeaveTab ? 'Request Leave' : 'Request Regularization')}
-                  </button>
-                )}
+                <RegularizationFilterBar
+                  filters={activeFilters}
+                  onChange={setActiveFilters}
+                  staffOptions={staffOpts}
+                  showStaffFilter={userRole === 'ADMIN'}
+                  totalCount={visibleItems.length}
+                  approvedCount={visibleItems.filter((r) => r.status === 'APPROVED').length}
+                  pendingCount={visibleItems.filter((r) => r.status === 'PENDING').length}
+                  rangeError={rangeError}
+                  maxDate={isLeaveTab ? undefined : todayYmd}
+                />
               </div>
               {visibleItems.length === 0 ? (
                 <div
@@ -2050,6 +2070,20 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         staff={selectedStaffDetail}
         sessions={rosterRecords.filter((r) => r.role !== 'ADMIN')}
         regularizations={regularizations}
+        onForceClockOut={userRole === 'ADMIN' ? async (attendanceId) => {
+          const res = await fetch(`/api/attendance/admin/clock-out/${attendanceId}`, {
+            method: 'POST',
+            headers: resolveAuthHeaders(authHeaders ?? getAuthHeaders, true),
+            body: JSON.stringify({}),
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            setBanner({ type: 'error', message: err.error || 'Failed to force clock-out staff.' });
+            return;
+          }
+          setBanner({ type: 'success', message: 'Staff session clocked out successfully.' });
+          await fetchAttendanceData();
+        } : undefined}
         onClose={() => setSelectedStaffDetail(null)}
       />
     </div>

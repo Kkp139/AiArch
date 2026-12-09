@@ -22,7 +22,8 @@ it('loads Desktop configuration and sends the settings API field names on save',
   fireEvent.click(screen.getByRole('button', { name: 'Save Studio Settings' }));
   await screen.findByText('Studio configuration updated.');
   const save = request.mock.calls.find(([, options]) => options.method === 'PATCH');
-  expect(JSON.parse(save?.[1].body)).toEqual({ ...settings, firmName: 'Renamed studio' });
+  expect(JSON.parse(save?.[1].body)).toMatchObject({ ...settings, firmName: 'Renamed studio' });
+  expect(JSON.parse(save?.[1].body).fixedUpdateSlots).toHaveLength(3);
 });
 
 it('loads a custom upload size and persists a Mobile settings change', async () => {

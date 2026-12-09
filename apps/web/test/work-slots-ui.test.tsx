@@ -1,0 +1,133 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import React from 'react';
+import { WorkSlotsEditor } from '../src/components/shared/WorkSlotsEditor';
+import { DEFAULT_WORK_UPDATE_SLOTS } from '../src/utils/workSlots';
+import { DesktopDashboardView } from '../src/components/desktop/DesktopDashboardView';
+import { MobileDashboard } from '../src/components/mobile/MobileDashboard';
+import { AttendanceHistoryView } from '../src/components/shared/AttendanceHistoryView';
+
+describe('Work Slots Editor & Staff Dashboard Pending Update UI', () => {
+  it('WorkSlotsEditor: renders default 3 slots with IST reminders and supports add/edit/remove', () => {
+    const onChange = vi.fn();
+    render(<WorkSlotsEditor slots={DEFAULT_WORK_UPDATE_SLOTS} onChange={onChange} />);
+
+    expect(screen.getByText(/Slot 1: 10:30 AM - 1:30 PM/)).toBeInTheDocument();
+    expect(screen.getByText(/Slot 2: 2:30 PM - 5:00 PM/)).toBeInTheDocument();
+    expect(screen.getByText(/Slot 3: 5:00 PM - 7:30 PM/)).toBeInTheDocument();
+    expect(screen.getByText(/1:00 PM & 1:20 PM/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Add Slot/i }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0]).toHaveLength(4);
+
+    fireEvent.click(screen.getByRole('button', { name: /Remove slot 2/i }));
+    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(onChange.mock.calls[1][0]).toHaveLength(2);
+  });
+
+  it('WorkSlotsEditor Negative: disables remove button when only 1 slot remains', () => {
+    const onChange = vi.fn();
+    render(<WorkSlotsEditor slots={[DEFAULT_WORK_UPDATE_SLOTS[0]]} onChange={onChange} />);
+    const removeBtn = screen.getByRole('button', { name: /Remove slot 1/i });
+    expect(removeBtn).toBeDisabled();
+  });
+
+  it('DesktopDashboardView: shows pending work updates banner only for clocked-in STAFF with pending slots', () => {
+    const onNavigateTab = vi.fn();
+    const { rerender } = render(
+      <DesktopDashboardView
+        user={{ fullName: 'Staff A', role: 'STAFF' }}
+        projects={[]}
+        attendanceStatus={{
+          isClockedIn: true,
+          pendingUpdates: ['10:30 AM - 1:30 PM', '2:30 PM - 5:00 PM'],
+        }}
+        onNavigateTab={onNavigateTab}
+      />
+    );
+
+    expect(screen.getByTestId('desktop-pending-updates-banner')).toBeInTheDocument();
+    expect(screen.getByText(/2 Daily Work Updates Pending/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Submit Update/i }));
+    expect(onNavigateTab).toHaveBeenCalledWith('updates');
+
+    // Negative: hidden when 0 pending updates
+    rerender(
+      <DesktopDashboardView
+        user={{ fullName: 'Staff A', role: 'STAFF' }}
+        projects={[]}
+        attendanceStatus={{ isClockedIn: true, pendingUpdates: [] }}
+        onNavigateTab={onNavigateTab}
+      />
+    );
+    expect(screen.queryByTestId('desktop-pending-updates-banner')).not.toBeInTheDocument();
+  });
+
+  it('MobileDashboard: shows pending work updates banner for clocked-in STAFF and navigates on tap', () => {
+    const onNavigate = vi.fn();
+    render(
+      <MobileDashboard
+        user={{ fullName: 'Staff A', role: 'STAFF' }}
+        attendanceStatus={{
+          isClockedIn: true,
+          pendingUpdates: ['5:00 PM - 7:30 PM'],
+        }}
+        onNavigate={onNavigate}
+      />
+    );
+
+    const banner = screen.getByTestId('mobile-pending-updates-banner');
+    expect(banner).toBeInTheDocument();
+    expect(screen.getByText(/1 Work Update Pending/i)).toBeInTheDocument();
+    fireEvent.click(banner);
+    expect(onNavigate).toHaveBeenCalledWith('attendance');
+  });
+
+  it('AttendanceHistoryView: past-day missing Clock-Out shows Missing / 0h 0m, and updates after Regularization', () => {
+    const yesterday = new Date(Date.now() - 86400000);
+    const ymd = new Date(yesterday.getTime() + 330 * 60000).toISOString().slice(0, 10);
+    const clockInIso = `${ymd}T05:00:00.000Z`;
+    const clockOutIso = `${ymd}T13:00:00.000Z`;
+
+    const { rerender } = render(
+      <AttendanceHistoryView
+        staff={{ userId: 'u1', fullName: 'Staff A', username: 'staffa' }}
+        sessions={[
+          {
+            id: 's1',
+            staffName: 'Staff A',
+            username: 'staffa',
+            clockInAt: clockInIso,
+            clockOutAt: null,
+            dailyUpdates: [],
+          },
+        ]}
+        regularizations={[]}
+      />
+    );
+
+    expect(screen.getByText(/Missing Clock-Out/)).toBeInTheDocument();
+    expect(screen.getByText('0h 0m')).toBeInTheDocument();
+
+    // After Admin approves Regularization setting clockOutAt to +8h
+    rerender(
+      <AttendanceHistoryView
+        staff={{ userId: 'u1', fullName: 'Staff A', username: 'staffa' }}
+        sessions={[
+          {
+            id: 's1',
+            staffName: 'Staff A',
+            username: 'staffa',
+            clockInAt: clockInIso,
+            clockOutAt: clockOutIso,
+            isRegularized: true,
+            dailyUpdates: [],
+          },
+        ]}
+        regularizations={[]}
+      />
+    );
+    expect(screen.getByText('8h 0m')).toBeInTheDocument();
+  });
+});

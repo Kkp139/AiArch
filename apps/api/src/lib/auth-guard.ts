@@ -85,6 +85,7 @@ export interface AuthenticatedUser {
       id: string;
       projectCode: string;
       name: string;
+      status: string;
       showPricingClientLeader: boolean;
       showPricingClientViewer: boolean;
       allowClientMeetings: boolean;
@@ -242,6 +243,7 @@ export async function resolveUserFromRequest(request: FastifyRequest): Promise<A
                 id: true,
                 projectCode: true,
                 name: true,
+                status: true,
                 showPricingClientLeader: true,
                 showPricingClientViewer: true,
                 allowClientMeetings: true,
@@ -304,10 +306,12 @@ export function requireRoles(...allowedRoles: UserRole[]) {
   };
 }
 
-// Helper: Check if user is assigned to project or is ADMIN
+// Helper: Check if user is assigned to active project or is ADMIN
 export function userHasProjectAccess(user: AuthenticatedUser, projectIdOrCode: string): boolean {
   if (user.role === 'ADMIN') return true;
   return user.assignedProjects.some(
-    ap => ap.projectId === projectIdOrCode || ap.project.id === projectIdOrCode || ap.project.projectCode === projectIdOrCode
+    ap =>
+      ap.project.status === 'ACTIVE' &&
+      (ap.projectId === projectIdOrCode || ap.project.id === projectIdOrCode || ap.project.projectCode === projectIdOrCode)
   );
 }

@@ -2,13 +2,15 @@ import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { RegularizationType, ReviewStatus, VerificationStatus } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { resolveUserFromRequest } from '../../lib/auth-guard';
+import { toIstDateString, toIstDayBounds } from '../attendance/holiday.service';
+import { getConfiguredWorkSlots } from '../attendance/work-slots.service';
 
 function toDayKey(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  return toIstDateString(d);
 }
 
 function toMonthKey(d: Date): string {
-  return d.toISOString().slice(0, 7);
+  return toIstDateString(d).slice(0, 7);
 }
 
 function formatMonthLabel(monthKey: string): string {
@@ -28,20 +30,23 @@ export async function reportsRoutes(app: FastifyInstance) {
     }
 
     const query = request.query as { from?: string; to?: string };
-    const now = new Date();
-    const defaultFrom = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const defaultTo = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999));
+    const todayIstYmd = toIstDateString(new Date());
+    const monthStartYmd = `${todayIstYmd.slice(0, 7)}-01`;
+    const defaultFrom = toIstDayBounds(monthStartYmd).start;
+    const defaultTo = toIstDayBounds(todayIstYmd).end;
 
     const fromDate = query.from && /^\d{4}-\d{2}-\d{2}$/.test(query.from)
-      ? new Date(`${query.from}T00:00:00.000Z`)
+      ? toIstDayBounds(query.from).start
       : defaultFrom;
     const toDate = query.to && /^\d{4}-\d{2}-\d{2}$/.test(query.to)
-      ? new Date(`${query.to}T23:59:59.999Z`)
+      ? toIstDayBounds(query.to).end
       : defaultTo;
 
     if (fromDate.getTime() > toDate.getTime()) {
       return reply.status(400).send({ error: '`from` date cannot be after `to` date.' });
     }
+    const configuredSlots = await getConfiguredWorkSlots();
+    const dailySlotCount = Math.max(1, configuredSlots.length);
 
     const totalDays = Math.max(
       1,
@@ -111,16 +116,20 @@ export async function reportsRoutes(app: FastifyInstance) {
 
       let totalMinutes = 0;
       let submittedUpdates = 0;
+      const todayIstYmd = toIstDateString(new Date());
       for (const s of mySessions) {
-        const endMs = s.clockOutAt ? s.clockOutAt.getTime() : Date.now();
-        totalMinutes += Math.max(0, Math.round((endMs - s.clockInAt.getTime()) / 60000));
+        if (s.clockOutAt) {
+          totalMinutes += Math.max(0, Math.round((s.clockOutAt.getTime() - s.clockInAt.getTime()) / 60000));
+        } else if (toIstDateString(s.clockInAt) === todayIstYmd) {
+          totalMinutes += Math.max(0, Math.round((Date.now() - s.clockInAt.getTime()) / 60000));
+        }
         submittedUpdates += s.dailyUpdates.length;
       }
 
       const workingDenominator = Math.max(1, totalDays - leaveDays);
       const attendancePct = presentDays === 0 ? 0 : Math.min(100, Math.round((presentDays / workingDenominator) * 100));
 
-      const expectedUpdates = presentDays * 2;
+      const expectedUpdates = presentDays * dailySlotCount;
       const updatesPct = expectedUpdates === 0 ? 0 : Math.min(100, Math.round((submittedUpdates / expectedUpdates) * 100));
 
       const totalVerifs = myVerifs.length;

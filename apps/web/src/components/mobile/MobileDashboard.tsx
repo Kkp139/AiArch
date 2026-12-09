@@ -36,6 +36,10 @@ export interface MobileDashboardProps {
     allowMeetings?: boolean;
   };
   metrics?: MobileDashboardMetrics;
+  attendanceStatus?: {
+    isClockedIn: boolean;
+    pendingUpdates: string[];
+  } | null;
   unreadByModule?: Record<string, number>;
   onNavigate: (tab: string) => void;
   onOpenProfileSlidebar?: () => void;
@@ -48,7 +52,7 @@ interface ActionCardDef {
   count?: number;
 }
 
-export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics, unreadByModule = {}, onNavigate, onOpenProfileSlidebar }) => {
+export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics, attendanceStatus, unreadByModule = {}, onNavigate, onOpenProfileSlidebar }) => {
   const getMetricCount = (value?: number): number | undefined => {
     if (!metrics) return undefined;
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
@@ -114,8 +118,58 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
 
   const actionCards = getActionCards();
 
+  const showPendingBanner =
+    user.role === 'STAFF' &&
+    Boolean(attendanceStatus?.isClockedIn) &&
+    (attendanceStatus?.pendingUpdates?.length ?? 0) > 0;
+
   return (
     <div style={{ flex: 1, minWidth: 0, width: '100%', boxSizing: 'border-box', paddingTop: '12px' }}>
+      {showPendingBanner && attendanceStatus && (
+        <button
+          type="button"
+          data-testid="mobile-pending-updates-banner"
+          onClick={() => onNavigate('attendance')}
+          style={{
+            width: 'calc(100% - 32px)',
+            margin: '0 16px 12px 16px',
+            padding: '12px 14px',
+            borderRadius: '14px',
+            border: '1px solid #FDBA74',
+            background: '#FFF7ED',
+            color: '#7C2D12',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            textAlign: 'left',
+            cursor: 'pointer',
+            boxSizing: 'border-box',
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: '13px', fontWeight: 800 }}>
+              {attendanceStatus.pendingUpdates.length} Work Update{attendanceStatus.pendingUpdates.length > 1 ? 's' : ''} Pending
+            </div>
+            <div style={{ fontSize: '11px', color: '#9A3412', marginTop: '2px', wordBreak: 'break-word' }}>
+              {attendanceStatus.pendingUpdates.join(' • ')}
+            </div>
+          </div>
+          <span
+            style={{
+              padding: '6px 10px',
+              borderRadius: '8px',
+              background: '#C2410C',
+              color: '#FFFFFF',
+              fontSize: '11px',
+              fontWeight: 700,
+              flexShrink: 0,
+            }}
+          >
+            Update
+          </span>
+        </button>
+      )}
       {/* Role-Aware Action Grid */}
       <div className="figma-action-grid" style={{ boxSizing: 'border-box' }}>
         {actionCards.map((card) => {

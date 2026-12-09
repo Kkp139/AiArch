@@ -3,8 +3,14 @@ import { z } from 'zod';
 import { RegularizationType, ReviewStatus, UserRole } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { validateClockIn, validateClockOutWithWorkUpdatesGate } from './attendance.service';
-import { resolveUserFromRequest } from '../../lib/auth-guard';
+import { resolveUserFromRequest, userHasProjectAccess } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
+import { notificationQueueService } from '../../lib/queue.service';
+import { emitNotificationToUser } from '../../gateway/socket.gateway';
+import {
+  getConfiguredWorkSlots,
+  getSessionSlotBreakdown,
+} from './work-slots.service';
 import {
   findHolidayForDate,
   findOverlappingHoliday,
@@ -111,14 +117,17 @@ export async function attendanceRoutes(app: FastifyInstance) {
       return { isClockedIn: false, pendingUpdates: [], holidayToday };
     }
 
-    // Find active attendance session (clockOutAt is null) and today's approved leave (IST day)
-    const { start: startOfToday, end: endOfToday } = toUtcDayBounds(toIstDateString(new Date()));
+    // Find today's IST active attendance session (clockOutAt is null) and today's approved leave
+    const todayIstYmd = toIstDateString(new Date());
+    const { start: startOfToday, end: endOfToday } = toUtcDayBounds(todayIstYmd);
+    const { start: startOfTodayIst, end: endOfTodayIst } = toIstDayBounds(todayIstYmd);
 
     const [activeSession, approvedLeaveToday] = await Promise.all([
       prisma.attendance.findFirst({
         where: {
           userId: targetStaffId,
           clockOutAt: null,
+          clockInAt: { gte: startOfTodayIst, lte: endOfTodayIst },
         },
         include: {
           dailyUpdates: true,
@@ -148,19 +157,27 @@ export async function attendanceRoutes(app: FastifyInstance) {
         }
       : null;
 
+    const configuredSlots = await getConfiguredWorkSlots();
+
     if (!activeSession) {
       return {
         isClockedIn: false,
         activeSession: null,
         pendingUpdates: [],
+        notApplicableSlots: [],
+        scheduledSlots: configuredSlots,
         approvedLeaveToday: leavePayload,
         holidayToday,
       };
     }
 
-    const scheduledSlots = ['Slot 12:00', 'Slot 17:30'];
     const submittedSlots = activeSession.dailyUpdates.map(u => u.scheduledSlot);
-    const pendingSlots = scheduledSlots.filter(s => !submittedSlots.includes(s));
+    const { pendingSlots, notApplicableSlots } = getSessionSlotBreakdown(configuredSlots, {
+      clockInAt: activeSession.clockInAt,
+      referenceTime: new Date(),
+      submittedSlots,
+      forClockOut: false,
+    });
 
     return {
       isClockedIn: true,
@@ -170,6 +187,8 @@ export async function attendanceRoutes(app: FastifyInstance) {
         clockInAddress: activeSession.clockInAddress,
       },
       pendingUpdates: pendingSlots,
+      notApplicableSlots,
+      scheduledSlots: configuredSlots,
       approvedLeaveToday: leavePayload,
       holidayToday,
       submittedUpdates: activeSession.dailyUpdates.map(u => ({
@@ -214,7 +233,9 @@ export async function attendanceRoutes(app: FastifyInstance) {
 
     const staffId = user.id;
 
-    const { start: startOfToday, end: endOfToday } = toUtcDayBounds(toIstDateString(new Date()));
+    const todayIstYmd = toIstDateString(new Date());
+    const { start: startOfToday, end: endOfToday } = toUtcDayBounds(todayIstYmd);
+    const { start: startOfTodayIst, end: endOfTodayIst } = toIstDayBounds(todayIstYmd);
 
     // 1. Block Clock-In if Staff has an APPROVED Leave today
     const approvedLeaveToday = await prisma.attendanceRegularization.findFirst({
@@ -236,32 +257,18 @@ export async function attendanceRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: geofenceCheck.error });
     }
 
-    // 2. Check for existing active session
-    const existingActive = await prisma.attendance.findFirst({
-      where: {
-        userId: staffId,
-        clockOutAt: null,
-      },
-    });
-
-    if (existingActive) {
-      if (existingActive.clockInAt < startOfToday) {
-        return reply.status(400).send({
-          error: 'You have an unclosed attendance session from a previous day. Please submit a Regularization request to close it before clocking in today.',
-        });
-      }
-      return reply.status(400).send({ error: 'You are already clocked in. Please complete your active session.' });
-    }
-
-    // 3. Enforce only one Clock-In / Clock-Out per day
+    // 2. Enforce only one Clock-In per IST day (prior-day missing clock-outs do NOT block today's clock-in)
     const existingSessionToday = await prisma.attendance.findFirst({
       where: {
         userId: staffId,
-        clockInAt: { gte: startOfToday, lte: endOfToday },
+        clockInAt: { gte: startOfTodayIst, lte: endOfTodayIst },
       },
     });
 
     if (existingSessionToday) {
+      if (!existingSessionToday.clockOutAt) {
+        return reply.status(400).send({ error: 'You are already clocked in today. Please complete your active session.' });
+      }
       return reply.status(400).send({
         error: 'You have already clocked in today. Only one clock-in/clock-out session is allowed per day.',
       });
@@ -301,8 +308,8 @@ export async function attendanceRoutes(app: FastifyInstance) {
     const schema = z.object({
       attendanceId: z.string().optional(),
       projectCode: z.string().optional().default('AF-VILLA'),
-      workSummary: z.string().min(1, 'Work summary is required'),
-      scheduledSlot: z.string().min(1, 'Scheduled slot is required'),
+      workSummary: z.string().trim().min(1, 'Work summary is required'),
+      scheduledSlot: z.string().trim().min(1, 'Scheduled slot is required'),
     });
 
     const body = schema.safeParse(request.body);
@@ -310,19 +317,60 @@ export async function attendanceRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: body.error.errors[0]?.message || 'Invalid update parameters' });
     }
 
-    // Find active attendance session
+    const configuredSlots = await getConfiguredWorkSlots();
+    const matchedSlot = configuredSlots.find(
+      (s) => s.label.trim().toLowerCase() === body.data.scheduledSlot.trim().toLowerCase()
+    );
+    if (!matchedSlot) {
+      return reply.status(400).send({
+        error: `Invalid scheduled slot "${body.data.scheduledSlot}". Valid slots: ${configuredSlots.map((s) => s.label).join(', ')}`,
+      });
+    }
+
+    // Find today's IST active attendance session (same-day 24h rule)
+    const todayIstYmd = toIstDateString(new Date());
+    const { start: startOfTodayIst, end: endOfTodayIst } = toIstDayBounds(todayIstYmd);
+
     let attendance = null;
     if (body.data.attendanceId) {
       attendance = await prisma.attendance.findUnique({ where: { id: body.data.attendanceId } });
     } else {
       attendance = await prisma.attendance.findFirst({
-        where: { userId: user.id, clockOutAt: null },
+        where: {
+          userId: user.id,
+          clockOutAt: null,
+          clockInAt: { gte: startOfTodayIst, lte: endOfTodayIst },
+        },
         orderBy: { clockInAt: 'desc' },
       });
     }
 
     if (!attendance) {
-      return reply.status(400).send({ error: 'No active attendance session found. Please Clock-In first.' });
+      return reply.status(400).send({ error: 'No active attendance session found for today. Please Clock-In first.' });
+    }
+    if (user.role !== 'ADMIN' && attendance.userId !== user.id) {
+      return reply.status(403).send({ error: 'Access denied: You can only submit updates for your own attendance session.' });
+    }
+    if (attendance.clockOutAt) {
+      return reply.status(400).send({ error: 'This attendance session is already clocked out.' });
+    }
+    if (toIstDateString(attendance.clockInAt) !== todayIstYmd) {
+      return reply.status(400).send({
+        error: 'Cannot submit work updates for a previous day session. Please submit a Regularization request.',
+      });
+    }
+
+    const existingSlotUpdate = await prisma.dailyWorkUpdate.findFirst({
+      where: {
+        attendanceId: attendance.id,
+        scheduledSlot: matchedSlot.label,
+      },
+      select: { id: true },
+    });
+    if (existingSlotUpdate) {
+      return reply.status(409).send({
+        error: `Work update for "${matchedSlot.label}" has already been submitted for this session.`,
+      });
     }
 
     const project = await prisma.project.findFirst({
@@ -334,6 +382,9 @@ export async function attendanceRoutes(app: FastifyInstance) {
     if (!project) {
       return reply.status(404).send({ error: 'Project not found.' });
     }
+    if (user.role === 'STAFF' && (project.status !== 'ACTIVE' || !userHasProjectAccess(user, project.id))) {
+      return reply.status(403).send({ error: 'Access denied: Project is inactive or not assigned to you.' });
+    }
 
     const update = await prisma.dailyWorkUpdate.create({
       data: {
@@ -341,9 +392,40 @@ export async function attendanceRoutes(app: FastifyInstance) {
         projectId: project.id,
         attendanceId: attendance.id,
         workSummary: body.data.workSummary,
-        scheduledSlot: body.data.scheduledSlot,
+        scheduledSlot: matchedSlot.label,
       },
     });
+
+    // Notify all active Admins immediately when a Staff member submits a daily work update
+    if (user.role === 'STAFF') {
+      const admins = await prisma.user.findMany({
+        where: { role: 'ADMIN', status: 'ACTIVE' },
+        select: { id: true },
+      });
+      const staffName = user.fullName || user.username || 'Staff Member';
+      const title = `Work Update Submitted (${matchedSlot.label})`;
+      const message = `${staffName} submitted ${matchedSlot.label} update for ${project.projectCode}: ${body.data.workSummary.slice(0, 120)}`;
+      for (const admin of admins) {
+        const notif = await prisma.notification.create({
+          data: {
+            recipientId: admin.id,
+            projectId: project.id,
+            category: 'DAILY_UPDATE',
+            title,
+            message,
+            deepLink: '/attendance',
+          },
+        });
+        emitNotificationToUser(admin.id, notif);
+        await notificationQueueService.enqueuePushNotification({
+          recipientId: admin.id,
+          title,
+          rawBody: message,
+          projectCode: project.projectCode,
+          inAppNotificationId: notif.id,
+        });
+      }
+    }
 
     return {
       success: true,
@@ -495,7 +577,10 @@ export async function attendanceRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: geofenceCheck.error });
     }
 
-    // Find active session
+    // Find today's IST active session (same-day 24h rule)
+    const todayIstYmd = toIstDateString(new Date());
+    const { start: startOfTodayIst, end: endOfTodayIst } = toIstDayBounds(todayIstYmd);
+
     let attendance = null;
     if (body.data.attendanceId) {
       attendance = await prisma.attendance.findUnique({
@@ -504,20 +589,45 @@ export async function attendanceRoutes(app: FastifyInstance) {
       });
     } else {
       attendance = await prisma.attendance.findFirst({
-        where: { userId: user.id, clockOutAt: null },
+        where: {
+          userId: user.id,
+          clockOutAt: null,
+          clockInAt: { gte: startOfTodayIst, lte: endOfTodayIst },
+        },
         include: { dailyUpdates: true },
         orderBy: { clockInAt: 'desc' },
       });
     }
 
     if (!attendance) {
-      return reply.status(400).send({ error: 'No active Clock-In session found to clock out from.' });
+      return reply.status(400).send({ error: 'No active Clock-In session found for today to clock out from.' });
+    }
+    if (user.role !== 'ADMIN' && attendance.userId !== user.id) {
+      return reply.status(403).send({ error: 'Access denied: You can only clock out your own attendance session.' });
+    }
+    if (toIstDateString(attendance.clockInAt) !== todayIstYmd) {
+      return reply.status(400).send({
+        error: 'Cannot clock out a previous day session. Please submit a Regularization request.',
+      });
+    }
+    if (attendance.clockOutAt) {
+      return reply.status(400).send({ error: 'This session is already clocked out.' });
     }
 
     // MANDATORY HARD GATE CHECK:
-    // Every required update for that day must be submitted before Clock Out!
-    const scheduledSlots = ['Slot 12:00', 'Slot 17:30'];
+    // Every applicable StudioSetting slot between Clock-In and Clock-Out must be submitted!
+    const configuredSlots = await getConfiguredWorkSlots();
     const submittedSlots = attendance.dailyUpdates.map(u => u.scheduledSlot);
+    const { pendingSlots: requiredPendingSlots } = getSessionSlotBreakdown(configuredSlots, {
+      clockInAt: attendance.clockInAt,
+      referenceTime: new Date(),
+      submittedSlots,
+      forClockOut: true,
+    });
+    const requiredSet = new Set(requiredPendingSlots);
+    const scheduledSlots = configuredSlots
+      .map((s) => s.label)
+      .filter((label) => requiredSet.has(label) || submittedSlots.includes(label));
 
     const gate = validateClockOutWithWorkUpdatesGate({
       scheduledSlots,
@@ -551,6 +661,81 @@ export async function attendanceRoutes(app: FastifyInstance) {
     };
   });
 
+  // Admin Force Clock-Out (allows Admin to close an active staff session, e.g. half-day / late clock-in)
+  app.post('/api/attendance/admin/clock-out/:attendanceId', async (
+    request: FastifyRequest<{ Params: { attendanceId: string } }>,
+    reply: FastifyReply
+  ) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Only Admin can force clock-out staff.' });
+    }
+
+    const bodySchema = z.object({
+      note: z.string().trim().max(300).optional(),
+    });
+    const parsed = bodySchema.safeParse(request.body || {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid admin clock-out payload.' });
+    }
+
+    const session = await prisma.attendance.findUnique({
+      where: { id: request.params.attendanceId },
+      include: { user: { select: { id: true, fullName: true } } },
+    });
+    if (!session) {
+      return reply.status(404).send({ error: 'Attendance session not found.' });
+    }
+    if (session.clockOutAt) {
+      return reply.status(409).send({ error: 'This attendance session is already clocked out.' });
+    }
+    if (toIstDateString(session.clockInAt) !== toIstDateString(new Date())) {
+      return reply.status(400).send({
+        error: 'Past-day missing clock-outs must be closed via Regularization so the exact clock-out time is recorded.',
+      });
+    }
+
+    const completed = await prisma.attendance.update({
+      where: { id: session.id },
+      data: {
+        clockOutAt: new Date(),
+        clockOutAddress: parsed.data.note
+          ? `Admin Clock-Out (${parsed.data.note})`
+          : `Admin Clock-Out by ${user.fullName || 'Admin'}`,
+      },
+    });
+
+    const notif = await prisma.notification.create({
+      data: {
+        recipientId: session.userId,
+        category: 'ATTENDANCE',
+        title: 'Clocked Out by Admin',
+        message: `${user.fullName || 'Admin'} closed your active attendance session${parsed.data.note ? `: ${parsed.data.note}` : '.'}`,
+        deepLink: '/attendance',
+      },
+    });
+    emitNotificationToUser(session.userId, notif);
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'ADMIN_FORCE_CLOCK_OUT',
+      entityType: 'ATTENDANCE',
+      entityId: session.id,
+      newData: { staffId: session.userId, staffName: session.user?.fullName, note: parsed.data.note || null },
+    });
+
+    return {
+      success: true,
+      clockOutAt: completed.clockOutAt,
+      message: `Clocked out ${session.user?.fullName || 'staff'} successfully.`,
+    };
+  });
+
   // Admin Overview of all staff attendance sessions and work logs
   app.get('/api/attendance/admin/overview', async (
     request: FastifyRequest<{ Querystring: { date?: string } }>,
@@ -572,7 +757,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: 'Future dates cannot be selected for attendance.' });
     }
 
-    const scheduledSlots = ['Slot 12:00', 'Slot 17:30'];
+    const configuredSlots = await getConfiguredWorkSlots();
 
     const sessions = await prisma.attendance.findMany({
       where: {
@@ -609,7 +794,13 @@ export async function attendanceRoutes(app: FastifyInstance) {
 
     const records = sessions.map(session => {
       const submittedSlots = session.dailyUpdates.map(u => u.scheduledSlot);
-      const pendingUpdates = session.clockOutAt ? [] : scheduledSlots.filter(s => !submittedSlots.includes(s));
+      const { pendingSlots, notApplicableSlots } = getSessionSlotBreakdown(configuredSlots, {
+        clockInAt: session.clockInAt,
+        referenceTime: session.clockOutAt || new Date(),
+        submittedSlots,
+        forClockOut: Boolean(session.clockOutAt),
+      });
+      const pendingUpdates = session.clockOutAt ? [] : pendingSlots;
 
       return {
         id: session.id,
@@ -621,9 +812,11 @@ export async function attendanceRoutes(app: FastifyInstance) {
         clockInAt: session.clockInAt,
         clockInAddress: session.clockInAddress || 'Ahmedabad Studio HQ',
         clockOutAt: session.clockOutAt,
+        clockOutMissing: !session.clockOutAt && toIstDateString(session.clockInAt) < todayYmd,
         clockOutAddress: session.clockOutAddress,
         isRegularized: session.isRegularized,
         pendingUpdates,
+        notApplicableSlots,
         dailyUpdates: session.dailyUpdates.map(u => ({
           id: u.id,
           slot: u.scheduledSlot,
@@ -679,7 +872,12 @@ export async function attendanceRoutes(app: FastifyInstance) {
         if (!targetSession.clockOutAt) {
           todayStatus = 'CLOCKED_IN';
           const submitted = targetSession.dailyUpdates.map((u) => u.scheduledSlot);
-          pendingUpdatesCount = scheduledSlots.filter((slot) => !submitted.includes(slot)).length;
+          pendingUpdatesCount = getSessionSlotBreakdown(configuredSlots, {
+            clockInAt: targetSession.clockInAt,
+            referenceTime: new Date(),
+            submittedSlots: submitted,
+            forClockOut: false,
+          }).pendingSlots.length;
         } else {
           todayStatus = 'CLOCKED_OUT';
         }
@@ -912,21 +1110,19 @@ export async function attendanceRoutes(app: FastifyInstance) {
       return reply.status(404).send({ error: 'User account not found.' });
     }
 
-    const accountStart = new Date(userRecord.createdAt);
-    accountStart.setUTCHours(0, 0, 0, 0);
-
-    const endOfToday = new Date();
-    endOfToday.setUTCHours(23, 59, 59, 999);
+    const accountCreatedYmd = toIstDateString(userRecord.createdAt);
+    const todayIstYmd = toIstDateString(new Date());
+    const accountStart = toIstDayBounds(accountCreatedYmd).start;
+    const endOfToday = toIstDayBounds(todayIstYmd).end;
 
     const parseDateParam = (val: string | undefined, endOfDay: boolean): Date | null => {
       if (!val || !/^\d{4}-\d{2}-\d{2}$/.test(val.trim())) return null;
-      const d = new Date(`${val.trim()}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}Z`);
-      return Number.isNaN(d.getTime()) ? null : d;
+      const bounds = toIstDayBounds(val.trim());
+      return endOfDay ? bounds.end : bounds.start;
     };
 
-    const defaultFrom = new Date();
-    defaultFrom.setUTCDate(defaultFrom.getUTCDate() - 89);
-    defaultFrom.setUTCHours(0, 0, 0, 0);
+    const defaultFromDate = new Date(Date.now() - 89 * 86400000);
+    const defaultFrom = toIstDayBounds(toIstDateString(defaultFromDate)).start;
 
     const parsedFrom = parseDateParam(request.query?.from, false) || defaultFrom;
     const parsedTo = parseDateParam(request.query?.to, true) || endOfToday;
@@ -1024,7 +1220,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
 
   // List Attendance Regularization & Leave Requests (Admin sees all; Staff sees own; Clients 403)
   app.get('/api/attendance/regularizations', async (
-    request: FastifyRequest<{ Querystring: { status?: string } }>,
+    request: FastifyRequest<{ Querystring: { status?: string; staffId?: string; from?: string; to?: string } }>,
     reply: FastifyReply
   ) => {
     const user = await resolveUserFromRequest(request);
@@ -1038,9 +1234,22 @@ export async function attendanceRoutes(app: FastifyInstance) {
     const where: any = {};
     if (user.role === UserRole.STAFF) {
       where.userId = user.id;
+    } else if (request.query.staffId && request.query.staffId.trim()) {
+      where.userId = request.query.staffId.trim();
     }
     if (request.query.status && ['PENDING', 'APPROVED', 'REJECTED'].includes(request.query.status.toUpperCase())) {
       where.status = request.query.status.toUpperCase() as ReviewStatus;
+    }
+    const fromYmd = (request.query.from || '').trim();
+    const toYmd = (request.query.to || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(fromYmd) || /^\d{4}-\d{2}-\d{2}$/.test(toYmd)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(fromYmd) && /^\d{4}-\d{2}-\d{2}$/.test(toYmd) && fromYmd > toYmd) {
+        return reply.status(400).send({ error: 'From date cannot be after To date.' });
+      }
+      where.targetDate = {
+        ...(/^\d{4}-\d{2}-\d{2}$/.test(fromYmd) ? { gte: toUtcDayBounds(fromYmd).start } : {}),
+        ...(/^\d{4}-\d{2}-\d{2}$/.test(toYmd) ? { lte: toUtcDayBounds(toYmd).end } : {}),
+      };
     }
 
     const items = await prisma.attendanceRegularization.findMany({
@@ -1167,10 +1376,11 @@ export async function attendanceRoutes(app: FastifyInstance) {
         });
       }
 
+      const istBounds = toIstDayBounds(parsed.data.targetDate);
       const clockedInOnDate = await prisma.attendance.findFirst({
         where: {
           userId: targetSubjectId,
-          clockInAt: { gte: dayStart, lte: dayEnd },
+          clockInAt: { gte: istBounds.start, lte: istBounds.end },
         },
       });
       if (clockedInOnDate) {
@@ -1313,6 +1523,9 @@ export async function attendanceRoutes(app: FastifyInstance) {
 
     if (!existing) {
       return reply.status(404).send({ error: 'Regularization request not found.' });
+    }
+    if (existing.status !== ReviewStatus.PENDING) {
+      return reply.status(409).send({ error: `This request has already been ${existing.status.toLowerCase()}.` });
     }
 
     const updated = await prisma.$transaction(async (tx) => {

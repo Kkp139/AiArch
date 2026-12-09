@@ -1385,6 +1385,7 @@ function MainApp() {
           {mobileTab === 'home' && (
             <MobileDashboard
               user={user}
+              attendanceStatus={attendanceStatus}
               unreadByModule={unreadByModule}
               onOpenProfileSlidebar={() => setIsProfileSlidebarOpen(true)}
               onNavigate={(tabKey) => {

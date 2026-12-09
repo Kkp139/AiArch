@@ -25,6 +25,7 @@ import { reminderRoutes } from './modules/reminders/reminders.controller';
 import { auditRoutes } from './modules/audit/audit.controller';
 import { settingsRoutes } from './modules/settings/settings.controller';
 import { reportsRoutes } from './modules/reports/reports.controller';
+import { startSlotReminderScheduler } from './modules/attendance/slot-reminder.scheduler';
 import { initializeSocketGateway, emitRealtimeUpdate, RealtimeDomain } from './gateway/socket.gateway';
 
 export async function buildApp(): Promise<FastifyInstance> {
@@ -121,7 +122,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     { prefix: '/api/announcements', domains: ['announcements', 'notifications'] },
     { prefix: '/api/policies', domains: ['policies', 'notifications'] },
     { prefix: '/api/reminders', domains: ['reminders'], roles: ['ADMIN'] },
-    { prefix: '/api/chat', domains: ['chat', 'notifications'], roles: ['ADMIN', 'CLIENT_LEADER', 'CLIENT_VIEWER'] },
+    { prefix: '/api/chat', domains: ['chat', 'notifications'], roles: ['ADMIN', 'CLIENT_LEADER'] },
     { prefix: '/api/settings', domains: ['settings'] },
     { prefix: '/api/auth/users', domains: ['users', 'projects'], roles: ['ADMIN'] },
     { prefix: '/api/auth/devices', domains: ['users'], roles: ['ADMIN'] },
@@ -208,6 +209,7 @@ if (require.main === module) {
         process.exit(1);
       }
       initializeSocketGateway(app.server);
+      startSlotReminderScheduler();
       console.log(`A&F Design API running on port ${port} with real-time Socket.io gateway`);
     });
   });

@@ -35,7 +35,6 @@ export enum VerificationStatus {
 
 export enum MeetingType {
   OFFICE_MEETING = 'OFFICE_MEETING',
-  SITE_VISIT = 'SITE_VISIT',
 }
 
 export enum MeetingStatus {

@@ -38,7 +38,7 @@ export interface DesktopMeeting {
   slotTime: string;
   agenda: string;
   type: 'VIRTUAL' | 'STUDIO';
-  rawType?: 'OFFICE_MEETING' | 'SITE_VISIT';
+  rawType?: 'OFFICE_MEETING';
   status: 'CONFIRMED' | 'PENDING_APPROVAL' | 'RESCHEDULED' | 'CANCELLED' | 'REJECTED';
   rawStatus?: string;
   location?: string;
@@ -136,9 +136,9 @@ function normalizeStatus(rawStatus: string | undefined): DesktopMeeting['status'
 }
 
 function mapRawMeeting(raw: any, fallbackProjectCode: string): DesktopMeeting {
-  const rawType = raw.type === 'SITE_VISIT' ? 'SITE_VISIT' : 'OFFICE_MEETING';
+  const rawType = 'OFFICE_MEETING' as const;
   const mappedType: 'VIRTUAL' | 'STUDIO' =
-    raw.type === 'SITE_VISIT' || raw.type === 'STUDIO' ? 'STUDIO' : 'VIRTUAL';
+    raw.type === 'STUDIO' ? 'STUDIO' : 'VIRTUAL';
 
   return {
     id: String(raw.id || `m-${Date.now()}`),
@@ -152,7 +152,7 @@ function mapRawMeeting(raw: any, fallbackProjectCode: string): DesktopMeeting {
     rawType,
     status: normalizeStatus(raw.status),
     rawStatus: raw.status,
-    location: raw.location || (rawType === 'SITE_VISIT' ? 'On Site' : 'Studio HQ Boardroom'),
+    location: raw.location || 'Studio HQ Boardroom',
     attendees: Array.isArray(raw.attendees) ? raw.attendees : [],
     requestedBy: raw.requestedBy,
     approvedBy: raw.approvedBy || null,
@@ -287,9 +287,9 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
             slotTime: '16:00–17:30',
             agenda: 'Facade lighting & MEP coordinate conflict resolution',
             type: 'STUDIO',
-            rawType: 'SITE_VISIT',
+            rawType: 'OFFICE_MEETING',
             status: 'PENDING_APPROVAL',
-            location: 'On Site',
+            location: 'Studio HQ Boardroom',
           },
           {
             id: 'm-103',
@@ -403,7 +403,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
 
     const matchedProject = projects.find((p) => p.projectCode === formProjectCode);
     const resolvedProjectName = matchedProject?.name || formProjectCode || 'Studio Consultation';
-    const apiMeetingType = formType === 'STUDIO' ? 'OFFICE_MEETING' : 'SITE_VISIT';
+    const apiMeetingType = 'OFFICE_MEETING' as const;
     const selectedHosts = hostAdmins.filter((a) => formHostAdminIds.includes(a.id));
 
     if (formHostAdminIds.length === 0 && hostAdmins.length > 0) {
@@ -423,7 +423,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
       type: 'STUDIO',
       rawType: apiMeetingType,
       status: isAdmin ? 'CONFIRMED' : 'PENDING_APPROVAL',
-      location: formLocation.trim() || (apiMeetingType === 'SITE_VISIT' ? 'On Site' : 'Studio HQ Boardroom'),
+      location: formLocation.trim() || 'Studio HQ Boardroom',
       attendees: [userName],
       hostAdminId: formHostAdminIds[0] || undefined,
       hostAdminIds: formHostAdminIds,
@@ -1027,7 +1027,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                           <div>
                             <div style={{ fontSize: '11px', color: '#686869' }}>Location</div>
                             <div style={{ fontSize: '13px', fontWeight: 600, color: '#1D1D1F' }}>
-                              {m.location || (m.type === 'STUDIO' ? 'On Site' : 'Studio HQ')}
+                              {m.location || 'Studio HQ Boardroom'}
                             </div>
                           </div>
                         </div>
@@ -1161,7 +1161,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                   className="desk-form-input"
                   value={formLocation}
                   onChange={(e) => setFormLocation(e.target.value)}
-                  placeholder="Studio HQ Boardroom or Site Address"
+                  placeholder="Studio HQ Boardroom"
                   data-testid="input-meeting-location"
                 />
               </div>

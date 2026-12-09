@@ -22,13 +22,8 @@ export function canRoleAccessProject(
     return { canView: true, canEdit: true };
   }
 
-  // Inactive project rules:
+  // Inactive project rules: ONLY Admin can access INACTIVE projects
   if (projectStatus === 'INACTIVE') {
-    if (role === 'STAFF') {
-      // Staff retains read-only access to inactive projects
-      return { canView: true, canEdit: false };
-    }
-    // Clients have zero access to inactive projects
     return { canView: false, canEdit: false };
   }
 

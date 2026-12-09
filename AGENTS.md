@@ -13,12 +13,12 @@ All AI coding agents (Claude, ChatGPT, Antigravity, Cursor, GitHub Copilot, etc.
   - **Client / End User:** Is the UI clean, intuitive, responsive on both Desktop and Mobile, and free of confusing labels or dead-ends?
   - **Architect / Developer:** Does this respect existing database schemas (e.g., avoiding un-migrated columns if production deploys without `prisma db push`) and avoid duplicating logic?
 
-## 3. Clarify & Align Before Editing
-- When a request has multiple changes, ambiguities, or potential new validations/business rules:
-  1. **List out** all requested changes clearly.
-  2. **Report what you actually observed** in the codebase (gaps, existing behavior, discrepancies).
-  3. **Propose** any additional BA/QA validations as a clear list for the user to approve or skip — do **not** silently add unapproved business rules.
-  4. **Ask clarifying questions** on any confusion and wait for confirmation before modifying code.
+## 3. Mandatory Pre-Change Impact Analysis & Confirmation Gate (No Rushed Edits)
+- Before modifying ANY code for a requested change or bugfix, ALWAYS complete these steps and **wait for explicit user confirmation**:
+  1. **Decode & List Changes:** Break down all requested changes clearly and verify exact current behavior in the codebase.
+  2. **Surface Confusions & Better Suggestions:** Flag any ambiguity or contradiction with existing business rules, and suggest cleaner BA/UX/architectural alternatives if applicable.
+  3. **System-Wide Impact Analysis:** Map out everywhere the change touches across **Database (`schema.prisma`)**, **API (`apps/api`)**, **Worker (`apps/worker`)**, **Desktop UI (`apps/web/src/components/desktop`)**, **Mobile UI (`apps/web/src/components/mobile`)**, **Real-time Sync (`Socket.IO` / `af-realtime-sync`)**, and **Existing Tests** — explicitly warning if any existing functionality could break or regress.
+  4. **Confirm Before Coding:** Never rush into edits; start implementing only after the user confirms the plan and impact analysis.
 
 ## 4. Implementation & Verification Discipline
 - Implement changes consistently across **API (`apps/api`)**, **Desktop (`apps/web/src/components/desktop`)**, and **Mobile (`apps/web/src/components/mobile`)**.
@@ -27,8 +27,8 @@ All AI coding agents (Claude, ChatGPT, Antigravity, Cursor, GitHub Copilot, etc.
 
 ## 5. Mandatory Principal QA Gate (Zero-Bug Release Standard)
 A task is **NOT** complete until it passes the **Principal QA Gate** (see `.agents/skills/principal-qa/SKILL.md` and invoke the `principal-qa` subagent on any multi-file feature or bugfix):
-1. **Hook & State Wiring Audit:** For every new filter, date picker, search box, or state variable, verify the exact `useCallback`/`useEffect` dependency array includes it, AND write/run an interactive test that changes the control and asserts the expected `fetch` URL / UI update.
-2. **Timezone & Historical Bounds:** Use IST (`+05:30`) day bounds for timestamp queries (`clockInAt`, `createdAt`) and enforce `createdAt <= targetDateEnd` so past dates before an account existed return 0 rows.
-3. **Negative, Boundary & Overlap Matrix:** Test and enforce backend + frontend guards for: duplicate/overlapping ranges (`409`), past/future date boundaries (`400`), invalid calendar dates (`400`), empty/whitespace inputs, and RBAC role boundaries (`403`).
+1. **Exhaustive Positive, Negative & Edge-Case Matrix:** Every change must be covered by **positive test cases/scenarios**, **negative test cases/scenarios**, and **positive/negative edge cases** (e.g., duplicate/overlapping ranges `409`, past/future date boundaries `400`, invalid calendar dates `400`, empty/whitespace inputs, RBAC boundaries `403`, and regression checks on existing flows) enforced on both backend and frontend.
+2. **Hook & State Wiring Audit:** For every new filter, date picker, search box, or state variable, verify the exact `useCallback`/`useEffect` dependency array includes it, AND write/run an interactive test that changes the control and asserts the expected `fetch` URL / UI update.
+3. **Timezone & Historical Bounds:** Use IST (`+05:30`) day bounds for timestamp queries (`clockInAt`, `createdAt`) and enforce `createdAt <= targetDateEnd` so past dates before an account existed return 0 rows.
 4. **Desktop & Mobile Parity:** Verify side-by-side that `apps/web/src/components/desktop` and `apps/web/src/components/mobile` have identical features, validations, and error handling.
 5. **Smoke, User Flow, Ad-hoc & Monkey Checks:** Verify rapid double-submit guards (`disabled={busy}`), empty states, modal open/close/reset, and real-time sync without manual refresh.

@@ -4,8 +4,13 @@ import { UserRole } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { resolveUserFromRequest } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
+import {
+  DEFAULT_WORK_UPDATE_SLOTS,
+  normalizeWorkUpdateSlots,
+  validateWorkUpdateSlotsInput,
+} from '../attendance/work-slots.service';
 
-const DEFAULT_SLOTS = ['12:00', '17:30'];
+const DEFAULT_SLOTS = DEFAULT_WORK_UPDATE_SLOTS;
 
 async function getOrCreateStudioSetting() {
   const existing = await prisma.studioSetting.findUnique({ where: { id: 'singleton' } });
@@ -20,7 +25,7 @@ async function getOrCreateStudioSetting() {
       allowedExtensions: '.pdf,.dwg,.dxf,.dgn,.jpg,.jpeg,.png,.webp',
       updateTriggerMode: 'FIXED_SLOTS',
       updateIntervalHours: 4,
-      fixedUpdateSlots: DEFAULT_SLOTS,
+      fixedUpdateSlots: DEFAULT_SLOTS as any,
       primaryColor: '#BF935A',
       accentColor: '#352618',
       geofenceEnabled: false,
@@ -41,7 +46,7 @@ export async function settingsRoutes(app: FastifyInstance) {
     return {
       settings: {
         ...settings,
-        fixedUpdateSlots: settings.fixedUpdateSlots ?? DEFAULT_SLOTS,
+        fixedUpdateSlots: normalizeWorkUpdateSlots(settings.fixedUpdateSlots),
         updatedAt: settings.updatedAt.toISOString(),
       },
     };
@@ -65,7 +70,7 @@ export async function settingsRoutes(app: FastifyInstance) {
       allowedExtensions: z.string().min(2).optional(),
       updateTriggerMode: z.enum(['FIXED_SLOTS', 'INTERVAL']).optional(),
       updateIntervalHours: z.number().int().min(1).max(24).optional(),
-      fixedUpdateSlots: z.array(z.string()).optional(),
+      fixedUpdateSlots: z.array(z.any()).optional(),
       primaryColor: z.string().min(4).max(32).optional(),
       accentColor: z.string().min(4).max(32).optional(),
       geofenceEnabled: z.boolean().optional(),
@@ -78,6 +83,15 @@ export async function settingsRoutes(app: FastifyInstance) {
     const parsed = schema.safeParse(request.body);
     if (!parsed.success) {
       return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid studio settings payload' });
+    }
+
+    let validatedSlots: ReturnType<typeof normalizeWorkUpdateSlots> | undefined;
+    if (parsed.data.fixedUpdateSlots !== undefined) {
+      const slotCheck = validateWorkUpdateSlotsInput(parsed.data.fixedUpdateSlots);
+      if (!slotCheck.valid) {
+        return reply.status(400).send({ error: slotCheck.error });
+      }
+      validatedSlots = slotCheck.slots;
     }
 
     const previous = await getOrCreateStudioSetting();
@@ -93,7 +107,7 @@ export async function settingsRoutes(app: FastifyInstance) {
         allowedExtensions: parsed.data.allowedExtensions ?? previous.allowedExtensions,
         updateTriggerMode: parsed.data.updateTriggerMode ?? previous.updateTriggerMode,
         updateIntervalHours: parsed.data.updateIntervalHours ?? previous.updateIntervalHours,
-        fixedUpdateSlots: (parsed.data.fixedUpdateSlots ?? previous.fixedUpdateSlots ?? DEFAULT_SLOTS) as any,
+        fixedUpdateSlots: (validatedSlots ?? normalizeWorkUpdateSlots(previous.fixedUpdateSlots)) as any,
         primaryColor: parsed.data.primaryColor ?? previous.primaryColor,
         accentColor: parsed.data.accentColor ?? previous.accentColor,
         geofenceEnabled: parsed.data.geofenceEnabled ?? previous.geofenceEnabled,
@@ -114,7 +128,7 @@ export async function settingsRoutes(app: FastifyInstance) {
         ...(parsed.data.allowedExtensions !== undefined ? { allowedExtensions: parsed.data.allowedExtensions.trim() } : {}),
         ...(parsed.data.updateTriggerMode !== undefined ? { updateTriggerMode: parsed.data.updateTriggerMode } : {}),
         ...(parsed.data.updateIntervalHours !== undefined ? { updateIntervalHours: parsed.data.updateIntervalHours } : {}),
-        ...(parsed.data.fixedUpdateSlots !== undefined ? { fixedUpdateSlots: parsed.data.fixedUpdateSlots as any } : {}),
+        ...(validatedSlots !== undefined ? { fixedUpdateSlots: validatedSlots as any } : {}),
         ...(parsed.data.primaryColor !== undefined ? { primaryColor: parsed.data.primaryColor.trim() } : {}),
         ...(parsed.data.accentColor !== undefined ? { accentColor: parsed.data.accentColor.trim() } : {}),
         ...(parsed.data.geofenceEnabled !== undefined ? { geofenceEnabled: parsed.data.geofenceEnabled } : {}),
@@ -154,7 +168,7 @@ export async function settingsRoutes(app: FastifyInstance) {
       success: true,
       settings: {
         ...updated,
-        fixedUpdateSlots: updated.fixedUpdateSlots ?? DEFAULT_SLOTS,
+        fixedUpdateSlots: normalizeWorkUpdateSlots(updated.fixedUpdateSlots),
         updatedAt: updated.updatedAt.toISOString(),
       },
     };

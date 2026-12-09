@@ -57,8 +57,14 @@ function addDaysToKey(dayKey: string, delta: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-function formatShortTime(iso: string | null): string {
-  if (!iso) return '------';
+function toIstYmd(input: string | Date): string {
+  const d = typeof input === 'string' ? new Date(input) : input;
+  if (Number.isNaN(d.getTime())) return '';
+  return new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
+}
+
+function formatShortTime(iso: string | null, isMissingPastDay = false): string {
+  if (!iso) return isMissingPastDay ? 'Missing' : '------';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -67,9 +73,12 @@ function formatShortTime(iso: string | null): string {
 function formatHours(startIso: string, endIso: string | null): string {
   const start = new Date(startIso).getTime();
   if (Number.isNaN(start)) return '—';
+  if (!endIso && toIstYmd(startIso) < toIstYmd(new Date())) {
+    return '— (Missing Clock-Out)';
+  }
   const end = endIso ? new Date(endIso).getTime() : Date.now();
   const mins = Math.max(0, Math.round((end - start) / 60000));
-  return `${Math.floor(mins / 60)}h ${mins % 60}m`;
+  return `${Math.floor(mins / 60)}h ${mins % 60}m${endIso ? '' : ' (Live)'}`;
 }
 
 export function AttendanceHistoryView({
@@ -179,6 +188,10 @@ export function AttendanceHistoryView({
         for (const s of daySessions) {
           rangeSessions.push(s);
           const start = new Date(s.clockInAt).getTime();
+          const isTodaySession = toIstYmd(s.clockInAt) === toIstYmd(new Date());
+          if (!s.clockOutAt && !isTodaySession) {
+            continue; // Past-day missing clock-out counts as 0h until regularized
+          }
           const end = s.clockOutAt ? new Date(s.clockOutAt).getTime() : Date.now();
           if (!Number.isNaN(start) && !Number.isNaN(end)) {
             dayMins += Math.max(0, Math.round((end - start) / 60000));
@@ -537,7 +550,7 @@ export function AttendanceHistoryView({
                   </span>
                   <span style={{ color: '#352618', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                     <Clock size={12} /> {formatShortTime(sess.clockInAt)} –{' '}
-                    {formatShortTime(sess.clockOutAt ?? null)} ({formatHours(sess.clockInAt, sess.clockOutAt ?? null)})
+                    {formatShortTime(sess.clockOutAt ?? null, !sess.clockOutAt && toIstYmd(sess.clockInAt) < toIstYmd(new Date()))} ({formatHours(sess.clockInAt, sess.clockOutAt ?? null)})
                   </span>
                 </div>
                 {sess.dailyUpdates.length > 0 && (

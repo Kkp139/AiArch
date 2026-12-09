@@ -89,6 +89,28 @@ export function emitRealtimeUpdate(
   broadcaster.emit('data:updated', payload);
 }
 
+export function emitNotificationToUser(
+  userId: string,
+  notification: {
+    id: string;
+    category: string;
+    title: string;
+    message: string;
+    deepLink?: string | null;
+    createdAt?: Date | string;
+  },
+): void {
+  if (!ioInstance || !userId) return;
+  ioInstance.to(`user:${userId}`).emit('notification:new', {
+    ...notification,
+    isRead: false,
+    createdAt:
+      notification.createdAt instanceof Date
+        ? notification.createdAt.toISOString()
+        : notification.createdAt || new Date().toISOString(),
+  });
+}
+
 async function resolveSocketUser(token: string, auth: any): Promise<AuthenticatedSocket['user'] | null> {
   const cleanToken = token.replace(/^Bearer\s+/i, '').trim();
   if (!cleanToken) return null;
@@ -108,7 +130,7 @@ async function resolveSocketUser(token: string, auth: any): Promise<Authenticate
             include: {
               assignedProjects: {
                 include: {
-                  project: { select: { id: true, projectCode: true } },
+                  project: { select: { id: true, projectCode: true, status: true } },
                 },
               },
             },
@@ -117,6 +139,7 @@ async function resolveSocketUser(token: string, auth: any): Promise<Authenticate
 
           const projectIds = new Set<string>();
           for (const ap of dbUser.assignedProjects) {
+            if (dbUser.role !== 'ADMIN' && ap.project?.status !== 'ACTIVE') continue;
             projectIds.add(ap.projectId);
             if (ap.project?.projectCode) projectIds.add(ap.project.projectCode);
           }
@@ -206,13 +229,13 @@ export function initializeSocketGateway(httpServer: HttpServer): SocketIOServer 
     socket.join(`role:${user.role}`);
     for (const pid of user.projectIds) {
       socket.join(`proj_sync:${pid}`);
-      // Keep chat rooms restricted to non-STAFF roles
-      if (user.role !== 'STAFF') {
+      // Keep chat rooms strictly restricted to ADMIN and CLIENT_LEADER (STAFF & CLIENT_VIEWER blocked)
+      if (user.role === 'ADMIN' || user.role === 'CLIENT_LEADER') {
         socket.join(`project:${pid}`);
       }
     }
 
-    // Join Project Chat Room (Admin, assigned Client Leader, assigned Client Viewer; Staff strictly blocked)
+    // Join Project Chat Room (Admin and assigned Client Leader only; Staff & Client Viewer strictly blocked)
     socket.on('join_project_room', ({ projectId }: { projectId: string }) => {
       if (!canUserAccessProjectChat(user.role, user.projectIds, projectId)) {
         socket.emit('chat_error', {

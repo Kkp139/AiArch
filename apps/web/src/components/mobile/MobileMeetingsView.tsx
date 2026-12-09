@@ -49,7 +49,7 @@ export interface MobileMeetingsViewProps {
     projectCode: string;
     bookingDate: string;
     slot: string;
-    type: 'OFFICE_MEETING' | 'SITE_VISIT';
+    type: 'OFFICE_MEETING';
     agenda: string;
     attendees: string[];
     location?: string;
@@ -61,7 +61,7 @@ export interface MobileMeetingsViewProps {
     projectCode: string;
     bookingDate: string;
     slot: string;
-    type: 'OFFICE_MEETING' | 'SITE_VISIT';
+    type: 'OFFICE_MEETING';
     agenda: string;
     attendees?: string[];
     location?: string;
@@ -182,7 +182,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
   const [formAgenda, setFormAgenda] = useState('');
   const [formDate, setFormDate] = useState(upcomingDays[0]?.iso || '');
   const [formSlot, setFormSlot] = useState<string>(FIXED_MEETING_SLOTS[0]);
-  const [formType, setFormType] = useState<'OFFICE_MEETING' | 'SITE_VISIT'>('OFFICE_MEETING');
+  const [formType] = useState<'OFFICE_MEETING'>('OFFICE_MEETING');
   const [formLocation, setFormLocation] = useState('Studio HQ Boardroom');
   const [formAttendeesText, setFormAttendeesText] = useState('');
 
@@ -382,7 +382,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
       type: formType,
       agenda: formAgenda.trim(),
       attendees,
-      location: formLocation.trim() || (formType === 'SITE_VISIT' ? 'On Site' : 'Studio HQ Boardroom'),
+      location: formLocation.trim() || 'Studio HQ Boardroom',
       hostAdminId: formHostAdminIds[0] || undefined,
       hostAdminIds: formHostAdminIds.length > 0 ? formHostAdminIds : undefined,
     };

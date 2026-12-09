@@ -30,7 +30,7 @@ export interface ScheduledMeeting {
   bookingDate: string; // YYYY-MM-DD
   slot: string;
   slotTime: string; // 12:00–13:30
-  type: 'OFFICE_MEETING' | 'SITE_VISIT';
+  type: 'OFFICE_MEETING';
   status: 'REQUESTED' | 'CONFIRMED' | 'REJECTED' | 'RESCHEDULE_PENDING' | 'CANCELLED';
   agenda: string;
   attendees: string[];
@@ -55,7 +55,7 @@ export interface MeetingCalendarProps {
     projectCode: string;
     bookingDate: string;
     slot: string;
-    type: 'OFFICE_MEETING' | 'SITE_VISIT';
+    type: 'OFFICE_MEETING';
     agenda: string;
     attendees: string[];
     location?: string;
@@ -146,7 +146,7 @@ export function MeetingCalendar({
     return d.toISOString().split('T')[0];
   });
   const [arrangeSlot, setArrangeSlot] = useState<string>(FIXED_MEETING_SLOTS[0]);
-  const [arrangeType, setArrangeType] = useState<'OFFICE_MEETING' | 'SITE_VISIT'>('OFFICE_MEETING');
+  const [arrangeType, setArrangeType] = useState<'OFFICE_MEETING'>('OFFICE_MEETING');
   const [selectedAttendees, setSelectedAttendees] = useState<string[]>([]);
   const [arrangeLocation, setArrangeLocation] = useState('Studio Boardroom A • Ahmedabad HQ');
   const [arrangeNotes, setArrangeNotes] = useState('');
@@ -322,7 +322,6 @@ export function MeetingCalendar({
   const filteredMeetings = meetings.filter((m) => {
     if (meetingFilter === 'INVITED') return isUserInvolved(m);
     if (meetingFilter === 'OFFICE') return m.type === 'OFFICE_MEETING';
-    if (meetingFilter === 'SITE') return m.type === 'SITE_VISIT';
     if (meetingFilter === 'UPCOMING') {
       const today = new Date().toISOString().split('T')[0];
       return m.bookingDate >= today && m.status !== 'CANCELLED';
@@ -639,7 +638,7 @@ export function MeetingCalendar({
               Scheduled Meetings &amp; Task Reviews ({meetings.length})
             </h3>
             <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-              View upcoming studio meetings, site visits, and involved participants
+              View upcoming studio meetings and involved participants
             </span>
           </div>
 
@@ -650,7 +649,6 @@ export function MeetingCalendar({
               { key: 'INVITED', label: `Involving Me (${invitedMeetings.length})`, highlight: invitedMeetings.length > 0 },
               { key: 'UPCOMING', label: 'Upcoming' },
               { key: 'OFFICE', label: 'Office' },
-              { key: 'SITE', label: 'Site Visits' },
             ].map((f) => (
               <button
                 key={f.key}
@@ -767,7 +765,7 @@ export function MeetingCalendar({
               const dayNum = dateObj.getDate();
               const monthStr = dateObj.toLocaleString('en-US', { month: 'short' }).toUpperCase();
               const yearStr = dateObj.getFullYear();
-              const isSite = meeting.type === 'SITE_VISIT';
+              const isSite = false;
 
               // Robust parsing in case notes holds JSON from previous requests
               let effectiveAgenda = meeting.agenda;
@@ -862,8 +860,8 @@ export function MeetingCalendar({
                           gap: '3px',
                         }}
                       >
-                        {isSite ? <MapPin size={10} /> : <Building2 size={10} />}
-                        {isSite ? 'Site Visit' : 'Office Meeting'}
+                        <Building2 size={10} />
+                        Office Meeting
                       </span>
                     </div>
                   </div>
@@ -1410,29 +1408,7 @@ export function MeetingCalendar({
                     <Building2 size={15} /> Office Meeting
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setArrangeType('SITE_VISIT');
-                      setArrangeLocation('Project Site • Plot 42, Bodakdev');
-                    }}
-                    style={{
-                      padding: '10px 14px',
-                      borderRadius: 'var(--radius-md)',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      backgroundColor: arrangeType === 'SITE_VISIT' ? 'rgba(59, 130, 246, 0.15)' : 'var(--bg-tertiary)',
-                      color: arrangeType === 'SITE_VISIT' ? 'var(--accent-blue)' : 'var(--text-secondary)',
-                      border: arrangeType === 'SITE_VISIT' ? '1px solid var(--accent-blue)' : '1px solid var(--border-subtle)',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '8px',
-                    }}
-                  >
-                    <MapPin size={15} /> On-Site Visit
-                  </button>
+                  {/* Office Meeting only */}
                 </div>
               </div>
 

@@ -1,4 +1,4 @@
-export type MeetingType = 'OFFICE_MEETING' | 'SITE_VISIT';
+export type MeetingType = 'OFFICE_MEETING';
 export type MeetingStatus = 'REQUESTED' | 'CONFIRMED' | 'REJECTED' | 'RESCHEDULE_PENDING' | 'CANCELLED';
 export type TimeSlot = 'SLOT_12_00_13_30' | 'SLOT_16_00_17_30' | 'SLOT_18_00_19_30';
 

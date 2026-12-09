@@ -154,7 +154,7 @@ export async function meetingRoutes(app: FastifyInstance) {
         notes: m.notes,
         agenda: parsedNotes?.agenda || (m.notes && !m.notes.startsWith('{') ? m.notes : 'Architectural Design Review'),
         attendees: parsedNotes?.attendees || [m.requester.fullName],
-        location: parsedNotes?.location || (m.type === 'SITE_VISIT' ? 'On Site' : 'Studio HQ'),
+        location: parsedNotes?.location || 'Studio HQ',
         taskDetails: parsedNotes?.taskDetails || '',
         replacesMeetingId: m.replacesMeetingId,
         requestedBy: m.requester.fullName,

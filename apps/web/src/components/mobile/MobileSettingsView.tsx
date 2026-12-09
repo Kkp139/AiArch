@@ -15,6 +15,13 @@ import { UserRole } from '../../context/AuthContext';
 import { purgePwaSessionCache } from '../../pwa/registerServiceWorker';
 import { usePwaInstall } from '../../pwa/usePwaInstall';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
+import { WorkSlotsEditor } from '../shared/WorkSlotsEditor';
+import {
+  DEFAULT_WORK_UPDATE_SLOTS,
+  WorkUpdateSlot,
+  normalizeWorkUpdateSlots,
+  validateWorkUpdateSlots,
+} from '../../utils/workSlots';
 
 export interface MobileSettingsViewProps {
   userRole?: UserRole;
@@ -30,6 +37,7 @@ interface GovernanceSettings {
   maxFileSizeMb: number;
   allowedExtensions: string;
   updateTriggerMode: 'FIXED_SLOTS' | 'INTERVAL';
+  fixedUpdateSlots: WorkUpdateSlot[];
 }
 
 export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
@@ -51,6 +59,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
     maxFileSizeMb: 50,
     allowedExtensions: '.pdf,.dwg,.dxf,.dgn,.jpg,.jpeg,.png,.webp',
     updateTriggerMode: 'FIXED_SLOTS',
+    fixedUpdateSlots: DEFAULT_WORK_UPDATE_SLOTS,
   });
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -70,6 +79,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
           maxFileSizeMb: Number(cfg.maxFileSizeMb) || 50,
           allowedExtensions: cfg.allowedExtensions || '.pdf,.dwg,.dxf,.dgn,.jpg,.jpeg,.png,.webp',
           updateTriggerMode: cfg.updateTriggerMode === 'INTERVAL' ? 'INTERVAL' : 'FIXED_SLOTS',
+          fixedUpdateSlots: normalizeWorkUpdateSlots(cfg.fixedUpdateSlots),
         });
       }
     } catch {
@@ -350,15 +360,27 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
               />
             </div>
 
+            <WorkSlotsEditor
+              slots={govSettings.fixedUpdateSlots}
+              disabled={saving || loading}
+              onChange={(nextSlots) => setGovSettings((prev) => ({ ...prev, fixedUpdateSlots: nextSlots }))}
+            />
+
             <button
               type="button"
               disabled={saving || loading}
-              onClick={() =>
+              onClick={() => {
+                const slotsError = validateWorkUpdateSlots(govSettings.fixedUpdateSlots);
+                if (slotsError) {
+                  setBanner({ type: 'error', message: slotsError });
+                  return;
+                }
                 handleSaveGovernance({
                   firmName: govSettings.firmName.trim() || 'A&F Design',
                   allowedExtensions: govSettings.allowedExtensions.trim(),
-                })
-              }
+                  fixedUpdateSlots: govSettings.fixedUpdateSlots,
+                });
+              }}
               style={{
                 padding: '10px 14px',
                 borderRadius: '10px',

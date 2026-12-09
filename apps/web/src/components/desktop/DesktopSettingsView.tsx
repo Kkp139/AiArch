@@ -2,6 +2,13 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { RequiredMark } from '../common/RequiredMark';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { ConfirmModal } from '../shared/ConfirmModal';
+import { WorkSlotsEditor } from '../shared/WorkSlotsEditor';
+import {
+  DEFAULT_WORK_UPDATE_SLOTS,
+  WorkUpdateSlot,
+  normalizeWorkUpdateSlots,
+  validateWorkUpdateSlots,
+} from '../../utils/workSlots';
 import {
   Users,
   Sliders,
@@ -67,6 +74,7 @@ interface ManagedUserItem {
 interface StudioSettingsState {
   firmName: string;
   updateTriggerMode: 'FIXED_SLOTS' | 'INTERVAL';
+  fixedUpdateSlots: WorkUpdateSlot[];
   maxFileSizeMb: number;
   allowedExtensions: string;
 }
@@ -156,6 +164,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
   const [studioSettings, setStudioSettings] = useState<StudioSettingsState>({
     firmName: 'A&F Design',
     updateTriggerMode: 'FIXED_SLOTS',
+    fixedUpdateSlots: DEFAULT_WORK_UPDATE_SLOTS,
     maxFileSizeMb: 50,
     allowedExtensions: '.pdf,.dwg,.dxf,.dgn,.jpg,.jpeg,.png,.webp',
   });
@@ -221,6 +230,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
               firmName: cfg.firmName || prev.firmName,
               updateTriggerMode:
                 cfg.updateTriggerMode || prev.updateTriggerMode,
+              fixedUpdateSlots: normalizeWorkUpdateSlots(cfg.fixedUpdateSlots),
               maxFileSizeMb: Number(cfg.maxFileSizeMb) || prev.maxFileSizeMb,
               allowedExtensions:
                 cfg.allowedExtensions || prev.allowedExtensions,
@@ -747,6 +757,11 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
       setBanner({ type: 'error', text: 'Allowed file extensions cannot be empty.' });
       return;
     }
+    const slotsError = validateWorkUpdateSlots(studioSettings.fixedUpdateSlots);
+    if (slotsError) {
+      setBanner({ type: 'error', text: slotsError });
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch('/api/settings', {
@@ -1137,6 +1152,16 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                 value={studioSettings.allowedExtensions}
                 onChange={(e) =>
                   setStudioSettings((prev) => ({ ...prev, allowedExtensions: e.target.value }))
+                }
+              />
+            </div>
+
+            <div className="desk-form-group">
+              <WorkSlotsEditor
+                slots={studioSettings.fixedUpdateSlots}
+                disabled={loading || submitting}
+                onChange={(nextSlots) =>
+                  setStudioSettings((prev) => ({ ...prev, fixedUpdateSlots: nextSlots }))
                 }
               />
             </div>

@@ -43,7 +43,7 @@ describe('Meeting Management & Atomic Slot Concurrency', () => {
     const book2 = await engine.bookSlot({
       bookingDate: date,
       slot,
-      type: 'SITE_VISIT',
+      type: 'OFFICE_MEETING',
       requestedBy: 'client-leader-2',
     });
     expect(book2.success).toBe(false);

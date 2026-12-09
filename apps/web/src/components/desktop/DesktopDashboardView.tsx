@@ -385,6 +385,46 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
         </div>
       )}
 
+      {/* Staff Pending Daily Work Updates Alert Banner */}
+      {isStaff && attendanceStatus?.isClockedIn && (attendanceStatus.pendingUpdates?.length ?? 0) > 0 && (
+        <div
+          data-testid="desktop-pending-updates-banner"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '14px',
+            padding: '14px 18px',
+            marginBottom: '16px',
+            borderRadius: '14px',
+            background: '#FFF7ED',
+            border: '1px solid #FDBA74',
+            color: '#7C2D12',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+            <AlertCircle size={20} color="#C2410C" style={{ flexShrink: 0 }} />
+            <div>
+              <div style={{ fontSize: '14px', fontWeight: 700 }}>
+                {attendanceStatus.pendingUpdates.length} Daily Work Update{attendanceStatus.pendingUpdates.length > 1 ? 's' : ''} Pending
+              </div>
+              <div style={{ fontSize: '12px', color: '#9A3412', marginTop: '2px' }}>
+                Remaining slots: {attendanceStatus.pendingUpdates.join(' • ')} (Required before Clock-Out)
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="desk-btn desk-btn-primary"
+            onClick={() => onNavigateTab?.('updates')}
+            style={{ flexShrink: 0 }}
+          >
+            <span>Submit Update</span>
+            <ChevronRight size={15} />
+          </button>
+        </div>
+      )}
+
       {/* Figma 17:1723 4-Column Bento Module Launcher Grid */}
       <div className="desk-bento-grid" data-testid="dashboard-bento-grid">
         {bentoCards.map((card) => {

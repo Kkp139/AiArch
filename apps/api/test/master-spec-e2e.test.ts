@@ -93,9 +93,9 @@ describe('Master Requirements Specification E2E Audit & Test Suite (Chapters 1-1
       const unassignedActive = canRoleAccessProject('STAFF', 'ACTIVE', false);
       expect(unassignedActive.canView).toBe(false);
 
-      // Inactive project is strictly read-only for Staff
+      // Inactive project is strictly blocked for Staff (Admin-only)
       const inactive = canRoleAccessProject('STAFF', 'INACTIVE', true);
-      expect(inactive.canView).toBe(true);
+      expect(inactive.canView).toBe(false);
       expect(inactive.canEdit).toBe(false);
     });
 
@@ -388,7 +388,7 @@ describe('Master Requirements Specification E2E Audit & Test Suite (Chapters 1-1
       const secondBooking = await engine.bookSlot({
         bookingDate: futureDate,
         slot,
-        type: 'SITE_VISIT',
+        type: 'OFFICE_MEETING',
         requestedBy: 'client-leader-2',
         notes: 'Conflicting request',
       });

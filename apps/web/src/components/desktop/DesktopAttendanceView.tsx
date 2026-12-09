@@ -3,6 +3,11 @@ import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { UserRole } from '../../context/AuthContext';
 import type { ProjectSummary } from '../../App';
 import {
+  DEFAULT_WORK_UPDATE_SLOTS,
+  WorkUpdateSlot,
+  normalizeWorkUpdateSlots,
+} from '../../utils/workSlots';
+import {
   Clock,
   MapPin,
   Users,
@@ -34,6 +39,12 @@ import {
 import { GeofenceSettingsModal } from '../shared/GeofenceSettingsModal';
 import { CreateHolidayModal } from '../shared/CreateHolidayModal';
 import { StaffAttendanceDetailModal, type StaffSummaryTarget } from '../shared/StaffAttendanceDetailModal';
+import { RegularizationFilterBar, type StaffFilterOption } from '../shared/RegularizationFilterBar';
+import {
+  DEFAULT_REGULARIZATION_FILTERS,
+  type RegularizationFilterState,
+  filterRegularizationItems,
+} from '../../utils/dateFilters';
 import { AttendanceSummaryPanel } from '../shared/AttendanceSummaryPanel';
 import {
   AttendanceHistoryView,
@@ -58,6 +69,7 @@ export interface StaffMemberRecord {
 
 export interface RegularizationRequest {
   id: string;
+  userId?: string;
   staffName: string;
   date: string;
   reason: string;
@@ -141,7 +153,7 @@ interface WorkUpdateRow {
   staffName: string;
   slot: string;
   workSummary: string;
-  status: 'SUBMITTED' | 'PENDING';
+  status: 'SUBMITTED' | 'PENDING' | 'NOT_APPLICABLE';
   updatedOn: string;
   rawDate: string;
   adminRating?: number | null;
@@ -367,8 +379,8 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   const [myHistoryLoading, setMyHistoryLoading] = useState(false);
   const todayYmd = useMemo(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }), []);
   const [selectedDate, setSelectedDate] = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
-  const [regDateFilter, setRegDateFilter] = useState('');
-  const [leaveDateFilter, setLeaveDateFilter] = useState('');
+  const [regFilters, setRegFilters] = useState<RegularizationFilterState>(DEFAULT_REGULARIZATION_FILTERS);
+  const [leaveFilters, setLeaveFilters] = useState<RegularizationFilterState>(DEFAULT_REGULARIZATION_FILTERS);
   const [searchQuery, setSearchQuery] = useState('');
   const [regFilterType, setRegFilterType] = useState<'ALL' | 'REGULARIZATION' | 'LEAVE'>('ALL');
   const [auditTarget, setAuditTarget] = useState<StaffMemberRecord | null>(null);
@@ -400,8 +412,9 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   }, [liveStatus]);
 
   // Modals: Daily Work Update & Regularization/Leave Request
+  const [configuredSlots, setConfiguredSlots] = useState<WorkUpdateSlot[]>(DEFAULT_WORK_UPDATE_SLOTS);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
-  const [updateSlot, setUpdateSlot] = useState('Slot 12:00');
+  const [updateSlot, setUpdateSlot] = useState(DEFAULT_WORK_UPDATE_SLOTS[0].label);
   const [updateProjectCode, setUpdateProjectCode] = useState(projects[0]?.projectCode || 'AF-VILLA');
   const [updateNotes, setUpdateNotes] = useState('');
 
@@ -483,12 +496,22 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       if (statusRes?.ok) {
         const statusData = await statusRes.json();
         setLiveStatus(statusData);
+        const nextSlots = normalizeWorkUpdateSlots(statusData.scheduledSlots);
+        setConfiguredSlots(nextSlots);
+        if (Array.isArray(statusData.pendingUpdates) && statusData.pendingUpdates.length > 0) {
+          setUpdateSlot(statusData.pendingUpdates[0]);
+        } else if (nextSlots.length > 0) {
+          setUpdateSlot((prev) =>
+            nextSlots.some((s) => s.label === prev) ? prev : nextSlots[0].label
+          );
+        }
       }
 
       if (regRes?.ok) {
         const regData = await regRes.json();
         const mappedRegs: RegularizationRequest[] = (regData.regularizations || []).map((r: any) => ({
           id: r.id,
+          userId: r.userId,
           staffName: r.staffName || 'Studio Staff',
           date: r.targetDate,
           requestedTime: r.requestedClockIn ? formatTimeShort(r.requestedClockIn) : (r.requestType === 'LEAVE' ? 'Full Day' : '—'),
@@ -926,14 +949,29 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
     );
   });
 
+  const staffFilterOptions = useMemo<StaffFilterOption[]>(() => {
+    const map = new Map<string, string>();
+    liveStaffRoster.forEach((s) => {
+      if (s.id && s.name) map.set(s.id, s.name);
+    });
+    effectiveRegularizationQueue.forEach((r) => {
+      const key = r.userId || r.staffName;
+      if (key && r.staffName && !map.has(key)) map.set(key, r.staffName);
+    });
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+  }, [liveStaffRoster, effectiveRegularizationQueue]);
+
   const regularizationsOnly = effectiveRegularizationQueue.filter(
     (req) => (req.requestType || 'REGULARIZATION') !== 'LEAVE'
   );
 
-  const filteredRegularizations = regularizationsOnly.filter((req) => {
-    if (regDateFilter && req.date !== regDateFilter) {
-      return false;
-    }
+  const regFilterResult = filterRegularizationItems(
+    regularizationsOnly,
+    regFilters,
+    todayYmd
+  );
+
+  const filteredRegularizations = regFilterResult.filtered.filter((req) => {
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       return (
@@ -949,9 +987,12 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
     (req) => req.requestType === 'LEAVE'
   );
 
-  const leaveRequests = leavesOnly.filter(
-    (req) => !leaveDateFilter || req.date === leaveDateFilter
+  const leaveFilterResult = filterRegularizationItems(
+    leavesOnly,
+    leaveFilters,
+    todayYmd
   );
+  const leaveRequests = leaveFilterResult.filtered;
 
   // Weekly Summary computation from live adminSessions
   const weeklySummary = useMemo(() => {
@@ -1071,6 +1112,19 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             });
           });
         }
+        ((sess as any).notApplicableSlots || []).forEach((na: { label: string; reason: string }) => {
+          rows.push({
+            id: `na-${sess.id}-${na.label}`,
+            projectCode: 'STUDIO',
+            projectName: 'Not Applicable',
+            staffName: sess.staffName,
+            slot: na.label,
+            workSummary: na.reason || 'Not Applicable for this session',
+            status: 'NOT_APPLICABLE',
+            updatedOn: 'Exempt',
+            rawDate: sessionDate,
+          });
+        });
       });
     } else if (liveStatus) {
       const todayIso = toLocalDateKey(new Date());
@@ -1099,6 +1153,19 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
           workSummary: 'Required before Clock Out',
           status: 'PENDING',
           updatedOn: 'Due today',
+          rawDate: todayIso,
+        });
+      });
+      (liveStatus.notApplicableSlots || []).forEach((na: { label: string; reason: string }) => {
+        rows.push({
+          id: `na-self-${na.label}`,
+          projectCode: 'STUDIO',
+          projectName: 'Not Applicable',
+          staffName: activeUser.fullName,
+          slot: na.label,
+          workSummary: na.reason || 'Not Applicable for this session',
+          status: 'NOT_APPLICABLE',
+          updatedOn: 'Exempt',
           rawDate: todayIso,
         });
       });
@@ -1743,6 +1810,20 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                     <td>
                       {row.status === 'SUBMITTED' ? (
                         <span className="desktop-pill-confirmed">Submitted</span>
+                      ) : row.status === 'NOT_APPLICABLE' ? (
+                        <span
+                          style={{
+                            display: 'inline-block',
+                            padding: '3px 9px',
+                            borderRadius: '999px',
+                            fontSize: '11.5px',
+                            fontWeight: 700,
+                            background: '#F3F4F6',
+                            color: '#52525B',
+                          }}
+                        >
+                          Not Applicable
+                        </span>
                       ) : (
                         <span className="desktop-pill-pending">Pending</span>
                       )}
@@ -1812,11 +1893,9 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                     value={updateSlot}
                     onChange={(e) => setUpdateSlot(e.target.value)}
                   >
-                    <option value="Slot 12:00">Slot 12:00 (Midday Check-in)</option>
-                    <option value="Slot 17:30">Slot 17:30 (Evening Shift Close)</option>
-                    {fixedSlots.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
+                    {configuredSlots.map((s) => (
+                      <option key={s.id || s.label} value={s.label}>
+                        {s.label}
                       </option>
                     ))}
                   </select>
@@ -2148,84 +2227,40 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       {/* TAB 3: Regularization Queue */}
       {activeTab === 'REGULARIZATION' && (
         <div className="desktop-table-card" data-testid="attendance-regularization-queue">
-          <div className="desktop-table-header-tools">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <div className="desktop-table-header-tools" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
               <h3 className="desktop-section-title" style={{ margin: 0 }}>
                 Attendance Regularizations
               </h3>
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  background: '#FFFFFF',
-                  border: '1px solid #E5E7EB',
-                  borderRadius: '8px',
-                  padding: '5px 10px',
-                }}
-              >
-                <Calendar size={14} color="#686869" />
-                <input
-                  type="date"
-                  aria-label="Filter regularizations by date"
-                  data-testid="regularization-date-filter"
-                  value={regDateFilter}
-                  max={todayYmd}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val && val > todayYmd) {
-                      setRegDateFilter(todayYmd);
-                      setBannerMessage({ type: 'error', text: 'Future dates cannot be selected.' });
-                      return;
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <span className="desktop-table-count">{filteredRegularizations.length} Requests</span>
+                <button
+                  type="button"
+                  className="desktop-btn desktop-btn-sm desktop-btn-gold"
+                  onClick={() => {
+                    setRegType('REGULARIZATION');
+                    if (!isStaff && !regStaffUserId && effectiveStaffList.length > 0) {
+                      setRegStaffUserId(effectiveStaffList[0].id);
                     }
-                    setRegDateFilter(val);
+                    setIsRegModalOpen(true);
                   }}
-                  style={{
-                    border: 'none',
-                    outline: 'none',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    color: '#1D1D1F',
-                    background: 'transparent',
-                  }}
-                />
-                {regDateFilter && (
-                  <button
-                    type="button"
-                    onClick={() => setRegDateFilter('')}
-                    style={{
-                      background: '#F3F4F6',
-                      border: 'none',
-                      borderRadius: '6px',
-                      padding: '2px 7px',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      color: '#352618',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    All
-                  </button>
-                )}
+                >
+                  <Plus size={14} />
+                  <span>{isStaff ? 'Request Regularization' : 'Add Staff Regularization'}</span>
+                </button>
               </div>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <span className="desktop-table-count">{filteredRegularizations.length} Requests</span>
-              <button
-                type="button"
-                className="desktop-btn desktop-btn-sm desktop-btn-gold"
-                onClick={() => {
-                  setRegType('REGULARIZATION');
-                  if (!isStaff && !regStaffUserId && effectiveStaffList.length > 0) {
-                    setRegStaffUserId(effectiveStaffList[0].id);
-                  }
-                  setIsRegModalOpen(true);
-                }}
-              >
-                <Plus size={14} />
-                <span>{isStaff ? 'Request Regularization' : 'Add Staff Regularization'}</span>
-              </button>
-            </div>
+            <RegularizationFilterBar
+              filters={regFilters}
+              onChange={setRegFilters}
+              staffOptions={staffFilterOptions}
+              showStaffFilter={isAdmin}
+              totalCount={filteredRegularizations.length}
+              approvedCount={filteredRegularizations.filter((r) => r.status === 'APPROVED').length}
+              pendingCount={filteredRegularizations.filter((r) => r.status === 'PENDING').length}
+              rangeError={regFilterResult.rangeError}
+              maxDate={todayYmd}
+            />
           </div>
 
           <table className="desktop-data-table">
@@ -2303,70 +2338,34 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       {/* TAB 4: Leave Requests (Figma 916:17350) */}
       {activeTab === 'LEAVE' && (
         <div className="desktop-table-card" data-testid="attendance-leave-table">
-          <div className="desktop-table-header-tools">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <div className="desktop-table-header-tools" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
               <h3 className="desktop-section-title" style={{ margin: 0 }}>Leave Requests</h3>
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  background: '#FFFFFF',
-                  border: '1px solid #E5E7EB',
-                  borderRadius: '8px',
-                  padding: '5px 10px',
+              <button
+                type="button"
+                className="desktop-btn desktop-btn-sm desktop-btn-gold"
+                onClick={() => {
+                  setRegType('LEAVE');
+                  if (!isStaff && !regStaffUserId && effectiveStaffList.length > 0) {
+                    setRegStaffUserId(effectiveStaffList[0].id);
+                  }
+                  setIsRegModalOpen(true);
                 }}
               >
-                <Calendar size={14} color="#686869" />
-                <input
-                  type="date"
-                  aria-label="Filter leave requests by date"
-                  data-testid="leave-date-filter"
-                  value={leaveDateFilter}
-                  onChange={(e) => setLeaveDateFilter(e.target.value)}
-                  style={{
-                    border: 'none',
-                    outline: 'none',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    color: '#1D1D1F',
-                    background: 'transparent',
-                  }}
-                />
-                {leaveDateFilter && (
-                  <button
-                    type="button"
-                    onClick={() => setLeaveDateFilter('')}
-                    style={{
-                      background: '#F3F4F6',
-                      border: 'none',
-                      borderRadius: '6px',
-                      padding: '2px 7px',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      color: '#352618',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    All
-                  </button>
-                )}
-              </div>
+                <Plus size={14} />
+                <span>{isStaff ? 'Request Leave' : 'Add Staff Leave'}</span>
+              </button>
             </div>
-            <button
-              type="button"
-              className="desktop-btn desktop-btn-sm desktop-btn-gold"
-              onClick={() => {
-                setRegType('LEAVE');
-                if (!isStaff && !regStaffUserId && effectiveStaffList.length > 0) {
-                  setRegStaffUserId(effectiveStaffList[0].id);
-                }
-                setIsRegModalOpen(true);
-              }}
-            >
-              <Plus size={14} />
-              <span>{isStaff ? 'Request Leave' : 'Add Staff Leave'}</span>
-            </button>
+            <RegularizationFilterBar
+              filters={leaveFilters}
+              onChange={setLeaveFilters}
+              staffOptions={staffFilterOptions}
+              showStaffFilter={isAdmin}
+              totalCount={leaveRequests.length}
+              approvedCount={leaveRequests.filter((r) => r.status === 'APPROVED').length}
+              pendingCount={leaveRequests.filter((r) => r.status === 'PENDING').length}
+              rangeError={leaveFilterResult.rangeError}
+            />
           </div>
 
           <table className="desktop-data-table">
@@ -2917,11 +2916,11 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                   value={updateSlot}
                   onChange={(e) => setUpdateSlot(e.target.value)}
                 >
-                  <option value="Slot 12:00">Slot 12:00 (Midday Check-in)</option>
-                  <option value="Slot 17:30">Slot 17:30 (Evening Shift Close)</option>
-                  <option value="Morning (10:00 - 13:00)">Morning Slot (10:00 - 13:00)</option>
-                  <option value="Afternoon (14:00 - 17:00)">Afternoon Slot (14:00 - 17:00)</option>
-                  <option value="Evening (17:00 - 19:30)">Evening Shift Close (17:00 - 19:30)</option>
+                  {configuredSlots.map((s) => (
+                    <option key={s.id || s.label} value={s.label}>
+                      {s.label}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div className="desktop-form-group">
@@ -2995,6 +2994,20 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
           status: r.status,
           targetDate: r.date,
         }))}
+        onForceClockOut={isAdmin ? async (attendanceId) => {
+          const res = await fetch(`/api/attendance/admin/clock-out/${attendanceId}`, {
+            method: 'POST',
+            headers: buildHeaders(),
+            body: JSON.stringify({}),
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            setBannerMessage({ type: 'error', text: err.error || 'Failed to force clock-out staff.' });
+            return;
+          }
+          setBannerMessage({ type: 'success', text: 'Staff session clocked out successfully.' });
+          await fetchAllAttendanceData();
+        } : undefined}
         onClose={() => setSelectedStaffDetail(null)}
       />
     </div>
