@@ -21,6 +21,8 @@ import {
   Calendar,
   Eye,
   Paperclip,
+  BarChart3,
+  ClipboardCheck,
 } from 'lucide-react';
 import { GeofenceSettingsModal } from '../shared/GeofenceSettingsModal';
 import { CreateHolidayModal } from '../shared/CreateHolidayModal';
@@ -714,10 +716,10 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     }
   };
 
-  const pageTitle = mode === 'updates' ? 'Daily Updates' : 'Attendance & Logs';
+  const pageTitle = mode === 'updates' ? 'Daily Updates' : 'Attendance';
 
   return (
-    <div style={{ flex: 1, paddingBottom: '120px' }}>
+    <div style={{ flex: 1, paddingBottom: '28px' }}>
       <div className="figma-subpage-header">
         <div className="figma-breadcrumbs">
           <span className="figma-breadcrumb-link" onClick={onBack}>
@@ -732,89 +734,170 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            marginBottom: '14px',
+            marginBottom: mode !== 'updates' ? '14px' : '4px',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back">
               <ChevronLeft size={24} />
             </button>
-            <div>
-              <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0, color: '#0C0C0D' }}>
-                {pageTitle}
-              </h2>
-              <div style={{ fontSize: '12px', color: '#686869' }}>
-                {userFullName ? `${userFullName} • ` : ''}
-                {mode === 'updates' ? 'Daily Work Updates' : 'GPS & Work Log Gate'}
+            <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0, color: '#0C0C0D' }}>
+              {pageTitle}
+            </h2>
+          </div>
+        </div>
+
+        {userRole === 'ADMIN' && mode !== 'updates' && (() => {
+          const totalStaffCount = staffRoster.length > 0 ? staffRoster.length : rosterRecords.length;
+          const formattedStaffCount =
+            totalStaffCount > 0 && totalStaffCount < 10 ? `0${totalStaffCount}` : String(totalStaffCount);
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '12px' }}>
+              {/* Total Staff KPI Card */}
+              <div
+                style={{
+                  background: '#FFFFFF',
+                  borderRadius: '16px',
+                  padding: '13px 15px',
+                  border: '1px solid #EAE5DD',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  boxShadow: '0 1px 4px rgba(0,0,0,0.02)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div
+                    style={{
+                      width: '42px',
+                      height: '42px',
+                      borderRadius: '12px',
+                      background: '#F4EFEA',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Users size={20} color="#BF935A" />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '12px', fontWeight: 600, color: '#686869' }}>Total Staff</div>
+                    <div style={{ fontSize: '20px', fontWeight: 800, color: '#1D1D1F', lineHeight: 1.15 }}>
+                      {formattedStaffCount}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('roster')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '3px',
+                    background: 'none',
+                    border: 'none',
+                    color: '#695132',
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    padding: '6px 4px',
+                  }}
+                >
+                  <span>View staff</span>
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+
+              {/* Unified 2-Column Action Bar: Geofence | Holidays */}
+              <div
+                style={{
+                  background: '#FFFFFF',
+                  borderRadius: '14px',
+                  border: '1px solid #EAE5DD',
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1px 1fr',
+                  alignItems: 'center',
+                  overflow: 'hidden',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setShowGeofenceModal(true)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '7px',
+                    background: 'transparent',
+                    color: '#352618',
+                    border: 'none',
+                    padding: '11px 10px',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <ShieldCheck size={15} color="#695132" />
+                  <span>Geofence</span>
+                </button>
+                <div style={{ width: '1px', height: '22px', background: '#EAE5DD' }} />
+                <button
+                  type="button"
+                  onClick={() => setShowHolidayModal(true)}
+                  data-testid="mobile-create-holiday-btn"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '7px',
+                    background: 'transparent',
+                    color: '#352618',
+                    border: 'none',
+                    padding: '11px 10px',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <CalendarOff size={15} color="#BF935A" />
+                  <span>Holidays</span>
+                </button>
               </div>
             </div>
-          </div>
-
-          {userRole === 'ADMIN' && mode !== 'updates' ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <button
-                type="button"
-                onClick={() => setShowGeofenceModal(true)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  background: '#F4EFEA',
-                  color: '#352618',
-                  border: 'none',
-                  borderRadius: '10px',
-                  padding: '8px 9px',
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                <ShieldCheck size={14} /> Geofence
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowHolidayModal(true)}
-                data-testid="mobile-create-holiday-btn"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  background: '#FEF3C7',
-                  color: '#92400E',
-                  border: 'none',
-                  borderRadius: '10px',
-                  padding: '8px 9px',
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                <CalendarOff size={14} /> Holiday
-              </button>
-            </div>
-          ) : null}
-        </div>
+          );
+        })()}
 
         {mode !== 'updates' && (() => {
           const regOnly = regularizations.filter((r) => r.requestType !== 'LEAVE');
           const leaveOnly = regularizations.filter((r) => r.requestType === 'LEAVE');
-          const tabs: Array<{ id: typeof activeTab; label: string }> =
+          const tabs: Array<{ id: typeof activeTab; label: string; icon: React.ReactNode }> =
             userRole === 'ADMIN'
               ? [
-                  { id: 'roster', label: `Staff Roster (${staffRoster.length})` },
-                  { id: 'regularizations', label: `Regularization (${regOnly.length})` },
-                  { id: 'leave', label: `Leave (${leaveOnly.length})` },
-                  { id: 'summary', label: 'Summary' },
+                  { id: 'roster', label: `Staff Roster (${staffRoster.length})`, icon: <Users size={16} /> },
+                  { id: 'regularizations', label: `Regularization (${regOnly.length})`, icon: <ClipboardCheck size={16} /> },
+                  { id: 'leave', label: `Leave (${leaveOnly.length})`, icon: <CalendarOff size={16} /> },
+                  { id: 'summary', label: 'Summary', icon: <BarChart3 size={16} /> },
                 ]
               : [
-                  { id: 'session', label: 'Clock In / Out' },
-                  { id: 'regularizations', label: `Regularization (${regOnly.length})` },
-                  { id: 'leave', label: `Leave (${leaveOnly.length})` },
-                  { id: 'my-history', label: 'My Attendance' },
+                  { id: 'session', label: 'Clock In / Out', icon: <Clock size={16} /> },
+                  { id: 'regularizations', label: `Regularization (${regOnly.length})`, icon: <ClipboardCheck size={16} /> },
+                  { id: 'leave', label: `Leave (${leaveOnly.length})`, icon: <CalendarOff size={16} /> },
+                  { id: 'my-history', label: 'My Attendance', icon: <BarChart3 size={16} /> },
                 ];
 
           return (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(4, 1fr)',
+                background: '#FFFFFF',
+                borderRadius: '14px',
+                border: '1px solid #EAE5DD',
+                overflow: 'hidden',
+              }}
+            >
               {tabs.map((t) => {
                 const active = activeTab === t.id;
                 return (
@@ -823,18 +906,28 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                     type="button"
                     onClick={() => setActiveTab(t.id)}
                     style={{
-                      padding: '7px 11px',
-                      borderRadius: '10px',
-                      border: active ? 'none' : '1px solid #E5E7EB',
-                      background: active ? '#352618' : '#FFFFFF',
-                      color: active ? '#FFFFFF' : '#4A4A4C',
-                      fontSize: '12px',
-                      fontWeight: 700,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '4px',
+                      padding: '10px 4px',
+                      border: 'none',
+                      borderBottom: active ? '2.5px solid #352618' : '2.5px solid transparent',
+                      background: active ? '#FAF8F5' : '#FFFFFF',
+                      color: active ? '#352618' : '#686869',
+                      fontSize: '10.5px',
+                      fontWeight: active ? 800 : 600,
+                      lineHeight: 1.2,
+                      textAlign: 'center',
                       cursor: 'pointer',
-                      whiteSpace: 'nowrap',
+                      minWidth: 0,
                     }}
                   >
-                    {t.label}
+                    {t.icon}
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>
+                      {t.label}
+                    </span>
                   </button>
                 );
               })}
@@ -842,26 +935,6 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           );
         })()}
       </div>
-
-      {userRole === 'ADMIN' && mode !== 'updates' && (
-        <div
-          style={{
-            margin: '12px 16px 0 16px',
-            padding: '4px 2px',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 600, color: '#686869' }}>
-            <Users size={15} style={{ color: '#BF935A' }} />
-            <span>Total Staff</span>
-          </div>
-          <span style={{ fontSize: '14px', fontWeight: 700, color: '#1D1D1F' }}>
-            {staffRoster.length > 0 ? staffRoster.length : rosterRecords.length}
-          </span>
-        </div>
-      )}
 
       {banner && (
         <div
@@ -1971,34 +2044,48 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           };
           return (
             <>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#1D1D1F' }}>
+                  <span style={{ fontSize: '15px', fontWeight: 800, color: '#1D1D1F' }}>
                     {isLeaveTab ? 'Leave Requests' : 'Attendance Regularizations'}
                   </span>
-                  {(userRole === 'STAFF' || userRole === 'ADMIN') && (
-                    <button
-                      type="button"
-                      onClick={openTypedRequest}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span
                       style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        background: '#352618',
-                        color: '#FFFFFF',
-                        border: 'none',
-                        borderRadius: '10px',
-                        padding: '8px 12px',
-                        fontSize: '12px',
+                        fontSize: '11.5px',
                         fontWeight: 700,
-                        cursor: 'pointer',
+                        color: '#686869',
+                        background: '#F4EFEA',
+                        padding: '4px 10px',
+                        borderRadius: '999px',
                       }}
                     >
-                      + {userRole === 'ADMIN'
-                        ? (isLeaveTab ? 'Add Leave' : 'Add Regularization')
-                        : (isLeaveTab ? 'Request Leave' : 'Request Regularization')}
-                    </button>
-                  )}
+                      {visibleItems.length} {visibleItems.length === 1 ? 'request' : 'requests'}
+                    </span>
+                    {visibleItems.length > 0 && (userRole === 'STAFF' || userRole === 'ADMIN') && (
+                      <button
+                        type="button"
+                        onClick={openTypedRequest}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          background: '#352618',
+                          color: '#FFFFFF',
+                          border: 'none',
+                          borderRadius: '10px',
+                          padding: '8px 12px',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        + {userRole === 'ADMIN'
+                          ? (isLeaveTab ? 'Add Leave' : 'Add Regularization')
+                          : (isLeaveTab ? 'Request Leave' : 'Request Regularization')}
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <RegularizationFilterBar
                   filters={activeFilters}
@@ -2017,19 +2104,61 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                   style={{
                     background: '#FFFFFF',
                     borderRadius: '18px',
-                    padding: '44px 20px',
+                    border: '1px solid #EAE5DD',
+                    padding: '38px 20px',
                     textAlign: 'center',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '8px',
                   }}
                 >
-                  <CalendarPlus size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
-                  <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700 }}>
+                  <div
+                    style={{
+                      width: '52px',
+                      height: '52px',
+                      borderRadius: '999px',
+                      background: '#F4EFEA',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    <CalendarPlus size={24} color="#BF935A" />
+                  </div>
+                  <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#1D1D1F' }}>
                     {isLeaveTab ? 'No leave requests' : 'No regularization requests'}
                   </h4>
-                  <p style={{ margin: 0, fontSize: '12px', color: '#686869' }}>
+                  <p style={{ margin: 0, fontSize: '12.5px', color: '#686869', maxWidth: '260px', lineHeight: 1.45 }}>
                     {isLeaveTab
-                      ? 'Submitted leave requests appear here.'
-                      : 'Submitted attendance correction requests appear here.'}
+                      ? 'Leave requests for the selected date and status will appear here.'
+                      : 'Submitted attendance correction requests will appear here.'}
                   </p>
+                  {(userRole === 'STAFF' || userRole === 'ADMIN') && (
+                    <button
+                      type="button"
+                      onClick={openTypedRequest}
+                      style={{
+                        marginTop: '8px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        background: '#352618',
+                        color: '#FFFFFF',
+                        border: 'none',
+                        borderRadius: '12px',
+                        padding: '10px 18px',
+                        fontSize: '13px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      + {userRole === 'ADMIN'
+                        ? (isLeaveTab ? 'Add Leave' : 'Add Regularization')
+                        : (isLeaveTab ? 'Request Leave' : 'Request Regularization')}
+                    </button>
+                  )}
                 </div>
               ) : (
                 visibleItems.map((reg) => {
