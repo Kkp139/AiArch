@@ -1005,6 +1005,7 @@ export async function authRoutes(app: FastifyInstance) {
     const schema = z.object({
       fullName: z.string().trim().min(2, 'Full Name must be at least 2 characters').optional(),
       mobile: z.string().optional(),
+      email: z.string().trim().max(150, 'Email must be 150 characters or less').nullable().optional(),
     });
     const parsed = schema.safeParse(request.body);
     if (!parsed.success) {
@@ -1021,6 +1022,18 @@ export async function authRoutes(app: FastifyInstance) {
         return reply.status(400).send({ error: INDIAN_MOBILE_ERROR });
       }
       updateData.mobile = normalized;
+    }
+    if (parsed.data.email !== undefined) {
+      const rawEmail = parsed.data.email ? parsed.data.email.trim() : '';
+      if (rawEmail) {
+        const emailCheck = z.string().email('Please enter a valid email address.').safeParse(rawEmail);
+        if (!emailCheck.success) {
+          return reply.status(400).send({ error: 'Please enter a valid email address.' });
+        }
+        updateData.email = rawEmail.toLowerCase();
+      } else {
+        updateData.email = null;
+      }
     }
 
     const targetUser = await prisma.user.findUnique({ where: { id: request.params.id } });
@@ -1040,8 +1053,8 @@ export async function authRoutes(app: FastifyInstance) {
       action: 'UPDATE_USER_PROFILE',
       entityType: 'USER',
       entityId: updated.id,
-      oldData: { fullName: targetUser.fullName, mobile: targetUser.mobile },
-      newData: { fullName: updated.fullName, mobile: updated.mobile },
+      oldData: { fullName: targetUser.fullName, mobile: targetUser.mobile, email: targetUser.email },
+      newData: { fullName: updated.fullName, mobile: updated.mobile, email: updated.email },
     });
 
     return {
@@ -1050,6 +1063,7 @@ export async function authRoutes(app: FastifyInstance) {
         id: updated.id,
         fullName: updated.fullName,
         mobile: updated.mobile,
+        email: updated.email,
       },
     };
   });

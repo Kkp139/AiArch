@@ -88,6 +88,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
   const [showResetPassword, setShowResetPassword] = useState(false);
   const [editFullName, setEditFullName] = useState('');
   const [editMobile, setEditMobile] = useState('');
+  const [editEmail, setEditEmail] = useState('');
   const [editRole, setEditRole] = useState<UserRole>('STAFF');
   const [editProjectIds, setEditProjectIds] = useState<string[]>([]);
 
@@ -223,6 +224,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
     setModalError(null);
     setEditFullName(u.fullName || '');
     setEditMobile(u.mobile || '');
+    setEditEmail((u as any).email || '');
     setEditRole(u.role);
     const rawProjects = (u as any).assignedProjects || u.projects;
     const ids =
@@ -251,6 +253,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
         body: JSON.stringify({
           fullName: editFullName.trim(),
           mobile: editMobile.trim(),
+          email: editEmail.trim() || null,
         }),
       });
       if (!profileRes.ok) {
@@ -834,6 +837,21 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
                 value={editMobile}
                 onChange={setEditMobile}
                 required
+              />
+            </div>
+
+            <div>
+              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                Email Address
+              </label>
+              <input
+                type="email"
+                maxLength={150}
+                placeholder="Optional email address"
+                value={editEmail}
+                onChange={(e) => setEditEmail(e.target.value)}
+                data-testid="mobile-edit-user-email-input"
+                style={{ width: '100%', padding: '10px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '13px', boxSizing: 'border-box' }}
               />
             </div>
 

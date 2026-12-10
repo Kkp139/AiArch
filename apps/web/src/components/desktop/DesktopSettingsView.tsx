@@ -153,6 +153,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
   const [editUserTarget, setEditUserTarget] = useState<ManagedUserItem | null>(null);
   const [editUserFullName, setEditUserFullName] = useState<string>('');
   const [editUserMobile, setEditUserMobile] = useState<string>('');
+  const [editUserEmail, setEditUserEmail] = useState<string>('');
   const [editUserRole, setEditUserRole] = useState<UserRole>('STAFF');
   const [editUserProjectIds, setEditUserProjectIds] = useState<string[]>([]);
   const [revealedPassword, setRevealedPassword] = useState<string | null>(null);
@@ -701,6 +702,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
         body: JSON.stringify({
           fullName: editUserFullName.trim(),
           mobile: formatIndianE164(editUserMobile),
+          email: editUserEmail.trim() || null,
         }),
       });
       if (!profileRes.ok && profileRes.status !== 404) {
@@ -1016,6 +1018,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                                 setEditUserTarget(u);
                                 setEditUserFullName(u.fullName);
                                 setEditUserMobile(extractIndianTenDigits(u.mobile));
+                                setEditUserEmail((u as any).email || '');
                                 setEditUserRole(u.role);
                                 setEditUserProjectIds(u.assignedProjectIds);
                                 setRevealedPassword(null);
@@ -1547,6 +1550,18 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                       required
                     />
                   </div>
+                </div>
+                <div className="desk-form-group">
+                  <label>Email Address</label>
+                  <input
+                    type="email"
+                    maxLength={150}
+                    className="desk-form-input"
+                    placeholder="Optional email address"
+                    value={editUserEmail}
+                    onChange={(e) => setEditUserEmail(e.target.value)}
+                    data-testid="edit-user-email-input"
+                  />
                 </div>
                 <div className="desk-form-group">
                   <label>Role</label>
