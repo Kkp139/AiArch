@@ -19,6 +19,8 @@ import {
   ChevronRight,
   CalendarOff,
   Calendar,
+  Eye,
+  Paperclip,
 } from 'lucide-react';
 import { GeofenceSettingsModal } from '../shared/GeofenceSettingsModal';
 import { CreateHolidayModal } from '../shared/CreateHolidayModal';
@@ -42,6 +44,12 @@ import {
   type StaffSessionItem,
 } from '../shared/AttendanceHistoryView';
 import { UpdateStarRating } from '../shared/UpdateStarRating';
+import { WorkUpdateDetailModal, type WorkUpdateDetailItem } from '../shared/WorkUpdateDetailModal';
+import { WorkUpdateAttachmentPicker } from '../shared/WorkUpdateAttachmentPicker';
+import {
+  normalizeWorkUpdateAttachments,
+  type WorkUpdateAttachment,
+} from '../../utils/workUpdateAttachments';
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import {
@@ -247,6 +255,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   const [mobileUpdatesSearch, setMobileUpdatesSearch] = useState('');
   const [mobileUpdatesStaffFilter, setMobileUpdatesStaffFilter] = useState('ALL');
   const [mobileUpdatesDateFilter, setMobileUpdatesDateFilter] = useState('');
+  const [updateAttachments, setUpdateAttachments] = useState<WorkUpdateAttachment[]>([]);
+  const [selectedWorkUpdate, setSelectedWorkUpdate] = useState<WorkUpdateDetailItem | null>(null);
 
   // Regularization & Leave State
   const [regularizations, setRegularizations] = useState<RegularizationItem[]>([]);
@@ -565,6 +575,10 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       setBanner({ type: 'error', message: 'Please enter a daily work summary.' });
       return;
     }
+    if (updateAttachments.length === 0) {
+      setBanner({ type: 'error', message: 'Please upload at least 1 photo or PDF attachment.' });
+      return;
+    }
     setSubmittingUpdate(true);
     setBanner(null);
     try {
@@ -577,11 +591,13 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           projectCode: updateProjectCode || projects[0]?.projectCode,
           scheduledSlot: updateSlot,
           workSummary: updateSummary.trim(),
+          attachments: updateAttachments,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setUpdateSummary('');
+        setUpdateAttachments([]);
         setBanner({ type: 'success', message: `Daily work update logged for ${updateSlot}.` });
         await fetchAttendanceData();
       } else {
@@ -1090,6 +1106,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                 staffName: string;
                 dateKey: string;
                 status: 'SUBMITTED' | 'PENDING' | 'NOT_APPLICABLE';
+                attachments?: WorkUpdateAttachment[];
                 adminRating?: number | null;
                 ratingNote?: string | null;
               }> = [];
@@ -1104,6 +1121,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                       staffName: rec.staffName,
                       dateKey: toLocalDateKey(u.submittedAt) || sessionDateKey,
                       status: 'SUBMITTED',
+                      attachments: normalizeWorkUpdateAttachments((u as any).attachments),
                     });
                   });
                   if (!rec.clockOutAt && Array.isArray(rec.pendingUpdates)) {
@@ -1301,67 +1319,149 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                       No staff work updates found for this filter.
                     </div>
                   ) : (
-                    allUpdates.map((u) => (
-                      <div
-                        key={u.id}
-                        style={{
-                          background: '#FFFFFF',
-                          borderRadius: '16px',
-                          padding: '14px',
-                          border: '1px solid rgba(0,0,0,0.05)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '6px',
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                          <div>
-                            <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#1D1D1F', display: 'block' }}>
-                              {u.staffName}
-                            </span>
-                            <span style={{ fontSize: '11px', color: '#686869' }}>
-                              {u.status === 'SUBMITTED' ? formatShortDateTime(u.submittedAt) : u.status === 'PENDING' ? 'Due today' : 'Exempt'}
-                            </span>
+                    <div
+                      data-testid="mobile-admin-updates-list"
+                      style={{
+                        background: '#FFFFFF',
+                        borderRadius: '16px',
+                        border: '1px solid #EBE7E0',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {allUpdates.map((u, idx) => {
+                        const detailItem: WorkUpdateDetailItem = {
+                          id: u.id,
+                          staffName: u.staffName,
+                          slot: u.slot,
+                          projectCode: u.projectCode,
+                          workSummary: u.workSummary,
+                          status: u.status,
+                          updatedOn:
+                            u.status === 'SUBMITTED'
+                              ? formatShortDateTime(u.submittedAt)
+                              : u.status === 'PENDING'
+                              ? 'Due today'
+                              : 'Exempt',
+                          adminRating: u.adminRating,
+                          ratingNote: u.ratingNote,
+                          attachments: u.attachments,
+                        };
+                        return (
+                          <div
+                            key={u.id}
+                            onClick={() => setSelectedWorkUpdate(detailItem)}
+                            style={{
+                              padding: '12px 14px',
+                              borderBottom: idx < allUpdates.length - 1 ? '1px solid #F3EFE9' : 'none',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '8px',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {/* Top Row: Staff + Slot + Status */}
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              <div style={{ minWidth: 0 }}>
+                                <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#1D1D1F', display: 'block' }}>
+                                  {u.staffName}
+                                </span>
+                                <span style={{ fontSize: '11px', color: '#686869' }}>
+                                  {detailItem.updatedOn}
+                                </span>
+                              </div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                <span style={{ fontSize: '11px', fontWeight: 700, color: '#027A48', background: '#ECFDF3', padding: '3px 8px', borderRadius: '6px' }}>
+                                  {u.slot}
+                                </span>
+                                {u.status === 'SUBMITTED' ? (
+                                  <span style={{ fontSize: '11px', fontWeight: 700, color: '#027A48', background: '#ECFDF3', padding: '3px 9px', borderRadius: '999px' }}>
+                                    Submitted
+                                  </span>
+                                ) : u.status === 'NOT_APPLICABLE' ? (
+                                  <span style={{ fontSize: '11px', fontWeight: 700, color: '#52525B', background: '#F3F4F6', padding: '3px 9px', borderRadius: '999px' }}>
+                                    Not Applicable
+                                  </span>
+                                ) : (
+                                  <span style={{ fontSize: '11px', fontWeight: 700, color: '#B54708', background: '#FFFAEB', padding: '3px 9px', borderRadius: '999px' }}>
+                                    Pending
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Bottom Row: Rating + Attachment Badge + View Details */}
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              <div onClick={(e) => e.stopPropagation()}>
+                                {u.status === 'SUBMITTED' ? (
+                                  <UpdateStarRating
+                                    updateId={u.id}
+                                    rating={u.adminRating}
+                                    ratingNote={u.ratingNote}
+                                    canRate={true}
+                                    onRate={handleRateDailyUpdate}
+                                    compact={true}
+                                  />
+                                ) : (
+                                  <span style={{ fontSize: '12px', color: '#9CA3AF' }}>—</span>
+                                )}
+                              </div>
+
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                {(u.attachments?.length || 0) > 0 && (
+                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11px', fontWeight: 700, color: '#352618', background: '#F3EFE9', padding: '4px 7px', borderRadius: '6px' }}>
+                                    <Paperclip size={11} /> {u.attachments?.length}
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedWorkUpdate(detailItem);
+                                  }}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                    padding: '5px 10px',
+                                    borderRadius: '8px',
+                                    border: '1px solid #E5DFD5',
+                                    background: '#FAF8F5',
+                                    color: '#352618',
+                                    fontSize: '11.5px',
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  <Eye size={12} /> View Details
+                                </button>
+                              </div>
+                            </div>
                           </div>
-                          {u.status === 'SUBMITTED' ? (
-                            <span style={{ fontSize: '11px', fontWeight: 700, color: '#027A48', background: '#ECFDF3', padding: '3px 9px', borderRadius: '999px' }}>
-                              Submitted
-                            </span>
-                          ) : u.status === 'NOT_APPLICABLE' ? (
-                            <span style={{ fontSize: '11px', fontWeight: 700, color: '#52525B', background: '#F3F4F6', padding: '3px 9px', borderRadius: '999px' }}>
-                              Not Applicable
-                            </span>
-                          ) : (
-                            <span style={{ fontSize: '11px', fontWeight: 700, color: '#B54708', background: '#FFFAEB', padding: '3px 9px', borderRadius: '999px' }}>
-                              Pending
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-                          <span style={{ fontSize: '11px', fontWeight: 700, color: '#027A48', background: '#ECFDF3', padding: '2px 8px', borderRadius: '6px' }}>
-                            {u.slot}
-                          </span>
-                          {u.projectCode && (
-                            <span style={{ fontSize: '11px', fontWeight: 700, color: '#695132', background: '#F9F4EF', padding: '2px 8px', borderRadius: '6px' }}>
-                              {u.projectCode}
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ fontSize: '13px', color: '#0C0C0D', wordBreak: 'break-word' }}>
-                          {u.workSummary}
-                        </div>
-                        {u.status === 'SUBMITTED' && (
-                          <UpdateStarRating
-                            updateId={u.id}
-                            rating={u.adminRating}
-                            ratingNote={u.ratingNote}
-                            canRate={true}
-                            onRate={handleRateDailyUpdate}
-                          />
-                        )}
-                      </div>
-                    ))
+                        );
+                      })}
+                    </div>
                   )}
+                  <WorkUpdateDetailModal
+                    item={
+                      selectedWorkUpdate
+                        ? (() => {
+                            const found = allUpdates.find((x) => x.id === selectedWorkUpdate.id);
+                            return found
+                              ? {
+                                  ...selectedWorkUpdate,
+                                  adminRating: found.adminRating,
+                                  ratingNote: found.ratingNote,
+                                  attachments: found.attachments,
+                                }
+                              : selectedWorkUpdate;
+                          })()
+                        : null
+                    }
+                    canRate={true}
+                    headers={resolveAuthHeaders(authHeaders ?? getAuthHeaders)}
+                    onRate={handleRateDailyUpdate}
+                    onClose={() => setSelectedWorkUpdate(null)}
+                  />
                 </>
               );
             })()
@@ -1476,9 +1576,17 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                   }}
                 />
 
+                <WorkUpdateAttachmentPicker
+                  attachments={updateAttachments}
+                  onChange={setUpdateAttachments}
+                  headers={resolveAuthHeaders(authHeaders ?? getAuthHeaders)}
+                  disabled={submittingUpdate}
+                  compact={true}
+                />
+
                 <button
                   type="submit"
-                  disabled={submittingUpdate}
+                  disabled={submittingUpdate || !updateSummary.trim() || updateAttachments.length === 0}
                   style={{
                     background: '#352618',
                     color: '#FFFFFF',
@@ -1487,7 +1595,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                     padding: '12px',
                     fontSize: '13px',
                     fontWeight: 700,
-                    cursor: 'pointer',
+                    cursor: submittingUpdate || !updateSummary.trim() || updateAttachments.length === 0 ? 'not-allowed' : 'pointer',
+                    opacity: submittingUpdate || !updateSummary.trim() || updateAttachments.length === 0 ? 0.65 : 1,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -1513,33 +1622,87 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
               </div>
             )}
 
-            {submittedUpdates.map((upd) => (
-              <div
-                key={upd.id}
-                style={{
-                  background: '#FFFFFF',
-                  borderRadius: '16px',
-                  padding: '14px',
-                  border: '1px solid rgba(0,0,0,0.04)',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                  <span style={{ fontSize: '12px', fontWeight: 700, color: '#027A48', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <CheckCircle2 size={13} /> {upd.slot}
-                  </span>
-                  <span style={{ fontSize: '11px', color: '#686869' }}>
-                    {formatShortDateTime(upd.submittedAt)}
-                  </span>
+            {submittedUpdates.map((upd) => {
+              const staffAttachments = normalizeWorkUpdateAttachments((upd as any).attachments);
+              const detailItem: WorkUpdateDetailItem = {
+                id: upd.id,
+                staffName: 'My Work Log',
+                slot: upd.slot,
+                workSummary: upd.workSummary,
+                status: 'SUBMITTED',
+                updatedOn: formatShortDateTime(upd.submittedAt),
+                adminRating: upd.adminRating,
+                ratingNote: upd.ratingNote,
+                attachments: staffAttachments,
+              };
+              return (
+                <div
+                  key={upd.id}
+                  onClick={() => setSelectedWorkUpdate(detailItem)}
+                  style={{
+                    background: '#FFFFFF',
+                    borderRadius: '16px',
+                    padding: '14px',
+                    border: '1px solid rgba(0,0,0,0.04)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', gap: '8px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '12px', fontWeight: 700, color: '#027A48', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <CheckCircle2 size={13} /> {upd.slot}
+                      </span>
+                      {staffAttachments.length > 0 && (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11px', fontWeight: 700, color: '#352618', background: '#F3EFE9', padding: '2px 7px', borderRadius: '6px' }}>
+                          <Paperclip size={11} /> {staffAttachments.length}
+                        </span>
+                      )}
+                    </div>
+                    <span style={{ fontSize: '11px', color: '#686869' }}>
+                      {formatShortDateTime(upd.submittedAt)}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '13px', color: '#0C0C0D', marginBottom: '8px' }}>{upd.workSummary}</div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                    <UpdateStarRating
+                      updateId={upd.id}
+                      rating={upd.adminRating}
+                      ratingNote={upd.ratingNote}
+                      canRate={false}
+                    />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedWorkUpdate(detailItem);
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '5px 10px',
+                        borderRadius: '8px',
+                        border: '1px solid #E5DFD5',
+                        background: '#FAF8F5',
+                        color: '#352618',
+                        fontSize: '11.5px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Eye size={12} /> View Details
+                    </button>
+                  </div>
                 </div>
-                <div style={{ fontSize: '13px', color: '#0C0C0D', marginBottom: '6px' }}>{upd.workSummary}</div>
-                <UpdateStarRating
-                  updateId={upd.id}
-                  rating={upd.adminRating}
-                  ratingNote={upd.ratingNote}
-                  canRate={false}
-                />
-              </div>
-            ))}
+              );
+            })}
+            <WorkUpdateDetailModal
+              item={selectedWorkUpdate}
+              canRate={false}
+              headers={resolveAuthHeaders(authHeaders ?? getAuthHeaders)}
+              onRate={handleRateDailyUpdate}
+              onClose={() => setSelectedWorkUpdate(null)}
+            />
             </>
           )
         ) : activeTab === 'roster' ? (

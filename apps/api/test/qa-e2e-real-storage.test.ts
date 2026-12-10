@@ -375,18 +375,41 @@ describe('QA End-to-End: 4 Roles, Real File Storage, and All Workflows', () => {
     });
     expect(clockIn.statusCode).toBe(200);
 
+    const uploadAtt = await app.inject({
+      method: 'POST',
+      url: '/api/attendance/daily-update/upload',
+      headers: { authorization: staffToken },
+      payload: {
+        filename: 'qa-site-photo.png',
+        mimeType: 'image/png',
+        contentBase64: Buffer.from('fake-png-content').toString('base64'),
+      },
+    });
+    expect(uploadAtt.statusCode).toBe(200);
+    const uploadedAttachment = uploadAtt.json().attachment;
+
     const u1 = await app.inject({
       method: 'POST',
       url: '/api/attendance/daily-update',
       headers: { authorization: staffToken },
-      payload: { scheduledSlot: 'Slot 12:00', workSummary: 'Completed QA drawings', projectCode },
+      payload: {
+        scheduledSlot: 'Slot 12:00',
+        workSummary: 'Completed QA drawings',
+        projectCode,
+        attachments: [uploadedAttachment],
+      },
     });
     expect(u1.statusCode).toBe(200);
     const u2 = await app.inject({
       method: 'POST',
       url: '/api/attendance/daily-update',
       headers: { authorization: staffToken },
-      payload: { scheduledSlot: 'Slot 17:30', workSummary: 'Finalized revisions', projectCode },
+      payload: {
+        scheduledSlot: 'Slot 17:30',
+        workSummary: 'Finalized revisions',
+        projectCode,
+        attachments: [uploadedAttachment],
+      },
     });
     expect(u2.statusCode).toBe(200);
 

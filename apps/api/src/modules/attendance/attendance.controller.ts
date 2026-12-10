@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import path from 'path';
 import { z } from 'zod';
 import { RegularizationType, ReviewStatus, UserRole } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
@@ -7,6 +8,14 @@ import { resolveUserFromRequest, userHasProjectAccess } from '../../lib/auth-gua
 import { recordAuditLog } from '../../lib/audit.service';
 import { notificationQueueService } from '../../lib/queue.service';
 import { emitNotificationToUser } from '../../gateway/socket.gateway';
+import { storageService } from '../../services/storage.service';
+import {
+  isValidWorkUpdateFileKey,
+  MAX_ATTACHMENT_SIZE_BYTES,
+  MAX_WORK_UPDATE_ATTACHMENTS,
+  resolveAllowedAttachmentMime,
+  sanitizeWorkUpdateAttachments,
+} from './work-updates.service';
 import {
   getConfiguredWorkSlots,
   getSessionSlotBreakdown,
@@ -196,6 +205,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
         slot: u.scheduledSlot,
         workSummary: u.workSummary,
         submittedAt: u.submittedAt,
+        attachments: sanitizeWorkUpdateAttachments((u as any).attachments),
         adminRating: u.adminRating ?? null,
         ratingNote: u.ratingNote ?? null,
         ratedAt: u.ratedAt ? u.ratedAt.toISOString() : null,
@@ -296,6 +306,102 @@ export async function attendanceRoutes(app: FastifyInstance) {
   });
 
   // Submit Daily Work Update
+  // Upload Daily Work Update Attachment (Staff/Admin: PDF, PNG, JPG, JPEG; max 10 MB; non-empty)
+  app.post(
+    '/api/attendance/daily-update/upload',
+    { bodyLimit: 15 * 1024 * 1024 },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const user = await resolveUserFromRequest(request);
+      if (!user) {
+        return reply.status(401).send({ error: 'Authentication required.' });
+      }
+      if (user.role !== 'STAFF' && user.role !== 'ADMIN') {
+        return reply.status(403).send({ error: 'Access denied: Only staff can upload daily update attachments.' });
+      }
+
+      const uploadSchema = z.object({
+        filename: z.string().min(1, 'Filename is required').max(255),
+        mimeType: z.string().optional(),
+        contentBase64: z.string().min(1, 'File content is required'),
+      });
+
+      const parsed = uploadSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid upload payload.' });
+      }
+
+      const { filename, mimeType, contentBase64 } = parsed.data;
+      const resolvedMime = resolveAllowedAttachmentMime(filename, mimeType);
+      if (!resolvedMime) {
+        return reply.status(400).send({
+          error: 'Unsupported file type. Only PDF, PNG, JPG, and JPEG files are allowed.',
+        });
+      }
+
+      const rawBase64 = contentBase64.includes(',') ? contentBase64.split(',').pop() || '' : contentBase64;
+      const buffer = Buffer.from(rawBase64, 'base64');
+      if (buffer.length <= 0) {
+        return reply.status(400).send({ error: 'Empty (0 KB) files cannot be uploaded.' });
+      }
+      if (buffer.length > MAX_ATTACHMENT_SIZE_BYTES) {
+        return reply.status(400).send({ error: 'File size exceeds the maximum 10 MB limit.' });
+      }
+
+      const safeBaseName = path.basename(filename).replace(/[^a-zA-Z0-9._-]/g, '_');
+      const fileKey = `daily-updates/${user.id}/${Date.now()}_${safeBaseName}`;
+      const saved = await storageService.saveFile(fileKey, buffer);
+
+      return {
+        success: true,
+        attachment: {
+          key: fileKey,
+          name: path.basename(filename),
+          mimeType: resolvedMime,
+          sizeBytes: saved.sizeBytes,
+        },
+      };
+    },
+  );
+
+  // Stream / Download Daily Work Update Attachment (Admin or owning Staff only)
+  app.get(
+    '/api/attendance/daily-update/file',
+    async (
+      request: FastifyRequest<{ Querystring: { key?: string; download?: string; token?: string } }>,
+      reply: FastifyReply,
+    ) => {
+      if (!request.headers.authorization && request.query.token) {
+        request.headers.authorization = `Bearer ${request.query.token}`;
+      }
+      const user = await resolveUserFromRequest(request);
+      if (!user) {
+        return reply.status(401).send({ error: 'Authentication required.' });
+      }
+
+      const key = request.query.key?.trim();
+      if (!key || !isValidWorkUpdateFileKey(key)) {
+        return reply.status(400).send({ error: 'Invalid or missing attachment key.' });
+      }
+
+      const isOwner = key.startsWith(`daily-updates/${user.id}/`);
+      if (user.role !== 'ADMIN' && !isOwner) {
+        return reply.status(403).send({ error: 'Access denied: You cannot access this attachment.' });
+      }
+
+      const fileBuffer = await storageService.readFile(key);
+      if (!fileBuffer) {
+        return reply.status(404).send({ error: 'Attachment file not found in storage.' });
+      }
+
+      const fileName = path.basename(key).replace(/^\d{10,}_/, '');
+      const mimeType = resolveAllowedAttachmentMime(key) || 'application/octet-stream';
+      const disposition = request.query.download === '1' ? 'attachment' : 'inline';
+      reply.header('Content-Type', mimeType);
+      reply.header('Content-Disposition', `${disposition}; filename="${fileName}"`);
+      return reply.send(fileBuffer);
+    },
+  );
+
   app.post('/api/attendance/daily-update', async (request: FastifyRequest, reply: FastifyReply) => {
     const user = await resolveUserFromRequest(request);
     if (!user) {
@@ -305,16 +411,39 @@ export async function attendanceRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Access denied: Only staff can submit daily updates.' });
     }
 
+    const attachmentItemSchema = z.object({
+      key: z.string().refine((k) => isValidWorkUpdateFileKey(k), {
+        message: 'Invalid attachment key. Please upload PDF, PNG, JPG, or JPEG files.',
+      }),
+      name: z.string().min(1, 'Attachment filename is required').max(255),
+      mimeType: z.string().min(1),
+      sizeBytes: z.number().int().positive('Empty (0 KB) attachments are not permitted').max(
+        MAX_ATTACHMENT_SIZE_BYTES,
+        'Attachment exceeds the 10 MB size limit',
+      ),
+    });
+
     const schema = z.object({
       attendanceId: z.string().optional(),
       projectCode: z.string().optional().default('AF-VILLA'),
       workSummary: z.string().trim().min(1, 'Work summary is required'),
       scheduledSlot: z.string().trim().min(1, 'Scheduled slot is required'),
+      attachments: z
+        .array(attachmentItemSchema)
+        .min(1, 'Please upload at least 1 photo or PDF attachment.')
+        .max(MAX_WORK_UPDATE_ATTACHMENTS, `You can attach at most ${MAX_WORK_UPDATE_ATTACHMENTS} files.`),
     });
 
     const body = schema.safeParse(request.body);
     if (!body.success) {
       return reply.status(400).send({ error: body.error.errors[0]?.message || 'Invalid update parameters' });
+    }
+
+    if (user.role === 'STAFF') {
+      const foreignAttachment = body.data.attachments.find((att) => !att.key.startsWith(`daily-updates/${user.id}/`));
+      if (foreignAttachment) {
+        return reply.status(403).send({ error: 'Access denied: Invalid attachment ownership.' });
+      }
     }
 
     const configuredSlots = await getConfiguredWorkSlots();
@@ -386,6 +515,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Access denied: Project is inactive or not assigned to you.' });
     }
 
+    const sanitizedAttachments = sanitizeWorkUpdateAttachments(body.data.attachments);
     const update = await prisma.dailyWorkUpdate.create({
       data: {
         userId: user.id,
@@ -393,6 +523,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
         attendanceId: attendance.id,
         workSummary: body.data.workSummary,
         scheduledSlot: matchedSlot.label,
+        attachments: sanitizedAttachments as any,
       },
     });
 
@@ -432,6 +563,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
       updateId: update.id,
       scheduledSlot: update.scheduledSlot,
       workSummary: update.workSummary,
+      attachments: sanitizedAttachments,
       submittedAt: update.submittedAt,
     };
   });
@@ -823,6 +955,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
           workSummary: u.workSummary,
           submittedAt: u.submittedAt,
           projectCode: u.project?.projectCode || 'AF-VILLA',
+          attachments: sanitizeWorkUpdateAttachments((u as any).attachments),
           adminRating: u.adminRating ?? null,
           ratingNote: u.ratingNote ?? null,
           ratedAt: u.ratedAt ? u.ratedAt.toISOString() : null,
@@ -1201,6 +1334,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
           slot: u.scheduledSlot,
           workSummary: u.workSummary,
           projectCode: u.project?.projectCode || 'AF-VILLA',
+          attachments: sanitizeWorkUpdateAttachments((u as any).attachments),
           adminRating: u.adminRating ?? null,
           ratingNote: u.ratingNote ?? null,
           ratedAt: u.ratedAt ? u.ratedAt.toISOString() : null,

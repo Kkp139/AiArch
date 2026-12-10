@@ -36,6 +36,7 @@ import {
   CalendarClock,
   CalendarDays,
   CalendarOff,
+  Paperclip,
 } from 'lucide-react';
 import { GeofenceSettingsModal } from '../shared/GeofenceSettingsModal';
 import { CreateHolidayModal } from '../shared/CreateHolidayModal';
@@ -53,6 +54,12 @@ import {
   type StaffSessionItem,
 } from '../shared/AttendanceHistoryView';
 import { UpdateStarRating } from '../shared/UpdateStarRating';
+import { WorkUpdateDetailModal } from '../shared/WorkUpdateDetailModal';
+import { WorkUpdateAttachmentPicker } from '../shared/WorkUpdateAttachmentPicker';
+import {
+  normalizeWorkUpdateAttachments,
+  type WorkUpdateAttachment,
+} from '../../utils/workUpdateAttachments';
 import './desktop.css';
 
 export interface StaffMemberRecord {
@@ -99,6 +106,7 @@ interface AdminAttendanceSession {
     workSummary: string;
     submittedAt: string;
     projectCode: string;
+    attachments?: WorkUpdateAttachment[];
     adminRating?: number | null;
     ratingNote?: string | null;
   }>;
@@ -154,6 +162,7 @@ interface WorkUpdateRow {
   status: 'SUBMITTED' | 'PENDING' | 'NOT_APPLICABLE';
   updatedOn: string;
   rawDate: string;
+  attachments?: WorkUpdateAttachment[];
   adminRating?: number | null;
   ratingNote?: string | null;
 }
@@ -415,6 +424,8 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   const [updateSlot, setUpdateSlot] = useState(DEFAULT_WORK_UPDATE_SLOTS[0].label);
   const [updateProjectCode, setUpdateProjectCode] = useState(projects[0]?.projectCode || 'AF-VILLA');
   const [updateNotes, setUpdateNotes] = useState('');
+  const [updateAttachments, setUpdateAttachments] = useState<WorkUpdateAttachment[]>([]);
+  const [selectedWorkUpdate, setSelectedWorkUpdate] = useState<WorkUpdateRow | null>(null);
 
   useEffect(() => {
     if (projects.length > 0 && !projects.some((p) => p.projectCode === updateProjectCode)) {
@@ -718,13 +729,22 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
 
   // Submit Daily Work Update
   const handleSendDailyUpdate = async () => {
-    if (!updateNotes.trim()) return;
+    if (!updateNotes.trim()) {
+      setBannerMessage({ type: 'error', text: 'Please enter a work summary.' });
+      return;
+    }
 
     if (isTestEnv) {
       if (onSubmitDailyUpdate) onSubmitDailyUpdate(updateSlot, updateNotes);
       if (onDailyUpdateSuccess) void onDailyUpdateSuccess();
       setUpdateNotes('');
+      setUpdateAttachments([]);
       setIsUpdateModalOpen(false);
+      return;
+    }
+
+    if (updateAttachments.length === 0) {
+      setBannerMessage({ type: 'error', text: 'Please upload at least 1 photo or PDF attachment.' });
       return;
     }
 
@@ -739,6 +759,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
           projectCode: updateProjectCode || 'AF-VILLA',
           workSummary: updateNotes.trim(),
           scheduledSlot: updateSlot,
+          attachments: updateAttachments,
         }),
       });
       const data = await res.json();
@@ -750,6 +771,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       if (onSubmitDailyUpdate) onSubmitDailyUpdate(updateSlot, updateNotes);
       if (onDailyUpdateSuccess) await onDailyUpdateSuccess();
       setUpdateNotes('');
+      setUpdateAttachments([]);
       setIsUpdateModalOpen(false);
       await fetchAllAttendanceData();
     } catch {
@@ -1099,6 +1121,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             status: 'SUBMITTED',
             updatedOn: formatDateTimeShort(u.submittedAt),
             rawDate: u.submittedAt ? toLocalDateKey(u.submittedAt) : sessionDate,
+            attachments: normalizeWorkUpdateAttachments((u as any).attachments),
             adminRating: u.adminRating ?? null,
             ratingNote: u.ratingNote ?? null,
           });
@@ -1145,6 +1168,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
           status: 'SUBMITTED',
           updatedOn: formatDateTimeShort(u.submittedAt),
           rawDate: u.submittedAt ? toLocalDateKey(u.submittedAt) : todayIso,
+          attachments: normalizeWorkUpdateAttachments((u as any).attachments),
           adminRating: u.adminRating ?? null,
           ratingNote: u.ratingNote ?? null,
         });
@@ -1731,10 +1755,17 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                     />
                   </div>
 
+                  <WorkUpdateAttachmentPicker
+                    attachments={updateAttachments}
+                    onChange={setUpdateAttachments}
+                    headers={buildHeaders()}
+                    disabled={actionBusy}
+                  />
+
                   <button
                     type="button"
                     className="desktop-btn desktop-btn-primary"
-                    disabled={actionBusy}
+                    disabled={actionBusy || !updateNotes.trim() || (!isTestEnv && updateAttachments.length === 0)}
                     onClick={handleSendDailyUpdate}
                     style={{ justifyContent: 'center', padding: '11px 16px' }}
                   >
@@ -1790,6 +1821,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                 workUpdateRows.map((row) => (
                   <div
                     key={row.id}
+                    onClick={() => setSelectedWorkUpdate(row)}
                     style={{
                       background: '#FFFFFF',
                       borderRadius: '16px',
@@ -1798,6 +1830,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '8px',
+                      cursor: 'pointer',
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -1808,6 +1841,11 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                         <span style={{ fontSize: '12px', fontWeight: 700, color: '#695132', background: '#F9F4EF', padding: '3px 9px', borderRadius: '6px' }}>
                           {row.projectName}
                         </span>
+                        {(row.attachments?.length || 0) > 0 && (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', fontWeight: 700, color: '#352618', background: '#F3EFE9', padding: '3px 8px', borderRadius: '6px' }}>
+                            <Paperclip size={12} /> {row.attachments?.length}
+                          </span>
+                        )}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <span style={{ fontSize: '12px', color: '#686869' }}>{row.updatedOn}</span>
@@ -1823,15 +1861,41 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                       </div>
                     </div>
                     <div style={{ fontSize: '13.5px', color: '#1D1D1F', lineHeight: 1.5 }}>{row.workSummary}</div>
-                    {row.status === 'SUBMITTED' && (
-                      <UpdateStarRating
-                        updateId={row.id}
-                        rating={row.adminRating}
-                        ratingNote={row.ratingNote}
-                        canRate={false}
-                        onRate={handleRateDailyUpdate}
-                      />
-                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                      <div>
+                        {row.status === 'SUBMITTED' && (
+                          <UpdateStarRating
+                            updateId={row.id}
+                            rating={row.adminRating}
+                            ratingNote={row.ratingNote}
+                            canRate={false}
+                            onRate={handleRateDailyUpdate}
+                          />
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedWorkUpdate(row);
+                        }}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          padding: '5px 10px',
+                          borderRadius: '8px',
+                          border: '1px solid #E5DFD5',
+                          background: '#FAF8F5',
+                          color: '#352618',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Eye size={13} /> View Details
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
@@ -1953,72 +2017,115 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             ) : (
               <div
                 style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))',
-                  gap: '14px',
+                  background: '#FFFFFF',
+                  borderRadius: '18px',
+                  border: '1px solid #EBE7E0',
+                  overflowX: 'auto',
+                  boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
                 }}
               >
-                {adminVisibleUpdates.map((row) => (
-                  <div
-                    key={row.id}
-                    style={{
-                      background: '#FFFFFF',
-                      borderRadius: '16px',
-                      padding: '16px',
-                      border: '1px solid #EBE7E0',
-                      boxShadow: '0 1px 4px rgba(0,0,0,0.03)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '10px',
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <div className="desktop-user-cell">
-                        <div className="desktop-avatar-circle">{getInitials(row.staffName)}</div>
-                        <div>
-                          <div className="desktop-cell-primary">{row.staffName}</div>
-                          <div style={{ fontSize: '11.5px', color: '#686869' }}>{row.updatedOn}</div>
-                        </div>
-                      </div>
-                      {row.status === 'SUBMITTED' ? (
-                        <span className="desktop-pill-confirmed">Submitted</span>
-                      ) : row.status === 'NOT_APPLICABLE' ? (
-                        <span style={{ padding: '3px 9px', borderRadius: '999px', fontSize: '11.5px', fontWeight: 700, background: '#F3F4F6', color: '#52525B' }}>
-                          Not Applicable
-                        </span>
-                      ) : (
-                        <span className="desktop-pill-pending">Pending</span>
-                      )}
-                    </div>
-
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-                      <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#027A48', background: '#ECFDF3', padding: '3px 9px', borderRadius: '6px' }}>
-                        {row.slot}
-                      </span>
-                      <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#695132', background: '#F9F4EF', padding: '3px 9px', borderRadius: '6px' }}>
-                        {row.projectName}
-                      </span>
-                    </div>
-
-                    <div style={{ fontSize: '13.5px', color: '#1D1D1F', lineHeight: 1.5, wordBreak: 'break-word' }}>
-                      {row.workSummary}
-                    </div>
-
-                    {row.status === 'SUBMITTED' && (
-                      <UpdateStarRating
-                        updateId={row.id}
-                        rating={row.adminRating}
-                        ratingNote={row.ratingNote}
-                        canRate={true}
-                        onRate={handleRateDailyUpdate}
-                      />
-                    )}
-                  </div>
-                ))}
+                <table className="desktop-table" data-testid="admin-updates-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ background: '#FAF8F5', borderBottom: '1px solid #EBE7E0', textAlign: 'left' }}>
+                      <th style={{ padding: '13px 16px', fontSize: '12px', fontWeight: 700, color: '#686869', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Staff</th>
+                      <th style={{ padding: '13px 16px', fontSize: '12px', fontWeight: 700, color: '#686869', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Time Slot</th>
+                      <th style={{ padding: '13px 16px', fontSize: '12px', fontWeight: 700, color: '#686869', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Rating</th>
+                      <th style={{ padding: '13px 16px', fontSize: '12px', fontWeight: 700, color: '#686869', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Status</th>
+                      <th style={{ padding: '13px 16px', fontSize: '12px', fontWeight: 700, color: '#686869', textTransform: 'uppercase', letterSpacing: '0.04em', textAlign: 'right' }}>View Details</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {adminVisibleUpdates.map((row) => (
+                      <tr
+                        key={row.id}
+                        onClick={() => setSelectedWorkUpdate(row)}
+                        style={{
+                          borderBottom: '1px solid #F3EFE9',
+                          cursor: 'pointer',
+                          transition: 'background 0.15s ease',
+                        }}
+                      >
+                        <td style={{ padding: '14px 16px' }}>
+                          <div className="desktop-user-cell">
+                            <div className="desktop-avatar-circle">{getInitials(row.staffName)}</div>
+                            <div>
+                              <div className="desktop-cell-primary">{row.staffName}</div>
+                              <div style={{ fontSize: '11.5px', color: '#686869' }}>{row.updatedOn}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td style={{ padding: '14px 16px' }}>
+                          <span style={{ fontSize: '12px', fontWeight: 700, color: '#027A48', background: '#ECFDF3', padding: '4px 10px', borderRadius: '6px', whiteSpace: 'nowrap' }}>
+                            {row.slot}
+                          </span>
+                        </td>
+                        <td style={{ padding: '14px 16px' }} onClick={(e) => e.stopPropagation()}>
+                          {row.status === 'SUBMITTED' ? (
+                            <UpdateStarRating
+                              updateId={row.id}
+                              rating={row.adminRating}
+                              ratingNote={row.ratingNote}
+                              canRate={true}
+                              onRate={handleRateDailyUpdate}
+                              compact={true}
+                            />
+                          ) : (
+                            <span style={{ fontSize: '13px', color: '#9CA3AF' }}>—</span>
+                          )}
+                        </td>
+                        <td style={{ padding: '14px 16px' }}>
+                          {row.status === 'SUBMITTED' ? (
+                            <span className="desktop-pill-confirmed">Submitted</span>
+                          ) : row.status === 'NOT_APPLICABLE' ? (
+                            <span style={{ padding: '4px 10px', borderRadius: '999px', fontSize: '11.5px', fontWeight: 700, background: '#F3F4F6', color: '#52525B', whiteSpace: 'nowrap' }}>
+                              Not Applicable
+                            </span>
+                          ) : (
+                            <span className="desktop-pill-pending">Pending</span>
+                          )}
+                        </td>
+                        <td style={{ padding: '14px 16px', textAlign: 'right' }}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedWorkUpdate(row);
+                            }}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              padding: '7px 12px',
+                              borderRadius: '9px',
+                              border: '1px solid #E5DFD5',
+                              background: '#FAF8F5',
+                              color: '#352618',
+                              fontSize: '12.5px',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            <Eye size={14} />
+                            <span>View Details</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>
         )}
+
+        <WorkUpdateDetailModal
+          item={selectedWorkUpdate ? workUpdateRows.find((r) => r.id === selectedWorkUpdate.id) || selectedWorkUpdate : null}
+          canRate={isAdmin}
+          headers={buildHeaders()}
+          onRate={handleRateDailyUpdate}
+          onClose={() => setSelectedWorkUpdate(null)}
+        />
       </div>
     );
   }
@@ -3024,6 +3131,12 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                   onChange={(e) => setUpdateNotes(e.target.value)}
                 />
               </div>
+              <WorkUpdateAttachmentPicker
+                attachments={updateAttachments}
+                onChange={setUpdateAttachments}
+                headers={buildHeaders()}
+                disabled={actionBusy}
+              />
             </div>
             <div className="desktop-modal-footer">
               <button
@@ -3036,7 +3149,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
               <button
                 type="button"
                 className="desktop-btn desktop-btn-gold"
-                disabled={!updateNotes.trim() || actionBusy}
+                disabled={!updateNotes.trim() || actionBusy || (!isTestEnv && updateAttachments.length === 0)}
                 onClick={handleSendDailyUpdate}
               >
                 <Send size={14} style={{ marginRight: '6px' }} />

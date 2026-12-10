@@ -292,6 +292,7 @@ model DailyWorkUpdate {
   attendanceId  String
   workSummary   String
   scheduledSlot String
+  attachments   Json?
   submittedAt   DateTime    @default(now())
   adminRating   Int?
   ratingNote    String?
