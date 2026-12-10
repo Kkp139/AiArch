@@ -27,6 +27,7 @@ import { downloadAuthenticatedFile, openAuthenticatedFile } from '../../utils/fi
 import { AuthenticatedFilePreview } from '../common/AuthenticatedFilePreview';
 import { StarRating } from '../common/StarRating';
 import { RequiredMark } from '../common/RequiredMark';
+import { VerificationDestinationPathBox } from '../shared/VerificationDestinationPathBox';
 
 export interface MobileDrawingVerificationViewProps {
   userRole: UserRole;
@@ -828,6 +829,17 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
           </div>
 
           {/* Details Card */}
+          <VerificationDestinationPathBox
+            projectName={selectedDetailItem.projectName}
+            projectCode={selectedDetailItem.projectCode}
+            phaseGroup={(selectedDetailItem as any).phaseGroup}
+            categoryCode={(selectedDetailItem as any).categoryCode}
+            categoryName={categoryLabel}
+            drawingTitle={selectedDetailItem.drawingTitle}
+            fileKey={selectedDetailItem.fileKey}
+            compact={true}
+          />
+
           <div
             style={{
               background: '#FFFFFF',

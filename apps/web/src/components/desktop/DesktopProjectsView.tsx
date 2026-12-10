@@ -1148,7 +1148,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
             </button>
           </div>
 
-          {onOpenUpload && (
+          {isAdmin && onOpenUpload && (
             <button
               type="button"
               className="desk-btn desk-btn-primary"
@@ -1297,7 +1297,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
             </button>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
               <span className="desk-badge-count">{folderSheets.length} Sheets Available</span>
-              {canManageVault && (
+              {isAdmin && canManageVault && (
                 <button
                   type="button"
                   className="desk-btn desk-btn-primary"

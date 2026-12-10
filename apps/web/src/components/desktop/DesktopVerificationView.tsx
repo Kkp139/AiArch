@@ -14,6 +14,7 @@ import { AuthenticatedFilePreview } from '../common/AuthenticatedFilePreview';
 import { StarRating } from '../common/StarRating';
 import { RequiredMark } from '../common/RequiredMark';
 import { DrawingCategoryPicker } from '../verification/DrawingCategoryPicker';
+import { VerificationDestinationPathBox } from '../shared/VerificationDestinationPathBox';
 import {
   ShieldAlert,
   CheckCircle2,
@@ -44,6 +45,8 @@ export type { VerificationItem, VerificationStatus };
 export interface VerificationSubmitPayload {
   projectId?: string;
   folderId?: string;
+  categoryCode?: string;
+  phaseGroup?: string;
   drawingTitle: string;
   fileKey?: string;
   fileKeys?: string[];
@@ -1321,6 +1324,16 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
                 </div>
                 {getStatusBadge(selectedItem.status)}
               </div>
+
+              <VerificationDestinationPathBox
+                projectName={selectedItem.projectName}
+                projectCode={selectedItem.projectCode}
+                phaseGroup={selectedItem.phaseGroup}
+                categoryCode={selectedItem.categoryCode}
+                categoryName={selectedItem.category}
+                drawingTitle={selectedItem.drawingTitle}
+                fileKey={selectedItem.fileKey}
+              />
 
               {/* 2-Column Body: Drawing Preview + File Details */}
               <div

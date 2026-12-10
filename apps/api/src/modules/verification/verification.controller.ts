@@ -28,7 +28,7 @@ export async function verificationRoutes(app: FastifyInstance) {
           select: { id: true, projectCode: true, name: true },
         },
         folder: {
-          select: { id: true, categoryCode: true, folderName: true },
+          select: { id: true, categoryCode: true, folderName: true, phaseGroup: true },
         },
         submitter: {
           select: { id: true, fullName: true, role: true },
@@ -58,6 +58,8 @@ export async function verificationRoutes(app: FastifyInstance) {
         projectCode: item.project.projectCode,
         projectName: item.project.name,
         folderId: item.folderId,
+        categoryCode: item.folder.categoryCode,
+        phaseGroup: item.folder.phaseGroup,
         category: item.folder.folderName,
         drawingTitle: item.drawingTitle,
         fileKey: item.fileKey,
@@ -125,19 +127,33 @@ export async function verificationRoutes(app: FastifyInstance) {
       }
     }
 
-    // Strict filename validation & auto-routing (ignore any caller-supplied folderId)
-    const primaryFileName = path.basename(allKeys[0]).replace(/^\d{10,}[_-]/, '');
-    const parseResult = parseFileName(primaryFileName, project.projectCode);
-    if (!parseResult.matched) {
+    // Resolve target folder from caller-supplied folderId/categoryCode (or fallback to 16_OTHER)
+    const requestedFolder = (body.data.folderId || '').trim();
+    let resolvedFolder = requestedFolder
+      ? project.folders.find((f) => f.id === requestedFolder || f.categoryCode === requestedFolder)
+      : undefined;
+
+    if (requestedFolder && !resolvedFolder) {
       return reply.status(400).send({
-        error: parseResult.warningMessage || 'Invalid filename format.',
-        suggestedRename: parseResult.suggestedRename,
+        error: `Selected folder "${requestedFolder}" does not exist in project ${project.projectCode}.`,
       });
     }
-    const resolvedFolder = project.folders.find((f) => f.categoryCode === parseResult.categoryCode);
+
+    if (!resolvedFolder) {
+      const primaryFileName = path.basename(allKeys[0]).replace(/^\d{10,}[_-]/, '');
+      const parseResult = parseFileName(primaryFileName, project.projectCode);
+      if (parseResult.matched) {
+        resolvedFolder = project.folders.find((f) => f.categoryCode === parseResult.categoryCode);
+      }
+    }
+
+    if (!resolvedFolder) {
+      resolvedFolder = project.folders.find((f) => f.categoryCode === '16_OTHER') || project.folders[0];
+    }
+
     if (!resolvedFolder) {
       return reply.status(400).send({
-        error: `Target folder "${parseResult.categoryCode}" does not exist in project ${project.projectCode}.`,
+        error: `No target folder exists in project ${project.projectCode}.`,
       });
     }
     const folderId = resolvedFolder.id;

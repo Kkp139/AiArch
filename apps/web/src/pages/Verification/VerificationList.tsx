@@ -34,6 +34,8 @@ export interface VerificationItem {
   projectName?: string;
   folderId?: string;
   category: string;
+  categoryCode?: string;
+  phaseGroup?: string;
   drawingTitle: string;
   fileKey?: string;
   previewKey?: string | null;

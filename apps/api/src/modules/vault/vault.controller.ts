@@ -141,6 +141,12 @@ export async function vaultRoutes(app: FastifyInstance) {
 
     const { projectCode, filename, fileSizeBytes, folderId, categoryCode, createDocument } = body.data;
 
+    if (createDocument && user.role !== 'ADMIN') {
+      return reply.status(403).send({
+        error: 'Staff must submit drawings through Design Verification for Admin approval.',
+      });
+    }
+
     if (fileSizeBytes <= 0) {
       return reply.status(400).send({ error: 'Empty (0 KB) files cannot be uploaded.' });
     }
@@ -187,20 +193,27 @@ export async function vaultRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Access denied: Uploads are disabled on inactive projects.' });
     }
 
-    const parseResult = parseFileName(filename, project.projectCode);
-    if (!parseResult.matched) {
-      return reply.status(400).send({
-        error: parseResult.warningMessage || 'Invalid filename format.',
-        suggestedRename: parseResult.suggestedRename,
-        namingAudit: parseResult,
-      });
+    const requestedFolderKey = (folderId || categoryCode || '').trim();
+    let targetFolder = requestedFolderKey
+      ? project.folders.find(
+          (f) => f.id === requestedFolderKey || f.categoryCode === requestedFolderKey,
+        )
+      : undefined;
+
+    if (!targetFolder) {
+      const parseResult = parseFileName(filename, project.projectCode);
+      if (parseResult.matched) {
+        targetFolder = project.folders.find((f) => f.categoryCode === parseResult.categoryCode);
+      }
     }
 
-    // Strict filename-based routing: ignore caller-supplied folderId/categoryCode
-    const targetFolder = project.folders.find((f) => f.categoryCode === parseResult.categoryCode);
+    if (!targetFolder) {
+      targetFolder = project.folders.find((f) => f.categoryCode === '16_OTHER') || project.folders[0];
+    }
+
     if (!targetFolder) {
       return reply.status(400).send({
-        error: `Target folder "${parseResult.categoryCode}" does not exist in project ${project.projectCode}.`,
+        error: `No target folder found in project ${project.projectCode}.`,
       });
     }
 
@@ -218,7 +231,6 @@ export async function vaultRoutes(app: FastifyInstance) {
           categoryCode: targetFolder.categoryCode,
           folderName: targetFolder.folderName,
         },
-        namingAudit: parseResult,
       };
     }
 
@@ -263,7 +275,6 @@ export async function vaultRoutes(app: FastifyInstance) {
         categoryCode: targetFolder.categoryCode,
         folderName: targetFolder.folderName,
       },
-      namingAudit: parseResult,
     };
   });
 
