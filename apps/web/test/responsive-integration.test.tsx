@@ -41,6 +41,22 @@ describe('Task 10: ResponsiveShell Integration & Universal Switching', () => {
 
     expect(screen.getByTestId('mobile-test-content')).toBeInTheDocument();
     expect(screen.queryByTestId('desktop-shell-root')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Primary Mobile Navigation' })).not.toBeInTheDocument();
+  });
+
+  it('does not render mobile bottom navigation dock for any role', () => {
+    window.innerWidth = 390;
+    for (const role of ['ADMIN', 'STAFF', 'CLIENT_LEADER', 'CLIENT_VIEWER'] as const) {
+      const { unmount } = render(
+        <ResponsiveShell
+          user={{ fullName: 'Test User', role }}
+          desktopContent={<div>Desktop</div>}
+          mobileContent={<div>Mobile</div>}
+        />
+      );
+      expect(screen.queryByRole('navigation', { name: 'Primary Mobile Navigation' })).not.toBeInTheDocument();
+      unmount();
+    }
   });
 
   it('honors forceView="desktop" even on narrow viewport', () => {

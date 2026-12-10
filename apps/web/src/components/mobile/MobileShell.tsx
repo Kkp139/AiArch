@@ -1,9 +1,6 @@
 import React, { useState } from 'react';
 import {
   Bell,
-  Home,
-  FolderKanban,
-  CalendarDays,
   ArrowLeft,
   ChevronDown,
   Menu,
@@ -83,10 +80,6 @@ export const MobileShell: React.FC<MobileShellProps> = ({
     if (onCloseProfileSlidebar) onCloseProfileSlidebar();
     else setInternalSlidebarOpen(false);
   };
-
-  const canAccessMeetings =
-    user.role === 'ADMIN' ||
-    (user.role === 'CLIENT_LEADER' && user.allowMeetings !== false);
 
   const showBackButton = isInsideModule ?? activeTab !== 'home';
 
@@ -205,45 +198,6 @@ export const MobileShell: React.FC<MobileShellProps> = ({
       >
         {children}
       </main>
-
-      {/* Bottom Tab Navigation Dock: Home, Projects, Meetings */}
-      <nav
-        className="figma-bottom-dock"
-        aria-label="Primary Mobile Navigation"
-        style={{ boxSizing: 'border-box' }}
-      >
-        <button
-          type="button"
-          className={`figma-dock-tab ${activeTab === 'home' && !isInsideModule ? 'active' : ''}`}
-          aria-current={activeTab === 'home' && !isInsideModule ? 'page' : undefined}
-          onClick={handleGoHome}
-        >
-          <Home size={20} strokeWidth={activeTab === 'home' && !isInsideModule ? 2.5 : 2} />
-          <span style={{ whiteSpace: 'nowrap' }}>Home</span>
-        </button>
-
-        <button
-          type="button"
-          className={`figma-dock-tab ${activeTab === 'projects' ? 'active' : ''}`}
-          aria-current={activeTab === 'projects' ? 'page' : undefined}
-          onClick={() => onTabChange('projects')}
-        >
-          <FolderKanban size={20} strokeWidth={activeTab === 'projects' ? 2.5 : 2} />
-          <span style={{ whiteSpace: 'nowrap' }}>Projects</span>
-        </button>
-
-        {canAccessMeetings && (
-          <button
-            type="button"
-            className={`figma-dock-tab ${activeTab === 'meetings' ? 'active' : ''}`}
-            aria-current={activeTab === 'meetings' ? 'page' : undefined}
-            onClick={() => onTabChange('meetings')}
-          >
-            <CalendarDays size={20} strokeWidth={activeTab === 'meetings' ? 2.5 : 2} />
-            <span style={{ whiteSpace: 'nowrap' }}>Meetings</span>
-          </button>
-        )}
-      </nav>
 
       <ProfileSlidebar
         isOpen={slidebarOpen}
