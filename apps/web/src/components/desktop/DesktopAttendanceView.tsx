@@ -106,10 +106,7 @@ interface AdminAttendanceSession {
 function toLocalDateKey(isoOrDate: string | Date): string {
   const d = new Date(isoOrDate);
   if (Number.isNaN(d.getTime())) return '';
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
 }
 
 function formatTotalHours(inVal?: string | null, outVal?: string | null): string {
@@ -418,6 +415,12 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   const [updateProjectCode, setUpdateProjectCode] = useState(projects[0]?.projectCode || 'AF-VILLA');
   const [updateNotes, setUpdateNotes] = useState('');
 
+  useEffect(() => {
+    if (projects.length > 0 && !projects.some((p) => p.projectCode === updateProjectCode)) {
+      setUpdateProjectCode(projects[0].projectCode);
+    }
+  }, [projects, updateProjectCode]);
+
   const [isRegModalOpen, setIsRegModalOpen] = useState(false);
   const [regType, setRegType] = useState<'REGULARIZATION' | 'LEAVE'>('REGULARIZATION');
   const [regStaffUserId, setRegStaffUserId] = useState<string>('');
@@ -430,6 +433,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   const [updatesTab, setUpdatesTab] = useState<'TODAY' | 'ALL_STAFF'>('TODAY');
   const [updatesSearch, setUpdatesSearch] = useState('');
   const [updatesDateFilter, setUpdatesDateFilter] = useState('');
+  const [updatesStaffFilter, setUpdatesStaffFilter] = useState('ALL');
   const [showScheduleConfig, setShowScheduleConfig] = useState(false);
   const [scheduleMode, setScheduleMode] = useState<'FIXED' | 'INTERVAL'>(() => {
     try {
@@ -1598,29 +1602,14 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       );
     }
 
+    const adminVisibleUpdates = filteredWorkUpdates.filter((row) =>
+      updatesStaffFilter === 'ALL' ? true : row.staffName === updatesStaffFilter
+    );
+    const notApplicableSelf: Array<{ label: string; reason: string }> =
+      Array.isArray(liveStatus?.notApplicableSlots) ? liveStatus.notApplicableSlots : [];
+
     return (
       <div className="desktop-view-container" data-testid="desktop-updates-container">
-        <div className="desktop-view-header" style={{ justifyContent: 'flex-end' }}>
-          <div className="desktop-header-action-group">
-            <button
-              type="button"
-              onClick={() => setIsUpdateModalOpen(true)}
-              className="desktop-btn desktop-btn-secondary"
-            >
-              <FileText size={16} />
-              <span>Submit Work Update</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowScheduleConfig(true)}
-              className="desktop-btn desktop-btn-gold"
-            >
-              <CalendarClock size={16} />
-              <span>Update Schedule</span>
-            </button>
-          </div>
-        </div>
-
         {bannerMessage && (
           <div
             style={{
@@ -1644,292 +1633,387 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
           </div>
         )}
 
-        {/* 4 Overview Metrics (Figma 924:25138) */}
-        <div className="desktop-metrics-grid">
-          <div className="desktop-metric-card">
-            <div className="desktop-metric-top">
-              <span className="desktop-metric-label">Total Updates</span>
-              <div className="desktop-metric-icon-wrap" style={{ background: '#F9F4EF' }}>
-                <FolderOpen size={18} color="#695132" />
-              </div>
-            </div>
-            <div className="desktop-metric-value">{workUpdateRows.length}</div>
-            <span className="desktop-metric-sub">Logged &amp; scheduled slots</span>
-          </div>
-          <div className="desktop-metric-card">
-            <div className="desktop-metric-top">
-              <span className="desktop-metric-label">Completed</span>
-              <div className="desktop-metric-icon-wrap" style={{ background: '#EFF8F1' }}>
-                <Check size={18} color="#248A3D" />
-              </div>
-            </div>
-            <div className="desktop-metric-value" style={{ color: '#248A3D' }}>{submittedUpdatesCount}</div>
-            <span className="desktop-metric-sub">Submitted work logs</span>
-          </div>
-          <div className="desktop-metric-card">
-            <div className="desktop-metric-top">
-              <span className="desktop-metric-label">In Progress</span>
-              <div className="desktop-metric-icon-wrap" style={{ background: '#FBF3E7' }}>
-                <Hourglass size={18} color="#916325" />
-              </div>
-            </div>
-            <div className="desktop-metric-value" style={{ color: '#916325' }}>{pendingUpdatesCount}</div>
-            <span className="desktop-metric-sub">Pending active slots</span>
-          </div>
-          <div className="desktop-metric-card">
-            <div className="desktop-metric-top">
-              <span className="desktop-metric-label">Rated Updates</span>
-              <div className="desktop-metric-icon-wrap" style={{ background: '#FFFAEB' }}>
-                <Eye size={18} color="#B54708" />
-              </div>
-            </div>
-            <div className="desktop-metric-value" style={{ color: '#B54708' }}>
-              {workUpdateRows.filter((r) => typeof r.adminRating === 'number' && r.adminRating > 0).length}
-            </div>
-            <span className="desktop-metric-sub">Reviewed with 5-star rating</span>
-          </div>
-        </div>
+        {isStaff ? (
+          /* STAFF DESKTOP UPDATES: Clean 2-Column Mobile-Style Inline Flow */
+          <div
+            data-testid="desktop-staff-updates-layout"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'minmax(340px, 420px) 1fr',
+              gap: '20px',
+              alignItems: 'start',
+            }}
+          >
+            {/* Left Column: Inline Submit Daily Work Log Card */}
+            <div
+              style={{
+                background: '#FFFFFF',
+                borderRadius: '18px',
+                padding: '20px',
+                border: '1px solid #EBE7E0',
+                boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px',
+              }}
+            >
+              <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#1D1D1F' }}>
+                Submit Daily Work Log
+              </h3>
+              <p style={{ margin: 0, fontSize: '12.5px', color: '#686869' }}>
+                Daily work updates are linked to your active shift and impact Attendance Clock-Out.
+              </p>
 
-        {/* Simple Date-wise Staff Updates Navigation & Filter */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
-          <div style={{ display: 'flex', borderBottom: '1px solid #E9E9EB' }}>
-            {([
-              { id: 'TODAY', label: 'Today' },
-              { id: 'ALL_STAFF', label: 'All Dates (Date-wise)' },
-            ] as const).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => {
-                  setUpdatesTab(t.id);
-                  if (t.id === 'TODAY') setUpdatesDateFilter('');
-                }}
-                style={{
-                  padding: '12px 20px',
-                  background: 'transparent',
-                  border: 'none',
-                  borderBottom: updatesTab === t.id ? '2px solid #BF935A' : '2px solid transparent',
-                  color: updatesTab === t.id ? '#BF935A' : '#686869',
-                  fontWeight: updatesTab === t.id ? 600 : 400,
-                  fontSize: '15px',
-                  cursor: 'pointer',
-                }}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+              {(liveStatus ? Boolean(liveStatus.isClockedIn) : Boolean(controlledClockedIn)) ? (
+                <>
+                  {notApplicableSelf.length > 0 && (
+                    <div
+                      style={{
+                        padding: '9px 12px',
+                        borderRadius: '10px',
+                        background: '#F4F4F6',
+                        fontSize: '12px',
+                        color: '#52525B',
+                      }}
+                    >
+                      <strong>Not Applicable:</strong>{' '}
+                      {notApplicableSelf.map((na) => na.label).join(', ')}
+                    </div>
+                  )}
 
-          <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-            <div className="desktop-search-input-wrap" style={{ minWidth: '240px' }}>
-              <Search size={16} className="desktop-search-icon" />
-              <input
-                type="text"
-                placeholder="Search by staff, summary, or project..."
-                value={updatesSearch}
-                onChange={(e) => setUpdatesSearch(e.target.value)}
-                className="desktop-search-input"
-              />
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <input
-                type="date"
-                className="desktop-form-input"
-                value={updatesDateFilter}
-                onChange={(e) => {
-                  setUpdatesDateFilter(e.target.value);
-                  if (e.target.value) setUpdatesTab('ALL_STAFF');
-                }}
-                style={{ width: 'auto', height: '40px' }}
-                title="Filter updates by date"
-              />
-              {updatesDateFilter && (
-                <button
-                  type="button"
-                  className="desktop-btn desktop-btn-secondary"
-                  onClick={() => setUpdatesDateFilter('')}
-                  style={{ height: '40px', padding: '0 10px' }}
+                  <div className="desktop-form-group" style={{ marginBottom: 0 }}>
+                    <label>Time Slot</label>
+                    <select
+                      aria-label="Time Slot"
+                      className="desktop-form-select"
+                      value={updateSlot}
+                      onChange={(e) => setUpdateSlot(e.target.value)}
+                    >
+                      {configuredSlots.map((s) => (
+                        <option key={s.id || s.label} value={s.label}>
+                          {s.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="desktop-form-group" style={{ marginBottom: 0 }}>
+                    <label>Project</label>
+                    <select
+                      aria-label="Project"
+                      className="desktop-form-select"
+                      value={updateProjectCode}
+                      onChange={(e) => setUpdateProjectCode(e.target.value)}
+                    >
+                      {projects.length > 0 ? (
+                        projects.map((p) => (
+                          <option key={p.id} value={p.projectCode}>
+                            {p.name} ({p.projectCode})
+                          </option>
+                        ))
+                      ) : (
+                        <option value="AF-VILLA">AF-VILLA</option>
+                      )}
+                    </select>
+                  </div>
+
+                  <div className="desktop-form-group" style={{ marginBottom: 0 }}>
+                    <label>Work Summary</label>
+                    <textarea
+                      className="desktop-form-textarea"
+                      rows={4}
+                      placeholder="Describe architectural drawings or site coordination completed..."
+                      value={updateNotes}
+                      onChange={(e) => setUpdateNotes(e.target.value)}
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    className="desktop-btn desktop-btn-primary"
+                    disabled={!updateNotes.trim() || actionBusy}
+                    onClick={handleSendDailyUpdate}
+                    style={{ justifyContent: 'center', padding: '11px 16px' }}
+                  >
+                    <Send size={14} style={{ marginRight: '6px' }} />
+                    <span>{actionBusy ? 'Saving...' : 'Log Work Update'}</span>
+                  </button>
+                </>
+              ) : (
+                <div
+                  data-testid="desktop-updates-not-clocked-in"
+                  style={{
+                    padding: '16px',
+                    borderRadius: '12px',
+                    background: '#FAF7F2',
+                    border: '1px solid #E6E0D6',
+                    fontSize: '13px',
+                    color: '#5A5248',
+                    lineHeight: 1.5,
+                  }}
                 >
-                  Clear
-                </button>
+                  You are currently not clocked in. Please <strong>Clock In</strong> from the <strong>Attendance</strong> section first to submit daily work updates.
+                </div>
+              )}
+            </div>
+
+            {/* Right Column: Today's Slots & Submitted Logs */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#1D1D1F' }}>
+                  My Work Logs ({workUpdateRows.length})
+                </h3>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <span className="desktop-pill-confirmed">{submittedUpdatesCount} Submitted</span>
+                  <span className="desktop-pill-pending">{pendingUpdatesCount} Pending</span>
+                </div>
+              </div>
+
+              {workUpdateRows.length === 0 ? (
+                <div
+                  style={{
+                    background: '#FFFFFF',
+                    borderRadius: '16px',
+                    padding: '28px',
+                    textAlign: 'center',
+                    border: '1px solid #EBE7E0',
+                    color: '#686869',
+                    fontSize: '13.5px',
+                  }}
+                >
+                  No work updates logged yet for today.
+                </div>
+              ) : (
+                workUpdateRows.map((row) => (
+                  <div
+                    key={row.id}
+                    style={{
+                      background: '#FFFFFF',
+                      borderRadius: '16px',
+                      padding: '16px',
+                      border: '1px solid #EBE7E0',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '8px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                        <span style={{ fontSize: '12px', fontWeight: 700, color: '#027A48', background: '#ECFDF3', padding: '3px 9px', borderRadius: '6px' }}>
+                          {row.slot}
+                        </span>
+                        <span style={{ fontSize: '12px', fontWeight: 700, color: '#695132', background: '#F9F4EF', padding: '3px 9px', borderRadius: '6px' }}>
+                          {row.projectName}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span style={{ fontSize: '12px', color: '#686869' }}>{row.updatedOn}</span>
+                        {row.status === 'SUBMITTED' ? (
+                          <span className="desktop-pill-confirmed">Submitted</span>
+                        ) : row.status === 'NOT_APPLICABLE' ? (
+                          <span style={{ padding: '3px 9px', borderRadius: '999px', fontSize: '11.5px', fontWeight: 700, background: '#F3F4F6', color: '#52525B' }}>
+                            Not Applicable
+                          </span>
+                        ) : (
+                          <span className="desktop-pill-pending">Pending</span>
+                        )}
+                      </div>
+                    </div>
+                    <div style={{ fontSize: '13.5px', color: '#1D1D1F', lineHeight: 1.5 }}>{row.workSummary}</div>
+                    {row.status === 'SUBMITTED' && (
+                      <UpdateStarRating
+                        updateId={row.id}
+                        rating={row.adminRating}
+                        ratingNote={row.ratingNote}
+                        canRate={false}
+                        onRate={handleRateDailyUpdate}
+                      />
+                    )}
+                  </div>
+                ))
               )}
             </div>
           </div>
-        </div>
+        ) : (
+          /* ADMIN DESKTOP UPDATES: Clean Mobile-Style Card Grid + Filters */
+          <div data-testid="desktop-admin-updates-layout" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                {([
+                  { id: 'TODAY', label: 'Today' },
+                  { id: 'ALL_STAFF', label: 'All Dates' },
+                ] as const).map((t) => {
+                  const active = updatesTab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        setUpdatesTab(t.id);
+                        if (t.id === 'TODAY') setUpdatesDateFilter('');
+                      }}
+                      style={{
+                        padding: '8px 16px',
+                        borderRadius: '999px',
+                        border: active ? 'none' : '1px solid #E5E7EB',
+                        background: active ? '#352618' : '#FFFFFF',
+                        color: active ? '#FFFFFF' : '#4A4A4C',
+                        fontSize: '13px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
+                <span className="desktop-pill-confirmed">
+                  {adminVisibleUpdates.filter((r) => r.status === 'SUBMITTED').length} Submitted
+                </span>
+                <span className="desktop-pill-pending">
+                  {adminVisibleUpdates.filter((r) => r.status === 'PENDING').length} Pending
+                </span>
+              </div>
 
-        {/* Work Updates Table (Simple Date-wise Staff Updates) */}
-        <div className="desktop-table-card">
-          <div className="desktop-table-header-tools">
-            <div>
-              <h3 className="desktop-section-title" style={{ margin: 0 }}>
-                {updatesTab === 'TODAY' ? "Today's Staff Work Updates" : 'Date-wise Staff Work Updates'}
-              </h3>
-              <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#686869' }}>
-                Simple date-wise view of staff updates, time slots, and project tags.
-              </p>
+              <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <select
+                  aria-label="Filter updates by staff"
+                  className="desktop-form-select"
+                  value={updatesStaffFilter}
+                  onChange={(e) => setUpdatesStaffFilter(e.target.value)}
+                  style={{ width: 'auto', height: '40px', minWidth: '160px' }}
+                >
+                  <option value="ALL">All Staff</option>
+                  {Array.from(
+                    new Set([
+                      ...staffFilterOptions.map((s) => s.name),
+                      ...workUpdateRows.map((r) => r.staffName),
+                    ].filter(Boolean))
+                  ).map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                <div className="desktop-search-input-wrap" style={{ minWidth: '220px' }}>
+                  <Search size={16} className="desktop-search-icon" />
+                  <input
+                    type="text"
+                    placeholder="Search staff, summary, project..."
+                    value={updatesSearch}
+                    onChange={(e) => setUpdatesSearch(e.target.value)}
+                    className="desktop-search-input"
+                  />
+                </div>
+                <input
+                  type="date"
+                  className="desktop-form-input"
+                  value={updatesDateFilter}
+                  onChange={(e) => {
+                    setUpdatesDateFilter(e.target.value);
+                    if (e.target.value) setUpdatesTab('ALL_STAFF');
+                  }}
+                  style={{ width: 'auto', height: '40px' }}
+                  title="Filter updates by date"
+                />
+                {(updatesDateFilter || updatesStaffFilter !== 'ALL' || updatesSearch) && (
+                  <button
+                    type="button"
+                    className="desktop-btn desktop-btn-secondary"
+                    onClick={() => {
+                      setUpdatesDateFilter('');
+                      setUpdatesStaffFilter('ALL');
+                      setUpdatesSearch('');
+                    }}
+                    style={{ height: '40px', padding: '0 12px' }}
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
             </div>
-            <span className="desktop-table-count">{filteredWorkUpdates.length} Updates</span>
-          </div>
 
-          <table className="desktop-data-table">
-            <thead>
-              <tr>
-                <th>Staff</th>
-                <th>Date &amp; Time</th>
-                <th>Slot</th>
-                <th>Work Summary</th>
-                <th>Project</th>
-                <th>Status</th>
-                <th>Rating</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredWorkUpdates.length === 0 ? (
-                <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', padding: '32px', color: '#686869' }}>
-                    {isLoading ? 'Loading daily work updates...' : 'No work updates found for this date/filter.'}
-                  </td>
-                </tr>
-              ) : (
-                filteredWorkUpdates.map((row) => (
-                  <tr key={row.id}>
-                    <td>
+            {adminVisibleUpdates.length === 0 ? (
+              <div
+                style={{
+                  background: '#FFFFFF',
+                  borderRadius: '18px',
+                  padding: '36px',
+                  textAlign: 'center',
+                  border: '1px solid #EBE7E0',
+                  color: '#686869',
+                  fontSize: '14px',
+                }}
+              >
+                {isLoading ? 'Loading daily work updates...' : 'No staff work updates found for this filter.'}
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))',
+                  gap: '14px',
+                }}
+              >
+                {adminVisibleUpdates.map((row) => (
+                  <div
+                    key={row.id}
+                    style={{
+                      background: '#FFFFFF',
+                      borderRadius: '16px',
+                      padding: '16px',
+                      border: '1px solid #EBE7E0',
+                      boxShadow: '0 1px 4px rgba(0,0,0,0.03)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                       <div className="desktop-user-cell">
                         <div className="desktop-avatar-circle">{getInitials(row.staffName)}</div>
-                        <span className="desktop-cell-primary">{row.staffName}</span>
+                        <div>
+                          <div className="desktop-cell-primary">{row.staffName}</div>
+                          <div style={{ fontSize: '11.5px', color: '#686869' }}>{row.updatedOn}</div>
+                        </div>
                       </div>
-                    </td>
-                    <td style={{ whiteSpace: 'nowrap', fontWeight: 600, color: '#352618' }}>{row.updatedOn}</td>
-                    <td>{row.slot}</td>
-                    <td style={{ maxWidth: '340px' }}>{row.workSummary}</td>
-                    <td>
-                      <span style={{ fontSize: '12.5px', color: '#695132', background: '#F9F4EF', padding: '3px 8px', borderRadius: '6px', fontWeight: 600 }}>
-                        {row.projectName}
-                      </span>
-                    </td>
-                    <td>
                       {row.status === 'SUBMITTED' ? (
                         <span className="desktop-pill-confirmed">Submitted</span>
                       ) : row.status === 'NOT_APPLICABLE' ? (
-                        <span
-                          style={{
-                            display: 'inline-block',
-                            padding: '3px 9px',
-                            borderRadius: '999px',
-                            fontSize: '11.5px',
-                            fontWeight: 700,
-                            background: '#F3F4F6',
-                            color: '#52525B',
-                          }}
-                        >
+                        <span style={{ padding: '3px 9px', borderRadius: '999px', fontSize: '11.5px', fontWeight: 700, background: '#F3F4F6', color: '#52525B' }}>
                           Not Applicable
                         </span>
                       ) : (
                         <span className="desktop-pill-pending">Pending</span>
                       )}
-                    </td>
-                    <td>
-                      {row.status === 'SUBMITTED' ? (
-                        <UpdateStarRating
-                          updateId={row.id}
-                          rating={row.adminRating}
-                          ratingNote={row.ratingNote}
-                          canRate={isAdmin}
-                          onRate={handleRateDailyUpdate}
-                        />
-                      ) : (
-                        <span style={{ fontSize: '11.5px', color: '#9CA3AF' }}>—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                    </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '12px', color: '#686869', fontSize: '13px' }}>
-          <Info size={15} />
-          <span>Note: Daily work updates require Clock-In in the Attendance module and impact Attendance Clock-Out.</span>
-        </div>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#027A48', background: '#ECFDF3', padding: '3px 9px', borderRadius: '6px' }}>
+                        {row.slot}
+                      </span>
+                      <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#695132', background: '#F9F4EF', padding: '3px 9px', borderRadius: '6px' }}>
+                        {row.projectName}
+                      </span>
+                    </div>
 
-        {/* Modal: Submit Daily Work Update */}
-        {isUpdateModalOpen && (
-          <div className="desktop-modal-backdrop">
-            <div className="desktop-modal-box">
-              <div className="desktop-modal-header">
-                <h3 className="desktop-modal-title">Submit Daily Work Update</h3>
-                <button
-                  type="button"
-                  className="desktop-modal-close"
-                  onClick={() => setIsUpdateModalOpen(false)}
-                >
-                  <X size={18} />
-                </button>
-              </div>
-              <div className="desktop-modal-body">
-                <div className="desktop-form-group">
-                  <label>Project</label>
-                  <select
-                    className="desktop-form-select"
-                    value={updateProjectCode}
-                    onChange={(e) => setUpdateProjectCode(e.target.value)}
-                  >
-                    {projects.length > 0 ? (
-                      projects.map((p) => (
-                        <option key={p.id} value={p.projectCode}>
-                          {p.name} ({p.projectCode})
-                        </option>
-                      ))
-                    ) : (
-                      <option value="AF-VILLA">AF-VILLA</option>
+                    <div style={{ fontSize: '13.5px', color: '#1D1D1F', lineHeight: 1.5, wordBreak: 'break-word' }}>
+                      {row.workSummary}
+                    </div>
+
+                    {row.status === 'SUBMITTED' && (
+                      <UpdateStarRating
+                        updateId={row.id}
+                        rating={row.adminRating}
+                        ratingNote={row.ratingNote}
+                        canRate={true}
+                        onRate={handleRateDailyUpdate}
+                      />
                     )}
-                  </select>
-                </div>
-                <div className="desktop-form-group">
-                  <label>Update Window Slot</label>
-                  <select
-                    className="desktop-form-select"
-                    value={updateSlot}
-                    onChange={(e) => setUpdateSlot(e.target.value)}
-                  >
-                    {configuredSlots.map((s) => (
-                      <option key={s.id || s.label} value={s.label}>
-                        {s.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="desktop-form-group">
-                  <label>Completed Work &amp; Deliverable Details</label>
-                  <textarea
-                    className="desktop-form-textarea"
-                    rows={4}
-                    placeholder="Detail drawings drafted, consultant calls attended, site checks completed..."
-                    value={updateNotes}
-                    onChange={(e) => setUpdateNotes(e.target.value)}
-                  />
-                </div>
+                  </div>
+                ))}
               </div>
-              <div className="desktop-modal-footer">
-                <button
-                  type="button"
-                  className="desktop-btn desktop-btn-secondary"
-                  onClick={() => setIsUpdateModalOpen(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="desktop-btn desktop-btn-gold"
-                  disabled={!updateNotes.trim() || actionBusy}
-                  onClick={handleSendDailyUpdate}
-                >
-                  <Send size={14} style={{ marginRight: '6px' }} />
-                  {actionBusy ? 'Submitting...' : 'Submit Update'}
-                </button>
-              </div>
-            </div>
+            )}
           </div>
         )}
       </div>

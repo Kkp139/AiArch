@@ -6,6 +6,7 @@ import { DEFAULT_WORK_UPDATE_SLOTS } from '../src/utils/workSlots';
 import { DesktopDashboardView } from '../src/components/desktop/DesktopDashboardView';
 import { MobileDashboard } from '../src/components/mobile/MobileDashboard';
 import { AttendanceHistoryView } from '../src/components/shared/AttendanceHistoryView';
+import { DesktopAttendanceView } from '../src/components/desktop/DesktopAttendanceView';
 
 describe('Work Slots Editor & Staff Dashboard Pending Update UI', () => {
   it('WorkSlotsEditor: renders default 3 slots with IST reminders and supports add/edit/remove', () => {
@@ -129,5 +130,51 @@ describe('Work Slots Editor & Staff Dashboard Pending Update UI', () => {
       />
     );
     expect(screen.getByText('8h 0m')).toBeInTheDocument();
+  });
+
+  it('DesktopAttendanceView (updates mode): renders inline form for clocked-in STAFF and clean cards for ADMIN without Update Schedule clutter', () => {
+    const { rerender } = render(
+      <DesktopAttendanceView
+        user={{ id: 's1', fullName: 'Staff A', role: 'STAFF', username: 'staffa' } as any}
+        mode="updates"
+        projects={[{ id: 'p1', projectCode: 'AF-VILLA', name: 'Villa' } as any]}
+        isClockedIn={true}
+        pendingUpdates={['10:30 AM - 1:30 PM']}
+      />
+    );
+
+    expect(screen.getByTestId('desktop-staff-updates-layout')).toBeInTheDocument();
+    expect(screen.getByText('Submit Daily Work Log')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Log Work Update/i })).toBeInTheDocument();
+    expect(screen.queryByText('Update Schedule')).not.toBeInTheDocument();
+
+    // Negative: not clocked-in Staff sees clear Clock-In notice instead of form
+    rerender(
+      <DesktopAttendanceView
+        user={{ id: 's1', fullName: 'Staff A', role: 'STAFF', username: 'staffa' } as any}
+        mode="updates"
+        projects={[]}
+        isClockedIn={false}
+        pendingUpdates={[]}
+      />
+    );
+    expect(screen.getByTestId('desktop-updates-not-clocked-in')).toBeInTheDocument();
+
+    // Admin sees clean card layout + staff filter, no Update Schedule button
+    rerender(
+      <DesktopAttendanceView
+        user={{ id: 'a1', fullName: 'Admin', role: 'ADMIN', username: 'admin' } as any}
+        mode="updates"
+        projects={[]}
+      />
+    );
+    expect(screen.getByTestId('desktop-admin-updates-layout')).toBeInTheDocument();
+    const staffSelect = screen.getByLabelText('Filter updates by staff');
+    expect(staffSelect).toBeInTheDocument();
+    expect(screen.queryByText('Update Schedule')).not.toBeInTheDocument();
+
+    // Interactive filter: toggle All Dates & Reset
+    fireEvent.click(screen.getByRole('button', { name: 'All Dates' }));
+    fireEvent.change(staffSelect, { target: { value: 'ALL' } });
   });
 });
