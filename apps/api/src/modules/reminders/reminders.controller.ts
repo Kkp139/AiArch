@@ -19,7 +19,7 @@ export async function reminderRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Access denied: Studio reminders are strictly restricted to Administrators.' });
     }
 
-    const where: any = {};
+    const where: any = { createdById: user.id };
     if (request.query.completed === 'true') where.isCompleted = true;
     if (request.query.completed === 'false') where.isCompleted = false;
     if (request.query.priority && ['HIGH', 'MEDIUM', 'NORMAL'].includes(request.query.priority.toUpperCase())) {
@@ -176,6 +176,9 @@ export async function reminderRoutes(app: FastifyInstance) {
     if (!existing) {
       return reply.status(404).send({ error: 'Reminder not found.' });
     }
+    if (existing.createdById !== user.id) {
+      return reply.status(403).send({ error: 'Access denied: You can only update your own reminders.' });
+    }
 
     const schema = z.object({
       title: z.string().min(1).max(250).optional(),
@@ -291,6 +294,9 @@ export async function reminderRoutes(app: FastifyInstance) {
     const existing = await prisma.adminReminder.findUnique({ where: { id: request.params.id } });
     if (!existing) {
       return reply.status(404).send({ error: 'Reminder not found.' });
+    }
+    if (existing.createdById !== user.id) {
+      return reply.status(403).send({ error: 'Access denied: You can only delete your own reminders.' });
     }
 
     await prisma.adminReminder.delete({ where: { id: existing.id } });
