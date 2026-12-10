@@ -401,6 +401,22 @@ export async function projectRoutes(app: FastifyInstance) {
       };
     });
 
+    const canSeePricing =
+      user.role === 'ADMIN' ||
+      (user.role === 'CLIENT_LEADER' && project.showPricingClientLeader) ||
+      (user.role === 'CLIENT_VIEWER' && project.showPricingClientViewer);
+    const totalAgreedFee = canSeePricing ? Number(project.totalAgreedFee || 0) : 0;
+    const totalPaid = canSeePricing ? Number(project.advancePaymentReceived || 0) : 0;
+    const paymentProgress =
+      canSeePricing && totalAgreedFee > 0
+        ? {
+            totalAgreedFee,
+            totalPaid,
+            remainingAmount: Math.max(0, totalAgreedFee - totalPaid),
+            percentage: Math.min(100, Math.round((totalPaid / totalAgreedFee) * 100)),
+          }
+        : null;
+
     return {
       projectId: project.id,
       projectCode: project.projectCode,
@@ -410,6 +426,7 @@ export async function projectRoutes(app: FastifyInstance) {
       pendingCategories,
       totalCategories: 16,
       lastUpdatedAt: new Date(latestTimestamp).toISOString(),
+      paymentProgress,
       phaseBreakdown: {
         concept: summarizePhase(conceptFolders),
         construction: summarizePhase(constructionFolders),

@@ -21,6 +21,11 @@ import {
 } from 'lucide-react';
 import { OFFICIAL_16_FOLDERS } from './DesktopProjectsView';
 import { StaffReportsPanel } from '../shared/StaffReportsPanel';
+import {
+  derivePaymentProgressFromProject,
+  PaymentProgressComparison,
+  type PaymentProgressInfo,
+} from '../shared/PaymentProgressComparison';
 import './desktop.css';
 
 export interface ProgressCategoryItem {
@@ -47,6 +52,7 @@ export interface ProgressReportData {
   };
   categories: ProgressCategoryItem[];
   updatedAt?: string | null;
+  paymentProgress?: PaymentProgressInfo | null;
 }
 
 export interface DesktopProgressReportViewProps {
@@ -181,9 +187,10 @@ export const DesktopProgressReportView: React.FC<DesktopProgressReportViewProps>
         },
         categories: mapped,
         updatedAt: new Date().toISOString(),
+        paymentProgress: derivePaymentProgressFromProject(proj, userRole),
       };
     },
-    [projects]
+    [projects, userRole]
   );
 
   const normalizeApiReport = useCallback(
@@ -260,9 +267,10 @@ export const DesktopProgressReportView: React.FC<DesktopProgressReportViewProps>
         },
         categories,
         updatedAt: raw.lastUpdatedAt ?? raw.updatedAt ?? null,
+        paymentProgress: raw.paymentProgress ?? derivePaymentProgressFromProject(proj, userRole),
       };
     },
-    [projects]
+    [projects, userRole]
   );
 
   const fetchProgressReport = useCallback(async () => {
@@ -689,6 +697,11 @@ export const DesktopProgressReportView: React.FC<DesktopProgressReportViewProps>
                   )}
                 </div>
               </div>
+
+              <PaymentProgressComparison
+                projectPercentage={report.overallPercentage}
+                paymentProgress={report.paymentProgress}
+              />
             </div>
 
             <div className="desk-panel" data-testid="progress-phase-bars">

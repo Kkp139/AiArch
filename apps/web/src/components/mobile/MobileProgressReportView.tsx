@@ -15,6 +15,10 @@ import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
 import { StaffReportsPanel } from '../shared/StaffReportsPanel';
+import {
+  derivePaymentProgressFromProject,
+  PaymentProgressComparison,
+} from '../shared/PaymentProgressComparison';
 
 export interface MobileProgressReportViewProps {
   userRole: UserRole;
@@ -454,7 +458,7 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
           </>
         ) : (
           <>
-            {/* Figma 756:10763 Overview Ring & Phase Cards */}
+            {/* Figma 756:10763 Overview Ring & Payment Progress Comparison */}
             <div
               style={{
                 background: '#FFFFFF',
@@ -463,55 +467,65 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
                 border: '1px solid rgba(0,0,0,0.04)',
                 boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
                 display: 'flex',
-                alignItems: 'center',
-                gap: '18px',
+                flexDirection: 'column',
               }}
             >
-              <svg width="104" height="104" viewBox="0 0 104 104" style={{ flexShrink: 0 }}>
-                <circle
-                  cx="52"
-                  cy="52"
-                  r={ringRadius}
-                  fill="none"
-                  stroke="#F2EDE6"
-                  strokeWidth="10"
-                />
-                <circle
-                  cx="52"
-                  cy="52"
-                  r={ringRadius}
-                  fill="none"
-                  stroke="#352618"
-                  strokeWidth="10"
-                  strokeLinecap="round"
-                  strokeDasharray={ringCircumference}
-                  strokeDashoffset={ringOffset}
-                  transform="rotate(-90 52 52)"
-                />
-                <text
-                  x="52"
-                  y="56"
-                  textAnchor="middle"
-                  fontSize="20"
-                  fontWeight="800"
-                  fill="#0C0C0D"
-                >
-                  {pct}%
-                </text>
-              </svg>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
+                <svg width="104" height="104" viewBox="0 0 104 104" style={{ flexShrink: 0 }}>
+                  <circle
+                    cx="52"
+                    cy="52"
+                    r={ringRadius}
+                    fill="none"
+                    stroke="#F2EDE6"
+                    strokeWidth="10"
+                  />
+                  <circle
+                    cx="52"
+                    cy="52"
+                    r={ringRadius}
+                    fill="none"
+                    stroke="#352618"
+                    strokeWidth="10"
+                    strokeLinecap="round"
+                    strokeDasharray={ringCircumference}
+                    strokeDashoffset={ringOffset}
+                    transform="rotate(-90 52 52)"
+                  />
+                  <text
+                    x="52"
+                    y="56"
+                    textAnchor="middle"
+                    fontSize="20"
+                    fontWeight="800"
+                    fill="#0C0C0D"
+                  >
+                    {pct}%
+                  </text>
+                </svg>
 
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: '11px', fontWeight: 700, color: '#BF935A', wordBreak: 'break-word' }}>
-                  {currentReport.projectCode}
-                </div>
-                <h3 style={{ margin: '2px 0 6px', fontSize: '17px', fontWeight: 800, color: '#0C0C0D', wordBreak: 'break-word' }}>
-                  {currentReport.projectName}
-                </h3>
-                <div style={{ fontSize: '13px', color: '#4A4A4C' }}>
-                  <strong>{currentReport.populatedFolders}</strong> of <strong>16</strong> standard folders
-                  populated
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: '11px', fontWeight: 700, color: '#BF935A', wordBreak: 'break-word' }}>
+                    {currentReport.projectCode}
+                  </div>
+                  <h3 style={{ margin: '2px 0 6px', fontSize: '17px', fontWeight: 800, color: '#0C0C0D', wordBreak: 'break-word' }}>
+                    {currentReport.projectName}
+                  </h3>
+                  <div style={{ fontSize: '13px', color: '#4A4A4C' }}>
+                    <strong>{currentReport.populatedFolders}</strong> of <strong>16</strong> standard folders
+                    populated
+                  </div>
                 </div>
               </div>
+
+              <PaymentProgressComparison
+                projectPercentage={pct}
+                paymentProgress={derivePaymentProgressFromProject(
+                  projects.find((p) => p.projectCode === activeCode),
+                  userRole,
+                )}
+                compact={true}
+              />
             </div>
 
             {/* 3-Phase Progress Bars */}
