@@ -293,6 +293,7 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
                 Category <RequiredMark />
               </label>
               <select
+                required
                 value={formData.category}
                 onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                 style={{

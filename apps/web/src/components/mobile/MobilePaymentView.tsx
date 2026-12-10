@@ -429,20 +429,21 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
         );
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          setBanner({ type: 'error', message: err.error || 'Failed to submit discrepancy.' });
+          setModalError(err.error || 'Failed to submit discrepancy.');
           setSubmitting(false);
           return;
         }
       }
       setDiscrepancyModal(null);
       setDiscrepancyNote('');
+      setModalError(null);
       setBanner({
         type: 'success',
         message: 'Discrepancy flagged. Studio administrator notified.',
       });
       await refreshData();
     } catch {
-      setBanner({ type: 'error', message: 'Network error reporting discrepancy.' });
+      setModalError('Network error reporting discrepancy.');
     } finally {
       setSubmitting(false);
     }
@@ -1055,31 +1056,41 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
               <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800 }}>Report Payment Discrepancy</h3>
               <button
                 type="button"
-                onClick={() => setDiscrepancyModal(null)}
+                onClick={() => { setDiscrepancyModal(null); setModalError(null); }}
                 style={{ background: '#F5F5F7', border: 'none', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer' }}
               >
                 <X size={16} />
               </button>
             </div>
+            {modalError && (
+              <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', padding: '8px 10px', borderRadius: '10px', fontSize: '12px', fontWeight: 600 }}>
+                {modalError}
+              </div>
+            )}
             <div style={{ fontSize: '12px', color: '#686869' }}>
               {discrepancyModal.milestoneTitle} • {formatInrAmount(discrepancyModal.amount)}
             </div>
-            <textarea
-              rows={3}
-              required
-              placeholder="Explain the amount, mode, or date discrepancy..."
-              value={discrepancyNote}
-              onChange={(e) => setDiscrepancyNote(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '12px',
-                borderRadius: '12px',
-                border: '1px solid #E5E7EB',
-                fontSize: '13px',
-                boxSizing: 'border-box',
-                fontFamily: 'inherit',
-              }}
-            />
+            <div>
+              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                Discrepancy Details <RequiredMark />
+              </label>
+              <textarea
+                rows={3}
+                required
+                placeholder="Explain the amount, mode, or date discrepancy..."
+                value={discrepancyNote}
+                onChange={(e) => setDiscrepancyNote(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: '1px solid #E5E7EB',
+                  fontSize: '13px',
+                  boxSizing: 'border-box',
+                  fontFamily: 'inherit',
+                }}
+              />
+            </div>
             <button
               type="submit"
               disabled={submitting}

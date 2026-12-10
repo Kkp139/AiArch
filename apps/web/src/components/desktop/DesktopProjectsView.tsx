@@ -1418,14 +1418,16 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                             <>
                               <button
                                 type="button"
+                                disabled={vaultActionBusy}
                                 className="desk-btn desk-btn-primary"
                                 onClick={() => handleVaultDelete(sheet.id)}
                                 style={{ background: '#B42318', borderColor: '#B42318', padding: '5px 10px', fontSize: 12 }}
                               >
-                                Confirm Delete
+                                {vaultActionBusy ? 'Deleting...' : 'Confirm Delete'}
                               </button>
                               <button
                                 type="button"
+                                disabled={vaultActionBusy}
                                 className="desk-btn desk-btn-secondary"
                                 onClick={() => setConfirmDeleteId(null)}
                                 style={{ padding: '5px 10px', fontSize: 12 }}

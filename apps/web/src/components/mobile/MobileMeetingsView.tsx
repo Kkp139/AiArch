@@ -553,17 +553,18 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
         );
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          setBanner({ type: 'error', message: err.error || 'Could not reschedule meeting.' });
+          setModalError(err.error || 'Could not reschedule meeting.');
           setSubmitting(false);
           return;
         }
       }
       setRescheduleTarget(null);
       setRescheduleReason('');
+      setModalError(null);
       setBanner({ type: 'success', message: 'Meeting reschedule submitted.' });
       await refreshData();
     } catch {
-      setBanner({ type: 'error', message: 'Network error rescheduling meeting.' });
+      setModalError('Network error rescheduling meeting.');
     } finally {
       setSubmitting(false);
     }
@@ -1472,7 +1473,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
               <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800 }}>Reschedule Meeting</h3>
               <button
                 type="button"
-                onClick={() => setRescheduleTarget(null)}
+                onClick={() => { setRescheduleTarget(null); setModalError(null); setRescheduleReason(''); }}
                 style={{
                   background: '#F5F5F7',
                   border: 'none',
@@ -1485,6 +1486,12 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                 <X size={16} />
               </button>
             </div>
+
+            {modalError && (
+              <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', padding: '8px 10px', borderRadius: '10px', fontSize: '12px', fontWeight: 600 }}>
+                {modalError}
+              </div>
+            )}
 
             <div style={{ fontSize: '12px', color: '#686869' }}>
               {rescheduleTarget.agenda} ({rescheduleTarget.projectCode})

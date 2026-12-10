@@ -87,6 +87,7 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
     process.env.NODE_ENV === 'test' ? DEFAULT_TEST_DEVICES : []
   );
   const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState<'PENDING' | 'APPROVED' | 'REVOKED'>('PENDING');
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -141,6 +142,7 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
   }
 
   const handleAction = async (id: string, action: 'approve' | 'revoke') => {
+    setSubmitting(true);
     setBanner(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
@@ -164,6 +166,8 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
       }
     } catch {
       setBanner({ type: 'error', message: `Network error trying to ${action} device.` });
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -340,6 +344,7 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
                   {!isTrusted && (
                     <button
                       type="button"
+                      disabled={submitting}
                       onClick={() => handleAction(dev.id, 'approve')}
                       style={{
                         flex: 1,
@@ -364,6 +369,7 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
                   {dev.status !== 'REVOKED' && (
                     <button
                       type="button"
+                      disabled={submitting}
                       onClick={() => handleAction(dev.id, 'revoke')}
                       style={{
                         flex: 1,

@@ -1090,10 +1090,11 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
           </h3>
           <form className="desk-studio-settings-form" onSubmit={handleSaveStudioSettings}>
             <div className="desk-form-group">
-              <label htmlFor="studio-brand-title">Studio Brand Title</label>
+              <label htmlFor="studio-brand-title">Studio Brand Title <RequiredMark /></label>
               <input
                 id="studio-brand-title"
                 type="text"
+                required
                 maxLength={100}
                 className="desk-form-input"
                 value={studioSettings.firmName}
@@ -1143,10 +1144,11 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
             </div>
 
             <div className="desk-form-group">
-              <label htmlFor="studio-extensions">Allowed CAD / Document Extensions</label>
+              <label htmlFor="studio-extensions">Allowed CAD / Document Extensions <RequiredMark /></label>
               <input
                 id="studio-extensions"
                 type="text"
+                required
                 maxLength={200}
                 className="desk-form-input"
                 value={studioSettings.allowedExtensions}
@@ -1527,7 +1529,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                 )}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   <div className="desk-form-group">
-                    <label>Full Name</label>
+                    <label>Full Name <RequiredMark /></label>
                     <input
                       type="text"
                       maxLength={80}
@@ -1538,7 +1540,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                     />
                   </div>
                   <div className="desk-form-group">
-                    <label>WhatsApp Number</label>
+                    <label>WhatsApp Number <RequiredMark /></label>
                     <IndianPhoneInput
                       value={editUserMobile}
                       onChange={setEditUserMobile}

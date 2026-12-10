@@ -66,6 +66,7 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
   );
   const [report, setReport] = useState<ProgressReportData | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [showCategories, setShowCategories] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const categoriesButtonRef = useRef<HTMLButtonElement>(null);
@@ -89,6 +90,7 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
       return;
     }
     setLoading(true);
+    setError(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
       const res = await fetch(
@@ -165,10 +167,16 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
           categories,
         });
       } else {
-        if (!signal.aborted) setReport(null);
+        if (!signal.aborted) {
+          setReport(null);
+          setError('Unable to load project progress report.');
+        }
       }
     } catch {
-      if (!signal.aborted) setReport(null);
+      if (!signal.aborted) {
+        setReport(null);
+        setError('Network error loading project progress report.');
+      }
     } finally {
       if (!signal.aborted) setLoading(false);
     }
@@ -185,6 +193,11 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
     return (
       <div style={{ flex: 1, paddingBottom: '120px' }}>
         <div className="figma-subpage-header">
+      {error && (
+        <div style={{ margin: '0 16px 12px', padding: '10px 14px', borderRadius: '10px', background: '#FEF3F2', border: '1px solid #FECDCA', color: '#B42318', fontSize: '12.5px', fontWeight: 600 }}>
+          {error}
+        </div>
+      )}
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <button type="button" className="figma-back-btn" onClick={onBack}>
               <ChevronLeft size={24} />
@@ -221,6 +234,11 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
   return (
     <div className={showCategories ? 'mobile-progress-report' : 'mobile-progress-report mobile-progress-overview'}>
       <div className="figma-subpage-header">
+      {error && (
+        <div style={{ margin: '0 16px 12px', padding: '10px 14px', borderRadius: '10px', background: '#FEF3F2', border: '1px solid #FECDCA', color: '#B42318', fontSize: '12.5px', fontWeight: 600 }}>
+          {error}
+        </div>
+      )}
         <div className="figma-breadcrumbs">
           <span className="figma-breadcrumb-link" onClick={onBack}>
             Home

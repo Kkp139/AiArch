@@ -23,6 +23,7 @@ import {
 import { GeofenceSettingsModal } from '../shared/GeofenceSettingsModal';
 import { CreateHolidayModal } from '../shared/CreateHolidayModal';
 import { StaffAttendanceDetailModal, type StaffSummaryTarget } from '../shared/StaffAttendanceDetailModal';
+import { RequiredMark } from '../common/RequiredMark';
 import { RegularizationFilterBar, type StaffFilterOption } from '../shared/RegularizationFilterBar';
 import {
   DEFAULT_REGULARIZATION_FILTERS,
@@ -1300,7 +1301,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                       ) : (
                         projectOptions.map((p) => (
                           <option key={p.id} value={p.projectCode}>
-                            {p.projectCode}
+                            {p.name} ({p.projectCode})
                           </option>
                         ))
                       )}
@@ -1308,10 +1309,14 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                   </div>
                 </div>
 
-                <textarea
-                  rows={3}
-                  required
-                  placeholder="Describe architectural drawings or site coordination completed..."
+                <div>
+                  <label style={{ fontSize: '11px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                    Work Summary <RequiredMark />
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    placeholder="Describe architectural drawings or site coordination completed..."
                   value={updateSummary}
                   onChange={(e) => setUpdateSummary(e.target.value)}
                   style={{
@@ -1345,6 +1350,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                 >
                   <Send size={14} /> {submittingUpdate ? 'Saving...' : 'Log Work Update'}
                 </button>
+                </div>
               </form>
             ) : (
               <div
@@ -2008,12 +2014,13 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Reason *
+                Reason <RequiredMark />
               </label>
               <textarea
                 rows={3}
                 required
-                placeholder="Explain missed GPS clock-in or site visit regularization..."
+                maxLength={500}
+                placeholder="Explain the reason for regularization or leave..."
                 value={regReason}
                 onChange={(e) => setRegReason(e.target.value)}
                 style={{
@@ -2042,7 +2049,11 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                 cursor: 'pointer',
               }}
             >
-              {submittingReg ? 'Submitting...' : 'Submit Request'}
+              {submittingReg
+                ? 'Submitting...'
+                : userRole === 'ADMIN'
+                  ? (regType === 'LEAVE' ? 'Add & Approve Leave' : 'Add & Approve Regularization')
+                  : 'Submit Request'}
             </button>
           </form>
         </div>

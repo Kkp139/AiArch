@@ -12,6 +12,7 @@ import {
   Download,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
+import { RequiredMark } from '../common/RequiredMark';
 import { purgePwaSessionCache } from '../../pwa/registerServiceWorker';
 import { usePwaInstall } from '../../pwa/usePwaInstall';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
@@ -273,10 +274,12 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Studio / Firm Name
+                Studio Brand Title <RequiredMark />
               </label>
               <input
                 type="text"
+                required
+                maxLength={100}
                 disabled={saving || loading}
                 value={govSettings.firmName}
                 onChange={(e) => setGovSettings((prev) => ({ ...prev, firmName: e.target.value }))}
@@ -341,10 +344,12 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
             </div>
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                Allowed Drawing Extensions
+                Allowed CAD / Document Extensions <RequiredMark />
               </label>
               <input
                 type="text"
+                required
+                maxLength={200}
                 disabled={saving || loading}
                 value={govSettings.allowedExtensions}
                 onChange={(e) => setGovSettings((prev) => ({ ...prev, allowedExtensions: e.target.value }))}
@@ -370,13 +375,21 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
               type="button"
               disabled={saving || loading}
               onClick={() => {
+                if (!govSettings.firmName.trim()) {
+                  setBanner({ type: 'error', message: 'Studio / Firm Name is required.' });
+                  return;
+                }
+                if (!govSettings.allowedExtensions.trim()) {
+                  setBanner({ type: 'error', message: 'Allowed file extensions cannot be empty.' });
+                  return;
+                }
                 const slotsError = validateWorkUpdateSlots(govSettings.fixedUpdateSlots);
                 if (slotsError) {
                   setBanner({ type: 'error', message: slotsError });
                   return;
                 }
                 handleSaveGovernance({
-                  firmName: govSettings.firmName.trim() || 'A&F Design',
+                  firmName: govSettings.firmName.trim(),
                   allowedExtensions: govSettings.allowedExtensions.trim(),
                   fixedUpdateSlots: govSettings.fixedUpdateSlots,
                 });

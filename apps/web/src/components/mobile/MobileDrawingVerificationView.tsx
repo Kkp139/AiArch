@@ -649,6 +649,10 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
                       setBanner({ type: 'error', message: 'Only PDF, DWG, PNG, and JPG files are allowed.' });
                       continue;
                     }
+                    if (f.size > 10 * 1024 * 1024) {
+                      setBanner({ type: 'error', message: `File "${f.name}" exceeds the 10 MB size limit.` });
+                      continue;
+                    }
                     valid.push(f);
                   }
                   if (valid.length > 0) setSelectedFiles((prev) => [...prev, ...valid]);
@@ -1461,22 +1465,27 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
 
             <div style={{ fontSize: '12px', color: '#686869' }}>{revisionItem.drawingTitle}</div>
 
-            <textarea
-              rows={4}
-              required
-              placeholder="Specify exact corrections needed on this sheet..."
-              value={revisionNotes}
-              onChange={(e) => setRevisionNotes(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '12px',
-                borderRadius: '12px',
-                border: '1px solid #E5E7EB',
-                fontSize: '13px',
-                boxSizing: 'border-box',
-                fontFamily: 'inherit',
-              }}
-            />
+            <div>
+              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                Feedback <RequiredMark />
+              </label>
+              <textarea
+                rows={4}
+                required
+                placeholder="Specify exact corrections needed on this sheet..."
+                value={revisionNotes}
+                onChange={(e) => setRevisionNotes(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: '1px solid #E5E7EB',
+                  fontSize: '13px',
+                  boxSizing: 'border-box',
+                  fontFamily: 'inherit',
+                }}
+              />
+            </div>
 
             <button
               type="submit"

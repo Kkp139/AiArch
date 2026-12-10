@@ -86,6 +86,8 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
   const [revealingPassword, setRevealingPassword] = useState(false);
   const [resetPasswordInput, setResetPasswordInput] = useState('');
   const [showResetPassword, setShowResetPassword] = useState(false);
+  const [editFullName, setEditFullName] = useState('');
+  const [editMobile, setEditMobile] = useState('');
   const [editRole, setEditRole] = useState<UserRole>('STAFF');
   const [editProjectIds, setEditProjectIds] = useState<string[]>([]);
 
@@ -209,6 +211,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
 
   const closeManageModal = () => {
     setSelectedUser(null);
+    setModalError(null);
     setRevealedPassword(null);
     setRevealingPassword(false);
     setResetPasswordInput('');
@@ -217,6 +220,9 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
 
   const openManageModal = (u: MobileUserDirectoryItem) => {
     setSelectedUser(u);
+    setModalError(null);
+    setEditFullName(u.fullName || '');
+    setEditMobile(u.mobile || '');
     setEditRole(u.role);
     const rawProjects = (u as any).assignedProjects || u.projects;
     const ids =
@@ -231,10 +237,28 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
 
   const handleSaveUserEdits = async () => {
     if (!selectedUser) return;
+    if (!editFullName.trim()) {
+      setModalError('Full Name is required.');
+      return;
+    }
     setSubmitting(true);
-    setBanner(null);
+    setModalError(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
+      const profileRes = await fetch(`/api/auth/users/${encodeURIComponent(selectedUser.id)}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          fullName: editFullName.trim(),
+          mobile: editMobile.trim(),
+        }),
+      });
+      if (!profileRes.ok) {
+        const err = await profileRes.json().catch(() => ({}));
+        setModalError(err.error || 'Failed to update user details.');
+        return;
+      }
+
       const isPrimary =
         Boolean((selectedUser as any).isMainAdmin) ||
         (selectedUser.role === 'ADMIN' &&
@@ -248,7 +272,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
         });
         if (!roleRes.ok) {
           const err = await roleRes.json().catch(() => ({}));
-          setBanner({ type: 'error', message: err.error || 'Failed to update role.' });
+          setModalError(err.error || 'Failed to update role.');
           return;
         }
       }
@@ -261,7 +285,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
         });
         if (!projRes.ok) {
           const err = await projRes.json().catch(() => ({}));
-          setBanner({ type: 'error', message: err.error || 'Failed to update project assignments.' });
+          setModalError(err.error || 'Failed to update project assignments.');
           return;
         }
       }
@@ -348,8 +372,8 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
 
   const filtered = users.filter(
     (u) =>
-      u.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      u.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (u.fullName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (u.username || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
       (u.role || '').toLowerCase().includes(searchQuery.toLowerCase())
   );
 
@@ -782,11 +806,36 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
               </button>
             </div>
 
-            {banner?.type === 'error' && (
+            {modalError && (
               <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', padding: '8px 10px', borderRadius: '10px', fontSize: '12px', fontWeight: 600 }}>
-                {banner.message}
+                {modalError}
               </div>
             )}
+
+            <div>
+              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                Full Name <RequiredMark />
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={80}
+                value={editFullName}
+                onChange={(e) => setEditFullName(e.target.value)}
+                style={{ width: '100%', padding: '10px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '13px', boxSizing: 'border-box' }}
+              />
+            </div>
+
+            <div>
+              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                WhatsApp Number <RequiredMark />
+              </label>
+              <IndianPhoneInput
+                value={editMobile}
+                onChange={setEditMobile}
+                required
+              />
+            </div>
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
@@ -809,7 +858,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
               </select>
             </div>
 
-            {projectList.length > 0 && (editRole === 'CLIENT_LEADER' || editRole === 'CLIENT_VIEWER') && (
+            {(editRole === 'CLIENT_LEADER' || editRole === 'CLIENT_VIEWER') && (
               <div>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '6px' }}>
                   <FolderKanban size={13} /> Project Access

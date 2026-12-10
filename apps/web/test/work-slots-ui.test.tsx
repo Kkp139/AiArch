@@ -7,6 +7,7 @@ import { DesktopDashboardView } from '../src/components/desktop/DesktopDashboard
 import { MobileDashboard } from '../src/components/mobile/MobileDashboard';
 import { AttendanceHistoryView } from '../src/components/shared/AttendanceHistoryView';
 import { DesktopAttendanceView } from '../src/components/desktop/DesktopAttendanceView';
+import { MobileSettingsView } from '../src/components/mobile/MobileSettingsView';
 
 describe('Work Slots Editor & Staff Dashboard Pending Update UI', () => {
   it('WorkSlotsEditor: renders default 3 slots with IST reminders and supports add/edit/remove', () => {
@@ -176,5 +177,49 @@ describe('Work Slots Editor & Staff Dashboard Pending Update UI', () => {
     // Interactive filter: toggle All Dates & Reset
     fireEvent.click(screen.getByRole('button', { name: 'All Dates' }));
     fireEvent.change(staffSelect, { target: { value: 'ALL' } });
+  });
+
+  it('DesktopAttendanceView (Leave Modal Parity): renders RequiredMark, required attrs, and inline error instead of silent disabled submit', () => {
+    render(
+      <DesktopAttendanceView
+        user={{ id: 'a1', fullName: 'Admin', role: 'ADMIN', username: 'admin' } as any}
+        mode="attendance"
+        projects={[]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Leave/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Add Staff Leave/i }));
+
+    const submitBtn = screen.getByRole('button', { name: /Add & Approve Leave/i });
+    expect(submitBtn).not.toBeDisabled();
+
+    // Negative: submitting with < 3 chars shows inline modal error inside modal (not silent)
+    const reasonBox = screen.getByPlaceholderText(/Explain the reason for regularization or leave/i);
+    expect(reasonBox).toBeRequired();
+    fireEvent.change(reasonBox, { target: { value: 'ab' } });
+    fireEvent.submit(submitBtn.closest('form')!);
+    expect(screen.getByText('Please enter a reason (at least 3 characters).')).toBeInTheDocument();
+  });
+
+  it('MobileSettingsView Negative: blocks saving empty Studio Brand Title or Allowed Extensions', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        settings: {
+          firmName: 'A&F Design',
+          maxFileSizeMb: 50,
+          allowedExtensions: '.pdf,.dwg',
+          updateTriggerMode: 'FIXED_SLOTS',
+        },
+      }),
+    }));
+
+    render(<MobileSettingsView userRole="ADMIN" onBack={() => {}} />);
+    const firmInput = await screen.findByDisplayValue('A&F Design');
+    fireEvent.change(firmInput, { target: { value: '   ' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Studio Governance/i }));
+    expect(screen.getByText('Studio / Firm Name is required.')).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 });

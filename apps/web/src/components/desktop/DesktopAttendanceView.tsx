@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { UserRole } from '../../context/AuthContext';
+import { RequiredMark } from '../common/RequiredMark';
 import type { ProjectSummary } from '../../App';
 import {
   DEFAULT_WORK_UPDATE_SLOTS,
@@ -422,9 +423,10 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   }, [projects, updateProjectCode]);
 
   const [isRegModalOpen, setIsRegModalOpen] = useState(false);
+  const [regModalError, setRegModalError] = useState<string | null>(null);
   const [regType, setRegType] = useState<'REGULARIZATION' | 'LEAVE'>('REGULARIZATION');
   const [regStaffUserId, setRegStaffUserId] = useState<string>('');
-  const [regDate, setRegDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [regDate, setRegDate] = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
   const [regClockInTime, setRegClockInTime] = useState('09:30');
   const [regClockOutTime, setRegClockOutTime] = useState('18:30');
   const [regReason, setRegReason] = useState('');
@@ -759,8 +761,9 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
 
   // Submit Regularization or Leave Request
   const handleSubmitRegularization = async () => {
+    setRegModalError(null);
     if (regReason.trim().length < 3) {
-      setBannerMessage({ type: 'error', text: 'Please enter a reason (at least 3 characters).' });
+      setRegModalError('Please enter a reason (at least 3 characters).');
       return;
     }
 
@@ -771,25 +774,24 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
     }
 
     if (!isStaff && !regStaffUserId) {
-      setBannerMessage({ type: 'error', text: 'Please select a Staff member.' });
+      setRegModalError('Please select a Staff member.');
       return;
     }
 
     if (regType === 'LEAVE' && regDate < todayYmd) {
-      setBannerMessage({ type: 'error', text: 'Leave cannot be requested for a past date.' });
+      setRegModalError('Leave cannot be requested for a past date.');
       return;
     }
     if (regType === 'REGULARIZATION' && regDate > todayYmd) {
-      setBannerMessage({ type: 'error', text: 'Regularization cannot be submitted for a future date.' });
+      setRegModalError('Regularization cannot be submitted for a future date.');
       return;
     }
     if (regType === 'REGULARIZATION' && regClockInTime && regClockOutTime && regClockOutTime <= regClockInTime) {
-      setBannerMessage({ type: 'error', text: 'Clock Out time must be later than Clock In time.' });
+      setRegModalError('Clock Out time must be later than Clock In time.');
       return;
     }
 
     setActionBusy(true);
-    setBannerMessage(null);
     try {
       const requestedClockIn =
         regType === 'REGULARIZATION' && regClockInTime
@@ -814,7 +816,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       });
       const data = await res.json();
       if (!res.ok) {
-        setBannerMessage({ type: 'error', text: data.error || 'Failed to submit request.' });
+        setRegModalError(data.error || 'Failed to submit request.');
         return;
       }
       setBannerMessage({
@@ -827,7 +829,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       setIsRegModalOpen(false);
       await fetchAllAttendanceData();
     } catch {
-      setBannerMessage({ type: 'error', text: 'Network error while submitting request.' });
+      setRegModalError('Network error while submitting request.');
     } finally {
       setActionBusy(false);
     }
@@ -1718,8 +1720,9 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                   </div>
 
                   <div className="desktop-form-group" style={{ marginBottom: 0 }}>
-                    <label>Work Summary</label>
+                    <label>Work Summary <RequiredMark /></label>
                     <textarea
+                      required
                       className="desktop-form-textarea"
                       rows={4}
                       placeholder="Describe architectural drawings or site coordination completed..."
@@ -1731,7 +1734,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                   <button
                     type="button"
                     className="desktop-btn desktop-btn-primary"
-                    disabled={!updateNotes.trim() || actionBusy}
+                    disabled={actionBusy}
                     onClick={handleSendDailyUpdate}
                     style={{ justifyContent: 'center', padding: '11px 16px' }}
                   >
@@ -2860,21 +2863,23 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                     ? 'Submit Leave Request'
                     : 'Submit Regularization Request'}
               </h3>
-              <button type="button" className="desktop-modal-close" onClick={() => setIsRegModalOpen(false)}>
+              <button type="button" className="desktop-modal-close" onClick={() => { setRegModalError(null); setIsRegModalOpen(false); }}>
                 <X size={18} />
               </button>
             </div>
+            <form onSubmit={(e) => { e.preventDefault(); void handleSubmitRegularization(); }}>
             <div className="desktop-modal-body">
-              {bannerMessage?.type === 'error' && (
+              {regModalError && (
                 <div className="desktop-alert desktop-alert-error" style={{ marginBottom: '12px' }}>
-                  {bannerMessage.text}
+                  {regModalError}
                 </div>
               )}
               {!isStaff && (
                 <>
                   <div className="desktop-form-group">
-                    <label>Select Staff Member *</label>
+                    <label>Select Staff Member <RequiredMark /></label>
                     <select
+                      required
                       className="desktop-form-select"
                       value={regStaffUserId}
                       onChange={(e) => setRegStaffUserId(e.target.value)}
@@ -2895,9 +2900,10 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                 </>
               )}
               <div className="desktop-form-group">
-                <label>Target Date</label>
+                <label>Target Date <RequiredMark /></label>
                 <input
                   type="date"
+                  required
                   className="desktop-form-select"
                   value={regDate}
                   min={regType === 'LEAVE' ? todayYmd : undefined}
@@ -2928,8 +2934,9 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                 </div>
               )}
               <div className="desktop-form-group">
-                <label>Justification / Reason</label>
+                <label>Justification / Reason <RequiredMark /></label>
                 <textarea
+                  required
                   className="desktop-form-textarea"
                   rows={3}
                   maxLength={500}
@@ -2940,14 +2947,13 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
               </div>
             </div>
             <div className="desktop-modal-footer">
-              <button type="button" className="desktop-btn desktop-btn-secondary" onClick={() => setIsRegModalOpen(false)}>
+              <button type="button" className="desktop-btn desktop-btn-secondary" onClick={() => { setRegModalError(null); setIsRegModalOpen(false); }}>
                 Cancel
               </button>
               <button
-                type="button"
+                type="submit"
                 className="desktop-btn desktop-btn-gold"
-                disabled={regReason.trim().length < 3 || actionBusy || (!isStaff && !regStaffUserId)}
-                onClick={handleSubmitRegularization}
+                disabled={actionBusy}
               >
                 {actionBusy
                   ? 'Saving...'
@@ -2956,6 +2962,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                     : 'Submit Request'}
               </button>
             </div>
+            </form>
           </div>
         </div>
       )}

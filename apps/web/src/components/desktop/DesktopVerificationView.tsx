@@ -617,7 +617,8 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
         }
         if (onRefresh) await onRefresh();
       } catch (err: any) {
-        setActionError(err?.message || 'Failed to submit drawing');
+        setFileError(err?.message || 'Failed to submit drawing');
+        return;
       } finally {
         setActionBusy(false);
       }
@@ -1860,6 +1861,10 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
                         const ext = `.${f.name.split('.').pop()?.toLowerCase() || ''}`;
                         if (!['.pdf', '.dwg', '.png', '.jpg', '.jpeg'].includes(ext)) {
                           setFileError('Only PDF, DWG, PNG, and JPG files are allowed.');
+                          continue;
+                        }
+                        if (f.size > 10 * 1024 * 1024) {
+                          setFileError(`File "${f.name}" exceeds the 10 MB size limit.`);
                           continue;
                         }
                         valid.push(f);

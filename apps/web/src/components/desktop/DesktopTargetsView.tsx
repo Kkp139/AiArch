@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { UserRole } from '../../context/AuthContext';
+import { RequiredMark } from '../common/RequiredMark';
 import { StaffTargetItem } from '../../pages/Targets/StaffTargets';
 import type { ProjectSummary } from '../../App';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
@@ -463,17 +464,22 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
 
   const handleOpenSubmit = (targetId: string) => {
     const existing = targetList.find((t) => t.id === targetId);
+    setModalError(null);
     setSubmitTargetId(targetId);
     setSubmitNotes(existing?.submissionNotes || '');
   };
 
   const handleConfirmSubmit = async () => {
-    if (!submitTargetId || !submitNotes.trim()) return;
+    if (!submitTargetId) return;
+    if (!submitNotes.trim()) {
+      setModalError('Please enter completion notes before submitting.');
+      return;
+    }
     const notes = submitNotes.trim();
     const id = submitTargetId;
+    await handleStatusTransition(id, 'SUBMITTED', notes);
     setSubmitTargetId(null);
     setSubmitNotes('');
-    await handleStatusTransition(id, 'SUBMITTED', notes);
   };
 
   const filteredTargets = targetList.filter((t) => {
@@ -951,9 +957,15 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
               </button>
             </div>
             <div className="desktop-modal-body">
+              {modalError && (
+                <div className="desktop-alert desktop-alert-error" style={{ marginBottom: 12 }}>
+                  {modalError}
+                </div>
+              )}
               <div className="desktop-form-group">
-                <label>Completion Notes &amp; Verification Details</label>
+                <label>Completion Notes &amp; Verification Details <RequiredMark /></label>
                 <textarea
+                  required
                   className="desktop-form-textarea"
                   data-testid="target-submit-notes"
                   rows={4}

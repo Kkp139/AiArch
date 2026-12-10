@@ -493,11 +493,12 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
     e.preventDefault();
     const numericAmount = Number(createAmount);
     if (!createProjectCode || !createTitle.trim() || !Number.isFinite(numericAmount) || numericAmount <= 0) {
-      setBanner({ type: 'error', text: 'Enter a valid project, milestone title, and positive amount.' });
+      setModalError('Enter a valid project, milestone title, and positive amount.');
       return;
     }
 
     setSubmitting(true);
+    setModalError(null);
     setBanner(null);
     const payload = {
       projectCode: createProjectCode,
@@ -531,7 +532,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
       setBanner({ type: 'success', text: 'Payment entry recorded in project ledger.' });
       await reloadPayments();
     } catch (err: any) {
-      setBanner({ type: 'error', text: err?.message || 'Unable to record payment.' });
+      setModalError(err?.message || 'Unable to record payment.');
     } finally {
       setSubmitting(false);
     }
@@ -553,11 +554,12 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
     if (!editTarget) return;
     const numericAmount = Number(editAmount);
     if (!editTitle.trim() || !Number.isFinite(numericAmount) || numericAmount <= 0) {
-      setBanner({ type: 'error', text: 'Enter a valid milestone title and amount.' });
+      setModalError('Enter a valid milestone title and amount.');
       return;
     }
 
     setSubmitting(true);
+    setModalError(null);
     setBanner(null);
     const payload = {
       milestoneTitle: editTitle.trim(),
@@ -587,7 +589,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
       setBanner({ type: 'success', text: 'Payment ledger entry updated.' });
       await reloadPayments();
     } catch (err: any) {
-      setBanner({ type: 'error', text: err?.message || 'Update failed.' });
+      setModalError(err?.message || 'Update failed.');
     } finally {
       setSubmitting(false);
     }
@@ -597,12 +599,13 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
     e.preventDefault();
     if (!discrepancyTarget) return;
     if (!discrepancyNote.trim()) {
-      setBanner({ type: 'error', text: 'Please enter a discrepancy note.' });
+      setModalError('Please enter a discrepancy note.');
       return;
     }
     const targetId = discrepancyTarget.id;
     const cleanNote = discrepancyNote.trim();
     setSubmitting(true);
+    setModalError(null);
     setBanner(null);
     try {
       if (onSubmitDiscrepancy) {
@@ -629,7 +632,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
       });
       await reloadPayments();
     } catch (err: any) {
-      setBanner({ type: 'error', text: err?.message || 'Unable to submit discrepancy.' });
+      setModalError(err?.message || 'Unable to submit discrepancy.');
     } finally {
       setSubmitting(false);
     }
@@ -1445,16 +1448,22 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
           <div className="desk-modal-dialog" style={{ maxWidth: 520 }}>
             <div className="desk-modal-header">
               <h3 className="desk-modal-title">Edit Payment Entry</h3>
-              <button type="button" className="desk-btn-close" onClick={() => setEditTarget(null)}>
+              <button type="button" className="desk-btn-close" onClick={() => { setEditTarget(null); setModalError(null); }}>
                 <X size={16} />
               </button>
             </div>
             <form onSubmit={handleEditSubmit}>
               <div className="desk-modal-body">
+                {modalError && (
+                  <div className="desk-banner error" style={{ marginBottom: 12 }}>
+                    <span>{modalError}</span>
+                  </div>
+                )}
                 <div className="desk-form-group">
-                  <label>Milestone Title</label>
+                  <label>Milestone Title <RequiredMark /></label>
                   <input
                     type="text"
+                    maxLength={120}
                     className="desk-form-input"
                     value={editTitle}
                     onChange={(e) => setEditTitle(e.target.value)}
@@ -1463,10 +1472,12 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   <div className="desk-form-group">
-                    <label>Amount (INR)</label>
+                    <label>Amount (INR) <RequiredMark /></label>
                     <input
                       type="number"
                       min="1"
+                      step="1"
+                      onKeyDown={(e) => blockInvalidNumberKeys(e, false)}
                       className="desk-form-input"
                       value={editAmount}
                       onChange={(e) => setEditAmount(e.target.value)}
@@ -1474,7 +1485,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
                     />
                   </div>
                   <div className="desk-form-group">
-                    <label>Mode</label>
+                    <label>Mode <RequiredMark /></label>
                     <select
                       className="desk-form-select"
                       value={editMode}
@@ -1560,19 +1571,24 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
               <button
                 type="button"
                 className="desk-btn-close"
-                onClick={() => setDiscrepancyTarget(null)}
+                onClick={() => { setDiscrepancyTarget(null); setModalError(null); }}
               >
                 <X size={16} />
               </button>
             </div>
             <form onSubmit={handleDiscrepancySubmit}>
               <div className="desk-modal-body">
+                {modalError && (
+                  <div className="desk-banner error" style={{ marginBottom: 12 }}>
+                    <span>{modalError}</span>
+                  </div>
+                )}
                 <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-secondary)' }}>
                   Flagging <strong>{discrepancyTarget.milestoneTitle}</strong> (
                   {formatInr(discrepancyTarget.amount)}) for Admin review.
                 </p>
                 <div className="desk-form-group">
-                  <label>Discrepancy Details</label>
+                  <label>Discrepancy Details <RequiredMark /></label>
                   <textarea
                     className="desk-form-textarea"
                     data-testid="textarea-discrepancy-note"

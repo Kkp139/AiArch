@@ -151,6 +151,7 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
 
   // Create / Edit Modal
   const [modalMode, setModalMode] = useState<'create' | 'edit' | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formTitle, setFormTitle] = useState<string>('');
   const [formProjectId, setFormProjectId] = useState<string>('');
@@ -283,16 +284,17 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
     setFormDueTime(r.dueTime || '10:30');
     setFormPriority(r.priority);
     setFormNotes(r.notes || '');
+    setModalError(null);
   };
 
   const handleSaveReminder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formTitle.trim()) {
-      setBanner({ type: 'error', text: 'Please enter a reminder title.' });
+      setModalError('Please enter a reminder title.');
       return;
     }
     setSubmitting(true);
-    setBanner(null);
+    setModalError(null);
 
     const timePart = formDueTime.trim() || '09:00';
     const dueAtDate = new Date(`${formDueDate}T${timePart}`);
@@ -775,6 +777,11 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
             </div>
             <form onSubmit={handleSaveReminder}>
               <div className="desk-modal-body">
+                {modalError && (
+                  <div className="desk-banner error" style={{ marginBottom: 12 }}>
+                    <span>{modalError}</span>
+                  </div>
+                )}
                 <div className="desk-form-group">
                   <label>Reminder Title <RequiredMark /></label>
                   <input
@@ -814,9 +821,10 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
                     />
                   </div>
                   <div className="desk-form-group">
-                    <label>Time</label>
+                    <label>Due Time <RequiredMark /></label>
                     <input
                       type="time"
+                      required
                       className="desk-form-input"
                       value={formDueTime}
                       onChange={(e) => setFormDueTime(e.target.value)}

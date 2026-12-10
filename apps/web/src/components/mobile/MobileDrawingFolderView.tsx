@@ -234,7 +234,7 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
             reader.readAsDataURL(file);
           });
           if (contentBase64) {
-            await fetch('/api/vault/upload-bytes', {
+            const bytesRes = await fetch('/api/vault/upload-bytes', {
               method: 'POST',
               headers,
               body: JSON.stringify({
@@ -244,6 +244,10 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
                 documentId: data.documentId || data.document?.id,
               }),
             });
+            if (!bytesRes.ok) {
+              const errData = await bytesRes.json().catch(() => ({}));
+              throw new Error(errData.error || 'Failed to persist drawing file bytes.');
+            }
           }
         }
         setStatusBanner({
