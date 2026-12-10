@@ -33,7 +33,16 @@ import {
   Power,
   Check,
   X,
+  Copy,
+  FolderInput,
+  FolderPlus,
 } from 'lucide-react';
+import {
+  VaultDocumentActionModal,
+  VaultFolderModal,
+  type DocumentActionMode,
+  type VaultFolderTarget,
+} from '../shared/VaultActionModals';
 import { DesktopBlueprintViewer, BlueprintSheet } from './DesktopBlueprintViewer';
 import { ProjectEditModal } from '../projects/ProjectEditModal';
 import './desktop.css';
@@ -131,18 +140,30 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   // Folders & documents state
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
   const [phaseViewMode, setPhaseViewMode] = useState<'grid' | 'list'>('grid');
-  const [activePhaseFilter, setActivePhaseFilter] = useState<VaultFolder['phase']>('CONCEPT');
+  const [activePhaseFilter, setActivePhaseFilter] = useState<string>('CONCEPT');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFolder, setSelectedFolder] = useState<VaultFolder | null>(null);
   const [activeBlueprintSheet, setActiveBlueprintSheet] = useState<BlueprintSheet | null>(null);
   const [liveFolderDocs, setLiveFolderDocs] = useState<Record<string, BlueprintSheet[]>>({});
+  const [liveProjectFolders, setLiveProjectFolders] = useState<VaultFolderTarget[]>([]);
   const [folderDbIds, setFolderDbIds] = useState<Record<string, string>>({});
   const [isUploading, setIsUploading] = useState(false);
   const [vaultBanner, setVaultBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameText, setRenameText] = useState('');
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [vaultActionBusy, setVaultActionBusy] = useState(false);
+  const [vaultModalError, setVaultModalError] = useState<string | null>(null);
+  const [docActionModal, setDocActionModal] = useState<{
+    mode: DocumentActionMode;
+    docId: string;
+    docName: string;
+    folderId: string;
+  } | null>(null);
+  const [folderModal, setFolderModal] = useState<{
+    mode: 'create-phase' | 'create-subfolder' | 'rename';
+    folderId?: string;
+    initialPhase?: string;
+    initialName?: string;
+    initialIsCounted?: boolean;
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -202,9 +223,19 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
       if (!Array.isArray(data.folders)) return;
       const map: Record<string, BlueprintSheet[]> = {};
       const dbIds: Record<string, string> = {};
+      const nextFolders: VaultFolderTarget[] = [];
       for (const folder of data.folders) {
         const cat = folder.categoryCode || '';
         if (cat && folder.id) dbIds[cat] = folder.id;
+        nextFolders.push({
+          id: folder.id,
+          categoryCode: cat,
+          folderName: folder.folderName,
+          phaseGroup: folder.phaseGroup || 'CONCEPT',
+          isCustom: Boolean(folder.isCustom),
+          isPhaseRoot: Boolean(folder.isPhaseRoot),
+          isCounted: folder.isCounted !== false,
+        });
         const docs = Array.isArray(folder.documents) ? folder.documents : [];
         map[cat] = docs.map((d: any) => ({
           id: d.id,
@@ -230,6 +261,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
       }
       setLiveFolderDocs(map);
       setFolderDbIds(dbIds);
+      setLiveProjectFolders(nextFolders);
     } catch {
       // Keep empty live map on network error
     }
@@ -312,52 +344,160 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
     }
   };
 
-  const handleVaultRename = async (docId: string) => {
-    const nextName = renameText.trim();
-    if (!nextName || vaultActionBusy) return;
+  const handleMoveDocument = async (docId: string, targetFolderId: string, reason: string) => {
     setVaultActionBusy(true);
+    setVaultModalError(null);
+    try {
+      const headers = { ...resolveHeaders(), 'Content-Type': 'application/json' };
+      const res = await fetch(`/api/vault/document/${encodeURIComponent(docId)}/move`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ targetFolderId, reason }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Move failed.');
+      setDocActionModal(null);
+      setVaultBanner({ type: 'success', text: 'File moved to destination folder.' });
+      await loadProjectDetails();
+      await onRefreshProjects?.();
+    } catch (err: any) {
+      setVaultModalError(err?.message || 'Unable to move file.');
+    } finally {
+      setVaultActionBusy(false);
+    }
+  };
+
+  const handleCopyDocument = async (docId: string, targetFolderId: string, reason: string) => {
+    setVaultActionBusy(true);
+    setVaultModalError(null);
+    try {
+      const headers = { ...resolveHeaders(), 'Content-Type': 'application/json' };
+      const res = await fetch(`/api/vault/document/${encodeURIComponent(docId)}/copy`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ targetFolderId, reason }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Copy failed.');
+      setDocActionModal(null);
+      setVaultBanner({ type: 'success', text: 'File copied to destination folder.' });
+      await loadProjectDetails();
+      await onRefreshProjects?.();
+    } catch (err: any) {
+      setVaultModalError(err?.message || 'Unable to copy file.');
+    } finally {
+      setVaultActionBusy(false);
+    }
+  };
+
+  const handleVaultRename = async (docId: string, nextName: string, reason: string) => {
+    if (!nextName.trim() || vaultActionBusy) return;
+    setVaultActionBusy(true);
+    setVaultModalError(null);
     setVaultBanner(null);
     try {
       const headers = { ...resolveHeaders(), 'Content-Type': 'application/json' };
       const res = await fetch(`/api/vault/document/${encodeURIComponent(docId)}/rename`, {
         method: 'PATCH',
         headers,
-        body: JSON.stringify({ fileName: nextName }),
+        body: JSON.stringify({ fileName: nextName.trim(), reason }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || 'Rename failed.');
       }
-      setRenamingId(null);
-      setRenameText('');
+      setDocActionModal(null);
       setVaultBanner({ type: 'success', text: 'Document renamed.' });
       await loadProjectDetails();
     } catch (err: any) {
-      setVaultBanner({ type: 'error', text: err?.message || 'Unable to rename document.' });
+      setVaultModalError(err?.message || 'Unable to rename document.');
     } finally {
       setVaultActionBusy(false);
     }
   };
 
-  const handleVaultDelete = async (docId: string) => {
+  const handleVaultDelete = async (docId: string, reason: string) => {
     if (vaultActionBusy) return;
     setVaultActionBusy(true);
+    setVaultModalError(null);
     setVaultBanner(null);
     try {
+      const headers = { ...resolveHeaders(), 'Content-Type': 'application/json' };
       const res = await fetch(`/api/vault/document/${encodeURIComponent(docId)}`, {
         method: 'DELETE',
-        headers: resolveHeaders(),
+        headers,
+        body: JSON.stringify({ reason }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || 'Delete failed.');
       }
-      setConfirmDeleteId(null);
+      setDocActionModal(null);
       setVaultBanner({ type: 'success', text: 'Document deleted from folder.' });
       await loadProjectDetails();
       await onRefreshProjects?.();
     } catch (err: any) {
-      setVaultBanner({ type: 'error', text: err?.message || 'Unable to delete document.' });
+      setVaultModalError(err?.message || 'Unable to delete document.');
+    } finally {
+      setVaultActionBusy(false);
+    }
+  };
+
+  const handleSaveCustomFolder = async (data: {
+    folderName: string;
+    phaseGroup: string;
+    isPhaseRoot: boolean;
+    isCounted: boolean;
+  }) => {
+    if (!activeCode || !folderModal) return;
+    setVaultActionBusy(true);
+    setVaultModalError(null);
+    try {
+      const headers = { ...resolveHeaders(), 'Content-Type': 'application/json' };
+      const isRename = folderModal.mode === 'rename' && folderModal.folderId;
+      const url = isRename
+        ? `/api/vault/folders/${encodeURIComponent(folderModal.folderId!)}`
+        : `/api/vault/projects/${encodeURIComponent(activeCode)}/folders`;
+      const res = await fetch(url, {
+        method: isRename ? 'PATCH' : 'POST',
+        headers,
+        body: JSON.stringify(data),
+      });
+      const resp = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(resp.error || 'Folder operation failed.');
+      setFolderModal(null);
+      setVaultBanner({
+        type: 'success',
+        text: isRename ? `Updated folder "${data.folderName}".` : `Created folder "${data.folderName}".`,
+      });
+      await loadProjectDetails();
+      await onRefreshProjects?.();
+    } catch (err: any) {
+      setVaultModalError(err?.message || 'Unable to save folder.');
+    } finally {
+      setVaultActionBusy(false);
+    }
+  };
+
+  const handleDeleteCustomFolder = async (folderId: string, folderName: string) => {
+    setVaultActionBusy(true);
+    setVaultBanner(null);
+    try {
+      const res = await fetch(`/api/vault/folders/${encodeURIComponent(folderId)}`, {
+        method: 'DELETE',
+        headers: resolveHeaders(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setVaultBanner({ type: 'error', text: data.error || 'Cannot delete folder.' });
+        return;
+      }
+      if (selectedFolder?.id === folderId) setSelectedFolder(null);
+      setVaultBanner({ type: 'success', text: `Deleted custom folder "${folderName}".` });
+      await loadProjectDetails();
+      await onRefreshProjects?.();
+    } catch (err: any) {
+      setVaultBanner({ type: 'error', text: err?.message || 'Unable to delete folder.' });
     } finally {
       setVaultActionBusy(false);
     }
@@ -434,14 +574,52 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
     setStage('phases');
   };
 
-  // Folders with live counts
-  const foldersWithCounts = OFFICIAL_16_FOLDERS.map((folder) => {
-    const docs = liveFolderDocs[folder.id] || (folder.id === '16_OTHER' ? liveFolderDocs['03_OTHER'] : undefined);
-    return {
-      ...folder,
-      sheetCount: docs ? docs.length : isTestEnv ? folder.sheetCount : 0,
-    };
-  });
+  // Merge default 16 folders with any per-project custom sub-folders
+  const customSubFolders: Array<VaultFolder & { isCustom?: boolean; dbId?: string; isCounted?: boolean }> =
+    liveProjectFolders
+      .filter((f) => f.isCustom && !f.isPhaseRoot && !OFFICIAL_16_FOLDERS.some((d) => d.id === f.categoryCode))
+      .map((f, idx) => ({
+        id: f.categoryCode,
+        code: `C${idx + 1}`,
+        name: f.folderName,
+        phase: f.phaseGroup as any,
+        description: f.isCounted ? 'Custom project folder (counted in progress)' : 'Custom project folder',
+        sheetCount: 0,
+        icon: FolderKanban,
+        isCustom: true,
+        dbId: f.id,
+        isCounted: f.isCounted,
+      }));
+
+  const foldersWithCounts = [
+    ...OFFICIAL_16_FOLDERS.map((folder) => {
+      const docs = liveFolderDocs[folder.id] || (folder.id === '16_OTHER' ? liveFolderDocs['03_OTHER'] : undefined);
+      return {
+        ...folder,
+        sheetCount: docs ? docs.length : isTestEnv ? folder.sheetCount : 0,
+        isCustom: false,
+        dbId: folderDbIds[folder.id],
+      };
+    }),
+    ...customSubFolders.map((folder) => {
+      const docs = liveFolderDocs[folder.id];
+      return {
+        ...folder,
+        sheetCount: docs ? docs.length : 0,
+      };
+    }),
+  ];
+
+  const customPhaseRoots = liveProjectFolders.filter((f) => f.isPhaseRoot);
+  const allPhaseNames = Array.from(
+    new Set([
+      'CONCEPT',
+      'CONSTRUCTION',
+      'OTHER',
+      ...customPhaseRoots.map((p) => p.phaseGroup),
+      ...liveProjectFolders.map((f) => f.phaseGroup),
+    ].filter(Boolean)),
+  );
 
   const filteredFolders = foldersWithCounts.filter((folder) => {
     const matchesPhase = folder.phase === activePhaseFilter;
@@ -944,6 +1122,34 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               </div>
             </div>
           </div>
+          {isAdmin && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="desk-btn desk-btn-secondary"
+                data-testid="new-custom-phase-btn"
+                onClick={() => {
+                  setVaultModalError(null);
+                  setFolderModal({ mode: 'create-phase', initialPhase: '', initialName: '' });
+                }}
+              >
+                <FolderPlus size={15} />
+                <span>New Phase</span>
+              </button>
+              <button
+                type="button"
+                className="desk-btn desk-btn-primary"
+                data-testid="new-custom-subfolder-btn"
+                onClick={() => {
+                  setVaultModalError(null);
+                  setFolderModal({ mode: 'create-subfolder', initialPhase: 'CONCEPT', initialName: '', initialIsCounted: true });
+                }}
+              >
+                <Plus size={15} />
+                <span>New Sub-Folder</span>
+              </button>
+            </div>
+          )}
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <div className="desk-view-mode-toggle">
@@ -1098,8 +1304,106 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               <ChevronRight size={18} className="desk-folder-arrow" />
             </div>
           </div>
+
+          {customPhaseRoots.map((cp) => {
+            const subCount = foldersWithCounts.filter((f) => f.phase === cp.phaseGroup).length;
+            const docCount = foldersWithCounts
+              .filter((f) => f.phase === cp.phaseGroup)
+              .reduce((acc, f) => acc + f.sheetCount, 0);
+            return (
+              <div
+                key={cp.id}
+                className="desk-phase-visual-card"
+                onClick={() => {
+                  setActivePhaseFilter(cp.phaseGroup);
+                  setStage('folders');
+                }}
+                style={{ padding: '20px', gap: '12px' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <div
+                    style={{
+                      width: '48px',
+                      height: '48px',
+                      borderRadius: '14px',
+                      background: '#F4EFEA',
+                      color: '#352618',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <FolderKanban size={24} />
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span className="desk-folder-phase-badge" style={{ position: 'static' }}>
+                      {subCount} {subCount === 1 ? 'Folder' : 'Folders'}
+                    </span>
+                    {isAdmin && (
+                      <>
+                        <button
+                          type="button"
+                          title="Rename Phase"
+                          className="desk-btn desk-btn-secondary"
+                          style={{ padding: '4px 6px' }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setVaultModalError(null);
+                            setFolderModal({
+                              mode: 'rename',
+                              folderId: cp.id,
+                              initialName: cp.folderName,
+                              initialPhase: cp.phaseGroup,
+                            });
+                          }}
+                        >
+                          <Pencil size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          title="Delete Custom Phase"
+                          className="desk-btn desk-btn-secondary"
+                          style={{ padding: '4px 6px', color: '#B42318' }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleDeleteCustomFolder(cp.id, cp.folderName);
+                          }}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <div className="desk-phase-visual-body" style={{ padding: 0 }}>
+                  <h2>{cp.folderName}</h2>
+                  <p>Custom project phase folder.</p>
+                </div>
+                <div className="desk-folder-card-bottom">
+                  <span className="desk-sheet-count">
+                    <FolderKanban size={14} />
+                    <span>{docCount} Drawings</span>
+                  </span>
+                  <ChevronRight size={18} className="desk-folder-arrow" />
+                </div>
+              </div>
+            );
+          })}
         </div>
         )}
+
+        <VaultFolderModal
+          isOpen={Boolean(folderModal)}
+          mode={folderModal?.mode || 'create-subfolder'}
+          phaseOptions={allPhaseNames}
+          initialPhase={folderModal?.initialPhase}
+          initialName={folderModal?.initialName}
+          initialIsCounted={folderModal?.initialIsCounted}
+          busy={vaultActionBusy}
+          error={vaultModalError}
+          onClose={() => setFolderModal(null)}
+          onSubmit={handleSaveCustomFolder}
+        />
       </div>
     );
   }
@@ -1165,8 +1469,27 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
       {/* When NO folder is selected: Show 16-Folder Vault View */}
       {!selectedFolder ? (
         <>
-          {/* Search Bar (3 phase pill buttons removed per UX) */}
-          <div className="desk-vault-controls" style={{ justifyContent: 'flex-end' }}>
+          {/* Search Bar + Admin Create Sub-Folder */}
+          <div className="desk-vault-controls" style={{ justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+            {isAdmin ? (
+              <button
+                type="button"
+                className="desk-btn desk-btn-secondary"
+                data-testid="vault-add-subfolder-btn"
+                onClick={() => {
+                  setVaultModalError(null);
+                  setFolderModal({
+                    mode: 'create-subfolder',
+                    initialPhase: activePhaseFilter || 'CONCEPT',
+                    initialName: '',
+                    initialIsCounted: true,
+                  });
+                }}
+              >
+                <FolderPlus size={15} />
+                <span>New Sub-Folder</span>
+              </button>
+            ) : <div />}
             <div className="desk-filter-search">
               <Search size={16} style={{ color: 'var(--desk-text-muted)' }} />
               <input
@@ -1192,10 +1515,45 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                     onClick={() => setSelectedFolder(folder)}
                     data-testid={`folder-card-${folder.id}`}
                   >
-                    <div className="desk-folder-card-top">
+                    <div className="desk-folder-card-top" style={{ justifyContent: 'space-between' }}>
                       <div className="desk-folder-icon-box">
                         <Icon size={22} />
                       </div>
+                      {isAdmin && (folder as any).isCustom && (folder as any).dbId && (
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          <button
+                            type="button"
+                            title="Rename Custom Folder"
+                            className="desk-btn desk-btn-secondary"
+                            style={{ padding: '4px 6px' }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setVaultModalError(null);
+                              setFolderModal({
+                                mode: 'rename',
+                                folderId: (folder as any).dbId,
+                                initialName: folder.name,
+                                initialPhase: folder.phase,
+                                initialIsCounted: (folder as any).isCounted !== false,
+                              });
+                            }}
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            title="Delete Custom Folder"
+                            className="desk-btn desk-btn-secondary"
+                            style={{ padding: '4px 6px', color: '#B42318' }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleDeleteCustomFolder((folder as any).dbId, folder.name);
+                            }}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     <div className="desk-folder-card-info">
@@ -1345,128 +1703,104 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                   className="desk-project-drawing-row"
                   style={{ display: 'flex', alignItems: 'center', gap: 10 }}
                 >
-                  {renamingId === sheet.id ? (
-                    <div
-                      style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8 }}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <input
-                        type="text"
-                        maxLength={120}
-                        value={renameText}
-                        onChange={(e) => setRenameText(e.target.value)}
-                        placeholder="New file name (e.g. Plan_Rev2.pdf)"
-                        style={{
-                          flex: 1,
-                          padding: '6px 10px',
-                          borderRadius: 8,
-                          border: '1px solid #D0D5DD',
-                          fontSize: 13,
-                        }}
-                      />
+                  <button
+                    type="button"
+                    onClick={() => setActiveBlueprintSheet(sheet)}
+                    data-testid={`inspect-blueprint-${sheet.id}`}
+                    style={{
+                      flex: 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      background: 'transparent',
+                      border: 'none',
+                      padding: 0,
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      color: 'inherit',
+                    }}
+                  >
+                    <span className="desk-table-icon"><FileText size={16} /></span>
+                    <span className="desk-project-drawing-label" data-testid={`sheet-row-${sheet.id}`}>
+                      <strong>{sheet.title}</strong>
+                      {sheet.code && <small>{sheet.code}</small>}
+                    </span>
+                    <ChevronRight size={16} aria-hidden="true" style={{ marginLeft: 'auto' }} />
+                  </button>
+
+                  {canManageVault && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <button
                         type="button"
-                        className="desk-btn desk-btn-primary"
-                        disabled={vaultActionBusy || !renameText.trim()}
-                        onClick={() => handleVaultRename(sheet.id)}
-                        title="Save Name"
+                        className="desk-btn desk-btn-secondary"
+                        title="Move (Cut & Paste)"
+                        data-testid={`move-doc-${sheet.id}`}
+                        onClick={() => {
+                          setVaultModalError(null);
+                          setDocActionModal({
+                            mode: 'move',
+                            docId: sheet.id,
+                            docName: sheet.title,
+                            folderId: folderDbIds[selectedFolder.id] || selectedFolder.id,
+                          });
+                        }}
+                        style={{ padding: '6px 8px' }}
                       >
-                        <Check size={14} />
+                        <FolderInput size={14} />
                       </button>
                       <button
                         type="button"
                         className="desk-btn desk-btn-secondary"
+                        title="Copy to Folder"
+                        data-testid={`copy-doc-${sheet.id}`}
                         onClick={() => {
-                          setRenamingId(null);
-                          setRenameText('');
+                          setVaultModalError(null);
+                          setDocActionModal({
+                            mode: 'copy',
+                            docId: sheet.id,
+                            docName: sheet.title,
+                            folderId: folderDbIds[selectedFolder.id] || selectedFolder.id,
+                          });
                         }}
-                        title="Cancel Rename"
+                        style={{ padding: '6px 8px' }}
                       >
-                        <X size={14} />
+                        <Copy size={14} />
                       </button>
-                    </div>
-                  ) : (
-                    <>
                       <button
                         type="button"
-                        onClick={() => setActiveBlueprintSheet(sheet)}
-                        data-testid={`inspect-blueprint-${sheet.id}`}
-                        style={{
-                          flex: 1,
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 10,
-                          background: 'transparent',
-                          border: 'none',
-                          padding: 0,
-                          textAlign: 'left',
-                          cursor: 'pointer',
-                          color: 'inherit',
+                        className="desk-btn desk-btn-secondary"
+                        title="Rename Drawing"
+                        onClick={() => {
+                          setVaultModalError(null);
+                          setDocActionModal({
+                            mode: 'rename',
+                            docId: sheet.id,
+                            docName: sheet.title,
+                            folderId: folderDbIds[selectedFolder.id] || selectedFolder.id,
+                          });
                         }}
+                        style={{ padding: '6px 8px' }}
                       >
-                        <span className="desk-table-icon"><FileText size={16} /></span>
-                        <span className="desk-project-drawing-label" data-testid={`sheet-row-${sheet.id}`}>
-                          <strong>{sheet.title}</strong>
-                          {sheet.code && <small>{sheet.code}</small>}
-                        </span>
-                        <ChevronRight size={16} aria-hidden="true" style={{ marginLeft: 'auto' }} />
+                        <Pencil size={14} />
                       </button>
-
-                      {canManageVault && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          {confirmDeleteId === sheet.id ? (
-                            <>
-                              <button
-                                type="button"
-                                disabled={vaultActionBusy}
-                                className="desk-btn desk-btn-primary"
-                                onClick={() => handleVaultDelete(sheet.id)}
-                                style={{ background: '#B42318', borderColor: '#B42318', padding: '5px 10px', fontSize: 12 }}
-                              >
-                                {vaultActionBusy ? 'Deleting...' : 'Confirm Delete'}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={vaultActionBusy}
-                                className="desk-btn desk-btn-secondary"
-                                onClick={() => setConfirmDeleteId(null)}
-                                style={{ padding: '5px 10px', fontSize: 12 }}
-                              >
-                                Cancel
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                className="desk-btn desk-btn-secondary"
-                                title="Rename Drawing"
-                                onClick={() => {
-                                  setRenamingId(sheet.id);
-                                  setRenameText(sheet.title);
-                                  setConfirmDeleteId(null);
-                                }}
-                                style={{ padding: '6px 8px' }}
-                              >
-                                <Pencil size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                className="desk-btn desk-btn-secondary"
-                                title="Delete Drawing"
-                                onClick={() => {
-                                  setConfirmDeleteId(sheet.id);
-                                  setRenamingId(null);
-                                }}
-                                style={{ padding: '6px 8px', color: '#B42318' }}
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </>
+                      <button
+                        type="button"
+                        className="desk-btn desk-btn-secondary"
+                        title="Delete Drawing"
+                        onClick={() => {
+                          setVaultModalError(null);
+                          setDocActionModal({
+                            mode: 'delete',
+                            docId: sheet.id,
+                            docName: sheet.title,
+                            folderId: folderDbIds[selectedFolder.id] || selectedFolder.id,
+                          });
+                        }}
+                        style={{ padding: '6px 8px', color: '#B42318' }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   )}
                 </div>
               ))}
@@ -1485,6 +1819,35 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
           onDownload={() => handleBlueprintDownload(activeBlueprintSheet)}
         />
       )}
+
+      <VaultDocumentActionModal
+        isOpen={Boolean(docActionModal)}
+        mode={docActionModal?.mode || 'move'}
+        documentId={docActionModal?.docId || ''}
+        documentName={docActionModal?.docName || ''}
+        currentFolderId={docActionModal?.folderId || ''}
+        folders={liveProjectFolders}
+        busy={vaultActionBusy}
+        error={vaultModalError}
+        onClose={() => setDocActionModal(null)}
+        onSubmitMove={handleMoveDocument}
+        onSubmitCopy={handleCopyDocument}
+        onSubmitRename={handleVaultRename}
+        onSubmitDelete={handleVaultDelete}
+      />
+
+      <VaultFolderModal
+        isOpen={Boolean(folderModal)}
+        mode={folderModal?.mode || 'create-subfolder'}
+        phaseOptions={allPhaseNames}
+        initialPhase={folderModal?.initialPhase}
+        initialName={folderModal?.initialName}
+        initialIsCounted={folderModal?.initialIsCounted}
+        busy={vaultActionBusy}
+        error={vaultModalError}
+        onClose={() => setFolderModal(null)}
+        onSubmit={handleSaveCustomFolder}
+      />
     </div>
   );
 };

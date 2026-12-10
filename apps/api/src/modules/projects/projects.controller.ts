@@ -361,10 +361,11 @@ export async function projectRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
     }
 
-    const countedFolders = project.folders.filter((f) => f.isCounted);
+    const countedFolders = project.folders.filter((f) => f.isCounted && !(f as any).isPhaseRoot);
+    const totalCounted = countedFolders.length > 0 ? countedFolders.length : 16;
     const populatedCategories = countedFolders.filter((f) => f.documents.length > 0).length;
-    const pendingCategories = Math.max(0, 16 - populatedCategories);
-    const overall = calculateProgress(populatedCategories, 16);
+    const pendingCategories = Math.max(0, totalCounted - populatedCategories);
+    const overall = calculateProgress(populatedCategories, totalCounted);
 
     const conceptFolders = countedFolders.filter((f) => f.phaseGroup.toUpperCase().startsWith('CONCEPT'));
     const constructionFolders = countedFolders.filter((f) => f.phaseGroup.toUpperCase().startsWith('CONSTRUCTION'));
@@ -383,7 +384,9 @@ export async function projectRoutes(app: FastifyInstance) {
     };
 
     let latestTimestamp = project.updatedAt.getTime();
-    const categories = project.folders.map((f) => {
+    const categories = project.folders
+      .filter((f) => !(f as any).isPhaseRoot)
+      .map((f) => {
       const latestDoc = f.documents[0];
       if (latestDoc && latestDoc.createdAt.getTime() > latestTimestamp) {
         latestTimestamp = latestDoc.createdAt.getTime();
@@ -424,7 +427,7 @@ export async function projectRoutes(app: FastifyInstance) {
       completionPercentage: overall.percentage,
       populatedCategories,
       pendingCategories,
-      totalCategories: 16,
+      totalCategories: totalCounted,
       lastUpdatedAt: new Date(latestTimestamp).toISOString(),
       paymentProgress,
       phaseBreakdown: {

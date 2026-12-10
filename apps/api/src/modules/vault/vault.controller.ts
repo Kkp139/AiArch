@@ -96,6 +96,10 @@ export async function vaultRoutes(app: FastifyInstance) {
           categoryCode: f.categoryCode,
           folderName: f.folderName,
           phaseGroup: f.phaseGroup,
+          displayOrder: f.displayOrder,
+          isCounted: f.isCounted,
+          isCustom: Boolean((f as any).isCustom),
+          isPhaseRoot: Boolean((f as any).isPhaseRoot),
           accessLevel: effectiveAccess,
           fileCount: f.documents.length,
           documents: f.documents.map((d) => ({
@@ -517,6 +521,7 @@ export async function vaultRoutes(app: FastifyInstance) {
 
     const schema = z.object({
       fileName: z.string().min(1, 'New file name is required').max(255),
+      reason: z.string().trim().min(2, 'Please provide a reason (at least 2 characters).').max(500),
     });
 
     const parsed = schema.safeParse(request.body);
@@ -564,7 +569,7 @@ export async function vaultRoutes(app: FastifyInstance) {
       entityType: 'PROJECT_DOCUMENT',
       entityId: updated.id,
       oldData: { fileName: document.fileName },
-      newData: { fileName: updated.fileName },
+      newData: { fileName: updated.fileName, reason: parsed.data.reason },
     });
 
     return {
@@ -578,9 +583,9 @@ export async function vaultRoutes(app: FastifyInstance) {
     };
   });
 
-  // Delete Document (Admin & Staff on Active Projects only)
+  // Delete Document (Admin & Staff on Active Projects only; Reason required)
   app.delete('/api/vault/document/:id', async (
-    request: FastifyRequest<{ Params: { id: string } }>,
+    request: FastifyRequest<{ Params: { id: string }; Querystring: { reason?: string } }>,
     reply: FastifyReply
   ) => {
     const user = await resolveUserFromRequest(request);
@@ -590,6 +595,15 @@ export async function vaultRoutes(app: FastifyInstance) {
 
     if (user.role !== 'ADMIN' && user.role !== 'STAFF') {
       return reply.status(403).send({ error: 'Access denied: Only Admins and Staff can delete vault documents.' });
+    }
+
+    const rawReason =
+      (request.body && typeof (request.body as any).reason === 'string'
+        ? (request.body as any).reason
+        : request.query?.reason) || '';
+    const reason = String(rawReason).trim();
+    if (reason.length < 2) {
+      return reply.status(400).send({ error: 'Please provide a reason (at least 2 characters) for deleting this file.' });
     }
 
     const document = await prisma.projectDocument.findUnique({
@@ -623,11 +637,385 @@ export async function vaultRoutes(app: FastifyInstance) {
         folderId: document.folderId,
         fileName: document.fileName,
       },
+      newData: { reason },
     });
 
     return {
       success: true,
       message: 'Document deleted successfully.',
     };
+  });
+
+  // Cut / Move Document to another folder within the same project (Reason required)
+  app.post('/api/vault/document/:id/move', async (
+    request: FastifyRequest<{ Params: { id: string } }>,
+    reply: FastifyReply
+  ) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== 'ADMIN' && user.role !== 'STAFF') {
+      return reply.status(403).send({ error: 'Access denied: Only Admins and Staff can move vault documents.' });
+    }
+
+    const schema = z.object({
+      targetFolderId: z.string().min(1, 'Target folder is required'),
+      reason: z.string().trim().min(2, 'Please provide a reason (at least 2 characters).').max(500),
+    });
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid move payload' });
+    }
+
+    const document = await prisma.projectDocument.findUnique({
+      where: { id: request.params.id },
+      include: { project: true, folder: true },
+    });
+    if (!document) {
+      return reply.status(404).send({ error: 'Document not found.' });
+    }
+    if (!userHasProjectAccess(user, document.projectId)) {
+      return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
+    }
+    if (document.project.status !== 'ACTIVE' && user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Document mutations are only allowed on active projects.' });
+    }
+
+    const targetFolder = await prisma.projectFolder.findFirst({
+      where: {
+        projectId: document.projectId,
+        OR: [{ id: parsed.data.targetFolderId }, { categoryCode: parsed.data.targetFolderId }],
+      },
+    });
+    if (!targetFolder || (targetFolder as any).isPhaseRoot) {
+      return reply.status(400).send({ error: 'Valid target sub-folder in the same project is required.' });
+    }
+    if (targetFolder.id === document.folderId) {
+      return reply.status(400).send({ error: 'Document is already in the selected destination folder.' });
+    }
+
+    const updated = await prisma.projectDocument.update({
+      where: { id: document.id },
+      data: { folderId: targetFolder.id },
+    });
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'MOVE_DOCUMENT',
+      entityType: 'PROJECT_DOCUMENT',
+      entityId: updated.id,
+      oldData: { folderId: document.folderId, folderName: document.folder.folderName },
+      newData: { folderId: targetFolder.id, folderName: targetFolder.folderName, reason: parsed.data.reason },
+    });
+
+    return {
+      success: true,
+      document: {
+        id: updated.id,
+        fileName: updated.fileName,
+        folderId: updated.folderId,
+      },
+    };
+  });
+
+  // Copy Document to another folder within the same project (Reason required)
+  app.post('/api/vault/document/:id/copy', async (
+    request: FastifyRequest<{ Params: { id: string } }>,
+    reply: FastifyReply
+  ) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== 'ADMIN' && user.role !== 'STAFF') {
+      return reply.status(403).send({ error: 'Access denied: Only Admins and Staff can copy vault documents.' });
+    }
+
+    const schema = z.object({
+      targetFolderId: z.string().min(1, 'Target folder is required'),
+      reason: z.string().trim().min(2, 'Please provide a reason (at least 2 characters).').max(500),
+    });
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid copy payload' });
+    }
+
+    const document = await prisma.projectDocument.findUnique({
+      where: { id: request.params.id },
+      include: { project: true, folder: true },
+    });
+    if (!document) {
+      return reply.status(404).send({ error: 'Document not found.' });
+    }
+    if (!userHasProjectAccess(user, document.projectId)) {
+      return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
+    }
+    if (document.project.status !== 'ACTIVE' && user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Document mutations are only allowed on active projects.' });
+    }
+
+    const targetFolder = await prisma.projectFolder.findFirst({
+      where: {
+        projectId: document.projectId,
+        OR: [{ id: parsed.data.targetFolderId }, { categoryCode: parsed.data.targetFolderId }],
+      },
+    });
+    if (!targetFolder || (targetFolder as any).isPhaseRoot) {
+      return reply.status(400).send({ error: 'Valid target sub-folder in the same project is required.' });
+    }
+
+    const copied = await prisma.projectDocument.create({
+      data: {
+        projectId: document.projectId,
+        folderId: targetFolder.id,
+        fileName: document.fileName,
+        originalKey: document.originalKey,
+        previewKey: document.previewKey,
+        fileSizeBytes: document.fileSizeBytes,
+        mimeType: document.mimeType,
+        isDwg: document.isDwg,
+        isApprovedDrawing: document.isApprovedDrawing,
+        uploadedBy: user.id,
+      },
+    });
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'COPY_DOCUMENT',
+      entityType: 'PROJECT_DOCUMENT',
+      entityId: copied.id,
+      oldData: { sourceDocumentId: document.id, folderName: document.folder.folderName },
+      newData: { folderId: targetFolder.id, folderName: targetFolder.folderName, reason: parsed.data.reason },
+    });
+
+    return {
+      success: true,
+      document: {
+        id: copied.id,
+        fileName: copied.fileName,
+        folderId: copied.folderId,
+      },
+    };
+  });
+
+  // Create Custom Top-Level Phase or Sub-Folder (Admin Only, Per-Project)
+  app.post('/api/vault/projects/:projectCode/folders', async (
+    request: FastifyRequest<{ Params: { projectCode: string } }>,
+    reply: FastifyReply
+  ) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Only Admins can create custom folders.' });
+    }
+
+    const schema = z.object({
+      folderName: z.string().trim().min(2, 'Folder name must be at least 2 characters').max(80),
+      phaseGroup: z.string().trim().min(2, 'Phase name is required').max(60),
+      isPhaseRoot: z.boolean().optional().default(false),
+      isCounted: z.boolean().optional().default(true),
+    });
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid folder data' });
+    }
+
+    const project = await prisma.project.findFirst({
+      where: { OR: [{ id: request.params.projectCode }, { projectCode: request.params.projectCode }] },
+      include: { folders: true },
+    });
+    if (!project) {
+      return reply.status(404).send({ error: 'Project not found.' });
+    }
+
+    const phaseKey = parsed.data.isPhaseRoot
+      ? parsed.data.folderName.trim()
+      : parsed.data.phaseGroup.trim();
+
+    if (parsed.data.isPhaseRoot) {
+      const duplicatePhase = project.folders.some(
+        (f) => f.phaseGroup.trim().toLowerCase() === phaseKey.toLowerCase()
+      );
+      if (duplicatePhase) {
+        return reply.status(409).send({ error: `A phase named "${phaseKey}" already exists in this project.` });
+      }
+    } else {
+      const duplicateSub = project.folders.some(
+        (f) =>
+          !(f as any).isPhaseRoot &&
+          f.phaseGroup.trim().toLowerCase() === phaseKey.toLowerCase() &&
+          f.folderName.trim().toLowerCase() === parsed.data.folderName.trim().toLowerCase()
+      );
+      if (duplicateSub) {
+        return reply.status(409).send({
+          error: `Folder "${parsed.data.folderName}" already exists under ${phaseKey}.`,
+        });
+      }
+    }
+
+    const maxOrder = project.folders.reduce((max, f) => Math.max(max, f.displayOrder), 0);
+    const slug = parsed.data.folderName.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24) || 'FOLDER';
+    const categoryCode = `${parsed.data.isPhaseRoot ? 'PHASE' : 'CUSTOM'}_${slug}_${Date.now()}`;
+
+    const created = await prisma.projectFolder.create({
+      data: {
+        projectId: project.id,
+        categoryCode,
+        folderName: parsed.data.folderName.trim(),
+        phaseGroup: phaseKey,
+        displayOrder: maxOrder + 1,
+        isCounted: parsed.data.isPhaseRoot ? false : parsed.data.isCounted,
+        isCustom: true,
+        isPhaseRoot: parsed.data.isPhaseRoot,
+      } as any,
+    });
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'CREATE_CUSTOM_FOLDER',
+      entityType: 'PROJECT_FOLDER',
+      entityId: created.id,
+      newData: {
+        projectCode: project.projectCode,
+        folderName: created.folderName,
+        phaseGroup: created.phaseGroup,
+        isPhaseRoot: parsed.data.isPhaseRoot,
+        isCounted: created.isCounted,
+      },
+    });
+
+    return { success: true, folder: created };
+  });
+
+  // Rename / Update Custom Folder (Admin Only; Default studio folders are protected)
+  app.patch('/api/vault/folders/:folderId', async (
+    request: FastifyRequest<{ Params: { folderId: string } }>,
+    reply: FastifyReply
+  ) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Only Admins can edit folders.' });
+    }
+
+    const existing = await prisma.projectFolder.findUnique({ where: { id: request.params.folderId } });
+    if (!existing) {
+      return reply.status(404).send({ error: 'Folder not found.' });
+    }
+    if (!(existing as any).isCustom) {
+      return reply.status(403).send({ error: 'Default studio folders cannot be modified.' });
+    }
+
+    const schema = z.object({
+      folderName: z.string().trim().min(2, 'Folder name must be at least 2 characters').max(80).optional(),
+      isCounted: z.boolean().optional(),
+    });
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid folder payload' });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const nextName = parsed.data.folderName ?? existing.folderName;
+      if ((existing as any).isPhaseRoot && parsed.data.folderName && parsed.data.folderName !== existing.phaseGroup) {
+        await tx.projectFolder.updateMany({
+          where: { projectId: existing.projectId, phaseGroup: existing.phaseGroup },
+          data: { phaseGroup: nextName },
+        });
+      }
+      return tx.projectFolder.update({
+        where: { id: existing.id },
+        data: {
+          folderName: nextName,
+          ...(parsed.data.isCounted !== undefined && !(existing as any).isPhaseRoot
+            ? { isCounted: parsed.data.isCounted }
+            : {}),
+        },
+      });
+    });
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'UPDATE_CUSTOM_FOLDER',
+      entityType: 'PROJECT_FOLDER',
+      entityId: updated.id,
+      oldData: { folderName: existing.folderName, isCounted: existing.isCounted },
+      newData: { folderName: updated.folderName, isCounted: updated.isCounted },
+    });
+
+    return { success: true, folder: updated };
+  });
+
+  // Delete Custom Folder or Custom Phase (Admin Only; Blocks Default Folders & Non-Empty Folders)
+  app.delete('/api/vault/folders/:folderId', async (
+    request: FastifyRequest<{ Params: { folderId: string } }>,
+    reply: FastifyReply
+  ) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Only Admins can delete folders.' });
+    }
+
+    const existing = await prisma.projectFolder.findUnique({
+      where: { id: request.params.folderId },
+      include: { _count: { select: { documents: true } } },
+    });
+    if (!existing) {
+      return reply.status(404).send({ error: 'Folder not found.' });
+    }
+    if (!(existing as any).isCustom) {
+      return reply.status(403).send({ error: 'Default studio folders cannot be deleted.' });
+    }
+
+    if ((existing as any).isPhaseRoot) {
+      const phaseFolders = await prisma.projectFolder.findMany({
+        where: { projectId: existing.projectId, phaseGroup: existing.phaseGroup },
+        include: { _count: { select: { documents: true } } },
+      });
+      const hasAnyFiles = phaseFolders.some((f) => f._count.documents > 0);
+      if (hasAnyFiles) {
+        return reply.status(409).send({
+          error: 'Cannot delete this folder because files exist inside it or its sub-folders. Please move or remove all files first.',
+        });
+      }
+      await prisma.projectFolder.deleteMany({
+        where: { projectId: existing.projectId, phaseGroup: existing.phaseGroup },
+      });
+    } else {
+      if (existing._count.documents > 0) {
+        return reply.status(409).send({
+          error: 'Cannot delete this folder because it contains files. Please move or remove all files first.',
+        });
+      }
+      await prisma.projectFolder.delete({ where: { id: existing.id } });
+    }
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'DELETE_CUSTOM_FOLDER',
+      entityType: 'PROJECT_FOLDER',
+      entityId: existing.id,
+      oldData: { folderName: existing.folderName, phaseGroup: existing.phaseGroup },
+    });
+
+    return { success: true, message: 'Custom folder deleted successfully.' };
   });
 }

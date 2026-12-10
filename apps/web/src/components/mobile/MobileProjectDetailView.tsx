@@ -18,14 +18,21 @@ import {
   Zap,
   FolderKanban,
   FolderArchive,
+  FolderPlus,
+  Plus,
+  Pencil,
+  Trash2,
   LucideIcon,
 } from 'lucide-react';
 import { ProjectSummary } from '../../App';
+import { UserRole } from '../../context/AuthContext';
 import { MobileViewToggle } from './MobileViewToggle';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
+import { VaultFolderModal, type VaultFolderTarget } from '../shared/VaultActionModals';
 
 export interface MobileProjectDetailViewProps {
   project: ProjectSummary;
+  userRole?: UserRole;
   authHeaders?: Record<string, string>;
   getAuthHeaders?: AuthHeadersInput;
   onBack: () => void;
@@ -70,6 +77,7 @@ const OTHER_FOLDERS: FolderDefinition[] = [
 
 export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = ({
   project,
+  userRole,
   authHeaders,
   getAuthHeaders,
   onBack,
@@ -77,6 +85,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
   viewMode: propViewMode,
   onViewModeChange: propOnViewModeChange,
 }) => {
+  const isAdmin = userRole === 'ADMIN';
   const [internalViewMode, setInternalViewMode] = useState<'grid' | 'list'>('grid');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPhase, setSelectedPhase] = useState<'concept' | 'construction' | null>(null);
@@ -88,6 +97,17 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
     other: false,
   });
   const [folderCounts, setFolderCounts] = useState<Record<string, number>>({});
+  const [liveFolders, setLiveFolders] = useState<VaultFolderTarget[]>([]);
+  const [folderModal, setFolderModal] = useState<{
+    mode: 'create-phase' | 'create-subfolder' | 'rename';
+    folderId?: string;
+    initialPhase?: string;
+    initialName?: string;
+    initialIsCounted?: boolean;
+  } | null>(null);
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [folderError, setFolderError] = useState<string | null>(null);
+  const [folderBanner, setFolderBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const viewMode = propViewMode ?? internalViewMode;
   const setViewMode = propOnViewModeChange ?? setInternalViewMode;
@@ -103,8 +123,18 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
       if (res.ok) {
         const data = await res.json();
         const counts: Record<string, number> = {};
+        const nextLive: VaultFolderTarget[] = [];
         if (Array.isArray(data.folders)) {
           for (const folder of data.folders) {
+            nextLive.push({
+              id: folder.id,
+              categoryCode: folder.categoryCode,
+              folderName: folder.folderName,
+              phaseGroup: folder.phaseGroup || 'CONCEPT',
+              isCustom: Boolean(folder.isCustom),
+              isPhaseRoot: Boolean(folder.isPhaseRoot),
+              isCounted: folder.isCounted !== false,
+            });
             const count =
               typeof folder.fileCount === 'number'
                 ? folder.fileCount
@@ -120,6 +150,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
           }
         }
         setFolderCounts(counts);
+        setLiveFolders(nextLive);
       }
     } catch {
       // Leave counts at 0 gracefully
@@ -220,6 +251,76 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
             setViewMode(mode);
           }} />
         </div>
+
+        {isAdmin && (
+          <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setFolderError(null);
+                setFolderModal({ mode: 'create-phase', initialPhase: '', initialName: '' });
+              }}
+              style={{
+                flex: 1,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+                padding: '9px 10px',
+                borderRadius: '10px',
+                border: '1px solid #E5DFD5',
+                background: '#FFFFFF',
+                color: '#352618',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              <FolderPlus size={14} /> New Phase
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFolderError(null);
+                setFolderModal({ mode: 'create-subfolder', initialPhase: 'CONCEPT', initialName: '', initialIsCounted: true });
+              }}
+              style={{
+                flex: 1,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+                padding: '9px 10px',
+                borderRadius: '10px',
+                border: 'none',
+                background: '#352618',
+                color: '#FFFFFF',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              <Plus size={14} /> New Sub-Folder
+            </button>
+          </div>
+        )}
+
+        {folderBanner && (
+          <div
+            style={{
+              marginTop: '10px',
+              padding: '9px 12px',
+              borderRadius: '10px',
+              fontSize: '12px',
+              fontWeight: 600,
+              background: folderBanner.type === 'success' ? '#ECFDF3' : '#FEF3F2',
+              color: folderBanner.type === 'success' ? '#027A48' : '#B42318',
+              border: `1px solid ${folderBanner.type === 'success' ? '#ABEFC6' : '#FECDCA'}`,
+            }}
+          >
+            {folderBanner.text}
+          </div>
+        )}
       </div>
 
       {showPhaseCards ? (
@@ -253,6 +354,85 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
               <span>{getCountForFolder(folder)} Drawings</span>
             </button>
           ))}
+          {liveFolders
+            .filter((f) => f.isCustom && !f.isPhaseRoot)
+            .map((cf) => (
+              <div
+                key={cf.id}
+                style={{
+                  position: 'relative',
+                  background: '#FFFFFF',
+                  borderRadius: '16px',
+                  padding: '14px',
+                  border: '1px solid #EAE5DD',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '6px',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#F4EFEA', color: '#352618', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <FolderKanban size={20} aria-hidden="true" />
+                  </div>
+                  {isAdmin && (
+                    <div style={{ display: 'flex', gap: '4px' }}>
+                      <button
+                        type="button"
+                        aria-label={`Rename ${cf.folderName}`}
+                        onClick={() => {
+                          setFolderError(null);
+                          setFolderModal({
+                            mode: 'rename',
+                            folderId: cf.id,
+                            initialName: cf.folderName,
+                            initialPhase: cf.phaseGroup,
+                            initialIsCounted: cf.isCounted !== false,
+                          });
+                        }}
+                        style={{ padding: '4px', borderRadius: '6px', border: '1px solid #E5DFD5', background: '#FAF8F5', color: '#352618', cursor: 'pointer' }}
+                      >
+                        <Pencil size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${cf.folderName}`}
+                        onClick={async () => {
+                          try {
+                            const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
+                            const res = await fetch(`/api/vault/folders/${encodeURIComponent(cf.id)}`, {
+                              method: 'DELETE',
+                              headers,
+                            });
+                            const d = await res.json().catch(() => ({}));
+                            if (!res.ok) {
+                              setFolderBanner({ type: 'error', text: d.error || 'Cannot delete folder.' });
+                              return;
+                            }
+                            setFolderBanner({ type: 'success', text: `Deleted "${cf.folderName}".` });
+                            await fetchVaultCounts();
+                          } catch {
+                            setFolderBanner({ type: 'error', text: 'Failed to delete folder.' });
+                          }
+                        }}
+                        style={{ padding: '4px', borderRadius: '6px', border: '1px solid #FECDCA', background: '#FEF3F2', color: '#B42318', cursor: 'pointer' }}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSelectCategory('other', cf.folderName)}
+                  style={{ border: 'none', background: 'transparent', padding: 0, textAlign: 'left', cursor: 'pointer' }}
+                >
+                  <strong style={{ display: 'block', fontSize: '13.5px', color: '#1D1D1F' }}>{cf.folderName}</strong>
+                  <span style={{ fontSize: '11.5px', color: '#686869' }}>
+                    {folderCounts[cf.categoryCode.toUpperCase()] ?? 0} Drawings
+                  </span>
+                </button>
+              </div>
+            ))}
         </div>
       ) : !hasMatchingFolders ? (
         <div style={{ textAlign: 'center', padding: '56px 20px', color: '#686869' }}>
@@ -439,6 +619,49 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
           })}
         </div>
       )}
+
+      <VaultFolderModal
+        isOpen={Boolean(folderModal)}
+        mode={folderModal?.mode || 'create-subfolder'}
+        phaseOptions={Array.from(
+          new Set(['CONCEPT', 'CONSTRUCTION', 'OTHER', ...liveFolders.map((f) => f.phaseGroup)].filter(Boolean)),
+        )}
+        initialPhase={folderModal?.initialPhase}
+        initialName={folderModal?.initialName}
+        initialIsCounted={folderModal?.initialIsCounted}
+        busy={folderBusy}
+        error={folderError}
+        onClose={() => setFolderModal(null)}
+        onSubmit={async (data) => {
+          if (!folderModal) return;
+          setFolderBusy(true);
+          setFolderError(null);
+          try {
+            const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
+            const isRename = folderModal.mode === 'rename' && folderModal.folderId;
+            const url = isRename
+              ? `/api/vault/folders/${encodeURIComponent(folderModal.folderId!)}`
+              : `/api/vault/projects/${encodeURIComponent(project.projectCode)}/folders`;
+            const res = await fetch(url, {
+              method: isRename ? 'PATCH' : 'POST',
+              headers,
+              body: JSON.stringify(data),
+            });
+            const resp = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(resp.error || 'Folder operation failed.');
+            setFolderModal(null);
+            setFolderBanner({
+              type: 'success',
+              text: isRename ? `Updated folder "${data.folderName}".` : `Created folder "${data.folderName}".`,
+            });
+            await fetchVaultCounts();
+          } catch (err: any) {
+            setFolderError(err?.message || 'Unable to save folder.');
+          } finally {
+            setFolderBusy(false);
+          }
+        }}
+      />
     </div>
   );
 };

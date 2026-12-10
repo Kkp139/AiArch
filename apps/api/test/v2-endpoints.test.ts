@@ -554,7 +554,7 @@ describe('V2 Backend Endpoints: Reminders, Regularizations, Audit Logs, Devices,
         method: 'PATCH',
         url: `/api/vault/document/${docId}/rename`,
         headers: { authorization: tokenFor(leaderUserId, 'CLIENT_LEADER') },
-        payload: { fileName: `${testProjectCode}_sitedrgs_Renamed.pdf` },
+        payload: { fileName: `${testProjectCode}_sitedrgs_Renamed.pdf`, reason: 'Client rename test' },
       });
       expect(clientRename.statusCode).toBe(403);
 
@@ -562,14 +562,14 @@ describe('V2 Backend Endpoints: Reminders, Regularizations, Audit Logs, Devices,
         method: 'PATCH',
         url: `/api/vault/document/${docId}/rename`,
         headers: { authorization: tokenFor(staffUserId, 'STAFF') },
-        payload: { fileName: `${testProjectCode}_sitedrgs_Plan_v2.pdf` },
+        payload: { fileName: `${testProjectCode}_sitedrgs_Plan_v2.pdf`, reason: 'Updated revision title' },
       });
       expect(staffRename.statusCode).toBe(200);
       expect(JSON.parse(staffRename.body).document.fileName).toBe(`${testProjectCode}_sitedrgs_Plan_v2.pdf`);
 
       const staffDel = await app.inject({
         method: 'DELETE',
-        url: `/api/vault/document/${docId}`,
+        url: `/api/vault/document/${docId}?reason=Cleanup+test+file`,
         headers: { authorization: tokenFor(staffUserId, 'STAFF') },
       });
       expect(staffDel.statusCode).toBe(200);

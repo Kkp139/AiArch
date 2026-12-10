@@ -160,6 +160,8 @@ model ProjectFolder {
   phaseGroup   String
   displayOrder Int
   isCounted    Boolean  @default(true)
+  isCustom     Boolean  @default(false)
+  isPhaseRoot  Boolean  @default(false)
 
   project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   documents    ProjectDocument[]
