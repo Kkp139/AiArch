@@ -29,6 +29,7 @@ import { UserRole } from '../../context/AuthContext';
 import { MobileViewToggle } from './MobileViewToggle';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
 import { VaultFolderModal, type VaultFolderTarget } from '../shared/VaultActionModals';
+import { SitePhotosGalleryView, type SitePhotoDocItem } from '../shared/SitePhotosGalleryView';
 
 export interface MobileProjectDetailViewProps {
   project: ProjectSummary;
@@ -96,6 +97,8 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
     construction: false,
     other: false,
   });
+  const [showSitePhotos, setShowSitePhotos] = useState(false);
+  const [sitePhotosDocs, setSitePhotosDocs] = useState<SitePhotoDocItem[]>([]);
   const [folderCounts, setFolderCounts] = useState<Record<string, number>>({});
   const [liveFolders, setLiveFolders] = useState<VaultFolderTarget[]>([]);
   const [folderModal, setFolderModal] = useState<{
@@ -124,8 +127,21 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
         const data = await res.json();
         const counts: Record<string, number> = {};
         const nextLive: VaultFolderTarget[] = [];
+        let nextSitePhotos: SitePhotoDocItem[] = [];
         if (Array.isArray(data.folders)) {
           for (const folder of data.folders) {
+            if (folder.categoryCode === '17_SITE_PHOTOS') {
+              nextSitePhotos = Array.isArray(folder.documents)
+                ? folder.documents.map((d: any) => ({
+                    id: d.id,
+                    fileName: d.fileName,
+                    fileSizeBytes: Number(d.fileSizeBytes || 0),
+                    mimeType: d.mimeType,
+                    createdAt: d.createdAt,
+                  }))
+                : [];
+              continue;
+            }
             nextLive.push({
               id: folder.id,
               categoryCode: folder.categoryCode,
@@ -151,6 +167,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
         }
         setFolderCounts(counts);
         setLiveFolders(nextLive);
+        setSitePhotosDocs(nextSitePhotos);
       }
     } catch {
       // Leave counts at 0 gracefully
@@ -323,8 +340,33 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
         )}
       </div>
 
-      {showPhaseCards ? (
+      {showSitePhotos && isAdmin ? (
+        <div style={{ padding: '14px 16px 60px' }}>
+          <SitePhotosGalleryView
+            projectCode={project.projectCode}
+            projectName={project.name}
+            documents={sitePhotosDocs}
+            headers={resolveAuthHeaders(authHeaders ?? getAuthHeaders)}
+            onBack={() => setShowSitePhotos(false)}
+            onRefresh={fetchVaultCounts}
+            compact={true}
+          />
+        </div>
+      ) : showPhaseCards ? (
         <div className="mobile-project-phase-cards">
+          {isAdmin && (
+            <button
+              type="button"
+              data-testid="mobile-site-photos-card"
+              onClick={() => setShowSitePhotos(true)}
+            >
+              <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: '#F4EFEA', color: '#352618', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <FolderKanban size={22} aria-hidden="true" />
+              </div>
+              <strong>Site Photos</strong>
+              <span>{sitePhotosDocs.length} Items</span>
+            </button>
+          )}
           <button type="button" onClick={() => {
             setConceptExpanded(true);
             setSelectedPhase('concept');

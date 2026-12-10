@@ -43,6 +43,7 @@ import {
   type DocumentActionMode,
   type VaultFolderTarget,
 } from '../shared/VaultActionModals';
+import { SitePhotosGalleryView, type SitePhotoDocItem } from '../shared/SitePhotosGalleryView';
 import { DesktopBlueprintViewer, BlueprintSheet } from './DesktopBlueprintViewer';
 import { ProjectEditModal } from '../projects/ProjectEditModal';
 import './desktop.css';
@@ -151,6 +152,8 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   const [vaultBanner, setVaultBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [vaultActionBusy, setVaultActionBusy] = useState(false);
   const [vaultModalError, setVaultModalError] = useState<string | null>(null);
+  const [showSitePhotos, setShowSitePhotos] = useState(false);
+  const [sitePhotosDocs, setSitePhotosDocs] = useState<SitePhotoDocItem[]>([]);
   const [docActionModal, setDocActionModal] = useState<{
     mode: DocumentActionMode;
     docId: string;
@@ -224,8 +227,21 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
       const map: Record<string, BlueprintSheet[]> = {};
       const dbIds: Record<string, string> = {};
       const nextFolders: VaultFolderTarget[] = [];
+      let nextSitePhotos: SitePhotoDocItem[] = [];
       for (const folder of data.folders) {
         const cat = folder.categoryCode || '';
+        if (cat === '17_SITE_PHOTOS') {
+          nextSitePhotos = Array.isArray(folder.documents)
+            ? folder.documents.map((d: any) => ({
+                id: d.id,
+                fileName: d.fileName,
+                fileSizeBytes: Number(d.fileSizeBytes || 0),
+                mimeType: d.mimeType,
+                createdAt: d.createdAt,
+              }))
+            : [];
+          continue;
+        }
         if (cat && folder.id) dbIds[cat] = folder.id;
         nextFolders.push({
           id: folder.id,
@@ -262,6 +278,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
       setLiveFolderDocs(map);
       setFolderDbIds(dbIds);
       setLiveProjectFolders(nextFolders);
+      setSitePhotosDocs(nextSitePhotos);
     } catch {
       // Keep empty live map on network error
     }
@@ -1092,6 +1109,20 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   // STAGE 2: PROJECT PHASE OVERVIEW (Figma 283:7934 - Concept vs Construction)
   // ===========================================================================
   if (stage === 'phases') {
+    if (showSitePhotos && isAdmin) {
+      return (
+        <div className="desk-projects-view" data-testid="desktop-site-photos-container">
+          <SitePhotosGalleryView
+            projectCode={activeCode}
+            projectName={activeName}
+            documents={sitePhotosDocs}
+            headers={resolveHeaders()}
+            onBack={() => setShowSitePhotos(false)}
+            onRefresh={loadProjectDetails}
+          />
+        </div>
+      );
+    }
     return (
       <div className="desk-projects-view" data-testid="desktop-project-phases">
         <div className="desk-breadcrumb" style={{ marginBottom: 14 }}>
@@ -1304,6 +1335,42 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               <ChevronRight size={18} className="desk-folder-arrow" />
             </div>
           </div>
+
+          {isAdmin && (
+            <div
+              className="desk-phase-visual-card"
+              data-testid="desktop-site-photos-card"
+              onClick={() => setShowSitePhotos(true)}
+              style={{ padding: '20px', gap: '12px' }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div
+                  style={{
+                    width: '48px',
+                    height: '48px',
+                    borderRadius: '14px',
+                    background: '#F4EFEA',
+                    color: '#352618',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <FolderKanban size={24} />
+                </div>
+              </div>
+              <div className="desk-phase-visual-body" style={{ padding: 0 }}>
+                <h2>Site Photos</h2>
+              </div>
+              <div className="desk-folder-card-bottom">
+                <span className="desk-sheet-count">
+                  <FileText size={14} />
+                  <span>{sitePhotosDocs.length} Items</span>
+                </span>
+                <ChevronRight size={18} className="desk-folder-arrow" />
+              </div>
+            </div>
+          )}
 
           {customPhaseRoots.map((cp) => {
             const subCount = foldersWithCounts.filter((f) => f.phase === cp.phaseGroup).length;

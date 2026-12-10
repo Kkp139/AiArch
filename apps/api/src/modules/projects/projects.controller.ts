@@ -27,8 +27,13 @@ const STANDARD_FOLDERS = [
   { categoryCode: '15_ELEMENT_DRGS', folderName: '15 Architectural Joinery & Element Details', phaseGroup: 'CONSTRUCTION', displayOrder: 15 },
 
   // Catch-all (1)
-  { categoryCode: '16_OTHER', folderName: '03 Other / Miscellaneous Reference', phaseGroup: 'OTHER', displayOrder: 16 },
+  { categoryCode: '16_OTHER', folderName: '03 Other / Miscellaneous Reference', phaseGroup: 'OTHER', displayOrder: 16, isCounted: true },
+
+  // Admin-Only Private Site Photos Folder (not counted in 16-folder progress)
+  { categoryCode: '17_SITE_PHOTOS', folderName: 'Site Photos', phaseGroup: 'SITE_PHOTOS', displayOrder: 17, isCounted: false },
 ];
+
+export const SITE_PHOTOS_CATEGORY_CODE = '17_SITE_PHOTOS';
 
 import { resolveUserFromRequest, userHasProjectAccess } from '../../lib/auth-guard';
 
@@ -177,8 +182,38 @@ export async function projectRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
     }
 
-    const populatedCount = project.folders.filter((f) => f.documents.length > 0).length;
-    const progress = calculateProgress(populatedCount, 16);
+    // Auto-provision Site Photos folder for existing projects when Admin opens them
+    if (user.role === 'ADMIN' && !project.folders.some((f) => f.categoryCode === SITE_PHOTOS_CATEGORY_CODE)) {
+      try {
+        const createdSitePhotos = await prisma.projectFolder.create({
+          data: {
+            projectId: project.id,
+            categoryCode: SITE_PHOTOS_CATEGORY_CODE,
+            folderName: 'Site Photos',
+            phaseGroup: 'SITE_PHOTOS',
+            displayOrder: 17,
+            isCounted: false,
+            isCustom: false,
+            isPhaseRoot: false,
+          } as any,
+        });
+        project.folders.push({ ...createdSitePhotos, documents: [], permissions: [] } as any);
+      } catch {
+        // Ignore race condition if created concurrently
+      }
+    }
+
+    const visibleFolders =
+      user.role === 'ADMIN'
+        ? project.folders
+        : project.folders.filter((f) => f.categoryCode !== SITE_PHOTOS_CATEGORY_CODE);
+
+    const countedFolders = project.folders.filter(
+      (f) => f.isCounted && !(f as any).isPhaseRoot && f.categoryCode !== SITE_PHOTOS_CATEGORY_CODE,
+    );
+    const totalCounted = countedFolders.length > 0 ? countedFolders.length : 16;
+    const populatedCount = countedFolders.filter((f) => f.documents.length > 0).length;
+    const progress = calculateProgress(populatedCount, totalCounted);
 
     const canSeePricing = user.role === 'ADMIN'
       ? true
@@ -188,7 +223,7 @@ export async function projectRoutes(app: FastifyInstance) {
       ? project.showPricingClientLeader
       : project.showPricingClientViewer;
 
-    const serializedFolders = project.folders.map((folder) => ({
+    const serializedFolders = visibleFolders.map((folder) => ({
       ...folder,
       documents: folder.documents.map((doc) => ({
         ...doc,
@@ -267,7 +302,7 @@ export async function projectRoutes(app: FastifyInstance) {
             folderName: f.folderName,
             phaseGroup: f.phaseGroup,
             displayOrder: f.displayOrder,
-            isCounted: true,
+            isCounted: f.isCounted ?? true,
           })),
         },
       },
@@ -361,7 +396,9 @@ export async function projectRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
     }
 
-    const countedFolders = project.folders.filter((f) => f.isCounted && !(f as any).isPhaseRoot);
+    const countedFolders = project.folders.filter(
+      (f) => f.isCounted && !(f as any).isPhaseRoot && f.categoryCode !== SITE_PHOTOS_CATEGORY_CODE,
+    );
     const totalCounted = countedFolders.length > 0 ? countedFolders.length : 16;
     const populatedCategories = countedFolders.filter((f) => f.documents.length > 0).length;
     const pendingCategories = Math.max(0, totalCounted - populatedCategories);
@@ -385,7 +422,7 @@ export async function projectRoutes(app: FastifyInstance) {
 
     let latestTimestamp = project.updatedAt.getTime();
     const categories = project.folders
-      .filter((f) => !(f as any).isPhaseRoot)
+      .filter((f) => !(f as any).isPhaseRoot && f.categoryCode !== SITE_PHOTOS_CATEGORY_CODE)
       .map((f) => {
       const latestDoc = f.documents[0];
       if (latestDoc && latestDoc.createdAt.getTime() > latestTimestamp) {

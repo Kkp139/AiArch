@@ -8,6 +8,21 @@ import { resolveUserFromRequest, userHasProjectAccess } from '../../lib/auth-gua
 import { recordAuditLog } from '../../lib/audit.service';
 import { storageService } from '../../services/storage.service';
 
+const SITE_PHOTOS_CATEGORY_CODE = '17_SITE_PHOTOS';
+const SITE_PHOTOS_VIDEO_EXTS = new Set(['.mp4', '.mov', '.webm', '.mkv']);
+const SITE_PHOTOS_ALLOWED_EXTS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.pdf',
+  '.mp4',
+  '.mov',
+  '.webm',
+  '.mkv',
+]);
+const SITE_PHOTOS_MAX_BYTES = 50 * 1024 * 1024; // 50 MB
+
 function getMimeTypeForFile(filePathOrName: string): string {
   const ext = path.extname(filePathOrName).toLowerCase();
   switch (ext) {
@@ -22,6 +37,14 @@ function getMimeTypeForFile(filePathOrName: string): string {
       return 'image/webp';
     case '.dwg':
       return 'image/vnd.dwg';
+    case '.mp4':
+      return 'video/mp4';
+    case '.mov':
+      return 'video/quicktime';
+    case '.webm':
+      return 'video/webm';
+    case '.mkv':
+      return 'video/x-matroska';
     default:
       return 'application/octet-stream';
   }
@@ -84,11 +107,37 @@ export async function vaultRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
     }
 
+    // Auto-provision Site Photos folder for existing projects when Admin opens them
+    if (user.role === 'ADMIN' && !project.folders.some((f) => f.categoryCode === SITE_PHOTOS_CATEGORY_CODE)) {
+      try {
+        const createdSitePhotos = await prisma.projectFolder.create({
+          data: {
+            projectId: project.id,
+            categoryCode: SITE_PHOTOS_CATEGORY_CODE,
+            folderName: 'Site Photos',
+            phaseGroup: 'SITE_PHOTOS',
+            displayOrder: 17,
+            isCounted: false,
+            isCustom: false,
+            isPhaseRoot: false,
+          } as any,
+        });
+        project.folders.push({ ...createdSitePhotos, documents: [], permissions: [] } as any);
+      } catch {
+        // Ignore race condition
+      }
+    }
+
+    const visibleFolders =
+      user.role === 'ADMIN'
+        ? project.folders
+        : project.folders.filter((f) => f.categoryCode !== SITE_PHOTOS_CATEGORY_CODE);
+
     return {
       projectCode: project.projectCode,
       projectStatus: project.status,
       allowClientDownloads: project.allowClientDownloads,
-      folders: project.folders.map((f) => {
+      folders: visibleFolders.map((f) => {
         const effectiveAccess = getDownloadAccess(user.role, project.allowClientDownloads, f.permissions);
 
         return {
@@ -144,11 +193,16 @@ export async function vaultRoutes(app: FastifyInstance) {
     }
 
     const { projectCode, filename, fileSizeBytes, folderId, categoryCode, createDocument } = body.data;
+    const requestedFolderKey = (folderId || categoryCode || '').trim();
+    const isSitePhotosTarget = requestedFolderKey === SITE_PHOTOS_CATEGORY_CODE;
 
     if (createDocument && user.role !== 'ADMIN') {
       return reply.status(403).send({
         error: 'Staff must submit drawings through Design Verification for Admin approval.',
       });
+    }
+    if (isSitePhotosTarget && user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Site Photos is restricted to Studio Admins.' });
     }
 
     if (fileSizeBytes <= 0) {
@@ -158,22 +212,30 @@ export async function vaultRoutes(app: FastifyInstance) {
       where: { id: 'singleton' },
       select: { maxFileSizeMb: true, allowedExtensions: true },
     });
-    const maxFileSizeMb = studioSettings?.maxFileSizeMb ?? 50;
+    const maxFileSizeMb = isSitePhotosTarget ? 50 : (studioSettings?.maxFileSizeMb ?? 50);
     if (fileSizeBytes > maxFileSizeMb * 1024 * 1024) {
       return reply.status(400).send({ error: `File size exceeds the maximum ${maxFileSizeMb} MB limit.` });
     }
 
-    if (!isAllowedFileType(filename)) {
-      return reply.status(400).send({
-        error: `File type not allowed. Allowed types: .pdf, .dwg, .dxf, .dgn, .jpg, .jpeg, .png, .webp`,
-      });
-    }
-    const extension = filename.slice(filename.lastIndexOf('.')).toLowerCase();
-    const configuredExtensions = studioSettings?.allowedExtensions.toLowerCase()
-      .split(',')
-      .map((value) => value.trim().replace(/^\.?/, '.'));
-    if (configuredExtensions && !configuredExtensions.includes(extension)) {
-      return reply.status(400).send({ error: `The studio has disabled uploads for ${extension} files.` });
+    const extension = path.extname(filename).toLowerCase();
+    if (isSitePhotosTarget) {
+      if (!SITE_PHOTOS_ALLOWED_EXTS.has(extension)) {
+        return reply.status(400).send({
+          error: 'Unsupported file type for Site Photos. Allowed: PNG, JPG, JPEG, WEBP, PDF, MP4, MOV, WEBM, MKV.',
+        });
+      }
+    } else {
+      if (!isAllowedFileType(filename)) {
+        return reply.status(400).send({
+          error: `File type not allowed. Allowed types: .pdf, .dwg, .dxf, .dgn, .jpg, .jpeg, .png, .webp`,
+        });
+      }
+      const configuredExtensions = studioSettings?.allowedExtensions.toLowerCase()
+        .split(',')
+        .map((value) => value.trim().replace(/^\.?/, '.'));
+      if (configuredExtensions && !configuredExtensions.includes(extension)) {
+        return reply.status(400).send({ error: `The studio has disabled uploads for ${extension} files.` });
+      }
     }
 
     const project = await prisma.project.findFirst({
@@ -197,12 +259,15 @@ export async function vaultRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Access denied: Uploads are disabled on inactive projects.' });
     }
 
-    const requestedFolderKey = (folderId || categoryCode || '').trim();
     let targetFolder = requestedFolderKey
       ? project.folders.find(
           (f) => f.id === requestedFolderKey || f.categoryCode === requestedFolderKey,
         )
       : undefined;
+
+    if (targetFolder?.categoryCode === SITE_PHOTOS_CATEGORY_CODE && user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Site Photos is restricted to Studio Admins.' });
+    }
 
     if (!targetFolder) {
       const parseResult = parseFileName(filename, project.projectCode);
@@ -221,8 +286,11 @@ export async function vaultRoutes(app: FastifyInstance) {
       });
     }
 
-    const uploadResult = await vaultService.prepareUpload(project.projectCode, filename);
+    const uploadResult = SITE_PHOTOS_VIDEO_EXTS.has(extension)
+      ? await storageService.generatePresignedUploadUrl(project.projectCode, filename)
+      : await vaultService.prepareUpload(project.projectCode, filename);
     const isDwg = filename.toLowerCase().endsWith('.dwg');
+    const resolvedMimeType = getMimeTypeForFile(filename);
 
     if (!createDocument) {
       return {
@@ -246,7 +314,7 @@ export async function vaultRoutes(app: FastifyInstance) {
         originalKey: uploadResult.fileKey,
         previewKey: isDwg ? `previews/${uploadResult.fileKey}.pdf` : null,
         fileSizeBytes: BigInt(fileSizeBytes),
-        mimeType: isDwg ? 'image/vnd.dwg' : 'application/pdf',
+        mimeType: resolvedMimeType,
         isDwg,
         uploadedBy: user.id,
       },
@@ -306,10 +374,17 @@ export async function vaultRoutes(app: FastifyInstance) {
     if (!userHasProjectAccess(user, document.projectId)) {
       return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
     }
+    if (document.folder.categoryCode === SITE_PHOTOS_CATEGORY_CODE && user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Site Photos is restricted to Studio Admins.' });
+    }
 
     const isClient = user.role === 'CLIENT_LEADER' || user.role === 'CLIENT_VIEWER';
     if (isClient && document.project.status === 'INACTIVE') {
       return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
+    }
+
+    if (document.folder.categoryCode === SITE_PHOTOS_CATEGORY_CODE && user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Site Photos is restricted to Studio Admins.' });
     }
 
     if (getDownloadAccess(user.role, document.project.allowClientDownloads, document.folder.permissions) === 'VIEW_ONLY') {
@@ -330,7 +405,7 @@ export async function vaultRoutes(app: FastifyInstance) {
   });
 
   // Upload actual file bytes to local/staging storage
-  app.post('/api/vault/upload-bytes', async (request: FastifyRequest, reply: FastifyReply) => {
+  app.post('/api/vault/upload-bytes', { bodyLimit: 75 * 1024 * 1024 }, async (request: FastifyRequest, reply: FastifyReply) => {
     const user = await resolveUserFromRequest(request);
     if (!user) {
       return reply.status(401).send({ error: 'Authentication required.' });
@@ -368,11 +443,12 @@ export async function vaultRoutes(app: FastifyInstance) {
     }
 
     const extension = path.extname(fileKey).toLowerCase();
+    const isAdminVideo = user.role === 'ADMIN' && SITE_PHOTOS_VIDEO_EXTS.has(extension);
     const configuredExtensions = studioSettings?.allowedExtensions
       .toLowerCase()
       .split(',')
       .map((value) => value.trim().replace(/^\.?/, '.'));
-    if (!extension || (configuredExtensions && !configuredExtensions.includes(extension))) {
+    if (!extension || (!isAdminVideo && configuredExtensions && !configuredExtensions.includes(extension))) {
       return reply.status(400).send({ error: `The studio has disabled uploads for ${extension || 'unknown'} files.` });
     }
 
@@ -387,15 +463,6 @@ export async function vaultRoutes(app: FastifyInstance) {
     }
     if (project.status !== 'ACTIVE' && user.role !== 'ADMIN') {
       return reply.status(403).send({ error: 'Access denied: Uploads are disabled on inactive projects.' });
-    }
-
-    const cleanName = path.basename(fileKey).replace(/^\d{10,}[_-]/, '');
-    const parseResult = parseFileName(cleanName, project.projectCode);
-    if (!parseResult.matched) {
-      return reply.status(400).send({
-        error: parseResult.warningMessage || 'Invalid filename format.',
-        suggestedRename: parseResult.suggestedRename,
-      });
     }
 
     const saved = await storageService.saveFile(fileKey, buffer);
@@ -439,6 +506,9 @@ export async function vaultRoutes(app: FastifyInstance) {
     }
     if (!userHasProjectAccess(user, document.projectId)) {
       return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
+    }
+    if (document.folder.categoryCode === SITE_PHOTOS_CATEGORY_CODE && user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Site Photos is restricted to Studio Admins.' });
     }
     const isClient = user.role === 'CLIENT_LEADER' || user.role === 'CLIENT_VIEWER';
     if (isClient && document.project.status === 'INACTIVE') {
@@ -521,7 +591,7 @@ export async function vaultRoutes(app: FastifyInstance) {
 
     const schema = z.object({
       fileName: z.string().min(1, 'New file name is required').max(255),
-      reason: z.string().trim().min(2, 'Please provide a reason (at least 2 characters).').max(500),
+      reason: z.string().trim().max(500).optional(),
     });
 
     const parsed = schema.safeParse(request.body);
@@ -530,12 +600,6 @@ export async function vaultRoutes(app: FastifyInstance) {
     }
 
     const nextName = parsed.data.fileName.trim();
-    if (!isAllowedFileType(nextName)) {
-      return reply.status(400).send({
-        error: 'File type not allowed. Allowed types: .pdf, .dwg, .dxf, .dgn, .jpg, .jpeg, .png, .webp',
-      });
-    }
-
     const document = await prisma.projectDocument.findUnique({
       where: { id: request.params.id },
       include: { project: true, folder: true },
@@ -547,6 +611,21 @@ export async function vaultRoutes(app: FastifyInstance) {
 
     if (!userHasProjectAccess(user, document.projectId)) {
       return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
+    }
+    const isSitePhotos = document.folder.categoryCode === SITE_PHOTOS_CATEGORY_CODE;
+    if (isSitePhotos && user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Site Photos is restricted to Studio Admins.' });
+    }
+    if (!isSitePhotos && (!parsed.data.reason || parsed.data.reason.trim().length < 2)) {
+      return reply.status(400).send({ error: 'Please provide a reason (at least 2 characters).' });
+    }
+    const nextExt = path.extname(nextName).toLowerCase();
+    if (isSitePhotos ? !SITE_PHOTOS_ALLOWED_EXTS.has(nextExt) : !isAllowedFileType(nextName)) {
+      return reply.status(400).send({
+        error: isSitePhotos
+          ? 'File type not allowed in Site Photos.'
+          : 'File type not allowed. Allowed types: .pdf, .dwg, .dxf, .dgn, .jpg, .jpeg, .png, .webp',
+      });
     }
 
     if (document.project.status !== 'ACTIVE') {
@@ -602,13 +681,10 @@ export async function vaultRoutes(app: FastifyInstance) {
         ? (request.body as any).reason
         : request.query?.reason) || '';
     const reason = String(rawReason).trim();
-    if (reason.length < 2) {
-      return reply.status(400).send({ error: 'Please provide a reason (at least 2 characters) for deleting this file.' });
-    }
 
     const document = await prisma.projectDocument.findUnique({
       where: { id: request.params.id },
-      include: { project: true },
+      include: { project: true, folder: true },
     });
 
     if (!document) {
@@ -617,6 +693,13 @@ export async function vaultRoutes(app: FastifyInstance) {
 
     if (!userHasProjectAccess(user, document.projectId)) {
       return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
+    }
+    const isSitePhotos = document.folder.categoryCode === SITE_PHOTOS_CATEGORY_CODE;
+    if (isSitePhotos && user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Site Photos is restricted to Studio Admins.' });
+    }
+    if (!isSitePhotos && reason.length < 2) {
+      return reply.status(400).send({ error: 'Please provide a reason (at least 2 characters) for deleting this file.' });
     }
 
     if (document.project.status !== 'ACTIVE') {
@@ -677,6 +760,9 @@ export async function vaultRoutes(app: FastifyInstance) {
     }
     if (!userHasProjectAccess(user, document.projectId)) {
       return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
+    }
+    if (document.folder.categoryCode === SITE_PHOTOS_CATEGORY_CODE && user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Site Photos is restricted to Studio Admins.' });
     }
     if (document.project.status !== 'ACTIVE' && user.role !== 'ADMIN') {
       return reply.status(403).send({ error: 'Document mutations are only allowed on active projects.' });
@@ -752,6 +838,9 @@ export async function vaultRoutes(app: FastifyInstance) {
     }
     if (!userHasProjectAccess(user, document.projectId)) {
       return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
+    }
+    if (document.folder.categoryCode === SITE_PHOTOS_CATEGORY_CODE && user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Access denied: Site Photos is restricted to Studio Admins.' });
     }
     if (document.project.status !== 'ACTIVE' && user.role !== 'ADMIN') {
       return reply.status(403).send({ error: 'Document mutations are only allowed on active projects.' });
