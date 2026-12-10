@@ -1239,7 +1239,7 @@ function MainApp() {
             <MobileAttendanceView
               userRole={user.role}
               userFullName={user.fullName}
-              mode={mobileSubModule === 'updates' ? 'updates' : desktopAttendanceMode}
+              mode={mobileSubModule === 'updates' ? 'updates' : 'attendance'}
               projects={projects}
               authHeaders={getAuthHeaders()}
               onBack={() => setMobileSubModule(null)}

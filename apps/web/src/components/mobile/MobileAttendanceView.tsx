@@ -58,10 +58,7 @@ function toLocalDateKey(isoOrDate?: string | Date | null): string {
   if (!isoOrDate) return '';
   const d = new Date(isoOrDate);
   if (Number.isNaN(d.getTime())) return '';
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
 }
 
 function formatTimeOnly(iso?: string | null): string {
@@ -248,6 +245,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   const [rosterSearch, setRosterSearch] = useState('');
   const [mobileUpdatesFilter, setMobileUpdatesFilter] = useState<'TODAY' | 'ALL'>('TODAY');
   const [mobileUpdatesSearch, setMobileUpdatesSearch] = useState('');
+  const [mobileUpdatesStaffFilter, setMobileUpdatesStaffFilter] = useState('ALL');
+  const [mobileUpdatesDateFilter, setMobileUpdatesDateFilter] = useState('');
 
   // Regularization & Leave State
   const [regularizations, setRegularizations] = useState<RegularizationItem[]>([]);
@@ -729,12 +728,13 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                 {pageTitle}
               </h2>
               <div style={{ fontSize: '12px', color: '#686869' }}>
-                {userFullName ? `${userFullName} • ` : ''}GPS &amp; Work Log Gate
+                {userFullName ? `${userFullName} • ` : ''}
+                {mode === 'updates' ? 'Daily Work Updates' : 'GPS & Work Log Gate'}
               </div>
             </div>
           </div>
 
-          {userRole === 'ADMIN' ? (
+          {userRole === 'ADMIN' && mode !== 'updates' ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <button
                 type="button"
@@ -779,7 +779,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           ) : null}
         </div>
 
-        {(() => {
+        {mode !== 'updates' && (() => {
           const regOnly = regularizations.filter((r) => r.requestType !== 'LEAVE');
           const leaveOnly = regularizations.filter((r) => r.requestType === 'LEAVE');
           const tabs: Array<{ id: typeof activeTab; label: string }> =
@@ -790,8 +790,6 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                   { id: 'leave', label: `Leave (${leaveOnly.length})` },
                   { id: 'summary', label: 'Summary' },
                 ]
-              : mode === 'updates'
-              ? [{ id: 'updates', label: `Daily Updates (${submittedUpdates.length})` }]
               : [
                   { id: 'session', label: 'Clock In / Out' },
                   { id: 'regularizations', label: `Regularization (${regOnly.length})` },
@@ -829,7 +827,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         })()}
       </div>
 
-      {userRole === 'ADMIN' && (
+      {userRole === 'ADMIN' && mode !== 'updates' && (
         <div
           style={{
             margin: '12px 16px 0 16px',
@@ -1083,17 +1081,75 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
             (() => {
               const todayKey = toLocalDateKey(new Date());
               const q = mobileUpdatesSearch.trim().toLowerCase();
-              const allUpdates = rosterRecords
+              const allRows: Array<{
+                id: string;
+                slot: string;
+                workSummary: string;
+                submittedAt: string;
+                projectCode?: string;
+                staffName: string;
+                dateKey: string;
+                status: 'SUBMITTED' | 'PENDING' | 'NOT_APPLICABLE';
+                adminRating?: number | null;
+                ratingNote?: string | null;
+              }> = [];
+
+              rosterRecords
                 .filter((r) => r.role !== 'ADMIN')
-                .flatMap((rec) =>
-                  rec.dailyUpdates.map((u) => ({
-                    ...u,
-                    staffName: rec.staffName,
-                    dateKey: toLocalDateKey(u.submittedAt),
-                  }))
-                )
+                .forEach((rec) => {
+                  const sessionDateKey = toLocalDateKey(rec.clockInAt);
+                  rec.dailyUpdates.forEach((u) => {
+                    allRows.push({
+                      ...u,
+                      staffName: rec.staffName,
+                      dateKey: toLocalDateKey(u.submittedAt) || sessionDateKey,
+                      status: 'SUBMITTED',
+                    });
+                  });
+                  if (!rec.clockOutAt && Array.isArray(rec.pendingUpdates)) {
+                    rec.pendingUpdates.forEach((slot) => {
+                      allRows.push({
+                        id: `pending-${rec.id}-${slot}`,
+                        slot,
+                        workSummary: 'Awaiting staff submission before Clock Out',
+                        submittedAt: rec.clockInAt,
+                        projectCode: 'STUDIO',
+                        staffName: rec.staffName,
+                        dateKey: sessionDateKey,
+                        status: 'PENDING',
+                      });
+                    });
+                  }
+                  ((rec as any).notApplicableSlots || []).forEach((na: { label: string; reason: string }) => {
+                    allRows.push({
+                      id: `na-${rec.id}-${na.label}`,
+                      slot: na.label,
+                      workSummary: na.reason || 'Not Applicable for this session',
+                      submittedAt: rec.clockInAt,
+                      projectCode: 'STUDIO',
+                      staffName: rec.staffName,
+                      dateKey: sessionDateKey,
+                      status: 'NOT_APPLICABLE',
+                    });
+                  });
+                });
+
+              const staffNames = Array.from(
+                new Set([
+                  ...staffRoster.map((s) => s.fullName),
+                  ...allRows.map((r) => r.staffName),
+                ].filter(Boolean))
+              );
+
+              const allUpdates = allRows
                 .filter((u) => {
                   if (mobileUpdatesFilter === 'TODAY' && u.dateKey && u.dateKey !== todayKey) {
+                    return false;
+                  }
+                  if (mobileUpdatesDateFilter && u.dateKey !== mobileUpdatesDateFilter) {
+                    return false;
+                  }
+                  if (mobileUpdatesStaffFilter !== 'ALL' && u.staffName !== mobileUpdatesStaffFilter) {
                     return false;
                   }
                   if (!q) return true;
@@ -1105,6 +1161,9 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                   );
                 })
                 .sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime());
+
+              const submittedCount = allUpdates.filter((r) => r.status === 'SUBMITTED').length;
+              const pendingCount = allUpdates.filter((r) => r.status === 'PENDING').length;
 
               return (
                 <>
@@ -1125,7 +1184,10 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                         <button
                           key={opt.id}
                           type="button"
-                          onClick={() => setMobileUpdatesFilter(opt.id)}
+                          onClick={() => {
+                            setMobileUpdatesFilter(opt.id);
+                            if (opt.id === 'TODAY') setMobileUpdatesDateFilter('');
+                          }}
                           style={{
                             padding: '7px 13px',
                             borderRadius: '999px',
@@ -1141,14 +1203,43 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                         </button>
                       );
                     })}
+                    <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#027A48', background: '#ECFDF3', padding: '4px 10px', borderRadius: '999px' }}>
+                      {submittedCount} Submitted
+                    </span>
+                    <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#B54708', background: '#FFFAEB', padding: '4px 10px', borderRadius: '999px' }}>
+                      {pendingCount} Pending
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <select
+                      aria-label="Filter mobile updates by staff"
+                      value={mobileUpdatesStaffFilter}
+                      onChange={(e) => setMobileUpdatesStaffFilter(e.target.value)}
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: '10px',
+                        border: '1px solid #D1D5DB',
+                        fontSize: '12.5px',
+                        fontWeight: 600,
+                        background: '#FFFFFF',
+                      }}
+                    >
+                      <option value="ALL">All Staff</option>
+                      {staffNames.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
                     <input
                       type="search"
-                      placeholder="Search staff, project, summary..."
+                      placeholder="Search staff, summary, project..."
                       value={mobileUpdatesSearch}
                       onChange={(e) => setMobileUpdatesSearch(e.target.value)}
                       style={{
                         flex: 1,
-                        minWidth: '160px',
+                        minWidth: '150px',
                         padding: '8px 12px',
                         borderRadius: '10px',
                         border: '1px solid #D1D5DB',
@@ -1156,6 +1247,44 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                         background: '#FFFFFF',
                       }}
                     />
+                    <input
+                      type="date"
+                      aria-label="Filter mobile updates by date"
+                      value={mobileUpdatesDateFilter}
+                      onChange={(e) => {
+                        setMobileUpdatesDateFilter(e.target.value);
+                        if (e.target.value) setMobileUpdatesFilter('ALL');
+                      }}
+                      style={{
+                        padding: '7px 10px',
+                        borderRadius: '10px',
+                        border: '1px solid #D1D5DB',
+                        fontSize: '12px',
+                        background: '#FFFFFF',
+                      }}
+                    />
+                    {(mobileUpdatesDateFilter || mobileUpdatesStaffFilter !== 'ALL' || mobileUpdatesSearch) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileUpdatesDateFilter('');
+                          setMobileUpdatesStaffFilter('ALL');
+                          setMobileUpdatesSearch('');
+                        }}
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: '10px',
+                          border: '1px solid #E5E7EB',
+                          background: '#FFFFFF',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          color: '#352618',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Reset
+                      </button>
+                    )}
                   </div>
 
                   {allUpdates.length === 0 ? (
@@ -1186,12 +1315,27 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                         }}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                          <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#1D1D1F' }}>
-                            {u.staffName}
-                          </span>
-                          <span style={{ fontSize: '11px', color: '#686869' }}>
-                            {formatShortDateTime(u.submittedAt)}
-                          </span>
+                          <div>
+                            <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#1D1D1F', display: 'block' }}>
+                              {u.staffName}
+                            </span>
+                            <span style={{ fontSize: '11px', color: '#686869' }}>
+                              {u.status === 'SUBMITTED' ? formatShortDateTime(u.submittedAt) : u.status === 'PENDING' ? 'Due today' : 'Exempt'}
+                            </span>
+                          </div>
+                          {u.status === 'SUBMITTED' ? (
+                            <span style={{ fontSize: '11px', fontWeight: 700, color: '#027A48', background: '#ECFDF3', padding: '3px 9px', borderRadius: '999px' }}>
+                              Submitted
+                            </span>
+                          ) : u.status === 'NOT_APPLICABLE' ? (
+                            <span style={{ fontSize: '11px', fontWeight: 700, color: '#52525B', background: '#F3F4F6', padding: '3px 9px', borderRadius: '999px' }}>
+                              Not Applicable
+                            </span>
+                          ) : (
+                            <span style={{ fontSize: '11px', fontWeight: 700, color: '#B54708', background: '#FFFAEB', padding: '3px 9px', borderRadius: '999px' }}>
+                              Pending
+                            </span>
+                          )}
                         </div>
                         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
                           <span style={{ fontSize: '11px', fontWeight: 700, color: '#027A48', background: '#ECFDF3', padding: '2px 8px', borderRadius: '6px' }}>
@@ -1206,13 +1350,15 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                         <div style={{ fontSize: '13px', color: '#0C0C0D', wordBreak: 'break-word' }}>
                           {u.workSummary}
                         </div>
-                        <UpdateStarRating
-                          updateId={u.id}
-                          rating={u.adminRating}
-                          ratingNote={u.ratingNote}
-                          canRate={true}
-                          onRate={handleRateDailyUpdate}
-                        />
+                        {u.status === 'SUBMITTED' && (
+                          <UpdateStarRating
+                            updateId={u.id}
+                            rating={u.adminRating}
+                            ratingNote={u.ratingNote}
+                            canRate={true}
+                            onRate={handleRateDailyUpdate}
+                          />
+                        )}
                       </div>
                     ))
                   )}
@@ -1913,7 +2059,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
               </div>
             )}
 
-            {userRole === 'ADMIN' && (
+            {userRole === 'ADMIN' && mode !== 'updates' && (
               <>
                 <div>
                   <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>

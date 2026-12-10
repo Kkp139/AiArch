@@ -8,6 +8,7 @@ import { MobileDashboard } from '../src/components/mobile/MobileDashboard';
 import { AttendanceHistoryView } from '../src/components/shared/AttendanceHistoryView';
 import { DesktopAttendanceView } from '../src/components/desktop/DesktopAttendanceView';
 import { MobileSettingsView } from '../src/components/mobile/MobileSettingsView';
+import { MobileAttendanceView } from '../src/components/mobile/MobileAttendanceView';
 
 describe('Work Slots Editor & Staff Dashboard Pending Update UI', () => {
   it('WorkSlotsEditor: renders default 3 slots with IST reminders and supports add/edit/remove', () => {
@@ -221,5 +222,32 @@ describe('Work Slots Editor & Staff Dashboard Pending Update UI', () => {
     fireEvent.click(screen.getByRole('button', { name: /Save Studio Governance/i }));
     expect(screen.getByText('Studio / Firm Name is required.')).toBeInTheDocument();
     vi.unstubAllGlobals();
+  });
+
+  it('MobileAttendanceView (updates mode): matches Desktop Updates — hides Geofence/Holiday/Attendance tabs for ADMIN and shows Staff/Date filters', () => {
+    render(
+      <MobileAttendanceView
+        userRole="ADMIN"
+        userFullName="Faraz Bhai"
+        mode="updates"
+        projects={[]}
+        onBack={() => {}}
+      />
+    );
+
+    // Negative: Attendance-only controls MUST NOT appear in Updates mode
+    expect(screen.queryByText('Geofence')).not.toBeInTheDocument();
+    expect(screen.queryByText('Holiday')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Staff Roster/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Regularization/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('Total Staff')).not.toBeInTheDocument();
+
+    // Positive: Updates-only controls MUST appear (Today, All Dates, Submitted, Pending, Staff dropdown, Date picker)
+    expect(screen.getByRole('button', { name: 'Today' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All Dates' })).toBeInTheDocument();
+    expect(screen.getByText(/0 Submitted/i)).toBeInTheDocument();
+    expect(screen.getByText(/0 Pending/i)).toBeInTheDocument();
+    expect(screen.getByLabelText('Filter mobile updates by staff')).toBeInTheDocument();
+    expect(screen.getByLabelText('Filter mobile updates by date')).toBeInTheDocument();
   });
 });
