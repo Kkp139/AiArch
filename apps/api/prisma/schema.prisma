@@ -79,6 +79,7 @@ model User {
   setupToken          String?
   setupTokenExpiresAt DateTime?
   approvalPending     Boolean     @default(false)
+  isMainAdmin         Boolean     @default(false)
   createdAt           DateTime    @default(now())
   updatedAt           DateTime    @updatedAt
 

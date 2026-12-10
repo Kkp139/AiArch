@@ -66,6 +66,7 @@ async function main() {
       passwordHash: adminHash,
       role: UserRole.ADMIN,
       status: 'ACTIVE',
+      isMainAdmin: true,
     },
   });
 

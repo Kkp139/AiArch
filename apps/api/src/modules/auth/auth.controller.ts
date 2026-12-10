@@ -53,9 +53,15 @@ function generateStrongPassword(length = 10): string {
   return out;
 }
 
-export function isMainAdminAccount(u: { username?: string | null; role: string }): boolean {
+export function isMainAdminAccount(u: {
+  username?: string | null;
+  role: string;
+  isMainAdmin?: boolean | null;
+}): boolean {
+  if (u.role !== 'ADMIN') return false;
+  if (u.isMainAdmin) return true;
   const uname = (u.username || '').trim().toLowerCase();
-  return u.role === 'ADMIN' && (uname === 'admin' || uname === 'superadmin');
+  return uname === 'admin' || uname === 'superadmin';
 }
 
 async function finalizeExpiredPendingDeletions(): Promise<void> {
@@ -1183,6 +1189,12 @@ export async function authRoutes(app: FastifyInstance) {
 
     if (isMainAdminAccount(targetUser)) {
       return reply.status(403).send({ error: 'The primary studio admin account cannot be deleted.' });
+    }
+
+    if (targetUser.role === 'ADMIN' && targetUser.id !== user.id && !isMainAdminAccount(user)) {
+      return reply.status(403).send({
+        error: 'Access denied: Only the primary studio admin can delete other Admin accounts.',
+      });
     }
 
     if (targetUser.role === 'ADMIN' && targetUser.status === 'ACTIVE') {
