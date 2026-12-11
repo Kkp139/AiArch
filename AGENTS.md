@@ -36,3 +36,15 @@ A task is **NOT** complete until it passes the **Principal QA Gate** (see `.agen
 3. **Timezone & Historical Bounds:** Use IST (`+05:30`) day bounds for timestamp queries (`clockInAt`, `createdAt`) and enforce `createdAt <= targetDateEnd` so past dates before an account existed return 0 rows.
 4. **Strict Desktop, Tablet & Mobile Parity (Release Blocker):** Verify side-by-side in both `apps/web/src/components/desktop` and `apps/web/src/components/mobile` **AND** in `apps/web/src/App.tsx` prop wiring that every screen size (`>=1024px` Desktop, Tablet, and `~390px–430px` Mobile) has identical features, view modes (`grid` + `list`), validations, and error handling. Any feature present on one screen size and missing on another is a **blocker bug** that MUST be fixed before declaring work complete.
 5. **Smoke, User Flow, Ad-hoc & Monkey Checks:** Verify rapid double-submit guards (`disabled={busy}`), empty states, modal open/close/reset, and real-time sync without manual refresh across Desktop and Mobile.
+
+## 6. Mandatory Multi-Agent Parallel Developer + QA Pipeline
+For **every** feature, design/UI change, or bugfix, follow this multi-agent parallel workflow (using `invoke_subagent` for speed and independent verification):
+1. **Understand & Analyze System-Wide Impact:**
+   - Read the exact codebase first (`Schema`, `API`, `Desktop`, `Tablet`, `Mobile`, `App.tsx` prop wiring) and confirm the plan with the user before coding.
+2. **Parallel Execution (Developer + Manual/Automation QA Matrix):**
+   - **Developer Agent:** Implements the change across API, Desktop, Tablet, Mobile, shared helpers/modals, and `App.tsx` prop wiring.
+   - **Manual QA & Automation QA Agents (in parallel):** Independently analyze where the change impacts the software (especially **Desktop vs Mobile**), and prepare the full **Positive, Negative, Positive/Negative Edge Cases, Test Scenarios, and Test Cases Matrix**.
+3. **Post-Development QA Validation & Fix Loop (Zero-Bug Gate):**
+   - Once Developer finishes, **Manual QA + Automation QA Agents** execute automated tests (API + Web Desktop & Mobile), inspect `git diff` and `App.tsx` props, and run `tsc --noEmit` + `npm run build:all`.
+   - If QA reports **any** `BLOCKER` or bug, the **Developer Agent MUST fix every issue** and **re-run QA validation** until QA issues an explicit **`PASS`** verdict.
+   - **No requirement is ever considered complete without a verified QA `PASS`.**
