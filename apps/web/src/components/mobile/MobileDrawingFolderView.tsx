@@ -156,9 +156,12 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
           data.folders?.find((f: any) => {
             const normF = (f.folderName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
             const normCat = (f.categoryCode || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            return normF === normTarget || normCat === normTarget;
+          }) ||
+          data.folders?.find((f: any) => {
+            const normF = (f.folderName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            const normCat = (f.categoryCode || '').toLowerCase().replace(/[^a-z0-9]/g, '');
             return (
-              normF === normTarget ||
-              normCat === normTarget ||
               normF.includes(normTarget) ||
               normTarget.includes(normF) ||
               normCat.includes(normTarget) ||
@@ -167,7 +170,8 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
                 (extractFolderKey(f.folderName || '') === targetKeyword ||
                   extractFolderKey(f.categoryCode || '') === targetKeyword))
             );
-          }) || null;
+          }) ||
+          null;
 
         if (matchedFolder) {
           setActiveFolderId(matchedFolder.id);
@@ -196,6 +200,7 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
           });
           setDrawings(mapped);
         } else {
+          setActiveFolderId(null);
           setDrawings([]);
         }
       } else {
@@ -287,8 +292,8 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
           message: data.error || 'Upload rejected by studio validation.',
         });
       }
-    } catch {
-      setStatusBanner({ type: 'error', message: 'Upload failed due to a network error.' });
+    } catch (err: any) {
+      setStatusBanner({ type: 'error', message: err?.message || 'Upload failed due to a network error.' });
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) {
@@ -498,7 +503,10 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
     userRole !== 'CLIENT_VIEWER' && (!isClientRole || effectiveDownloadPolicy !== 'VIEW_ONLY');
 
   return (
-    <div style={{ flex: 1, paddingBottom: '120px', boxSizing: 'border-box', overflowX: 'hidden' }}>
+    <div
+      style={{ flex: 1, paddingBottom: '120px', boxSizing: 'border-box', overflowX: 'hidden' }}
+      onClick={() => openMenuDocId && setOpenMenuDocId(null)}
+    >
       <input
         type="file"
         ref={fileInputRef}
