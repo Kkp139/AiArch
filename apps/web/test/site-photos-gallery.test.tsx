@@ -90,5 +90,29 @@ describe('Site Photos Gallery & Admin-Only Visibility', () => {
     );
     expect(screen.getByTestId('mobile-site-photos-card')).toBeInTheDocument();
     expect(screen.getByTestId('mobile-site-photos-card').textContent).toContain('Site Photos');
+
+    // List view parity: Site Photos must also appear in list mode for ADMIN and stay hidden for STAFF
+    rerender(
+      <MobileProjectDetailView
+        project={project}
+        userRole="ADMIN"
+        viewMode="list"
+        onBack={() => {}}
+        onSelectCategory={() => {}}
+      />,
+    );
+    expect(screen.getByTestId('mobile-site-photos-card-list')).toBeInTheDocument();
+    expect(screen.getByTestId('mobile-site-photos-card-list').textContent).toContain('Site Photos');
+
+    rerender(
+      <MobileProjectDetailView
+        project={project}
+        userRole="STAFF"
+        viewMode="list"
+        onBack={() => {}}
+        onSelectCategory={() => {}}
+      />,
+    );
+    expect(screen.queryByTestId('mobile-site-photos-card-list')).not.toBeInTheDocument();
   });
 });

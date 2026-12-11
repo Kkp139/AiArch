@@ -9,15 +9,22 @@ import {
   Loader2,
   FolderKanban,
   Download,
+  MoreVertical,
+  FolderInput,
+  Copy,
   Pencil,
   Trash2,
-  Check,
   X,
 } from 'lucide-react';
 import { MobileViewToggle } from './MobileViewToggle';
 import { AuthHeadersInput, formatShortDate, resolveAuthHeaders } from './mobileAuth';
 import { downloadAuthenticatedFile } from '../../utils/fileDownload';
 import { parseDrawingFilename } from '../../utils/drawingNaming';
+import {
+  VaultDocumentActionModal,
+  type DocumentActionMode,
+  type VaultFolderTarget,
+} from '../shared/VaultActionModals';
 
 export interface DrawingItem {
   id: string;
@@ -90,10 +97,16 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
     message: string;
   } | null>(null);
 
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameText, setRenameText] = useState('');
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [liveFolders, setLiveFolders] = useState<VaultFolderTarget[]>([]);
+  const [openMenuDocId, setOpenMenuDocId] = useState<string | null>(null);
+  const [docActionModal, setDocActionModal] = useState<{
+    mode: DocumentActionMode;
+    docId: string;
+    docName: string;
+    folderId: string;
+  } | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const [actionModalError, setActionModalError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -117,6 +130,19 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
         if (data.allowClientDownloads) {
           setEffectiveDownloadPolicy(data.allowClientDownloads);
         }
+
+        const mappedFolders: VaultFolderTarget[] = (data.folders || [])
+          .filter((f: any) => String(f.categoryCode || '').toUpperCase() !== '17_SITE_PHOTOS')
+          .map((f: any) => ({
+            id: f.id,
+            categoryCode: f.categoryCode,
+            folderName: f.folderName,
+            phaseGroup: f.phaseGroup,
+            isCustom: Boolean(f.isCustom),
+            isPhaseRoot: Boolean(f.isPhaseRoot),
+            isCounted: f.isCounted !== false,
+          }));
+        setLiveFolders(mappedFolders);
 
         const normTarget = folderName.toLowerCase().replace(/[^a-z0-9]/g, '');
         const extractFolderKey = (s: string) =>
@@ -305,58 +331,157 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
     }
   };
 
-  const handleRenameSubmit = async (e: React.MouseEvent, id: string) => {
-    e.stopPropagation();
-    if (!renameText.trim() || actionBusy) return;
+  const runDocumentAction = async (
+    url: string,
+    method: 'POST' | 'PATCH' | 'DELETE',
+    body: Record<string, unknown>,
+    successMsg: string,
+    fallbackErr: string,
+  ) => {
     setActionBusy(true);
-    setStatusBanner(null);
+    setActionModalError(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
-      const res = await fetch(`/api/vault/document/${encodeURIComponent(id)}/rename`, {
-        method: 'PATCH',
+      const res = await fetch(url, {
+        method,
         headers,
-        body: JSON.stringify({ fileName: renameText.trim() }),
+        body: JSON.stringify(body),
       });
-      if (res.ok) {
-        setRenamingId(null);
-        setRenameText('');
-        setStatusBanner({ type: 'success', message: 'Document renamed.' });
-        await fetchFolderDrawings();
-      } else {
-        const err = await res.json().catch(() => ({}));
-        setStatusBanner({ type: 'error', message: err.error || 'Rename not supported or denied.' });
-      }
-    } catch {
-      setStatusBanner({ type: 'error', message: 'Network error renaming document.' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || fallbackErr);
+      setDocActionModal(null);
+      setStatusBanner({ type: 'success', message: successMsg });
+      await fetchFolderDrawings();
+    } catch (err: any) {
+      setActionModalError(err?.message || fallbackErr);
     } finally {
       setActionBusy(false);
     }
   };
 
-  const handleDeleteDocument = async (e: React.MouseEvent, id: string) => {
-    e.stopPropagation();
-    if (actionBusy) return;
-    setActionBusy(true);
-    setStatusBanner(null);
-    try {
-      const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
-      const res = await fetch(`/api/vault/document/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        headers,
-      });
-      if (res.ok) {
-        setConfirmDeleteId(null);
-        setStatusBanner({ type: 'success', message: 'Document deleted from folder.' });
-        await fetchFolderDrawings();
-      } else {
-        const err = await res.json().catch(() => ({}));
-        setStatusBanner({ type: 'error', message: err.error || 'Delete rejected.' });
-      }
-    } catch {
-      setStatusBanner({ type: 'error', message: 'Network error deleting document.' });
-    } finally {
-      setActionBusy(false);
-    }
+  const handleMoveDocument = (docId: string, targetFolderId: string, reason: string) =>
+    runDocumentAction(
+      `/api/vault/document/${encodeURIComponent(docId)}/move`,
+      'POST',
+      { targetFolderId, reason },
+      'File moved to destination folder.',
+      'Move failed.',
+    );
+
+  const handleCopyDocument = (docId: string, targetFolderId: string, reason: string) =>
+    runDocumentAction(
+      `/api/vault/document/${encodeURIComponent(docId)}/copy`,
+      'POST',
+      { targetFolderId, reason },
+      'File copied to destination folder.',
+      'Copy failed.',
+    );
+
+  const handleRenameSubmit = (docId: string, newFileName: string, reason: string) =>
+    runDocumentAction(
+      `/api/vault/document/${encodeURIComponent(docId)}/rename`,
+      'PATCH',
+      { fileName: newFileName.trim(), reason },
+      'Document renamed.',
+      'Rename not supported or denied.',
+    );
+
+  const handleDeleteDocument = (docId: string, reason: string) =>
+    runDocumentAction(
+      `/api/vault/document/${encodeURIComponent(docId)}`,
+      'DELETE',
+      { reason },
+      'Document deleted from folder.',
+      'Delete rejected.',
+    );
+
+  const openDocumentAction = (mode: DocumentActionMode, drawing: DrawingItem) => {
+    setOpenMenuDocId(null);
+    setActionModalError(null);
+    setDocActionModal({
+      mode,
+      docId: drawing.id,
+      docName: drawing.fileName || drawing.title,
+      folderId: activeFolderId || '',
+    });
+  };
+
+  const renderDocumentActionMenu = (drawing: DrawingItem) => {
+    if (!canManage) return null;
+    const isMenuOpen = openMenuDocId === drawing.id;
+    return (
+      <div style={{ position: 'relative' }} onClick={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          aria-label={`More actions for ${drawing.fileName || drawing.title}`}
+          data-testid={`mobile-doc-actions-btn-${drawing.id}`}
+          onClick={() => setOpenMenuDocId(isMenuOpen ? null : drawing.id)}
+          style={{
+            border: 'none',
+            background: '#F5F5F7',
+            borderRadius: '8px',
+            padding: '6px',
+            cursor: 'pointer',
+            color: '#352618',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <MoreVertical size={14} />
+        </button>
+        {isMenuOpen && (
+          <div
+            style={{
+              position: 'absolute',
+              right: 0,
+              top: '100%',
+              marginTop: '4px',
+              minWidth: '150px',
+              background: '#FFFFFF',
+              borderRadius: '12px',
+              border: '1px solid #EAE5DD',
+              boxShadow: '0 10px 25px rgba(0,0,0,0.12)',
+              zIndex: 40,
+              padding: '4px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '2px',
+            }}
+          >
+            {([
+              { mode: 'move' as const, label: 'Move to (Cut)', Icon: FolderInput, color: '#1D1D1F' },
+              { mode: 'copy' as const, label: 'Copy to', Icon: Copy, color: '#1D1D1F' },
+              { mode: 'rename' as const, label: 'Rename', Icon: Pencil, color: '#1D1D1F' },
+              { mode: 'delete' as const, label: 'Delete', Icon: Trash2, color: '#B42318' },
+            ]).map(({ mode, label, Icon, color }) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => openDocumentAction(mode, drawing)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  width: '100%',
+                  border: 'none',
+                  background: 'transparent',
+                  padding: '8px 10px',
+                  borderRadius: '8px',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  color,
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                }}
+              >
+                <Icon size={13} /> {label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
   };
 
   const filtered = drawings.filter(
@@ -567,23 +692,26 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
                   >
                     <FileText size={18} />
                   </div>
-                  {canDownload && (
-                    <button
-                      type="button"
-                      title="Download"
-                      onClick={(e) => handleDownloadDrawing(e, drawing)}
-                      style={{
-                        border: 'none',
-                        background: '#F5F5F7',
-                        borderRadius: '8px',
-                        padding: '6px',
-                        cursor: 'pointer',
-                        color: '#352618',
-                      }}
-                    >
-                      <Download size={14} />
-                    </button>
-                  )}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    {canDownload && (
+                      <button
+                        type="button"
+                        title="Download"
+                        onClick={(e) => handleDownloadDrawing(e, drawing)}
+                        style={{
+                          border: 'none',
+                          background: '#F5F5F7',
+                          borderRadius: '8px',
+                          padding: '6px',
+                          cursor: 'pointer',
+                          color: '#352618',
+                        }}
+                      >
+                        <Download size={14} />
+                      </button>
+                    )}
+                    {renderDocumentActionMenu(drawing)}
+                  </div>
                 </div>
 
                 <div
@@ -637,14 +765,12 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
             const isApproved = drawing.status === 'Approved';
             const statusBg = isApproved ? '#ECFDF3' : '#FFFAEB';
             const statusColor = isApproved ? '#027A48' : '#B54708';
-            const isRenaming = renamingId === drawing.id;
-            const isConfirmingDelete = confirmDeleteId === drawing.id;
 
             return (
               <div
                 key={drawing.id}
                 className="figma-drawing-list-card"
-                onClick={() => !isRenaming && onSelectDrawing(drawing)}
+                onClick={() => onSelectDrawing(drawing)}
               >
                 <div
                   style={{
@@ -663,62 +789,6 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
                 </div>
 
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  {isRenaming ? (
-                    <div
-                      style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <input
-                        type="text"
-                        maxLength={120}
-                        value={renameText}
-                        onChange={(e) => setRenameText(e.target.value)}
-                        style={{
-                          flex: 1,
-                          minWidth: 0,
-                          padding: '4px 8px',
-                          borderRadius: '8px',
-                          border: '1px solid #D0D5DD',
-                          fontSize: '13px',
-                          boxSizing: 'border-box',
-                        }}
-                      />
-                      <button
-                        type="button"
-                        disabled={actionBusy || !renameText.trim()}
-                        onClick={(e) => handleRenameSubmit(e, drawing.id)}
-                        style={{
-                          border: 'none',
-                          background: '#027A48',
-                          color: '#FFF',
-                          borderRadius: '6px',
-                          padding: '4px 6px',
-                          cursor: 'pointer',
-                          opacity: actionBusy || !renameText.trim() ? 0.5 : 1,
-                        }}
-                      >
-                        <Check size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setRenamingId(null);
-                        }}
-                        style={{
-                          border: 'none',
-                          background: '#F2F4F7',
-                          color: '#344054',
-                          borderRadius: '6px',
-                          padding: '4px 6px',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <X size={14} />
-                      </button>
-                    </div>
-                  ) : (
-                    <>
                       <div
                         style={{
                           display: 'flex',
@@ -790,79 +860,33 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
                               <Download size={13} />
                             </button>
                           )}
-                          {canManage && (
-                            <button
-                              type="button"
-                              title="Rename"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setRenamingId(drawing.id);
-                                setRenameText(drawing.fileName || drawing.title);
-                              }}
-                              style={{
-                                border: 'none',
-                                background: '#F5F5F7',
-                                borderRadius: '6px',
-                                padding: '4px 6px',
-                                cursor: 'pointer',
-                                color: '#4A4A4C',
-                              }}
-                            >
-                              <Pencil size={13} />
-                            </button>
-                          )}
-                          {canManage &&
-                            (isConfirmingDelete ? (
-                              <button
-                                type="button"
-                                disabled={actionBusy}
-                                onClick={(e) => handleDeleteDocument(e, drawing.id)}
-                                style={{
-                                  border: 'none',
-                                  background: '#D92D20',
-                                  color: '#FFF',
-                                  borderRadius: '6px',
-                                  padding: '4px 8px',
-                                  fontSize: '10px',
-                                  fontWeight: 700,
-                                  cursor: 'pointer',
-                                  opacity: actionBusy ? 0.6 : 1,
-                                }}
-                              >
-                                {actionBusy ? '...' : 'Confirm'}
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                title="Delete"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setConfirmDeleteId(drawing.id);
-                                }}
-                                style={{
-                                  border: 'none',
-                                  background: '#FEF3F2',
-                                  borderRadius: '6px',
-                                  padding: '4px 6px',
-                                  cursor: 'pointer',
-                                  color: '#B42318',
-                                }}
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            ))}
+                          {renderDocumentActionMenu(drawing)}
                         </div>
                       </div>
-                    </>
-                  )}
                 </div>
 
-                {!isRenaming && <ChevronRight size={18} color="#979798" style={{ flexShrink: 0 }} />}
+                <ChevronRight size={18} color="#979798" style={{ flexShrink: 0 }} />
               </div>
             );
           })}
         </div>
       )}
+
+      <VaultDocumentActionModal
+        isOpen={Boolean(docActionModal)}
+        mode={docActionModal?.mode || 'move'}
+        documentId={docActionModal?.docId || ''}
+        documentName={docActionModal?.docName || ''}
+        currentFolderId={docActionModal?.folderId || ''}
+        folders={liveFolders}
+        busy={actionBusy}
+        error={actionModalError}
+        onClose={() => setDocActionModal(null)}
+        onSubmitMove={handleMoveDocument}
+        onSubmitCopy={handleCopyDocument}
+        onSubmitRename={handleRenameSubmit}
+        onSubmitDelete={handleDeleteDocument}
+      />
     </div>
   );
 };

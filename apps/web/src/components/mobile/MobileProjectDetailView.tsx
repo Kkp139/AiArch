@@ -205,8 +205,37 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
   );
   const totalOtherDrawings = OTHER_FOLDERS.reduce((acc, f) => acc + getCountForFolder(f), 0);
 
+  const customFoldersFiltered = liveFolders.filter(
+    (f) => f.isCustom && f.folderName.toLowerCase().includes(searchQuery.toLowerCase()),
+  );
+  const sitePhotosMatches =
+    isAdmin && (!searchQuery.trim() || 'site photos'.includes(searchQuery.trim().toLowerCase()));
+
   const hasMatchingFolders =
-    conceptFiltered.length > 0 || constructionFiltered.length > 0 || otherFiltered.length > 0;
+    conceptFiltered.length > 0 ||
+    constructionFiltered.length > 0 ||
+    otherFiltered.length > 0 ||
+    customFoldersFiltered.length > 0 ||
+    sitePhotosMatches;
+
+  const handleDeleteCustomFolder = async (cf: { id: string; folderName: string }) => {
+    try {
+      const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
+      const res = await fetch(`/api/vault/folders/${encodeURIComponent(cf.id)}`, {
+        method: 'DELETE',
+        headers,
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFolderBanner({ type: 'error', text: d.error || 'Cannot delete folder.' });
+        return;
+      }
+      setFolderBanner({ type: 'success', text: `Deleted "${cf.folderName}".` });
+      await fetchVaultCounts();
+    } catch {
+      setFolderBanner({ type: 'error', text: 'Failed to delete folder.' });
+    }
+  };
   const showPhaseCards = viewMode === 'grid' && !selectedPhase && !searchQuery.trim();
   const goBack = () => {
     if (selectedPhase) {
@@ -397,7 +426,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
             </button>
           ))}
           {liveFolders
-            .filter((f) => f.isCustom && !f.isPhaseRoot)
+            .filter((f) => f.isCustom)
             .map((cf) => (
               <div
                 key={cf.id}
@@ -438,24 +467,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                       <button
                         type="button"
                         aria-label={`Delete ${cf.folderName}`}
-                        onClick={async () => {
-                          try {
-                            const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
-                            const res = await fetch(`/api/vault/folders/${encodeURIComponent(cf.id)}`, {
-                              method: 'DELETE',
-                              headers,
-                            });
-                            const d = await res.json().catch(() => ({}));
-                            if (!res.ok) {
-                              setFolderBanner({ type: 'error', text: d.error || 'Cannot delete folder.' });
-                              return;
-                            }
-                            setFolderBanner({ type: 'success', text: `Deleted "${cf.folderName}".` });
-                            await fetchVaultCounts();
-                          } catch {
-                            setFolderBanner({ type: 'error', text: 'Failed to delete folder.' });
-                          }
-                        }}
+                        onClick={() => void handleDeleteCustomFolder(cf)}
                         style={{ padding: '4px', borderRadius: '6px', border: '1px solid #FECDCA', background: '#FEF3F2', color: '#B42318', cursor: 'pointer' }}
                       >
                         <Trash2 size={12} />
@@ -465,7 +477,16 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                 </div>
                 <button
                   type="button"
-                  onClick={() => onSelectCategory('other', cf.folderName)}
+                  onClick={() =>
+                    onSelectCategory(
+                      cf.phaseGroup === 'CONCEPT'
+                        ? 'concept'
+                        : cf.phaseGroup === 'CONSTRUCTION'
+                          ? 'construction'
+                          : 'other',
+                      cf.folderName,
+                    )
+                  }
                   style={{ border: 'none', background: 'transparent', padding: 0, textAlign: 'left', cursor: 'pointer' }}
                 >
                   <strong style={{ display: 'block', fontSize: '13.5px', color: '#1D1D1F' }}>{cf.folderName}</strong>
@@ -548,13 +569,65 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
         </div>
       ) : (
         <div className="figma-project-list-container" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          {sitePhotosMatches && (
+            <button
+              type="button"
+              data-testid="mobile-site-photos-card-list"
+              onClick={() => setShowSitePhotos(true)}
+              style={{
+                width: '100%',
+                background: '#FFFFFF',
+                borderRadius: '16px',
+                padding: '12px 14px',
+                border: '1px solid rgba(0,0,0,0.05)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                <div
+                  style={{
+                    width: '40px',
+                    height: '40px',
+                    borderRadius: '12px',
+                    background: '#352618',
+                    color: '#FFFFFF',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <FolderKanban size={19} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '15px', fontWeight: 700, color: '#0C0C0D' }}>Site Photos</div>
+                  <div style={{ fontSize: '12px', color: '#686869', marginTop: '1px' }}>
+                    {sitePhotosDocs.length} Items
+                  </div>
+                </div>
+              </div>
+              <ChevronRight size={18} color="#979798" style={{ flexShrink: 0 }} />
+            </button>
+          )}
           {([
-            { phase: 'concept' as const, label: 'Concept Design', folders: conceptFiltered, Icon: Layers },
-            { phase: 'construction' as const, label: 'Construction Design', folders: constructionFiltered, Icon: HardHat },
-            { phase: 'other' as const, label: '03_OTHER', folders: otherFiltered, Icon: FolderArchive },
-          ]).filter((group) => group.folders.length > 0).map((group) => {
+            { phase: 'concept' as const, phaseKey: 'CONCEPT', label: 'Concept Design', folders: conceptFiltered, Icon: Layers },
+            { phase: 'construction' as const, phaseKey: 'CONSTRUCTION', label: 'Construction Design', folders: constructionFiltered, Icon: HardHat },
+            { phase: 'other' as const, phaseKey: 'OTHER', label: '03_OTHER', folders: otherFiltered, Icon: FolderArchive },
+          ]).map((group) => {
+            const groupCustom = customFoldersFiltered.filter(
+              (cf) => cf.phaseGroup.toUpperCase() === group.phaseKey && !cf.isPhaseRoot,
+            );
+            const totalItemsInGroup = group.folders.length + groupCustom.length;
+            if (totalItemsInGroup === 0) return null;
             const isExpanded = Boolean(searchQuery.trim()) || expandedListPhases[group.phase];
-            const totalFiles = group.folders.reduce((sum, f) => sum + getCountForFolder(f), 0);
+            const totalFiles =
+              group.folders.reduce((sum, f) => sum + getCountForFolder(f), 0) +
+              groupCustom.reduce((sum, cf) => sum + (folderCounts[cf.categoryCode.toUpperCase()] ?? 0), 0);
             const GroupIcon = group.Icon;
             return (
               <section
@@ -607,7 +680,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: '15px', fontWeight: 700, color: '#0C0C0D' }}>{group.label}</div>
                       <div style={{ fontSize: '12px', color: '#686869', marginTop: '1px' }}>
-                        {totalFiles} Drawings • {group.folders.length} {group.folders.length === 1 ? 'Folder' : 'Folders'}
+                        {totalFiles} Drawings • {totalItemsInGroup} {totalItemsInGroup === 1 ? 'Folder' : 'Folders'}
                       </div>
                     </div>
                   </div>
@@ -654,11 +727,163 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                         </div>
                       );
                     })}
+                    {groupCustom.map((cf) => {
+                      const count = folderCounts[cf.categoryCode.toUpperCase()] ?? 0;
+                      return (
+                        <div
+                          key={cf.id}
+                          className="figma-project-list-row"
+                          onClick={() => onSelectCategory(group.phase, cf.folderName)}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
+                            <div
+                              style={{
+                                width: '36px',
+                                height: '36px',
+                                borderRadius: '10px',
+                                background: '#F4EFEA',
+                                color: '#352618',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                flexShrink: 0,
+                              }}
+                            >
+                              <FolderKanban size={17} />
+                            </div>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
+                                {cf.folderName}
+                              </div>
+                              <div style={{ fontSize: '11.5px', color: '#686869' }}>
+                                {count} {count === 1 ? 'file' : 'files'}
+                              </div>
+                            </div>
+                          </div>
+                          {isAdmin && (
+                            <div style={{ display: 'flex', gap: '4px', marginRight: '4px' }} onClick={(e) => e.stopPropagation()}>
+                              <button
+                                type="button"
+                                aria-label={`Rename ${cf.folderName}`}
+                                onClick={() => {
+                                  setFolderError(null);
+                                  setFolderModal({
+                                    mode: 'rename',
+                                    folderId: cf.id,
+                                    initialName: cf.folderName,
+                                    initialPhase: cf.phaseGroup,
+                                    initialIsCounted: cf.isCounted !== false,
+                                  });
+                                }}
+                                style={{ padding: '4px', borderRadius: '6px', border: '1px solid #E5DFD5', background: '#FAF8F5', color: '#352618', cursor: 'pointer' }}
+                              >
+                                <Pencil size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Delete ${cf.folderName}`}
+                                onClick={() => void handleDeleteCustomFolder(cf)}
+                                style={{ padding: '4px', borderRadius: '6px', border: '1px solid #FECDCA', background: '#FEF3F2', color: '#B42318', cursor: 'pointer' }}
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
+                          )}
+                          <ChevronRight size={18} color="#979798" style={{ flexShrink: 0 }} />
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </section>
             );
           })}
+          {customFoldersFiltered
+            .filter((cf) => cf.isPhaseRoot || !['CONCEPT', 'CONSTRUCTION', 'OTHER'].includes(cf.phaseGroup.toUpperCase()))
+            .map((cf) => {
+              const count = folderCounts[cf.categoryCode.toUpperCase()] ?? 0;
+              return (
+                <div
+                  key={cf.id}
+                  style={{
+                    background: '#FFFFFF',
+                    borderRadius: '16px',
+                    padding: '12px 14px',
+                    border: '1px solid rgba(0,0,0,0.05)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onSelectCategory('other', cf.folderName)}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '12px',
+                      border: 'none',
+                      background: 'transparent',
+                      padding: 0,
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: '40px',
+                        height: '40px',
+                        borderRadius: '12px',
+                        background: '#352618',
+                        color: '#FFFFFF',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <FolderKanban size={19} />
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '15px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>{cf.folderName}</div>
+                      <div style={{ fontSize: '12px', color: '#686869', marginTop: '1px' }}>{count} Drawings</div>
+                    </div>
+                  </button>
+                  {isAdmin && (
+                    <div style={{ display: 'flex', gap: '4px' }}>
+                      <button
+                        type="button"
+                        aria-label={`Rename ${cf.folderName}`}
+                        onClick={() => {
+                          setFolderError(null);
+                          setFolderModal({
+                            mode: 'rename',
+                            folderId: cf.id,
+                            initialName: cf.folderName,
+                            initialPhase: cf.phaseGroup,
+                            initialIsCounted: cf.isCounted !== false,
+                          });
+                        }}
+                        style={{ padding: '6px', borderRadius: '8px', border: '1px solid #E5DFD5', background: '#FAF8F5', color: '#352618', cursor: 'pointer' }}
+                      >
+                        <Pencil size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${cf.folderName}`}
+                        onClick={() => void handleDeleteCustomFolder(cf)}
+                        style={{ padding: '6px', borderRadius: '8px', border: '1px solid #FECDCA', background: '#FEF3F2', color: '#B42318', cursor: 'pointer' }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
         </div>
       )}
 

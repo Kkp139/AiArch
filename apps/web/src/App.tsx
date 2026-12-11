@@ -1428,6 +1428,8 @@ function MainApp() {
               {mobileProjectStep === 'detail' && mobileSelectedProject && (
                 <MobileProjectDetailView
                   project={mobileSelectedProject}
+                  userRole={user.role}
+                  authHeaders={getAuthHeaders()}
                   onBack={() => setMobileProjectStep('list')}
                   onSelectCategory={(phase, folderName) => {
                     setActivePhase(phase);

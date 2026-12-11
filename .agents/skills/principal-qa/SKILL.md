@@ -29,9 +29,11 @@ For every input and endpoint, verify BOTH client-side UX and server-side enforce
 - **Empty / Whitespace / Extreme Strings:** `.trim()`, min/max length, special characters.
 - **RBAC & Auth:** `ADMIN` vs `STAFF` vs `CLIENT_LEADER` vs `CLIENT_VIEWER` -> unauthorized actions return `403`.
 
-### 4. Desktop & Mobile Parity Audit
-- Compare `apps/web/src/components/desktop/*` and `apps/web/src/components/mobile/*` for the touched feature.
-- Confirm identical buttons, filters, validations, banners, and modal behaviors exist on both viewports.
+### 4. Strict Desktop, Tablet & Mobile Parity Audit (Release Blocker)
+- Compare `apps/web/src/components/desktop/*` and `apps/web/src/components/mobile/*` for every touched feature.
+- Verify **`apps/web/src/App.tsx`** prop wiring (`userRole`, `authHeaders`, `showPricing`, callbacks) for every `<Mobile*>` and `<Desktop*>` component — never rely solely on unit tests that pass props manually.
+- Confirm identical features, buttons, view modes (`grid` AND `list`), filters, validations, banners, and modal behaviors exist across **Desktop (`>=1024px`)**, **Tablet**, and **Mobile (`~390px–430px`)** viewports.
+- Any feature present on Desktop and missing on Mobile/Tablet (or vice versa) is a **blocker bug** — fix it before marking QA complete.
 
 ### 5. User Flow & Smoke Testing
 - Trace the full user journey end-to-end:

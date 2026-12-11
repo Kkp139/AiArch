@@ -70,4 +70,60 @@ describe('Google Drive-Style Vault Action Modals', () => {
       isCounted: false,
     });
   });
+
+  it('MobileDrawingFolderView exposes Move/Copy/Rename/Delete menu and opens VaultDocumentActionModal', async () => {
+    const { MobileDrawingFolderView } = await import('../src/components/mobile/MobileDrawingFolderView');
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        projectStatus: 'ACTIVE',
+        allowClientDownloads: 'VIEW_AND_DOWNLOAD',
+        folders: [
+          {
+            id: 'f1',
+            categoryCode: '01_SITE_DRAWINGS',
+            folderName: '01 Site Drawings & Topographic Layout',
+            phaseGroup: 'CONCEPT',
+            documents: [
+              {
+                id: 'doc-1',
+                fileName: 'AF-VILLA_01_Site.pdf',
+                fileSizeBytes: 2048,
+                isApprovedDrawing: true,
+                createdAt: '2026-12-10T10:00:00Z',
+                uploader: { fullName: 'Faraz Bhai' },
+              },
+            ],
+          },
+          {
+            id: 'f2',
+            categoryCode: '02_CONCEPT',
+            folderName: '02 Concept Design',
+            phaseGroup: 'CONCEPT',
+            documents: [],
+          },
+        ],
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <MobileDrawingFolderView
+        projectName="Antilla"
+        projectCode="AF-VILLA"
+        phaseName="Concept Design"
+        folderName="01 Site Drawings & Topographic Layout"
+        userRole="ADMIN"
+        onBack={() => {}}
+        onNavigateProjects={() => {}}
+        onNavigateDetail={() => {}}
+        onSelectDrawing={() => {}}
+      />,
+    );
+
+    const menuBtn = await screen.findByTestId('mobile-doc-actions-btn-doc-1');
+    fireEvent.click(menuBtn);
+    fireEvent.click(screen.getByText('Move to (Cut)'));
+    expect(screen.getByTestId('vault-document-action-modal')).toBeInTheDocument();
+  });
 });
