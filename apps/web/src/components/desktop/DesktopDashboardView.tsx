@@ -24,6 +24,7 @@ import {
   BookOpen,
   ClipboardList,
   Smartphone,
+  Briefcase,
 } from 'lucide-react';
 import './desktop.css';
 
@@ -356,6 +357,15 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
       tone: 'amber' as const,
       cta: 'Review Devices',
       icon: Smartphone,
+      visible: isAdmin,
+    },
+    {
+      id: 'portfolio',
+      title: 'Portfolio',
+      pill: 'Showcase',
+      tone: 'brown' as const,
+      cta: 'Open Portfolio',
+      icon: Briefcase,
       visible: isAdmin,
     },
   ].filter((c) => c.visible);

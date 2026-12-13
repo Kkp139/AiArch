@@ -13,6 +13,7 @@ import {
   BellRing,
   ShieldCheck,
   Smartphone,
+  Briefcase,
   LucideIcon,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
@@ -74,6 +75,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
         { id: 'reminders', label: 'Reminders', icon: BellRing, count: getMetricCount(metrics?.remindersCount) },
         { id: 'policies', label: 'Policies', icon: ShieldCheck },
         { id: 'devices', label: 'Device Approvals', icon: Smartphone },
+        { id: 'portfolio', label: 'Portfolio', icon: Briefcase },
       ];
     }
 

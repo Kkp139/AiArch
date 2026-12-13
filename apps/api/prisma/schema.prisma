@@ -108,6 +108,8 @@ model User {
   devices                DeviceSession[]        @relation("DeviceOwner")
   approvedDevices        DeviceSession[]        @relation("DeviceApprover")
   createdHolidays        Holiday[]              @relation("CreatedHolidays")
+  portfolioProjects      PortfolioProject[]     @relation("CreatedPortfolioProjects")
+  portfolioItems         PortfolioItem[]        @relation("UploadedPortfolioItems")
 }
 
 model Project {
@@ -567,5 +569,37 @@ model Holiday {
   createdBy   User     @relation("CreatedHolidays", fields: [createdById], references: [id], onDelete: Cascade)
 
   @@index([startDate, endDate])
+}
+
+model PortfolioProject {
+  id          String          @id @default(uuid())
+  name        String
+  location    String?
+  category    String?
+  description String?
+  createdById String
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  createdBy   User            @relation("CreatedPortfolioProjects", fields: [createdById], references: [id], onDelete: Cascade)
+  items       PortfolioItem[]
+
+  @@index([createdAt])
+}
+
+model PortfolioItem {
+  id                 String           @id @default(uuid())
+  portfolioProjectId String
+  fileName           String
+  fileKey            String           @unique
+  fileSizeBytes      Int
+  mimeType           String
+  uploadedById       String
+  createdAt          DateTime         @default(now())
+
+  portfolioProject   PortfolioProject @relation(fields: [portfolioProjectId], references: [id], onDelete: Cascade)
+  uploadedBy         User             @relation("UploadedPortfolioItems", fields: [uploadedById], references: [id], onDelete: Cascade)
+
+  @@index([portfolioProjectId, createdAt])
 }
 

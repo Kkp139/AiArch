@@ -20,6 +20,7 @@ import { DesktopTargetsView } from './components/desktop/DesktopTargetsView';
 import { DesktopChatView, ChatMessageItem } from './components/desktop/DesktopChatView';
 import { DesktopRemindersView } from './components/desktop/DesktopRemindersView';
 import { DesktopSettingsView, GovernanceTab } from './components/desktop/DesktopSettingsView';
+import { PortfolioView } from './components/shared/PortfolioView';
 import { AnnouncementsPolicies } from './pages/Announcements/AnnouncementsPolicies';
 
 // Mobile Components (Figma: 5:2)
@@ -1134,6 +1135,15 @@ function MainApp() {
         />
       )}
 
+      {activeDesktopModule === 'portfolio' && (
+        <PortfolioView
+          userRole={user.role}
+          authHeaders={getAuthHeaders()}
+          onBack={() => setActiveDesktopModule('dashboard')}
+          compact={false}
+        />
+      )}
+
       {activeDesktopModule === 'settings' && (
         <DesktopSettingsView
           userRole={user.role}
@@ -1342,6 +1352,15 @@ function MainApp() {
             />
           )}
 
+          {mobileSubModule === 'portfolio' && (
+            <PortfolioView
+              userRole={user.role}
+              authHeaders={getAuthHeaders()}
+              onBack={() => setMobileSubModule(null)}
+              compact={true}
+            />
+          )}
+
           {mobileSubModule === 'settings' && (
             <MobileSettingsView
               userRole={user.role}
@@ -1530,6 +1549,7 @@ function MainApp() {
             'userManagement',
             'users',
             'devices',
+            'portfolio',
             'activity',
             'about',
             'support',

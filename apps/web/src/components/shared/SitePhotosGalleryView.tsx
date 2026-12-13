@@ -37,6 +37,8 @@ interface SitePhotosGalleryViewProps {
   onBack: () => void;
   onRefresh: () => Promise<void> | void;
   compact?: boolean;
+  portfolioProjectId?: string;
+  title?: string;
 }
 
 const SITE_PHOTOS_MAX_BYTES = 50 * 1024 * 1024;
@@ -68,8 +70,9 @@ function readFileAsBase64(file: File): Promise<string> {
 const AuthenticatedSitePhotoThumb: React.FC<{
   doc: SitePhotoDocItem;
   headers: Record<string, string>;
+  contentUrl: string;
   onClick: () => void;
-}> = ({ doc, headers, onClick }) => {
+}> = ({ doc, headers, contentUrl, onClick }) => {
   const [url, setUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -77,7 +80,7 @@ const AuthenticatedSitePhotoThumb: React.FC<{
     let objUrl: string | null = null;
     (async () => {
       try {
-        const res = await fetch(`/api/vault/document/${encodeURIComponent(doc.id)}/content`, { headers });
+        const res = await fetch(contentUrl, { headers });
         if (!res.ok) return;
         const blob = await res.blob();
         if (!active) return;
@@ -91,7 +94,7 @@ const AuthenticatedSitePhotoThumb: React.FC<{
       active = false;
       if (objUrl) URL.revokeObjectURL(objUrl);
     };
-  }, [doc.id, headers]);
+  }, [contentUrl, headers]);
 
   return (
     <button
@@ -151,7 +154,16 @@ export const SitePhotosGalleryView: React.FC<SitePhotosGalleryViewProps> = ({
   onBack,
   onRefresh,
   compact = false,
+  portfolioProjectId,
+  title = 'Site Photos',
 }) => {
+  const isPortfolio = Boolean(portfolioProjectId);
+  const getContentUrl = (docId: string, download = false) => {
+    const base = isPortfolio
+      ? `/api/portfolio/items/${encodeURIComponent(docId)}/content`
+      : `/api/vault/document/${encodeURIComponent(docId)}/content`;
+    return download ? `${base}?download=1` : base;
+  };
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -194,38 +206,50 @@ export const SitePhotosGalleryView: React.FC<SitePhotosGalleryViewProps> = ({
     setUploading(true);
     try {
       for (const file of list) {
-        const presignRes = await fetch('/api/vault/presigned-upload', {
+        const presignUrl = isPortfolio
+          ? `/api/portfolio/projects/${encodeURIComponent(portfolioProjectId!)}/presigned-upload`
+          : '/api/vault/presigned-upload';
+        const presignBody = isPortfolio
+          ? { fileName: file.name, fileSizeBytes: file.size }
+          : {
+              projectCode,
+              filename: file.name,
+              categoryCode: '17_SITE_PHOTOS',
+              fileSizeBytes: file.size,
+              createDocument: true,
+            };
+        const presignRes = await fetch(presignUrl, {
           method: 'POST',
           headers: { ...headers, 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            projectCode,
-            filename: file.name,
-            categoryCode: '17_SITE_PHOTOS',
-            fileSizeBytes: file.size,
-            createDocument: true,
-          }),
+          body: JSON.stringify(presignBody),
         });
         const presignData = await presignRes.json().catch(() => ({}));
         if (!presignRes.ok) {
           throw new Error(presignData.error || `Failed to upload "${file.name}".`);
         }
         const contentBase64 = await readFileAsBase64(file);
-        const bytesRes = await fetch('/api/vault/upload-bytes', {
+        const bytesUrl = isPortfolio
+          ? `/api/portfolio/projects/${encodeURIComponent(portfolioProjectId!)}/upload-bytes`
+          : '/api/vault/upload-bytes';
+        const bytesBody = isPortfolio
+          ? { fileKey: presignData.fileKey, fileName: file.name, contentBase64 }
+          : {
+              fileKey: presignData.fileKey,
+              contentBase64,
+              projectCode,
+              documentId: presignData.documentId,
+            };
+        const bytesRes = await fetch(bytesUrl, {
           method: 'POST',
           headers: { ...headers, 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            fileKey: presignData.fileKey,
-            contentBase64,
-            projectCode,
-            documentId: presignData.documentId,
-          }),
+          body: JSON.stringify(bytesBody),
         });
         if (!bytesRes.ok) {
           const err = await bytesRes.json().catch(() => ({}));
           throw new Error(err.error || `Failed to save "${file.name}".`);
         }
       }
-      setBanner({ type: 'success', text: `Uploaded ${list.length} file(s) to Site Photos.` });
+      setBanner({ type: 'success', text: `Uploaded ${list.length} file(s) to ${title}.` });
       await onRefresh();
     } catch (err: any) {
       setBanner({ type: 'error', text: err?.message || 'Upload failed.' });
@@ -241,7 +265,10 @@ export const SitePhotosGalleryView: React.FC<SitePhotosGalleryViewProps> = ({
     setBusyId(docId);
     setBanner(null);
     try {
-      const res = await fetch(`/api/vault/document/${encodeURIComponent(docId)}/rename`, {
+      const renameUrl = isPortfolio
+        ? `/api/portfolio/items/${encodeURIComponent(docId)}/rename`
+        : `/api/vault/document/${encodeURIComponent(docId)}/rename`;
+      const res = await fetch(renameUrl, {
         method: 'PATCH',
         headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify({ fileName: next }),
@@ -263,7 +290,10 @@ export const SitePhotosGalleryView: React.FC<SitePhotosGalleryViewProps> = ({
     setBusyId(doc.id);
     setBanner(null);
     try {
-      const res = await fetch(`/api/vault/document/${encodeURIComponent(doc.id)}`, {
+      const deleteUrl = isPortfolio
+        ? `/api/portfolio/items/${encodeURIComponent(doc.id)}`
+        : `/api/vault/document/${encodeURIComponent(doc.id)}`;
+      const res = await fetch(deleteUrl, {
         method: 'DELETE',
         headers,
       });
@@ -319,7 +349,7 @@ export const SitePhotosGalleryView: React.FC<SitePhotosGalleryViewProps> = ({
           aria-label={`Download ${doc.fileName}`}
           onClick={() =>
             void downloadAuthenticatedFile(
-              `/api/vault/document/${encodeURIComponent(doc.id)}/content?download=1`,
+              getContentUrl(doc.id, true),
               headers,
               doc.fileName,
             )
@@ -403,7 +433,7 @@ export const SitePhotosGalleryView: React.FC<SitePhotosGalleryViewProps> = ({
           </button>
           <div>
             <h2 style={{ margin: 0, fontSize: compact ? '16px' : '18px', fontWeight: 800, color: '#1D1D1F' }}>
-              Site Photos
+              {title}
             </h2>
             <div style={{ fontSize: '12px', color: '#686869' }}>
               {projectName} • {documents.length} {documents.length === 1 ? 'item' : 'items'}
@@ -507,6 +537,7 @@ export const SitePhotosGalleryView: React.FC<SitePhotosGalleryViewProps> = ({
                     <AuthenticatedSitePhotoThumb
                       doc={doc}
                       headers={headers}
+                      contentUrl={getContentUrl(doc.id)}
                       onClick={() => {
                         setPreviewDoc(doc);
                         setZoom(100);
@@ -674,7 +705,7 @@ export const SitePhotosGalleryView: React.FC<SitePhotosGalleryViewProps> = ({
                 type="button"
                 onClick={() =>
                   void downloadAuthenticatedFile(
-                    `/api/vault/document/${encodeURIComponent(previewDoc.id)}/content?download=1`,
+                    getContentUrl(previewDoc.id, true),
                     headers,
                     previewDoc.fileName,
                   )
@@ -701,7 +732,7 @@ export const SitePhotosGalleryView: React.FC<SitePhotosGalleryViewProps> = ({
             )}
             <div style={{ width: '100%', maxWidth: '920px', background: '#FFFFFF', borderRadius: '14px', overflow: 'hidden' }}>
               <AuthenticatedFilePreview
-                fileUrl={`/api/vault/document/${encodeURIComponent(previewDoc.id)}/content`}
+                fileUrl={getContentUrl(previewDoc.id)}
                 fileName={previewDoc.fileName}
                 headers={headers}
                 height="72vh"

@@ -25,6 +25,7 @@ import { reminderRoutes } from './modules/reminders/reminders.controller';
 import { auditRoutes } from './modules/audit/audit.controller';
 import { settingsRoutes } from './modules/settings/settings.controller';
 import { reportsRoutes } from './modules/reports/reports.controller';
+import { portfolioRoutes } from './modules/portfolio/portfolio.controller';
 import { startSlotReminderScheduler } from './modules/attendance/slot-reminder.scheduler';
 import { initializeSocketGateway, emitRealtimeUpdate, RealtimeDomain } from './gateway/socket.gateway';
 
@@ -161,6 +162,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(auditRoutes);
   await app.register(settingsRoutes);
   await app.register(reportsRoutes);
+  await app.register(portfolioRoutes);
 
   // Health check endpoint
   app.get('/api/health', {
