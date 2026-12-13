@@ -892,7 +892,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
                     </button>
                   )}
 
-                  {isClient && (
+                  {userRole === 'CLIENT_LEADER' && (
                     <button
                       type="button"
                       onClick={() => {

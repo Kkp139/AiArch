@@ -1203,22 +1203,75 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
         {/* Phase overview cards and grouped list (Figma 283:7934) */}
         {phaseViewMode === 'list' ? (
           <div className="desk-phase-cards-grid">
-            {(['CONCEPT', 'CONSTRUCTION', 'OTHER'] as const).map((phase) => (
-              <details key={phase} className="desk-project-phase-list" open>
-                <summary>{phase === 'CONCEPT' ? 'Concept Design' : phase === 'CONSTRUCTION' ? 'Construction Design' : 'Other'}</summary>
-                {OFFICIAL_16_FOLDERS.filter((folder) => folder.phase === phase).map((folder) => (
-                  <button key={folder.id} type="button" onClick={() => {
-                    setActivePhaseFilter(phase);
-                    setSelectedFolder(folder);
-                    setStage('folders');
-                  }}>
-                    <FolderKanban size={16} />
-                    <span>{folder.name}</span>
-                    <ChevronRight size={16} />
-                  </button>
-                ))}
+            {isAdmin && (
+              <details className="desk-project-phase-list" open>
+                <summary>Site Photos ({sitePhotosDocs.length} Items)</summary>
+                <button
+                  type="button"
+                  onClick={() => setShowSitePhotos(true)}
+                >
+                  <FolderKanban size={16} />
+                  <span>Open Site Photos Gallery</span>
+                  <ChevronRight size={16} />
+                </button>
               </details>
-            ))}
+            )}
+            {(['CONCEPT', 'CONSTRUCTION', 'OTHER'] as const).map((phase) => {
+              const phaseFolders = foldersWithCounts.filter((folder) => folder.phase === phase);
+              return (
+                <details key={phase} className="desk-project-phase-list" open>
+                  <summary>{phase === 'CONCEPT' ? 'Concept Design' : phase === 'CONSTRUCTION' ? 'Construction Design' : 'Other'}</summary>
+                  {phaseFolders.map((folder) => (
+                    <button key={folder.id} type="button" onClick={() => {
+                      setActivePhaseFilter(phase);
+                      setSelectedFolder(folder);
+                      setStage('folders');
+                    }}>
+                      <FolderKanban size={16} />
+                      <span>{folder.name} ({folder.sheetCount})</span>
+                      <ChevronRight size={16} />
+                    </button>
+                  ))}
+                </details>
+              );
+            })}
+            {customPhaseRoots.map((cp) => {
+              const subFolders = foldersWithCounts.filter((f) => f.phase === cp.phaseGroup);
+              return (
+                <details key={cp.id} className="desk-project-phase-list" open>
+                  <summary>{cp.folderName} ({subFolders.length} Folders)</summary>
+                  {subFolders.length === 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActivePhaseFilter(cp.phaseGroup);
+                        setStage('folders');
+                      }}
+                    >
+                      <FolderKanban size={16} />
+                      <span>Open {cp.folderName}</span>
+                      <ChevronRight size={16} />
+                    </button>
+                  ) : (
+                    subFolders.map((folder) => (
+                      <button
+                        key={folder.id}
+                        type="button"
+                        onClick={() => {
+                          setActivePhaseFilter(cp.phaseGroup);
+                          setSelectedFolder(folder);
+                          setStage('folders');
+                        }}
+                      >
+                        <FolderKanban size={16} />
+                        <span>{folder.name} ({folder.sheetCount})</span>
+                        <ChevronRight size={16} />
+                      </button>
+                    ))
+                  )}
+                </details>
+              );
+            })}
           </div>
         ) : (
         <div className="desk-phase-cards-grid">

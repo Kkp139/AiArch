@@ -25,7 +25,7 @@ import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { ConfirmModal } from '../shared/ConfirmModal';
 import { IndianPhoneInput } from '../common/IndianPhoneInput';
 import { InvitationSharePanel } from '../common/InvitationSharePanel';
-import { formatIndianE164, INDIAN_MOBILE_ERROR, isValidIndianTenDigits } from '../../utils/phone';
+import { extractIndianTenDigits, formatIndianE164, INDIAN_MOBILE_ERROR, isValidIndianTenDigits } from '../../utils/phone';
 import { sanitizeUsernameInput, USERNAME_REGEX } from '../../utils/validation';
 
 export interface MobileUserDirectoryItem {
@@ -223,7 +223,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
     setSelectedUser(u);
     setModalError(null);
     setEditFullName(u.fullName || '');
-    setEditMobile(u.mobile || '');
+    setEditMobile(extractIndianTenDigits(u.mobile || '') || u.mobile || '');
     setEditEmail((u as any).email || '');
     setEditRole(u.role);
     const rawProjects = (u as any).assignedProjects || u.projects;
@@ -243,6 +243,10 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
       setModalError('Full Name is required.');
       return;
     }
+    if (!isValidIndianTenDigits(editMobile)) {
+      setModalError(INDIAN_MOBILE_ERROR);
+      return;
+    }
     setSubmitting(true);
     setModalError(null);
     try {
@@ -252,7 +256,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
         headers,
         body: JSON.stringify({
           fullName: editFullName.trim(),
-          mobile: editMobile.trim(),
+          mobile: formatIndianE164(editMobile),
           email: editEmail.trim() || null,
         }),
       });

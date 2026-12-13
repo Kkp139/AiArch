@@ -97,6 +97,60 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
     setError(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
+      const reportRes = await fetch(
+        `/api/projects/${encodeURIComponent(activeCode)}/progress-report`,
+        { headers, signal }
+      );
+      if (reportRes.ok) {
+        const raw = await reportRes.json();
+        if (signal.aborted) return;
+        const projMeta = projects.find((p) => p.projectCode === activeCode);
+        const categories: ProgressCategoryItem[] = Array.isArray(raw.categories)
+          ? raw.categories.map((c: any) => {
+              const rawGroup = String(c.phaseGroup || '').toUpperCase();
+              const phaseGroup: 'CONCEPT' | 'CONSTRUCTION' | 'OTHER' =
+                rawGroup === 'CONCEPT' ? 'CONCEPT' : rawGroup === 'CONSTRUCTION' ? 'CONSTRUCTION' : 'OTHER';
+              return {
+                categoryCode: c.categoryCode,
+                folderName: c.folderName,
+                phaseGroup,
+                fileCount: Number(c.documentCount || 0),
+                approvedCount: Number(c.approvedCount || 0),
+                isPopulated: Boolean(c.isPopulated),
+              };
+            })
+          : [];
+        const conceptPhase = raw.phaseBreakdown?.concept;
+        const constructionPhase = raw.phaseBreakdown?.construction;
+        const otherPhase = raw.phaseBreakdown?.other;
+        setReport({
+          projectCode: raw.projectCode || activeCode,
+          projectName: raw.projectName || projMeta?.name || activeCode,
+          completionPercentage: Number(raw.completionPercentage ?? 0),
+          populatedFolders: Number(raw.populatedCategories ?? 0),
+          totalFolders: Number(raw.totalCategories ?? (categories.length || 16)),
+          phases: {
+            concept: {
+              populated: Number(conceptPhase?.populated ?? 0),
+              total: Number(conceptPhase?.total ?? 6),
+              percentage: Number(conceptPhase?.percentage ?? 0),
+            },
+            construction: {
+              populated: Number(constructionPhase?.populated ?? 0),
+              total: Number(constructionPhase?.total ?? 9),
+              percentage: Number(constructionPhase?.percentage ?? 0),
+            },
+            other: {
+              populated: Number(otherPhase?.populated ?? 0),
+              total: Number(otherPhase?.total ?? 1),
+              percentage: Number(otherPhase?.percentage ?? 0),
+            },
+          },
+          categories,
+        });
+        return;
+      }
+
       const res = await fetch(
         `/api/vault/projects/${encodeURIComponent(activeCode)}/documents`,
         { headers, signal }

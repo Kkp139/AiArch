@@ -109,12 +109,16 @@ export const MobileActivityLogView: React.FC<MobileActivityLogViewProps> = ({
     );
   }
 
-  const filtered = logs.filter(
-    (log) =>
-      (log.action || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (log.actorName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (log.entityType || '').toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filtered = logs.filter((log) => {
+    const q = searchQuery.toLowerCase();
+    return (
+      (log.action || '').toLowerCase().includes(q) ||
+      (log.actorName || '').toLowerCase().includes(q) ||
+      (log.entityType || '').toLowerCase().includes(q) ||
+      ((log as any).summary || '').toLowerCase().includes(q) ||
+      (log.details || '').toLowerCase().includes(q)
+    );
+  });
 
   return (
     <div style={{ flex: 1, paddingBottom: '120px' }}>
@@ -199,9 +203,9 @@ export const MobileActivityLogView: React.FC<MobileActivityLogViewProps> = ({
                 {log.actorName || 'System'}
                 {log.entityType ? ` • ${log.entityType}` : ''}
               </div>
-              {log.details && (
+              {((log as any).summary || log.details) && (
                 <div style={{ fontSize: '12px', color: '#686869', marginTop: '3px' }}>
-                  {log.details}
+                  {(log as any).summary || log.details}
                 </div>
               )}
             </div>

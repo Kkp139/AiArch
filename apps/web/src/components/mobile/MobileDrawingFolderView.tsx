@@ -496,7 +496,7 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
   );
 
   const isInactiveProject = projectStatus === 'INACTIVE';
-  const canUpload = userRole === 'ADMIN' || (userRole === 'STAFF' && !isInactiveProject);
+  const canUpload = userRole === 'ADMIN';
   const canManage = (userRole === 'ADMIN' || userRole === 'STAFF') && !isInactiveProject;
   const isClientRole = userRole === 'CLIENT_LEADER' || userRole === 'CLIENT_VIEWER';
   const canDownload =

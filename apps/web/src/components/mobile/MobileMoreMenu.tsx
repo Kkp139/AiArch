@@ -84,7 +84,7 @@ export const MobileMoreMenu: React.FC<MobileMoreMenuProps> = ({
   authHeaders,
   getAuthHeaders,
   onOpenUserManagement,
-  onOpenProfile: _onOpenProfile,
+  onOpenProfile,
   onChangePassword,
   onNavigateTab,
   onLogout,
@@ -254,7 +254,13 @@ export const MobileMoreMenu: React.FC<MobileMoreMenuProps> = ({
         {/* Real Profile Card (Zero hardcoded names or role parentheses) */}
         <button
           type="button"
-          onClick={() => setSubView('profile')}
+          onClick={() => {
+            if (onOpenProfile) {
+              onOpenProfile();
+            } else {
+              setSubView('profile');
+            }
+          }}
           style={{
             width: '100%',
             background: '#FFFFFF',
@@ -388,9 +394,13 @@ export const MobileMoreMenu: React.FC<MobileMoreMenuProps> = ({
           <div style={{ padding: '12px 16px 6px', fontSize: '11px', fontWeight: 800, color: '#686869' }}>
             ACCOUNT &amp; PREFERENCES
           </div>
-          {renderMenuItem(<UserIcon size={17} />, 'My Profile', 'Account details & projects', () =>
-            setSubView('profile')
-          )}
+          {renderMenuItem(<UserIcon size={17} />, 'My Profile', 'Account details & projects', () => {
+            if (onOpenProfile) {
+              onOpenProfile();
+            } else {
+              setSubView('profile');
+            }
+          })}
           {renderMenuItem(
             <Settings size={17} />,
             'Settings',

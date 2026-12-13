@@ -836,6 +836,7 @@ function MainApp() {
           policiesCount={policiesCount}
           targets={targets}
           attendanceStatus={attendanceStatus}
+          unreadChatsCount={unreadByModule.chats || unreadByModule.chat || 0}
           remindersCount={remindersCount}
           unreadNotificationsCount={unreadCount}
           unreadByModule={unreadByModule}
@@ -1192,7 +1193,6 @@ function MainApp() {
               userRole={user.role}
               items={verifications}
               projects={projects}
-              projectCode={selectedProjectCode}
               authHeaders={getAuthHeaders()}
               onApprove={(id, _notes, starRating) =>
             submitVerificationAction(
@@ -1217,7 +1217,15 @@ function MainApp() {
               payments={payments}
               authHeaders={getAuthHeaders()}
               onCreatePayment={async (p) => {
-                await fetch('/api/payments', { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(p) });
+                const res = await fetch('/api/payments', {
+                  method: 'POST',
+                  headers: getAuthHeaders(),
+                  body: JSON.stringify(p),
+                });
+                if (!res.ok) {
+                  const err = await res.json().catch(() => ({}));
+                  throw new Error(err.error || 'Failed to record payment');
+                }
                 await fetchPayments();
               }}
               onUpdatePayment={async (id, payload) => {
@@ -1302,6 +1310,7 @@ function MainApp() {
           {mobileSubModule === 'reminders' && (
             <MobileRemindersView
               userRole={user.role}
+              projects={projects}
               authHeaders={getAuthHeaders()}
               onBack={() => setMobileSubModule(null)}
             />
@@ -1332,6 +1341,8 @@ function MainApp() {
 
           {mobileSubModule === 'users' && (
             <MobileUserManagementView
+              userRole={user.role}
+              projects={projects}
               onBack={() => setMobileSubModule(null)}
               onAddUserClick={() => setIsOnboardingOpen(true)}
               authHeaders={getAuthHeaders()}
@@ -1340,6 +1351,7 @@ function MainApp() {
 
           {mobileSubModule === 'activity' && (
             <MobileActivityLogView
+              userRole={user.role}
               authHeaders={getAuthHeaders()}
               onBack={() => setMobileSubModule(null)}
             />
@@ -1347,6 +1359,7 @@ function MainApp() {
 
           {mobileSubModule === 'devices' && (
             <MobileDeviceApprovalsView
+              userRole={user.role}
               authHeaders={getAuthHeaders()}
               onBack={() => setMobileSubModule(null)}
             />
@@ -1404,6 +1417,16 @@ function MainApp() {
           {mobileTab === 'home' && (
             <MobileDashboard
               user={user}
+              metrics={{
+                projectsCount: projects.length,
+                meetingsCount: meetings.length,
+                paymentsCount: payments.length,
+                announcementsCount,
+                verificationsCount: verifications.length,
+                targetsCount: targets.length,
+                remindersCount,
+                unreadChatCount: unreadByModule.chat || unreadByModule.chats || 0,
+              }}
               attendanceStatus={attendanceStatus}
               unreadByModule={unreadByModule}
               onOpenProfileSlidebar={() => setIsProfileSlidebarOpen(true)}
@@ -1427,7 +1450,7 @@ function MainApp() {
             <>
               {(mobileProjectStep === 'list' || !mobileSelectedProject) && (
                 <MobileProjectsView
-                  projects={projects}
+                  projects={filteredProjects}
                   userRole={user.role}
                   authHeaders={getAuthHeaders()}
                   onRefreshProjects={fetchProjects}
