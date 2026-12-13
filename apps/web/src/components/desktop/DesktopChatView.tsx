@@ -8,6 +8,7 @@ import {
   Image as ImageIcon,
   FileText,
   X,
+  Loader2,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import type { ProjectSummary } from '../../App';
@@ -17,8 +18,21 @@ import {
   ChatAttachmentPreviewModal,
   type ChatAttachmentPreviewTarget,
 } from '../shared/ChatAttachmentPreviewModal';
+import { AuthenticatedChatImage } from '../shared/AuthenticatedChatImage';
+import { uploadChatAttachmentOriginal, validateChatAttachmentFile } from '../../utils/chatAttachmentUpload';
 
 export type { ChatMessageItem };
+
+function isImageAttachmentTarget(url?: string, name?: string): boolean {
+  if (!url) return false;
+  if (url.startsWith('data:image')) return true;
+  if (name && /\.(png|jpe?g|webp|gif)$/i.test(name)) return true;
+  try {
+    return /\.(png|jpe?g|webp|gif)(\?|$)/i.test(decodeURIComponent(url));
+  } catch {
+    return /\.(png|jpe?g|webp|gif)(\?|$)/i.test(url);
+  }
+}
 
 export interface ProjectThread {
   id?: string;
@@ -73,11 +87,13 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
   );
   const [threadSearch, setThreadSearch] = useState<string>('');
   const [localMessages, setLocalMessages] = useState<ChatMessageItem[]>([]);
+  const [optimisticMessages, setOptimisticMessages] = useState<Array<ChatMessageItem & { projectCode?: string; isUploading?: boolean }>>([]);
   const [loadingMessages, setLoadingMessages] = useState<boolean>(false);
   const [draftText, setDraftText] = useState<string>('');
   const [pendingAttachment, setPendingAttachment] = useState<{
     url: string;
     name: string;
+    file?: File;
   } | null>(null);
   const [sending, setSending] = useState<boolean>(false);
   const [banner, setBanner] = useState<{ type: 'error' | 'info'; text: string } | null>(null);
@@ -181,26 +197,19 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > MAX_ATTACHMENT_BYTES) {
-      setBanner({
-        type: 'error',
-        text: `Attachment "${file.name}" exceeds the 10 MB limit.`,
-      });
+    const validationErr = validateChatAttachmentFile(file);
+    if (validationErr) {
+      setBanner({ type: 'error', text: validationErr });
       e.target.value = '';
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setPendingAttachment({ url: reader.result, name: file.name });
-        setBanner(null);
-      }
-    };
-    reader.onerror = () => {
-      setBanner({ type: 'error', text: 'Unable to read attachment file.' });
-    };
-    reader.readAsDataURL(file);
+    const previewUrl =
+      typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+        ? URL.createObjectURL(file)
+        : '';
+    setPendingAttachment({ url: previewUrl, name: file.name, file });
+    setBanner(null);
     e.target.value = '';
   };
 
@@ -210,23 +219,50 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
     if (!selectedCode || sending) return;
     if (!cleanText && !pendingAttachment) return;
 
+    const currentAttachment = pendingAttachment;
+    const messageText = cleanText || (currentAttachment ? `Shared attachment: ${currentAttachment.name}` : '');
+    const tempId = `optimistic-${Date.now()}`;
+
     setSending(true);
     setBanner(null);
-    const payload = {
-      text: cleanText || (pendingAttachment ? `Shared attachment: ${pendingAttachment.name}` : ''),
-      attachmentUrl: pendingAttachment?.url,
-      attachmentName: pendingAttachment?.name,
-    };
+    setDraftText('');
+    setPendingAttachment(null);
+    setOptimisticMessages((prev) => [
+      ...prev,
+      {
+        id: tempId,
+        projectCode: selectedCode,
+        senderName: user.fullName || 'You',
+        senderRole: user.role,
+        text: messageText,
+        attachmentUrl: currentAttachment?.url,
+        attachmentName: currentAttachment?.name,
+        createdAt: new Date().toISOString(),
+        isUploading: Boolean(currentAttachment),
+      },
+    ]);
 
     try {
+      let finalAttachmentKeyOrUrl = currentAttachment?.url;
+      let finalAttachmentName = currentAttachment?.name;
+      if (currentAttachment?.file) {
+        const uploaded = await uploadChatAttachmentOriginal(
+          selectedCode,
+          currentAttachment.file,
+          authHeaders(),
+        );
+        finalAttachmentKeyOrUrl = uploaded.attachmentKey;
+        finalAttachmentName = uploaded.fileName;
+      }
+
       if (onSendMessage) {
-        if (payload.attachmentName) await onSendMessage(payload.text, payload.attachmentUrl, payload.attachmentName);
-        else await onSendMessage(payload.text, payload.attachmentUrl);
+        if (finalAttachmentName) await onSendMessage(messageText, finalAttachmentKeyOrUrl, finalAttachmentName);
+        else await onSendMessage(messageText, finalAttachmentKeyOrUrl);
       } else {
         const res = await fetch(`/api/chat/projects/${encodeURIComponent(selectedCode)}/messages`, {
           method: 'POST',
           headers: authHeaders(),
-          body: JSON.stringify({ messageText: payload.text, attachmentKey: payload.attachmentUrl }),
+          body: JSON.stringify({ messageText, attachmentKey: finalAttachmentKeyOrUrl }),
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
@@ -234,11 +270,12 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
         }
         await fetchThreadMessages(selectedCode);
       }
-      setDraftText('');
-      setPendingAttachment(null);
     } catch (err: any) {
       setBanner({ type: 'error', text: err?.message || 'Message failed to send.' });
+      setDraftText(cleanText);
+      if (currentAttachment) setPendingAttachment(currentAttachment);
     } finally {
+      setOptimisticMessages((prev) => prev.filter((m) => m.id !== tempId));
       setSending(false);
     }
   };
@@ -448,7 +485,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                 <div className="desk-empty-card" style={{ border: 'none' }}>
                   Loading conversation...
                 </div>
-              ) : activeMessages.length === 0 ? (
+              ) : activeMessages.length === 0 && optimisticMessages.filter((m) => m.projectCode === selectedCode).length === 0 ? (
                 <div className="desk-empty-card" style={{ border: 'none' }}>
                   <MessageSquare size={24} style={{ color: 'var(--desk-gold)', marginBottom: 6 }} />
                   <div style={{ fontWeight: 600 }}>No messages in {selectedCode} yet</div>
@@ -457,9 +494,10 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                   </div>
                 </div>
               ) : (
-                activeMessages.map((msg) => {
+                [...activeMessages, ...optimisticMessages.filter((m) => m.projectCode === selectedCode)].map((msg) => {
                   const isMine = msg.senderName === user.fullName && msg.senderRole === user.role;
                   const msgTime = new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                  const isUploadingMsg = Boolean((msg as any).isUploading);
                   const isAutoAttachmentText =
                     Boolean(msg.attachmentUrl) &&
                     Boolean(msg.text) &&
@@ -467,23 +505,21 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                       msg.text === 'Attachment' ||
                       (msg.attachmentName && msg.text.trim() === msg.attachmentName.trim()));
                   const displayText = isAutoAttachmentText ? '' : msg.text;
-                  const isImageAttachment =
-                    Boolean(msg.attachmentUrl) &&
-                    (msg.attachmentUrl!.startsWith('data:image') ||
-                      /\.(png|jpe?g|webp|gif)(\?|$)/i.test(msg.attachmentUrl!));
+                  const isImageAttachment = isImageAttachmentTarget(msg.attachmentUrl, msg.attachmentName);
                   return (
                     <div
                       key={msg.id}
                       className={`desktop-chat-message-row ${isMine ? 'mine' : 'theirs'}`}
                       style={{ flexDirection: 'column', alignItems: isMine ? 'flex-end' : 'flex-start', gap: 4 }}
                     >
-                      <div className={`desktop-chat-bubble ${isMine ? 'mine' : 'theirs'}`} style={{ boxShadow: 'none' }}>
+                      <div className={`desktop-chat-bubble ${isMine ? 'mine' : 'theirs'}`} style={{ boxShadow: 'none', opacity: isUploadingMsg ? 0.85 : 1 }}>
                         {msg.attachmentUrl && (
                           <div style={{ marginBottom: displayText ? 8 : 0 }}>
                             {isImageAttachment ? (
-                              <img
+                              <AuthenticatedChatImage
                                 src={msg.attachmentUrl}
                                 alt={msg.attachmentName || 'Image attachment'}
+                                headers={authHeaders()}
                                 onClick={() =>
                                   setPreviewAttachment({
                                     url: msg.attachmentUrl!,
@@ -536,8 +572,13 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                         )}
                         {displayText && <div style={{ whiteSpace: 'pre-wrap', fontSize: 13.5, lineHeight: 1.5 }}>{displayText}</div>}
                       </div>
-                      <div style={{ fontSize: 11, color: '#86868B', paddingInline: 4 }}>
-                        {isMine ? 'You' : msg.senderName} &nbsp;{msgTime}
+                      <div style={{ fontSize: 11, color: '#86868B', paddingInline: 4, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <span>{isMine ? 'You' : msg.senderName} &nbsp;{msgTime}</span>
+                        {isUploadingMsg && (
+                          <span data-testid="chat-uploading-indicator" style={{ color: '#9E743F', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <Loader2 size={11} className="animate-spin" /> Uploading...
+                          </span>
+                        )}
                       </div>
                     </div>
                   );
@@ -582,6 +623,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
               />
               <button
                 type="button"
+                disabled={sending}
                 onClick={() => fileInputRef.current?.click()}
                 title="Attach file or PDF (max 10 MB)"
                 style={{

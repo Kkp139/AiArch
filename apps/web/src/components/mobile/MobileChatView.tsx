@@ -20,6 +20,19 @@ import {
   ChatAttachmentPreviewModal,
   type ChatAttachmentPreviewTarget,
 } from '../shared/ChatAttachmentPreviewModal';
+import { AuthenticatedChatImage } from '../shared/AuthenticatedChatImage';
+import { uploadChatAttachmentOriginal, validateChatAttachmentFile } from '../../utils/chatAttachmentUpload';
+
+function isImageAttachmentTarget(url?: string, name?: string): boolean {
+  if (!url) return false;
+  if (url.startsWith('data:image')) return true;
+  if (name && /\.(png|jpe?g|webp|gif)$/i.test(name)) return true;
+  try {
+    return /\.(png|jpe?g|webp|gif)(\?|$)/i.test(decodeURIComponent(url));
+  } catch {
+    return /\.(png|jpe?g|webp|gif)(\?|$)/i.test(url);
+  }
+}
 
 export interface MobileChatViewProps {
   userRole: UserRole;
@@ -58,10 +71,11 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
   const [showThreadList, setShowThreadList] = useState(availableProjects.length > 0);
   const [projectSearch, setProjectSearch] = useState('');
   const [localMessages, setLocalMessages] = useState<ChatMessageItem[]>([]);
+  const [optimisticMessages, setOptimisticMessages] = useState<Array<ChatMessageItem & { projectCode?: string; isUploading?: boolean }>>([]);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [inputText, setInputText] = useState('');
-  const [attachedFile, setAttachedFile] = useState<{ url: string; name: string } | null>(null);
+  const [attachedFile, setAttachedFile] = useState<{ url: string; name: string; file?: File } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [previewAttachment, setPreviewAttachment] = useState<ChatAttachmentPreviewTarget | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -154,26 +168,23 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > MAX_ATTACHMENT_BYTES) {
-      setErrorMsg('Attachment size exceeds the 10MB studio limit.');
+    const validationErr = validateChatAttachmentFile(file);
+    if (validationErr) {
+      setErrorMsg(validationErr);
       e.target.value = '';
       return;
     }
 
     setErrorMsg(null);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setAttachedFile({
-          url: reader.result,
-          name: file.name,
-        });
-      }
-    };
-    reader.onerror = () => {
-      setErrorMsg('Unable to read the selected image attachment.');
-    };
-    reader.readAsDataURL(file);
+    const previewUrl =
+      typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+        ? URL.createObjectURL(file)
+        : '';
+    setAttachedFile({
+      url: previewUrl,
+      name: file.name,
+      file,
+    });
     e.target.value = '';
   };
 
@@ -181,15 +192,45 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
     e.preventDefault();
     if (sending || !activeProjectCode || (!inputText.trim() && !attachedFile)) return;
 
+    const text = inputText.trim();
+    const currentAttachment = attachedFile;
+    const tempId = `optimistic-${Date.now()}`;
+
     setSending(true);
     setErrorMsg(null);
-    const text = inputText.trim();
-    const attUrl = attachedFile?.url;
-    const attName = attachedFile?.name;
+    setInputText('');
+    setAttachedFile(null);
+    setOptimisticMessages((prev) => [
+      ...prev,
+      {
+        id: tempId,
+        projectCode: activeProjectCode,
+        senderName: userName || 'You',
+        senderRole: userRole,
+        text: text || currentAttachment?.name || 'Attachment',
+        attachmentUrl: currentAttachment?.url,
+        attachmentName: currentAttachment?.name,
+        createdAt: new Date().toISOString(),
+        isUploading: Boolean(currentAttachment),
+      },
+    ]);
 
     try {
+      let finalAttUrl = currentAttachment?.url;
+      let finalAttName = currentAttachment?.name;
+      if (currentAttachment?.file) {
+        const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
+        const uploaded = await uploadChatAttachmentOriginal(
+          activeProjectCode,
+          currentAttachment.file,
+          headers,
+        );
+        finalAttUrl = uploaded.attachmentKey;
+        finalAttName = uploaded.fileName;
+      }
+
       if (onSendMessage) {
-        await onSendMessage(text, attUrl, attName);
+        await onSendMessage(text, finalAttUrl, finalAttName);
       } else if (activeProjectCode) {
         const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
         const res = await fetch(
@@ -198,24 +239,23 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
             method: 'POST',
             headers,
             body: JSON.stringify({
-              messageText: text || attName || 'Attachment',
-              attachmentKey: attUrl,
+              messageText: text || finalAttName || 'Attachment',
+              attachmentKey: finalAttUrl,
             }),
           }
         );
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          setErrorMsg(err.error || 'Failed to dispatch message.');
-          setSending(false);
-          return;
+          throw new Error(err.error || 'Failed to dispatch message.');
         }
         await fetchMessages();
       }
-      setInputText('');
-      setAttachedFile(null);
     } catch (error) {
       setErrorMsg(error instanceof Error ? error.message : 'Network error sending message.');
+      setInputText(text);
+      if (currentAttachment) setAttachedFile(currentAttachment);
     } finally {
+      setOptimisticMessages((prev) => prev.filter((m) => m.id !== tempId));
       setSending(false);
     }
   };
@@ -459,7 +499,7 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
                 <Loader2 size={26} color="#352618" className="animate-spin" style={{ margin: '0 auto 8px' }} />
                 <div style={{ fontSize: '13px' }}>Loading channel messages...</div>
               </div>
-            ) : activeMessages.length === 0 ? (
+            ) : activeMessages.length === 0 && optimisticMessages.filter((m) => m.projectCode === activeProjectCode).length === 0 ? (
               <div style={{ textAlign: 'center', padding: '50px 20px', color: '#686869' }}>
                 <MessageSquare size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
                 <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700, color: '#0C0C0D' }}>
@@ -470,7 +510,8 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
                 </p>
               </div>
             ) : (
-              activeMessages.map((msg) => {
+              [...activeMessages, ...optimisticMessages.filter((m) => m.projectCode === activeProjectCode)].map((msg) => {
+                const isUploadingMsg = Boolean((msg as any).isUploading);
                 const isMine = userName
                   ? msg.senderName === userName && msg.senderRole === userRole
                   : msg.senderRole === userRole;
@@ -510,11 +551,11 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
 
                     {msg.attachmentUrl && (
                       <div style={{ marginBottom: '6px' }}>
-                        {msg.attachmentUrl.startsWith('data:image') ||
-                        /\.(png|jpe?g|webp|gif)(\?|$)/i.test(msg.attachmentUrl) ? (
-                          <img
+                        {isImageAttachmentTarget(msg.attachmentUrl, msg.attachmentName) ? (
+                          <AuthenticatedChatImage
                             src={msg.attachmentUrl}
                             alt={msg.attachmentName || 'Image attachment'}
+                            headers={resolveAuthHeaders(authHeaders ?? getAuthHeaders)}
                             onClick={() =>
                               setPreviewAttachment({
                                 url: msg.attachmentUrl!,
@@ -581,10 +622,19 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
                         fontSize: '10px',
                         marginTop: '4px',
                         textAlign: 'right',
-                        opacity: 0.65,
+                        opacity: 0.75,
+                        display: 'flex',
+                        justifyContent: 'flex-end',
+                        alignItems: 'center',
+                        gap: '6px',
                       }}
                     >
-                      {formattedTime}
+                      {isUploadingMsg && (
+                        <span data-testid="mobile-chat-uploading-indicator" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontWeight: 700 }}>
+                          <Loader2 size={10} className="animate-spin" /> Uploading...
+                        </span>
+                      )}
+                      <span>{formattedTime}</span>
                     </div>
                   </div>
                 );
@@ -651,6 +701,7 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
               />
               <button
                 type="button"
+                disabled={sending}
                 onClick={() => fileInputRef.current?.click()}
                 aria-label="Attach image or PDF"
                 style={{

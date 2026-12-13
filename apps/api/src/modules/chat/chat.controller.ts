@@ -1,3 +1,4 @@
+import path from 'path';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { UserRole } from '@prisma/client';
@@ -5,6 +6,22 @@ import { prisma } from '../../lib/prisma';
 import { resolveUserFromRequest, userHasProjectAccess } from '../../lib/auth-guard';
 import { getSocketIO } from '../../gateway/socket.gateway';
 import { notificationQueueService } from '../../lib/queue.service';
+import { storageService } from '../../services/storage.service';
+
+const MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const CHAT_ATTACHMENT_MIME_BY_EXT: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.pdf': 'application/pdf',
+};
+
+function getChatAttachmentMime(fileNameOrKey: string): string | null {
+  const ext = path.extname(fileNameOrKey).toLowerCase();
+  return CHAT_ATTACHMENT_MIME_BY_EXT[ext] ?? null;
+}
 
 function formatAttachmentUrl(attachmentKey: string | null | undefined): string | undefined {
   if (!attachmentKey) return undefined;
@@ -14,6 +31,9 @@ function formatAttachmentUrl(attachmentKey: string | null | undefined): string |
     attachmentKey.startsWith('https://')
   ) {
     return attachmentKey;
+  }
+  if (attachmentKey.startsWith('chat/')) {
+    return `/api/chat/attachment?key=${encodeURIComponent(attachmentKey)}`;
   }
   const bucket = process.env.S3_BUCKET_NAME || 'afdesign-vault-prod';
   return `https://${bucket}.r2.cloudflarestorage.com/${attachmentKey}`;
@@ -216,5 +236,119 @@ export async function chatRoutes(app: FastifyInstance) {
     }
 
     return formattedMessage;
+  });
+
+  // Upload Chat Attachment (Admin or assigned Client Leader)
+  app.post('/api/chat/projects/:projectCode/upload', {
+    bodyLimit: 15 * 1024 * 1024,
+  }, async (
+    request: FastifyRequest<{ Params: { projectCode: string } }>,
+    reply: FastifyReply
+  ) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required. Please sign in to access project chat.' });
+    }
+
+    if (user.role !== 'ADMIN' && user.role !== 'CLIENT_LEADER') {
+      return reply.status(403).send({
+        error: 'Forbidden: Project chat is strictly restricted to Studio Admins and assigned Client Leaders.',
+      });
+    }
+
+    const { projectCode } = request.params;
+    if (!userHasProjectAccess(user, projectCode)) {
+      return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
+    }
+
+    const project = await prisma.project.findFirst({
+      where: {
+        OR: [{ id: projectCode }, { projectCode }],
+      },
+    });
+
+    if (!project) {
+      return reply.status(404).send({ error: 'Project not found.' });
+    }
+
+    if (user.role !== 'ADMIN' && project.status === 'INACTIVE') {
+      return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
+    }
+
+    const uploadSchema = z.object({
+      fileName: z.string().trim().min(1, 'File name is required').max(255),
+      contentBase64: z.string().min(1, 'File content is required'),
+    });
+
+    const parsed = uploadSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid upload payload.' });
+    }
+
+    const { fileName, contentBase64 } = parsed.data;
+    if (!getChatAttachmentMime(fileName)) {
+      return reply.status(400).send({
+        error: 'Unsupported file type. Allowed extensions: .png, .jpg, .jpeg, .webp, .gif, .pdf.',
+      });
+    }
+
+    const rawBase64 = contentBase64.includes(',') ? contentBase64.split(',').pop() || '' : contentBase64;
+    const buffer = Buffer.from(rawBase64, 'base64');
+    if (buffer.length <= 0) {
+      return reply.status(400).send({ error: 'Empty (0 KB) files cannot be uploaded.' });
+    }
+    if (buffer.length > MAX_CHAT_ATTACHMENT_BYTES) {
+      return reply.status(400).send({ error: 'File size exceeds the maximum 10 MB limit.' });
+    }
+
+    const safeName = path.basename(fileName).replace(/[^a-zA-Z0-9._-]/g, '_');
+    const fileKey = `chat/${project.projectCode}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safeName}`;
+    await storageService.saveFile(fileKey, buffer);
+
+    return reply.status(201).send({
+      attachmentKey: fileKey,
+      attachmentUrl: formatAttachmentUrl(fileKey),
+      fileName: safeName,
+      fileSizeBytes: buffer.length,
+    });
+  });
+
+  // Stream / Download Chat Attachment (Admin or Client Leader)
+  app.get('/api/chat/attachment', async (
+    request: FastifyRequest<{ Querystring: { key?: string; download?: string; token?: string } }>,
+    reply: FastifyReply
+  ) => {
+    if (!request.headers.authorization && request.query.token) {
+      request.headers.authorization = `Bearer ${request.query.token}`;
+    }
+
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+
+    if (user.role !== 'ADMIN' && user.role !== 'CLIENT_LEADER') {
+      return reply.status(403).send({
+        error: 'Forbidden: Project chat attachments are restricted to Studio Admins and Client Leaders.',
+      });
+    }
+
+    const key = request.query.key?.trim();
+    if (!key || !key.startsWith('chat/') || key.includes('..') || key.includes('\\')) {
+      return reply.status(400).send({ error: 'Invalid or missing attachment key.' });
+    }
+
+    const fileBuffer = await storageService.readFile(key);
+    if (!fileBuffer) {
+      return reply.status(404).send({ error: 'Attachment file not found in storage.' });
+    }
+
+    const fileName = path.basename(key).replace(/^\d{10,}_[a-z0-9]+_/, '');
+    const mimeType = getChatAttachmentMime(key) || 'application/octet-stream';
+    const disposition = request.query.download === '1' ? 'attachment' : 'inline';
+
+    reply.header('Content-Type', mimeType);
+    reply.header('Content-Disposition', `${disposition}; filename="${fileName}"`);
+    return reply.send(fileBuffer);
   });
 }

@@ -57,6 +57,8 @@ import { PwaOfflineBanner } from './components/pwa/PwaOfflineBanner';
 import { NotificationToastContainer } from './components/common/NotificationToastContainer';
 import { computeUnreadByModule } from './utils/notificationModules';
 import { initNotificationSoundUnlock, playNotificationChime } from './utils/notificationSound';
+import { initGlobalNetworkLoading } from './utils/networkLoading';
+import { GlobalLoadingOverlay } from './components/shared/GlobalLoadingOverlay';
 import { subscribeUserToPush } from './pwa/registerServiceWorker';
 import { io, Socket } from 'socket.io-client';
 
@@ -1703,8 +1705,13 @@ function MainApp() {
 }
 
 export function App() {
+  useEffect(() => {
+    initGlobalNetworkLoading();
+  }, []);
+
   return (
     <AuthProvider>
+      <GlobalLoadingOverlay />
       <PwaOfflineBanner />
       <PwaInstallPrompt />
       <MainApp />
