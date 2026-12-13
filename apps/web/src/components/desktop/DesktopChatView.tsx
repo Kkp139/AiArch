@@ -194,6 +194,18 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
     onSelectThread?.(code);
   };
 
+  const revokeBlobUrl = (url?: string) => {
+    if (url && url.startsWith('blob:') && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      revokeBlobUrl(pendingAttachment?.url);
+    };
+  }, [pendingAttachment?.url]);
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -204,6 +216,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
       return;
     }
 
+    revokeBlobUrl(pendingAttachment?.url);
     const previewUrl =
       typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
         ? URL.createObjectURL(file)
@@ -275,6 +288,9 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
       setDraftText(cleanText);
       if (currentAttachment) setPendingAttachment(currentAttachment);
     } finally {
+      if (currentAttachment?.file) {
+        revokeBlobUrl(currentAttachment.url);
+      }
       setOptimisticMessages((prev) => prev.filter((m) => m.id !== tempId));
       setSending(false);
     }
@@ -606,7 +622,10 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                 <button
                   type="button"
                   className="desk-btn-close"
-                  onClick={() => setPendingAttachment(null)}
+                  onClick={() => {
+                    revokeBlobUrl(pendingAttachment?.url);
+                    setPendingAttachment(null);
+                  }}
                 >
                   <X size={14} />
                 </button>
@@ -644,6 +663,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
               </button>
               <button
                 type="button"
+                disabled={sending}
                 onClick={() => fileInputRef.current?.click()}
                 title="Attach image"
                 style={{

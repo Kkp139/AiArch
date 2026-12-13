@@ -60,6 +60,7 @@ vi.mock('../src/lib/prisma', () => ({
   },
 }));
 
+import { resolveUserFromRequest, userHasProjectAccess } from '../src/lib/auth-guard';
 import { chatRoutes } from '../src/modules/chat/chat.controller';
 
 describe('Chat Fast Storage Upload & Attachment Streaming API', () => {
@@ -145,5 +146,18 @@ describe('Chat Fast Storage Upload & Attachment Streaming API', () => {
     const streamRes = await app.inject({ method: 'GET', url: attachmentUrl });
     expect(streamRes.statusCode).toBe(200);
     expect(Buffer.from(streamRes.rawPayload).equals(originalBytes)).toBe(true);
+  });
+
+  it('blocks cross-project IDOR on GET /api/chat/attachment when CLIENT_LEADER lacks project access', async () => {
+    const app = await buildApp();
+    activeUser = { id: 'cl-1', fullName: 'Client Leader', role: 'CLIENT_LEADER' };
+    vi.mocked(userHasProjectAccess).mockReturnValueOnce(false);
+    savedFiles.set('chat/OTHER_PROJ/secret.png', Buffer.from('secret'));
+
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/chat/attachment?key=chat%2FOTHER_PROJ%2Fsecret.png',
+    });
+    expect(res.statusCode).toBe(403);
   });
 });

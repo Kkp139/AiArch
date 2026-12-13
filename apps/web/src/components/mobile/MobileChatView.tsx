@@ -165,6 +165,18 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
     );
   }
 
+  const revokeBlobUrl = (url?: string) => {
+    if (url && url.startsWith('blob:') && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      revokeBlobUrl(attachedFile?.url);
+    };
+  }, [attachedFile?.url]);
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -175,6 +187,7 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
       return;
     }
 
+    revokeBlobUrl(attachedFile?.url);
     setErrorMsg(null);
     const previewUrl =
       typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
@@ -230,7 +243,8 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
       }
 
       if (onSendMessage) {
-        await onSendMessage(text, finalAttUrl, finalAttName);
+        const msgBody = text || (finalAttName ? `Shared attachment: ${finalAttName}` : '');
+        await onSendMessage(msgBody, finalAttUrl, finalAttName);
       } else if (activeProjectCode) {
         const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
         const res = await fetch(
@@ -255,6 +269,9 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
       setInputText(text);
       if (currentAttachment) setAttachedFile(currentAttachment);
     } finally {
+      if (currentAttachment?.file) {
+        revokeBlobUrl(currentAttachment.url);
+      }
       setOptimisticMessages((prev) => prev.filter((m) => m.id !== tempId));
       setSending(false);
     }

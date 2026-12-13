@@ -338,6 +338,27 @@ export async function chatRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: 'Invalid or missing attachment key.' });
     }
 
+    const parts = key.split('/');
+    const keyProjectCode = parts[1];
+    if (!keyProjectCode) {
+      return reply.status(400).send({ error: 'Invalid attachment project scope.' });
+    }
+
+    const project = await prisma.project.findFirst({
+      where: {
+        OR: [{ id: keyProjectCode }, { projectCode: keyProjectCode }],
+      },
+    });
+    if (!project) {
+      return reply.status(404).send({ error: 'Project not found for attachment.' });
+    }
+    if (project.status !== 'ACTIVE' && user.role !== 'ADMIN') {
+      return reply.status(403).send({ error: 'Project is inactive. Chat attachments are archived.' });
+    }
+    if (!userHasProjectAccess(user, project.projectCode)) {
+      return reply.status(403).send({ error: 'Forbidden: You do not have access to this project chat attachment.' });
+    }
+
     const fileBuffer = await storageService.readFile(key);
     if (!fileBuffer) {
       return reply.status(404).send({ error: 'Attachment file not found in storage.' });
