@@ -1260,6 +1260,9 @@ function MainApp() {
               mode={mobileSubModule === 'updates' ? 'updates' : 'attendance'}
               projects={projects}
               authHeaders={getAuthHeaders()}
+              onClockInSuccess={fetchAttendance}
+              onClockOutSuccess={fetchAttendance}
+              onDailyUpdateSuccess={fetchAttendance}
               onBack={() => setMobileSubModule(null)}
             />
           )}
@@ -1302,7 +1305,9 @@ function MainApp() {
             <MobileTargetsView
               userRole={user.role}
               projects={projects}
+              targets={targets}
               authHeaders={getAuthHeaders()}
+              onRefresh={fetchTargets}
               onBack={() => setMobileSubModule(null)}
             />
           )}
@@ -1312,6 +1317,7 @@ function MainApp() {
               userRole={user.role}
               projects={projects}
               authHeaders={getAuthHeaders()}
+              onRefreshCounts={fetchCounts}
               onBack={() => setMobileSubModule(null)}
             />
           )}
@@ -1526,6 +1532,9 @@ function MainApp() {
               mode="attendance"
               projects={projects}
               authHeaders={getAuthHeaders()}
+              onClockInSuccess={fetchAttendance}
+              onClockOutSuccess={fetchAttendance}
+              onDailyUpdateSuccess={fetchAttendance}
               onBack={() => setMobileTab('home')}
             />
           )}

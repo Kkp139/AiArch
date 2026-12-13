@@ -17,7 +17,12 @@ import {
   Plus,
   Paperclip,
   RotateCcw,
+  RotateCw,
   Download,
+  RefreshCw,
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
@@ -97,6 +102,8 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
   const [selectedDetailItem, setSelectedDetailItem] = useState<VerificationItem | null>(null);
   const [resubmittingItem, setResubmittingItem] = useState<VerificationItem | null>(null);
   const [approveRating, setApproveRating] = useState<number | null>(null);
+  const [zoomLevel, setZoomLevel] = useState(100);
+  const [rotationDeg, setRotationDeg] = useState(0);
 
   // Staff Submit Sheet Modal
   const [showSubmitModal, setShowSubmitModal] = useState(false);
@@ -215,10 +222,19 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
   const isRevisionStatus = (status: string) =>
     status === 'REVISION_REQUIRED' || status === 'REVISION_REQUESTED';
 
-  const filteredItems = allItems.filter((item) => {
-    if (projectCode && projectCode !== 'ALL' && item.projectCode && item.projectCode !== projectCode) {
-      return false;
-    }
+  const scopedItems =
+    projectCode && projectCode !== 'ALL'
+      ? allItems.filter((item) => !item.projectCode || item.projectCode === projectCode)
+      : allItems;
+
+  const counts = {
+    total: scopedItems.length,
+    pending: scopedItems.filter((i) => isPendingStatus(i.status)).length,
+    approved: scopedItems.filter((i) => i.status === 'APPROVED').length,
+    revision: scopedItems.filter((i) => isRevisionStatus(i.status)).length,
+  };
+
+  const filteredItems = scopedItems.filter((item) => {
     if (activeTab === 'PENDING' && !isPendingStatus(item.status)) return false;
     if (activeTab === 'APPROVED' && item.status !== 'APPROVED') return false;
     if (activeTab === 'REVISION' && !isRevisionStatus(item.status)) return false;
@@ -882,6 +898,14 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
                 </button>
               </div>
             )}
+            {selectedDetailItem.reviewedBy && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', gap: '12px' }}>
+                <span style={{ color: '#686869' }}>Reviewed by</span>
+                <span style={{ color: '#1D1D1F', fontWeight: 600, textAlign: 'right' }}>
+                  {selectedDetailItem.reviewedBy}
+                </span>
+              </div>
+            )}
             {selectedDetailItem.starRating ? (
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px', gap: '12px' }}>
                 <span style={{ color: '#686869' }}>Admin Rating</span>
@@ -914,17 +938,123 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
               style={{
                 background: '#FFFFFF',
                 borderRadius: '14px',
-                padding: '8px',
                 border: '1px solid #EFECE6',
+                overflow: 'hidden',
               }}
             >
-              <AuthenticatedFilePreview
-                fileUrl={`/api/vault/file?key=${encodeURIComponent(selectedDetailItem.fileKey)}`}
-                fileName={selectedDetailItem.fileKey.split('/').pop() || selectedDetailItem.drawingTitle}
-                headers={resolveAuthHeaders(authHeaders ?? getAuthHeaders)}
-                height="280px"
-                onDownload={() => void openVaultAttachment(selectedDetailItem.fileKey!, true)}
-              />
+              <div
+                style={{
+                  padding: '8px 12px',
+                  borderBottom: '1px solid #EFECE6',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '8px',
+                }}
+              >
+                <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#1D1D1F' }}>
+                  Drawing preview
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <button
+                    type="button"
+                    aria-label="Zoom Out"
+                    title="Zoom Out"
+                    onClick={() => setZoomLevel((z) => Math.max(z - 25, 50))}
+                    style={{
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '6px',
+                      border: '1px solid #E5E7EB',
+                      background: '#FFFFFF',
+                      color: '#352618',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <ZoomOut size={14} />
+                  </button>
+                  <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#4A4A4C', minWidth: '38px', textAlign: 'center' }}>
+                    {zoomLevel}%
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Zoom In"
+                    title="Zoom In"
+                    onClick={() => setZoomLevel((z) => Math.min(z + 25, 250))}
+                    style={{
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '6px',
+                      border: '1px solid #E5E7EB',
+                      background: '#FFFFFF',
+                      color: '#352618',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <ZoomIn size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Fit to screen"
+                    title="Fit to screen"
+                    onClick={() => {
+                      setZoomLevel(100);
+                      setRotationDeg(0);
+                    }}
+                    style={{
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '6px',
+                      border: '1px solid #E5E7EB',
+                      background: '#FFFFFF',
+                      color: '#352618',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Maximize2 size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Rotate drawing"
+                    title="Rotate drawing"
+                    onClick={() => setRotationDeg((r) => (r + 90) % 360)}
+                    style={{
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '6px',
+                      border: '1px solid #E5E7EB',
+                      background: '#FFFFFF',
+                      color: '#352618',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <RotateCw size={14} />
+                  </button>
+                </div>
+              </div>
+              <div style={{ padding: '8px' }}>
+                <AuthenticatedFilePreview
+                  fileUrl={`/api/vault/file?key=${encodeURIComponent(selectedDetailItem.fileKey)}`}
+                  fileName={selectedDetailItem.fileKey.split('/').pop() || selectedDetailItem.drawingTitle}
+                  headers={resolveAuthHeaders(authHeaders ?? getAuthHeaders)}
+                  height="280px"
+                  zoomLevel={zoomLevel}
+                  rotationDeg={rotationDeg}
+                  onDownload={() => void openVaultAttachment(selectedDetailItem.fileKey!, true)}
+                />
+              </div>
             </div>
           )}
 
@@ -1145,28 +1275,201 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={openCreateScreen}
-            aria-label="Submit Drawing"
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+            <button
+              type="button"
+              onClick={() => void refreshQueue()}
+              disabled={loading}
+              aria-label="Refresh verification queue"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '5px',
+                backgroundColor: '#FFFFFF',
+                color: '#352618',
+                border: '1px solid #E5E7EB',
+                borderRadius: '8px',
+                padding: '8px 10px',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: loading ? 'not-allowed' : 'pointer',
+                opacity: loading ? 0.65 : 1,
+                flexShrink: 0,
+              }}
+            >
+              <RefreshCw size={13} />
+              <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={openCreateScreen}
+              aria-label="Submit Drawing"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '5px',
+                backgroundColor: '#BF935A',
+                color: '#FFFFFF',
+                border: 'none',
+                borderRadius: '8px',
+                padding: '8px 14px',
+                fontSize: '13px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              <Plus size={14} />
+              <span>Create</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 4 KPI Overview Cards */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            gap: '8px',
+            marginBottom: '12px',
+          }}
+        >
+          <div
             style={{
+              background: '#FFFFFF',
+              borderRadius: '12px',
+              padding: '10px 12px',
+              border: '1px solid #E9E9EB',
               display: 'flex',
               alignItems: 'center',
-              gap: '5px',
-              backgroundColor: '#BF935A',
-              color: '#FFFFFF',
-              border: 'none',
-              borderRadius: '8px',
-              padding: '8px 14px',
-              fontSize: '13px',
-              fontWeight: 600,
-              cursor: 'pointer',
-              flexShrink: 0,
+              gap: '10px',
             }}
           >
-            <Plus size={14} />
-            <span>Create</span>
-          </button>
+            <div
+              style={{
+                width: '34px',
+                height: '34px',
+                borderRadius: '999px',
+                background: '#F9F4EF',
+                color: '#BF935A',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <FolderOpen size={16} />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '11px', fontWeight: 500, color: '#4A4A4C' }}>Total Requests</div>
+              <div style={{ fontSize: '18px', fontWeight: 700, color: '#1D1D1F', lineHeight: 1.2 }}>
+                {counts.total}
+              </div>
+            </div>
+          </div>
+
+          <div
+            style={{
+              background: '#FFFFFF',
+              borderRadius: '12px',
+              padding: '10px 12px',
+              border: '1px solid #E9E9EB',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+            }}
+          >
+            <div
+              style={{
+                width: '34px',
+                height: '34px',
+                borderRadius: '999px',
+                background: '#FEF3C7',
+                color: '#B45309',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Clock size={16} />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '11px', fontWeight: 500, color: '#4A4A4C' }}>Pending</div>
+              <div style={{ fontSize: '18px', fontWeight: 700, color: '#B45309', lineHeight: 1.2 }}>
+                {counts.pending}
+              </div>
+            </div>
+          </div>
+
+          <div
+            style={{
+              background: '#FFFFFF',
+              borderRadius: '12px',
+              padding: '10px 12px',
+              border: '1px solid #E9E9EB',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+            }}
+          >
+            <div
+              style={{
+                width: '34px',
+                height: '34px',
+                borderRadius: '999px',
+                background: '#FEE4E2',
+                color: '#B42318',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <RotateCcw size={16} />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '11px', fontWeight: 500, color: '#4A4A4C' }}>Revision Required</div>
+              <div style={{ fontSize: '18px', fontWeight: 700, color: '#B42318', lineHeight: 1.2 }}>
+                {counts.revision}
+              </div>
+            </div>
+          </div>
+
+          <div
+            style={{
+              background: '#FFFFFF',
+              borderRadius: '12px',
+              padding: '10px 12px',
+              border: '1px solid #E9E9EB',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+            }}
+          >
+            <div
+              style={{
+                width: '34px',
+                height: '34px',
+                borderRadius: '999px',
+                background: '#ECFDF3',
+                color: '#027A48',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <CheckCircle2 size={16} />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '11px', fontWeight: 500, color: '#4A4A4C' }}>Approved</div>
+              <div style={{ fontSize: '18px', fontWeight: 700, color: '#027A48', lineHeight: 1.2 }}>
+                {counts.approved}
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="figma-search-row" style={{ marginBottom: '12px' }}>
@@ -1182,11 +1485,12 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
           </div>
         </div>
 
-        <div style={{ display: 'flex', borderBottom: '1px solid #E9E9EB' }}>
+        <div style={{ display: 'flex', borderBottom: '1px solid #E9E9EB', overflowX: 'auto', scrollbarWidth: 'none' }}>
           {[
-            { id: 'ALL', label: 'All' },
-            { id: 'APPROVED', label: 'Approved' },
-            { id: 'REVISION', label: 'Revise' },
+            { id: 'ALL', label: 'All', count: counts.total },
+            { id: 'PENDING', label: 'Pending', count: counts.pending },
+            { id: 'REVISION', label: 'Revise', count: counts.revision },
+            { id: 'APPROVED', label: 'Approved', count: counts.approved },
           ].map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -1201,13 +1505,29 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
                   borderBottom: active ? '2.5px solid #BF935A' : '2.5px solid transparent',
                   background: 'transparent',
                   color: active ? '#1D1D1F' : '#686869',
-                  fontSize: '13.5px',
+                  fontSize: '13px',
                   fontWeight: active ? 700 : 500,
                   whiteSpace: 'nowrap',
                   cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '5px',
                 }}
               >
-                {tab.label}
+                <span>{tab.label}</span>
+                <span
+                  style={{
+                    background: active ? '#EBDECC' : '#F1F1F3',
+                    color: active ? '#695132' : '#686869',
+                    padding: '1px 6px',
+                    borderRadius: '4px',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                  }}
+                >
+                  {tab.count}
+                </span>
               </button>
             );
           })}
@@ -1279,7 +1599,11 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
             return (
               <div
                 key={item.id}
-                onClick={() => setSelectedDetailItem(item)}
+                onClick={() => {
+                  setZoomLevel(100);
+                  setRotationDeg(0);
+                  setSelectedDetailItem(item);
+                }}
                 style={{
                   background: '#FFFFFF',
                   borderRadius: '14px',
@@ -1418,6 +1742,40 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
                       }}
                     >
                       <AlertTriangle size={14} /> Request Revision
+                    </button>
+                  </div>
+                )}
+
+                {userRole === 'STAFF' && revision && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      display: 'flex',
+                      marginTop: '10px',
+                      paddingTop: '10px',
+                      borderTop: '1px solid #F0F0F2',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => openResubmitScreen(item)}
+                      style={{
+                        flex: 1,
+                        padding: '10px',
+                        borderRadius: '10px',
+                        border: 'none',
+                        background: '#BF935A',
+                        color: '#FFFFFF',
+                        fontSize: '12.5px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '6px',
+                      }}
+                    >
+                      <RotateCcw size={14} /> Resubmit
                     </button>
                   </div>
                 )}

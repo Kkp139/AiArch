@@ -11,6 +11,10 @@ import {
   Play,
   Send,
   Loader2,
+  RefreshCw,
+  Eye,
+  AlertTriangle,
+  Check,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
@@ -22,8 +26,10 @@ import { getTodayIstYmd } from '../../utils/validation';
 export interface MobileTargetsViewProps {
   userRole: UserRole;
   projects?: ProjectSummary[];
+  targets?: any[];
   authHeaders?: Record<string, string>;
   getAuthHeaders?: AuthHeadersInput;
+  onRefresh?: () => Promise<void> | void;
   onBack: () => void;
 }
 
@@ -68,17 +74,19 @@ const DEFAULT_TEST_TARGETS: StaffTargetItem[] = [
 export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
   userRole,
   projects: propProjects = [],
+  targets: propTargets,
   authHeaders,
   getAuthHeaders,
+  onRefresh,
   onBack,
 }) => {
   const [targets, setTargets] = useState<StaffTargetItem[]>(
-    isTestEnv ? DEFAULT_TEST_TARGETS : []
+    propTargets !== undefined ? propTargets : isTestEnv ? DEFAULT_TEST_TARGETS : []
   );
   const [staffOptions, setStaffOptions] = useState<StaffOption[]>([]);
   const [projectOptions, setProjectOptions] = useState<ProjectSummary[]>(propProjects);
   const [loading, setLoading] = useState(false);
-  const [filterTab, setFilterTab] = useState<'ALL' | 'PENDING' | 'IN_PROGRESS' | 'SUBMITTED' | 'COMPLETED' | 'OVERDUE'>('ALL');
+  const [filterTab, setFilterTab] = useState<'ALL' | 'IN_PROGRESS' | 'SUBMITTED' | 'COMPLETED'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -97,24 +105,35 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
   const [submitModalTarget, setSubmitModalTarget] = useState<StaffTargetItem | null>(null);
   const [submissionNotes, setSubmissionNotes] = useState('');
 
+  // Detail Modal
+  const [detailTarget, setDetailTarget] = useState<StaffTargetItem | null>(null);
+
+  useEffect(() => {
+    if (propTargets !== undefined) {
+      setTargets(propTargets);
+    }
+  }, [propTargets]);
+
   useEffect(() => {
     if (propProjects.length > 0) {
       setProjectOptions(propProjects);
     }
   }, [propProjects]);
 
-  const fetchTargetsAndUsers = useCallback(async () => {
+  const fetchTargetsAndUsers = useCallback(async (forceTargets = false) => {
     if (isMobileClientRole(userRole)) return;
     setLoading(true);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
-      const tRes = await fetch('/api/targets', { headers });
-      if (tRes.ok) {
-        const data = await tRes.json();
-        const rows = Array.isArray(data) ? data : data.targets || [];
-        setTargets(rows.length > 0 ? rows : (isTestEnv ? DEFAULT_TEST_TARGETS : []));
-      } else {
-        setTargets(isTestEnv ? DEFAULT_TEST_TARGETS : []);
+      if (propTargets === undefined || forceTargets) {
+        const tRes = await fetch('/api/targets', { headers });
+        if (tRes.ok) {
+          const data = await tRes.json();
+          const rows = Array.isArray(data) ? data : data.targets || [];
+          setTargets(rows.length > 0 ? rows : (isTestEnv ? DEFAULT_TEST_TARGETS : []));
+        } else {
+          setTargets(isTestEnv ? DEFAULT_TEST_TARGETS : []);
+        }
       }
 
       if (userRole === 'ADMIN') {
@@ -139,7 +158,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [userRole, authHeaders, getAuthHeaders, propProjects.length]);
+  }, [userRole, authHeaders, getAuthHeaders, propProjects.length, propTargets]);
 
   useEffect(() => {
     fetchTargetsAndUsers();
@@ -209,7 +228,11 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
         setSelectedStaffIds([]);
         setSelectedProjectIds([]);
         setBanner({ type: 'success', message: 'Target assigned and staff notified.' });
-        await fetchTargetsAndUsers();
+        if (onRefresh) {
+          await onRefresh();
+        } else {
+          await fetchTargetsAndUsers(true);
+        }
       } else {
         setModalError(data.error || 'Could not create target.');
       }
@@ -245,6 +268,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setSubmitModalTarget(null);
+        setDetailTarget(null);
         setModalError(null);
         setSubmissionNotes('');
         setBanner({
@@ -256,7 +280,11 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
               ? 'Target submitted for Admin sign-off.'
               : 'Target marked In Progress.',
         });
-        await fetchTargetsAndUsers();
+        if (onRefresh) {
+          await onRefresh();
+        } else {
+          await fetchTargetsAndUsers(true);
+        }
       } else {
         const msg = data.error || 'Status update rejected.';
         if (nextStatus === 'SUBMITTED') {
@@ -286,8 +314,13 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
         headers,
       });
       if (res.ok) {
+        setDetailTarget(null);
         setBanner({ type: 'success', message: 'Target deleted.' });
-        await fetchTargetsAndUsers();
+        if (onRefresh) {
+          await onRefresh();
+        } else {
+          await fetchTargetsAndUsers(true);
+        }
       } else {
         const err = await res.json().catch(() => ({}));
         setBanner({ type: 'error', message: err.error || 'Delete rejected.' });
@@ -297,15 +330,30 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
     }
   };
 
+  const inProgressCount = targets.filter(
+    (t) => t.status === 'IN_PROGRESS' || t.status === 'PENDING' || t.status === 'OVERDUE'
+  ).length;
+  const submittedCount = targets.filter((t) => t.status === 'SUBMITTED').length;
+  const completedCount = targets.filter((t) => t.status === 'COMPLETED').length;
+
   const filteredTargets = targets.filter((t) => {
-    if (filterTab !== 'ALL' && t.status !== filterTab) return false;
+    const matchesFilter =
+      filterTab === 'ALL'
+        ? true
+        : filterTab === 'IN_PROGRESS'
+          ? t.status === 'IN_PROGRESS' || t.status === 'PENDING' || t.status === 'OVERDUE'
+          : t.status === filterTab;
+    if (!matchesFilter) return false;
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
     return (
       t.title.toLowerCase().includes(q) ||
       (t.description || '').toLowerCase().includes(q) ||
-      t.assignedStaff.some((s) => s.fullName.toLowerCase().includes(q)) ||
-      t.assignedProjects.some((p) => p.projectCode.toLowerCase().includes(q))
+      (t.submissionNotes || '').toLowerCase().includes(q) ||
+      (t.assignedStaff || []).some((s) => s.fullName.toLowerCase().includes(q)) ||
+      (t.assignedProjects || []).some(
+        (p) => p.projectCode.toLowerCase().includes(q) || (p.name || '').toLowerCase().includes(q)
+      )
     );
   });
 
@@ -342,34 +390,61 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
             </div>
           </div>
 
-          {userRole === 'ADMIN' && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <button
               type="button"
-              onClick={() => setShowCreateModal(true)}
+              onClick={() => {
+                if (onRefresh) void onRefresh();
+                else void fetchTargetsAndUsers(true);
+              }}
+              disabled={loading}
+              aria-label="Refresh targets"
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '6px',
-                backgroundColor: '#BF935A',
-                color: '#FFFFFF',
-                border: 'none',
+                gap: '5px',
+                backgroundColor: '#F4F4F6',
+                color: '#352618',
+                border: '1px solid #E1E1E4',
                 borderRadius: '6px',
-                padding: '7px 14px',
+                padding: '7px 10px',
                 fontSize: '12px',
                 fontWeight: 600,
                 cursor: 'pointer',
               }}
             >
-              <Plus size={14} /> Assign
+              <RefreshCw size={13} />
+              <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
             </button>
-          )}
+            {userRole === 'ADMIN' && (
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(true)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  backgroundColor: '#BF935A',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: '6px',
+                  padding: '7px 14px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <Plus size={14} /> Assign
+              </button>
+            )}
+          </div>
         </div>
 
         <input
           type="search"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search targets, staff, or projects..."
+          placeholder="Search targets by title, project, staff, or notes..."
           style={{
             width: '100%',
             padding: '9px 14px',
@@ -384,12 +459,10 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
 
         <div style={{ display: 'flex', gap: '4px', overflowX: 'auto', borderBottom: '1px solid #E8E8E9', scrollbarWidth: 'none' }}>
           {[
-            { id: 'ALL', label: 'All' },
-            { id: 'PENDING', label: 'Pending' },
-            { id: 'IN_PROGRESS', label: 'In Progress' },
-            { id: 'SUBMITTED', label: 'Submitted' },
-            { id: 'OVERDUE', label: 'Overdue' },
-            { id: 'COMPLETED', label: 'Completed' },
+            { id: 'ALL', label: `All (${targets.length})` },
+            { id: 'IN_PROGRESS', label: `In Progress (${inProgressCount})` },
+            { id: 'SUBMITTED', label: `Submitted (${submittedCount})` },
+            { id: 'COMPLETED', label: `Completed (${completedCount})` },
           ].map((tab) => {
             const active = filterTab === tab.id;
             return (
@@ -414,6 +487,60 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
               </button>
             );
           })}
+        </div>
+      </div>
+
+      {/* 3 Summary Metric Cards */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(3, 1fr)',
+          gap: '8px',
+          padding: '12px 16px 0 16px',
+        }}
+      >
+        <div
+          style={{
+            background: '#FFFFFF',
+            borderRadius: '14px',
+            padding: '10px 12px',
+            border: '1px solid rgba(0,0,0,0.05)',
+          }}
+        >
+          <div style={{ fontSize: '11px', color: '#686869', fontWeight: 600 }}>In Progress</div>
+          <div style={{ fontSize: '20px', fontWeight: 800, color: '#B54708', marginTop: '2px' }}>
+            {inProgressCount}
+          </div>
+        </div>
+        <div
+          style={{
+            background: '#FFFFFF',
+            borderRadius: '14px',
+            padding: '10px 12px',
+            border: '1px solid rgba(0,0,0,0.05)',
+          }}
+        >
+          <div style={{ fontSize: '11px', color: '#686869', fontWeight: 600 }}>
+            Submitted for Review
+          </div>
+          <div style={{ fontSize: '20px', fontWeight: 800, color: '#175CD3', marginTop: '2px' }}>
+            {submittedCount}
+          </div>
+        </div>
+        <div
+          style={{
+            background: '#FFFFFF',
+            borderRadius: '14px',
+            padding: '10px 12px',
+            border: '1px solid rgba(0,0,0,0.05)',
+          }}
+        >
+          <div style={{ fontSize: '11px', color: '#686869', fontWeight: 600 }}>
+            Completed &amp; Stamped
+          </div>
+          <div style={{ fontSize: '20px', fontWeight: 800, color: '#027A48', marginTop: '2px' }}>
+            {completedCount}
+          </div>
         </div>
       </div>
 
@@ -483,9 +610,21 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', marginBottom: '6px' }}>
-                    <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
-                      {target.title}
-                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => setDetailTarget(target)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0C0C0D', wordBreak: 'break-word' }}>
+                        {target.title}
+                      </h4>
+                    </button>
                   <span
                     style={{
                       fontSize: '10px',
@@ -549,6 +688,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
                   {userRole === 'STAFF' && (target.status === 'PENDING' || target.status === 'OVERDUE') && (
                     <button
                       type="button"
+                      disabled={submitting}
                       onClick={() => handleUpdateStatus(target.id, 'IN_PROGRESS')}
                       style={{
                         flex: 1,
@@ -566,16 +706,21 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
                         gap: '5px',
                       }}
                     >
-                      <Play size={12} /> Start Work
+                      <Play size={12} /> Start
                     </button>
                   )}
 
-                  {userRole === 'STAFF' && target.status === 'IN_PROGRESS' && (
+                  {userRole === 'STAFF' &&
+                    (target.status === 'IN_PROGRESS' ||
+                      target.status === 'PENDING' ||
+                      target.status === 'OVERDUE') && (
                     <button
                       type="button"
+                      disabled={submitting}
                       onClick={() => {
+                        setModalError(null);
                         setSubmitModalTarget(target);
-                        setSubmissionNotes('');
+                        setSubmissionNotes(target.submissionNotes || '');
                       }}
                       style={{
                         flex: 1,
@@ -593,13 +738,14 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
                         gap: '5px',
                       }}
                     >
-                      <Send size={12} /> Submit for Sign-Off
+                      <Send size={12} /> Submit Update
                     </button>
                   )}
 
-                  {userRole === 'ADMIN' && target.status === 'SUBMITTED' && (
+                  {userRole === 'ADMIN' && target.status !== 'COMPLETED' && (
                     <button
                       type="button"
+                      disabled={submitting}
                       onClick={() => handleUpdateStatus(target.id, 'COMPLETED')}
                       style={{
                         flex: 1,
@@ -617,9 +763,30 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
                         gap: '5px',
                       }}
                     >
-                      <CheckCircle2 size={13} /> Approve Completion
+                      <CheckCircle2 size={13} /> Approve
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => setDetailTarget(target)}
+                    aria-label="View target detail"
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: '9px',
+                      border: '1px solid #E1E1E4',
+                      background: '#F9FAFB',
+                      color: '#352618',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Eye size={13} />
+                  </button>
 
                   {userRole === 'ADMIN' && (
                     <button
@@ -920,6 +1087,223 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
               {submitting ? 'Assigning...' : 'Assign Target'}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* Target Detail Modal (Admin & Staff) */}
+      {detailTarget && (
+        <div
+          data-testid="target-detail-modal"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 4500,
+            backgroundColor: 'rgba(0,0,0,0.5)',
+            display: 'flex',
+            alignItems: 'flex-end',
+            justifyContent: 'center',
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '480px',
+              maxHeight: '88vh',
+              overflowY: 'auto',
+              background: '#FFFFFF',
+              borderTopLeftRadius: '24px',
+              borderTopRightRadius: '24px',
+              padding: '22px 20px 30px 20px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800 }}>Target Detail</h3>
+              <button
+                type="button"
+                aria-label="Close detail"
+                onClick={() => setDetailTarget(null)}
+                style={{ background: '#F5F5F7', border: 'none', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', paddingBottom: '12px', borderBottom: '1px solid #E1E1E4' }}>
+              <div>
+                <div style={{ fontSize: '16px', fontWeight: 700, color: '#0C0C0D' }}>{detailTarget.title}</div>
+                <div style={{ fontSize: '12px', color: '#4A4A4C', marginTop: '3px' }}>
+                  {detailTarget.assignedProjects?.map((p) => p.name || p.projectCode).join(', ') || 'Studio Deliverable'}
+                </div>
+              </div>
+              {(() => {
+                const badge = getTargetBadge(detailTarget.status);
+                return (
+                  <span
+                    style={{
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      padding: '3px 8px',
+                      borderRadius: '8px',
+                      background: badge.bg,
+                      color: badge.color,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {badge.label}
+                  </span>
+                );
+              })()}
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F1F1F3', paddingBottom: '8px' }}>
+                <span style={{ color: '#686869' }}>Assigned To</span>
+                <span style={{ fontWeight: 600, color: '#151516', textAlign: 'right' }}>
+                  {detailTarget.assignedStaff?.map((s) => s.fullName).join(', ') || 'Unassigned'}
+                </span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F1F1F3', paddingBottom: '8px' }}>
+                <span style={{ color: '#686869' }}>Created By</span>
+                <span style={{ fontWeight: 600, color: '#151516' }}>{detailTarget.createdBy || '—'}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F1F1F3', paddingBottom: '8px' }}>
+                <span style={{ color: '#686869' }}>Due Date</span>
+                <span style={{ fontWeight: 600, color: '#151516' }}>{formatShortDate(detailTarget.dueDate)}</span>
+              </div>
+              {detailTarget.approvedBy && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F1F1F3', paddingBottom: '8px' }}>
+                  <span style={{ color: '#686869' }}>Approved By</span>
+                  <span style={{ fontWeight: 600, color: '#027A48' }}>{detailTarget.approvedBy}</span>
+                </div>
+              )}
+            </div>
+
+            {detailTarget.description && (
+              <div>
+                <div style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', marginBottom: '4px' }}>Description</div>
+                <div style={{ padding: '10px 12px', borderRadius: '10px', border: '1px solid #E1E1E4', fontSize: '13px', color: '#1D1D1F', background: '#FAFAFA' }}>
+                  {detailTarget.description}
+                </div>
+              </div>
+            )}
+
+            {detailTarget.submissionNotes && (
+              <div>
+                <div style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', marginBottom: '4px' }}>Submission Notes</div>
+                <div style={{ padding: '10px 12px', borderRadius: '10px', border: '1px solid #D1E9FF', fontSize: '13px', color: '#175CD3', background: '#EFF8FF' }}>
+                  {detailTarget.submissionNotes}
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', paddingTop: '8px', borderTop: '1px solid #F0F0F2' }}>
+              {userRole === 'ADMIN' && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleDeleteTarget(detailTarget.id)}
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: '#FEF3F2',
+                    color: '#D92D20',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                  }}
+                >
+                  <Trash2 size={14} /> Delete
+                </button>
+              )}
+              {userRole === 'ADMIN' && detailTarget.status === 'SUBMITTED' && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleUpdateStatus(detailTarget.id, 'IN_PROGRESS')}
+                  style={{
+                    flex: 1,
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    border: '1px solid #E1E1E4',
+                    background: '#F4F4F6',
+                    color: '#352618',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '5px',
+                  }}
+                >
+                  <AlertTriangle size={14} /> Request Update
+                </button>
+              )}
+              {userRole === 'ADMIN' && detailTarget.status !== 'COMPLETED' && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleUpdateStatus(detailTarget.id, 'COMPLETED')}
+                  style={{
+                    flex: 1,
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: '#027A48',
+                    color: '#FFFFFF',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '5px',
+                  }}
+                >
+                  <Check size={14} /> Approve &amp; Complete
+                </button>
+              )}
+              {userRole === 'STAFF' &&
+                detailTarget.status !== 'COMPLETED' &&
+                detailTarget.status !== 'SUBMITTED' && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => {
+                      const t = detailTarget;
+                      setDetailTarget(null);
+                      setModalError(null);
+                      setSubmitModalTarget(t);
+                      setSubmissionNotes(t.submissionNotes || '');
+                    }}
+                    style={{
+                      flex: 1,
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      border: 'none',
+                      background: '#175CD3',
+                      color: '#FFFFFF',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '5px',
+                    }}
+                  >
+                    <Send size={14} /> Update Work
+                  </button>
+                )}
+            </div>
+          </div>
         </div>
       )}
     </div>

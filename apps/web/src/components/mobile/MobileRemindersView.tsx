@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import {
   ChevronLeft,
+  ChevronRight,
   BellRing,
   Plus,
   Clock,
@@ -11,6 +12,8 @@ import {
   ShieldX,
   Loader2,
   Pencil,
+  RefreshCw,
+  ArrowUpDown,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
@@ -18,6 +21,40 @@ import { AuthHeadersInput, formatShortDateTime, resolveAuthHeaders } from './mob
 import { ConfirmModal } from '../shared/ConfirmModal';
 
 const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
+const PAGE_SIZE = 8;
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+function toLocalDateInput(date: Date): string {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+function toLocalTimeInput(date: Date): string {
+  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+}
+
+function getReminderDueDate(item: { dueAt?: string; dueDate?: string }): string {
+  if (item.dueAt) {
+    const parsed = new Date(item.dueAt);
+    if (!Number.isNaN(parsed.getTime())) {
+      return toLocalDateInput(parsed);
+    }
+  }
+  return String(item.dueDate || '').slice(0, 10) || toLocalDateInput(new Date());
+}
+
+function getReminderSortKey(item: { dueAt?: string; dueDate?: string }): string {
+  if (item.dueAt) {
+    const parsed = new Date(item.dueAt);
+    if (!Number.isNaN(parsed.getTime())) {
+      return `${toLocalDateInput(parsed)}T${toLocalTimeInput(parsed)}`;
+    }
+  }
+  const d = String(item.dueDate || '').slice(0, 10);
+  return `${d}T00:00`;
+}
 
 export interface ReminderItem {
   id: string;
@@ -41,6 +78,7 @@ export interface MobileRemindersViewProps {
   projects?: ProjectSummary[];
   authHeaders?: Record<string, string>;
   getAuthHeaders?: AuthHeadersInput;
+  onRefreshCounts?: () => void;
   onBack: () => void;
 }
 
@@ -73,6 +111,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
   projects: propProjects = [],
   authHeaders,
   getAuthHeaders,
+  onRefreshCounts,
   onBack,
 }) => {
   const [reminders, setReminders] = useState<ReminderItem[]>(
@@ -81,6 +120,10 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
   const [projectOptions, setProjectOptions] = useState<ProjectSummary[]>(propProjects);
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'ALL' | 'PENDING' | 'COMPLETED'>('ALL');
+  const [priorityFilter, setPriorityFilter] = useState<'ALL' | 'HIGH' | 'MEDIUM' | 'NORMAL'>('ALL');
+  const [projectFilter, setProjectFilter] = useState<string>('ALL');
+  const [sortAsc, setSortAsc] = useState<boolean>(true);
+  const [page, setPage] = useState<number>(1);
   const [searchQuery, setSearchQuery] = useState('');
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -139,6 +182,10 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
   useRealtimeSync(['reminders'], () => {
     void fetchReminders();
   });
+
+  useEffect(() => {
+    setPage(1);
+  }, [activeTab, priorityFilter, projectFilter, searchQuery]);
 
   // Strict RBAC: Admin Only
   if (userRole !== 'ADMIN') {
@@ -224,6 +271,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
         setNewPriority('NORMAL');
         setBanner({ type: 'success', message: editingId ? 'Reminder updated.' : 'Reminder added.' });
         await fetchReminders();
+        onRefreshCounts?.();
       } else {
         setBanner({ type: 'error', message: data.error || 'Could not save reminder.' });
       }
@@ -245,6 +293,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
       });
       if (res.ok) {
         await fetchReminders();
+        onRefreshCounts?.();
       } else {
         const err = await res.json().catch(() => ({}));
         setBanner({ type: 'error', message: err.error || 'Unable to update reminder.' });
@@ -269,6 +318,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
       if (res.ok) {
         setDeleteTarget(null);
         await fetchReminders();
+        onRefreshCounts?.();
       } else {
         const err = await res.json().catch(() => ({}));
         setBanner({ type: 'error', message: err.error || 'Unable to delete reminder.' });
@@ -280,19 +330,42 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
     }
   };
 
-  const pendingCount = reminders.filter((r) => !r.isCompleted).length;
+  const todayIso = toLocalDateInput(new Date());
+  const nextWeekDate = new Date();
+  nextWeekDate.setDate(nextWeekDate.getDate() + 7);
+  const nextWeekIso = toLocalDateInput(nextWeekDate);
+
+  const pendingReminders = reminders.filter((r) => !r.isCompleted);
+  const pendingCount = pendingReminders.length;
   const completedCount = reminders.filter((r) => r.isCompleted).length;
-  const filtered = reminders.filter((r) => {
-    if (activeTab === 'PENDING' && r.isCompleted) return false;
-    if (activeTab === 'COMPLETED' && !r.isCompleted) return false;
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      r.title.toLowerCase().includes(q) ||
-      (r.notes || '').toLowerCase().includes(q) ||
-      (r.projectCode || '').toLowerCase().includes(q)
-    );
-  });
+  const dueThisWeekCount = pendingReminders.filter(
+    (r) => getReminderDueDate(r) <= nextWeekIso
+  ).length;
+
+  const filtered = reminders
+    .filter((r) => {
+      if (activeTab === 'PENDING' && r.isCompleted) return false;
+      if (activeTab === 'COMPLETED' && !r.isCompleted) return false;
+      if (priorityFilter !== 'ALL' && r.priority !== priorityFilter) return false;
+      if (projectFilter !== 'ALL' && r.projectCode !== projectFilter) return false;
+      const q = searchQuery.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        r.title.toLowerCase().includes(q) ||
+        (r.notes || '').toLowerCase().includes(q) ||
+        (r.projectCode || '').toLowerCase().includes(q) ||
+        (r.projectName || '').toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => {
+      if (a.isCompleted !== b.isCompleted) return a.isCompleted ? 1 : -1;
+      const cmp = getReminderSortKey(a).localeCompare(getReminderSortKey(b));
+      return sortAsc ? cmp : -cmp;
+    });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginated = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   return (
     <div style={{ flex: 1, paddingBottom: '120px' }}>
@@ -327,32 +400,56 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setEditingId(null);
-              setNewTitle('');
-              setNewNotes('');
-              setNewProjectId('');
-              setNewPriority('NORMAL');
-              setShowAddModal(true);
-            }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              backgroundColor: '#BF935A',
-              color: '#FFFFFF',
-              border: 'none',
-              borderRadius: '6px',
-              padding: '7px 14px',
-              fontSize: '12px',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            <Plus size={14} /> Add
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <button
+              type="button"
+              onClick={() => void fetchReminders()}
+              disabled={loading}
+              aria-label="Refresh reminders"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '5px',
+                backgroundColor: '#F4F4F6',
+                color: '#352618',
+                border: '1px solid #E1E1E4',
+                borderRadius: '6px',
+                padding: '7px 10px',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <RefreshCw size={13} />
+              <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingId(null);
+                setNewTitle('');
+                setNewNotes('');
+                setNewProjectId('');
+                setNewPriority('NORMAL');
+                setShowAddModal(true);
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                backgroundColor: '#BF935A',
+                color: '#FFFFFF',
+                border: 'none',
+                borderRadius: '6px',
+                padding: '7px 14px',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <Plus size={14} /> Add
+            </button>
+          </div>
         </div>
 
         <input
@@ -372,7 +469,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
           }}
         />
 
-        <div style={{ display: 'flex', gap: '4px', background: '#FFFFFF', padding: '4px', borderRadius: '100px', border: '1px solid #F1F1F3' }}>
+        <div style={{ display: 'flex', gap: '4px', background: '#FFFFFF', padding: '4px', borderRadius: '100px', border: '1px solid #F1F1F3', marginBottom: '10px' }}>
           {([
             { id: 'ALL', label: `All (${reminders.length})` },
             { id: 'PENDING', label: `Pending (${pendingCount})` },
@@ -401,6 +498,138 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
               </button>
             );
           })}
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: '6px', alignItems: 'center' }}>
+          <select
+            aria-label="Filter by priority"
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value as 'ALL' | 'HIGH' | 'MEDIUM' | 'NORMAL')}
+            style={{
+              width: '100%',
+              padding: '7px 8px',
+              borderRadius: '10px',
+              border: '1px solid #E1E1E4',
+              background: '#FFFFFF',
+              fontSize: '12px',
+              color: '#352618',
+              boxSizing: 'border-box',
+            }}
+          >
+            <option value="ALL">All Priorities</option>
+            <option value="HIGH">High Priority</option>
+            <option value="MEDIUM">Medium</option>
+            <option value="NORMAL">Normal</option>
+          </select>
+
+          <select
+            aria-label="Filter by project"
+            value={projectFilter}
+            onChange={(e) => setProjectFilter(e.target.value)}
+            style={{
+              width: '100%',
+              padding: '7px 8px',
+              borderRadius: '10px',
+              border: '1px solid #E1E1E4',
+              background: '#FFFFFF',
+              fontSize: '12px',
+              color: '#352618',
+              boxSizing: 'border-box',
+            }}
+          >
+            <option value="ALL">All Projects</option>
+            {projectOptions.map((p) => (
+              <option key={p.id} value={p.projectCode}>
+                {p.projectCode} · {p.name}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={() => setSortAsc((prev) => !prev)}
+            aria-label="Sort by due date and time"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              padding: '7px 10px',
+              borderRadius: '10px',
+              border: '1px solid #E1E1E4',
+              background: '#FFFFFF',
+              fontSize: '12px',
+              fontWeight: 600,
+              color: '#352618',
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <ArrowUpDown size={13} />
+            <span>{sortAsc ? 'Due ↑' : 'Due ↓'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 4 Summary Metric Cards */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: '8px',
+          padding: '12px 16px 0 16px',
+        }}
+      >
+        <div
+          style={{
+            background: '#FFFFFF',
+            borderRadius: '14px',
+            padding: '10px 12px',
+            border: '1px solid rgba(0,0,0,0.05)',
+          }}
+        >
+          <div style={{ fontSize: '11px', color: '#686869', fontWeight: 600 }}>Total</div>
+          <div style={{ fontSize: '18px', fontWeight: 800, color: '#0C0C0D', marginTop: '2px' }}>
+            {reminders.length}
+          </div>
+        </div>
+        <div
+          style={{
+            background: '#FFFFFF',
+            borderRadius: '14px',
+            padding: '10px 12px',
+            border: '1px solid rgba(0,0,0,0.05)',
+          }}
+        >
+          <div style={{ fontSize: '11px', color: '#686869', fontWeight: 600 }}>Pending</div>
+          <div style={{ fontSize: '18px', fontWeight: 800, color: '#B54708', marginTop: '2px' }}>
+            {pendingCount}
+          </div>
+        </div>
+        <div
+          style={{
+            background: '#FFFFFF',
+            borderRadius: '14px',
+            padding: '10px 12px',
+            border: '1px solid rgba(0,0,0,0.05)',
+          }}
+        >
+          <div style={{ fontSize: '11px', color: '#686869', fontWeight: 600 }}>Completed</div>
+          <div style={{ fontSize: '18px', fontWeight: 800, color: '#027A48', marginTop: '2px' }}>
+            {completedCount}
+          </div>
+        </div>
+        <div
+          style={{
+            background: '#FFFFFF',
+            borderRadius: '14px',
+            padding: '10px 12px',
+            border: '1px solid rgba(0,0,0,0.05)',
+          }}
+        >
+          <div style={{ fontSize: '11px', color: '#686869', fontWeight: 600 }}>Due This Week</div>
+          <div style={{ fontSize: '18px', fontWeight: 800, color: '#175CD3', marginTop: '2px' }}>
+            {dueThisWeekCount}
+          </div>
         </div>
       </div>
 
@@ -457,9 +686,11 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
             </p>
           </div>
         ) : (
-          filtered.map((item) => {
+          paginated.map((item) => {
             const pBadge = getPriorityBadge(item.priority);
             const dueValue = item.dueAt || item.dueDate || '';
+            const itemDueDate = getReminderDueDate(item);
+            const isOverdue = !item.isCompleted && itemDueDate < todayIso;
             return (
               <div
                 key={item.id}
@@ -511,6 +742,20 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
                     >
                       {pBadge.label}
                     </span>
+                    {isOverdue && (
+                      <span
+                        style={{
+                          fontSize: '10px',
+                          fontWeight: 700,
+                          padding: '2px 7px',
+                          borderRadius: '6px',
+                          background: '#FEF3F2',
+                          color: '#B42318',
+                        }}
+                      >
+                        Overdue
+                      </span>
+                    )}
                     {item.projectCode && (
                       <span style={{ fontSize: '11px', fontWeight: 700, color: '#BF935A' }}>
                         {item.projectCode}
@@ -573,6 +818,71 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
               </div>
             );
           })
+        )}
+
+        {filtered.length > 0 && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '10px 4px 2px',
+            }}
+          >
+            <span style={{ fontSize: '12px', color: '#686869' }}>
+              Showing {(safePage - 1) * PAGE_SIZE + 1}–
+              {Math.min(safePage * PAGE_SIZE, filtered.length)} of {filtered.length}
+            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                aria-label="Previous page"
+                style={{
+                  padding: '6px 8px',
+                  borderRadius: '8px',
+                  border: '1px solid #E1E1E4',
+                  background: '#FFFFFF',
+                  color: '#352618',
+                  cursor: safePage <= 1 ? 'not-allowed' : 'pointer',
+                  opacity: safePage <= 1 ? 0.45 : 1,
+                }}
+              >
+                <ChevronLeft size={14} />
+              </button>
+              <span
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: '8px',
+                  background: '#F4EFEA',
+                  border: '1px solid #BF935A',
+                  color: '#352618',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                }}
+              >
+                {safePage}
+              </span>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                aria-label="Next page"
+                style={{
+                  padding: '6px 8px',
+                  borderRadius: '8px',
+                  border: '1px solid #E1E1E4',
+                  background: '#FFFFFF',
+                  color: '#352618',
+                  cursor: safePage >= totalPages ? 'not-allowed' : 'pointer',
+                  opacity: safePage >= totalPages ? 0.45 : 1,
+                }}
+              >
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          </div>
         )}
       </div>
 

@@ -637,16 +637,46 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   const leaveCount = effectiveStaffList.filter((s) => s.status === 'LEAVE').length;
   const pendingRegCount = effectiveRegularizationQueue.filter((r) => r.status === 'PENDING').length;
 
-  // Clock In / Clock Out Handler
-  const handleClockToggle = async () => {
-    const coords = {
+  // Resolve browser GPS coordinates when available, falling back cleanly to Studio HQ coords
+  const resolveClockCoords = async (): Promise<{ lat: number; lng: number; address: string }> => {
+    const fallback = {
       lat: 23.0225,
       lng: 72.5714,
       address: 'Ahmedabad Studio HQ (Geofence Verified)',
     };
+    if (typeof navigator === 'undefined' || !navigator.geolocation?.getCurrentPosition) {
+      return fallback;
+    }
+    return new Promise((resolve) => {
+      try {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            resolve({
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+              address: `GPS (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`,
+            });
+          },
+          () => resolve(fallback),
+          { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+        );
+      } catch {
+        resolve(fallback);
+      }
+    });
+  };
+
+  // Clock In / Clock Out Handler
+  const handleClockToggle = async () => {
+    const defaultCoords = {
+      lat: 23.0225,
+      lng: 72.5714,
+      address: 'Ahmedabad Studio HQ (Geofence Verified)',
+    };
+    const hasGeoApi = typeof navigator !== 'undefined' && typeof navigator.geolocation?.getCurrentPosition === 'function';
 
     if (internalClockedIn) {
-      if (isTestEnv) {
+      if (isTestEnv && !hasGeoApi) {
         setInternalClockedIn(false);
         setClockInTime('');
         if (onClockOut) onClockOut();
@@ -657,6 +687,14 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       setActionBusy(true);
       setBannerMessage(null);
       try {
+        const coords = await resolveClockCoords();
+        if (isTestEnv) {
+          setInternalClockedIn(false);
+          setClockInTime('');
+          if (onClockOut) onClockOut();
+          if (onClockOutSuccess) void onClockOutSuccess();
+          return;
+        }
         const res = await fetch('/api/attendance/clock-out', {
           method: 'POST',
           headers: { ...buildHeaders(), 'Content-Type': 'application/json' },
@@ -691,11 +729,11 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
         setActionBusy(false);
       }
     } else {
-      if (isTestEnv) {
+      if (isTestEnv && !hasGeoApi) {
         const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         setInternalClockedIn(true);
         setClockInTime(now);
-        if (onClockIn) onClockIn(coords);
+        if (onClockIn) onClockIn(defaultCoords);
         if (onClockInSuccess) void onClockInSuccess();
         return;
       }
@@ -703,6 +741,15 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       setActionBusy(true);
       setBannerMessage(null);
       try {
+        const coords = await resolveClockCoords();
+        if (isTestEnv) {
+          const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          setInternalClockedIn(true);
+          setClockInTime(now);
+          if (onClockIn) onClockIn(coords);
+          if (onClockInSuccess) void onClockInSuccess();
+          return;
+        }
         const res = await fetch('/api/attendance/clock-in', {
           method: 'POST',
           headers: { ...buildHeaders(), 'Content-Type': 'application/json' },
@@ -2394,11 +2441,15 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                           </div>
                         </td>
                         <td>
-                          <span>{st.clockOutTime || '------'}</span>
+                          <span>
+                            {st.clockOutTime || (st.clockInTime && selectedDate < todayYmd ? 'Missing' : '------')}
+                          </span>
                         </td>
                         <td>
                           <span style={{ fontWeight: 600, color: '#352618' }}>
-                            {formatTotalHours(st.clockInTime, st.clockOutTime)}
+                            {st.clockInTime && !st.clockOutTime && selectedDate < todayYmd
+                              ? '— (Missing)'
+                              : formatTotalHours(st.clockInTime, st.clockOutTime)}
                           </span>
                         </td>
                         <td>
@@ -2515,6 +2566,25 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                             Reject
                           </button>
                         </div>
+                      ) : (req.status === 'APPROVED' && isAdmin) || (req.status === 'PENDING' && !isAdmin) ? (
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={() => handleCancelRegularization(req.id)}
+                          style={{
+                            padding: '5px 10px',
+                            borderRadius: '8px',
+                            border: '1px solid #FECDCA',
+                            background: '#FEF3F2',
+                            color: '#B42318',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                          data-testid={`cancel-regularization-btn-${req.id}`}
+                        >
+                          {isAdmin ? 'Cancel Regularization' : 'Cancel'}
+                        </button>
                       ) : (
                         <span style={{ color: '#686869', fontSize: '12px' }}>
                           {req.status === 'PENDING' ? 'Awaiting Admin' : req.status}

@@ -168,7 +168,9 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
   const [modalError, setModalError] = useState<string | null>(null);
 
   const [hostAdmins, setHostAdmins] = useState<Array<{ id: string; fullName: string; username?: string }>>([]);
+  const [selectedHostAdminIds, setSelectedHostAdminIds] = useState<string[]>([]);
   const [formHostAdminIds, setFormHostAdminIds] = useState<string[]>([]);
+  const [activeDetailMeeting, setActiveDetailMeeting] = useState<ScheduledMeeting | null>(null);
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState<string>('');
 
@@ -241,6 +243,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
         const data = await res.json();
         if (!cancelled && Array.isArray(data.admins) && data.admins.length > 0) {
           setHostAdmins(data.admins);
+          setSelectedHostAdminIds((prev) => (prev.length > 0 ? prev : [data.admins[0].id]));
           setFormHostAdminIds((prev) => (prev.length > 0 ? prev : [data.admins[0].id]));
         }
       } catch {
@@ -771,15 +774,48 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
             <div style={{ fontSize: '12px', fontWeight: 700, color: '#0C0C0D', marginBottom: '8px' }}>
               Fixed Time Slots — {formatShortDate(selectedDate)}
             </div>
+            {hostAdmins.length > 0 && (
+              <div style={{ marginBottom: '10px' }}>
+                <label style={{ fontSize: '11px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                  Meet With
+                </label>
+                <MultiSelectDropdown
+                  testId="mobile-slot-host-filter"
+                  placeholder="All studio hosts..."
+                  options={hostAdmins.map((admin) => ({
+                    value: admin.id,
+                    label: admin.fullName,
+                  }))}
+                  selectedValues={selectedHostAdminIds}
+                  onChange={(next) => {
+                    setSelectedHostAdminIds(next);
+                    if (next.length > 0) setFormHostAdminIds(next);
+                  }}
+                />
+              </div>
+            )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {FIXED_MEETING_SLOTS.map((slot) => {
-                const isBooked = allMeetings.some(
-                  (m) =>
-                    normalizeDateKey(m.bookingDate) === selectedDate &&
-                    m.status !== 'CANCELLED' &&
-                    m.status !== 'REJECTED' &&
-                    normalizeSlotString(m.slotTime || m.slot) === slot
-                );
+                const meetingInSlot = allMeetings.find((m) => {
+                  if (
+                    normalizeDateKey(m.bookingDate) !== selectedDate ||
+                    m.status === 'CANCELLED' ||
+                    m.status === 'REJECTED' ||
+                    normalizeSlotString(m.slotTime || m.slot) !== slot
+                  ) {
+                    return false;
+                  }
+                  const mAny = m as any;
+                  const meetingHosts: string[] =
+                    Array.isArray(mAny.hostAdminIds) && mAny.hostAdminIds.length > 0
+                      ? mAny.hostAdminIds
+                      : mAny.hostAdminId
+                        ? [mAny.hostAdminId]
+                        : [];
+                  if (selectedHostAdminIds.length === 0 || meetingHosts.length === 0) return true;
+                  return meetingHosts.some((hid) => selectedHostAdminIds.includes(hid));
+                });
+                const isBooked = Boolean(meetingInSlot);
                 return (
                   <div
                     key={slot}
@@ -797,16 +833,33 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                     <span style={{ fontSize: '13px', fontWeight: 700, color: '#0C0C0D' }}>
                       {slot}
                     </span>
-                    {isBooked ? (
-                      <span style={{ fontSize: '11px', fontWeight: 700, color: '#686869' }}>
-                        Booked
-                      </span>
+                    {meetingInSlot ? (
+                      <button
+                        type="button"
+                        onClick={() => setActiveDetailMeeting(meetingInSlot)}
+                        data-testid={`mobile-slot-booked-${slot}`}
+                        style={{
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          color: '#4A4A4C',
+                          background: '#E5E7EB',
+                          border: 'none',
+                          borderRadius: '8px',
+                          padding: '4px 10px',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Booked • View
+                      </button>
                     ) : (
                       <button
                         type="button"
                         onClick={() => {
                           setFormDate(selectedDate);
                           setFormSlot(slot);
+                          if (selectedHostAdminIds.length > 0) {
+                            setFormHostAdminIds(selectedHostAdminIds);
+                          }
                           setShowFormModal(true);
                         }}
                         style={{
@@ -1184,7 +1237,10 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                       (userRole === 'CLIENT_LEADER' &&
                         userFullName &&
                         mtg.requestedBy === userFullName)) &&
-                      (mtg.status === 'CONFIRMED' || mtg.status === 'REQUESTED') && (
+                      (mtg.status === 'CONFIRMED' ||
+                        mtg.status === 'REQUESTED' ||
+                        mtg.status === 'RESCHEDULE_PENDING' ||
+                        (mtg.status as string) === 'RESCHEDULED') && (
                       <button
                         type="button"
                         onClick={() => handleDeclineOrCancel(mtg.id, 'cancel')}
@@ -1571,6 +1627,102 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
               {submitting ? 'Updating...' : 'Confirm Reschedule'}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* Meeting Details Modal */}
+      {activeDetailMeeting && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(12, 12, 13, 0.5)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'flex-end',
+            justifyContent: 'center',
+          }}
+          data-testid="mobile-meeting-details-modal"
+          onClick={() => setActiveDetailMeeting(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '500px',
+              background: '#FFFFFF',
+              borderTopLeftRadius: '24px',
+              borderTopRightRadius: '24px',
+              padding: '20px 20px 32px 20px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '12px',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#0C0C0D' }}>
+                  Meeting Details
+                </h3>
+                <div style={{ fontSize: '12px', color: '#686869', marginTop: '2px' }}>
+                  {activeDetailMeeting.projectName || activeDetailMeeting.projectCode} ({activeDetailMeeting.projectCode})
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveDetailMeeting(null)}
+                aria-label="Close Meeting Details"
+                style={{ background: 'none', border: 'none', cursor: 'pointer' }}
+              >
+                <X size={20} color="#4A4A4C" />
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13px', color: '#1D1D1F' }}>
+              <div>
+                <strong>Date &amp; Time:</strong> {formatShortDate(normalizeDateKey(activeDetailMeeting.bookingDate))} • {normalizeSlotString(activeDetailMeeting.slotTime || activeDetailMeeting.slot)}
+              </div>
+              <div>
+                <strong>Status:</strong> {activeDetailMeeting.status}
+              </div>
+              {(activeDetailMeeting as any).hostAdminName && (
+                <div>
+                  <strong>Meet With:</strong> {(activeDetailMeeting as any).hostAdminName}
+                </div>
+              )}
+              {activeDetailMeeting.location && (
+                <div>
+                  <strong>Location:</strong> {activeDetailMeeting.location}
+                </div>
+              )}
+              {Array.isArray(activeDetailMeeting.attendees) && activeDetailMeeting.attendees.length > 0 && (
+                <div>
+                  <strong>Attendees:</strong> {activeDetailMeeting.attendees.join(', ')}
+                </div>
+              )}
+              <div>
+                <strong>Agenda:</strong> {activeDetailMeeting.agenda}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveDetailMeeting(null)}
+              style={{
+                background: '#352618',
+                color: '#FFFFFF',
+                border: 'none',
+                borderRadius: '12px',
+                padding: '12px',
+                fontSize: '13px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                marginTop: '4px',
+              }}
+            >
+              Close
+            </button>
+          </div>
         </div>
       )}
     </div>

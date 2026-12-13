@@ -214,7 +214,14 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
     );
   }
 
-  if (userRole === 'CLIENT_LEADER' && allowMeetings === false) {
+  const isAdmin = userRole === 'ADMIN';
+  const isClient = userRole === 'CLIENT_LEADER';
+  const bookableProjects = useMemo(
+    () => (isClient ? projects.filter((p) => p.allowClientMeetings !== false) : projects),
+    [isClient, projects]
+  );
+
+  if (isClient && (allowMeetings === false || (projects.length > 0 && bookableProjects.length === 0))) {
     return (
       <div className="desk-restricted-card" data-testid="meetings-disabled-notice">
         <div className="desk-restricted-icon-box">
@@ -227,9 +234,6 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
       </div>
     );
   }
-
-  const isAdmin = userRole === 'ADMIN';
-  const isClient = userRole === 'CLIENT_LEADER';
 
   const [hostAdmins, setHostAdmins] = useState<Array<{ id: string; fullName: string }>>([]);
   const [selectedHostAdminIds, setSelectedHostAdminIds] = useState<string[]>([]);
@@ -348,19 +352,25 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
 
   // Form Fields for Schedule / Request
   const [formProjectCode, setFormProjectCode] = useState(
-    projectCode || projects[0]?.projectCode || ''
+    projectCode || bookableProjects[0]?.projectCode || ''
   );
   const [formDate, setFormDate] = useState(defaultSelectedDate);
   const [formSlot, setFormSlot] = useState<string>('12:00–13:30');
   const [formAgenda, setFormAgenda] = useState('');
+  const [formAttendeesText, setFormAttendeesText] = useState('');
   const [formType, setFormType] = useState<'STUDIO' | 'VIRTUAL'>('STUDIO');
   const [formLocation, setFormLocation] = useState('Studio HQ Boardroom');
   const [rescheduleReason, setRescheduleReason] = useState('');
+  const [historyProjectFilter, setHistoryProjectFilter] = useState<string>('ALL');
+  const [historyDateFilter, setHistoryDateFilter] = useState<string>('');
 
   useEffect(() => {
-    if (projectCode) setFormProjectCode(projectCode);
-    else if (projects.length > 0 && !formProjectCode) setFormProjectCode(projects[0].projectCode);
-  }, [projectCode, projects]);
+    if (projectCode && (!isClient || bookableProjects.some((p) => p.projectCode === projectCode))) {
+      setFormProjectCode(projectCode);
+    } else if (bookableProjects.length > 0 && !bookableProjects.some((p) => p.projectCode === formProjectCode)) {
+      setFormProjectCode(bookableProjects[0].projectCode);
+    }
+  }, [projectCode, bookableProjects, isClient, formProjectCode]);
 
   // Compute dynamic weekDays: Admin sees full calendar week around selectedDate; non-Admin sees rolling Next 7 Days from today
   const weekDays = useMemo(
@@ -368,9 +378,20 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
     [isAdmin, selectedDate, defaultSelectedDate]
   );
 
+  // Scope meetings by active project & date history filters when selected
+  const scopedMeetings = useMemo(() => {
+    return meetings.filter((m) => {
+      const matchesProject =
+        historyProjectFilter === 'ALL' ||
+        (m.projectCode && m.projectCode.toUpperCase() === historyProjectFilter.toUpperCase());
+      const matchesDate = !historyDateFilter || m.date === historyDateFilter;
+      return matchesProject && matchesDate;
+    });
+  }, [meetings, historyProjectFilter, historyDateFilter]);
+
   // Filtered meetings for cards list
   const filteredMeetings = useMemo(() => {
-    return meetings.filter((m) => {
+    return scopedMeetings.filter((m) => {
       if (activeFilter === 'ALL') return true;
       if (activeFilter === 'PENDING') return m.status === 'PENDING_APPROVAL';
       if (activeFilter === 'CONFIRMED') return m.status === 'CONFIRMED';
@@ -378,17 +399,17 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
       if (activeFilter === 'CANCELLED') return m.status === 'CANCELLED' || m.status === 'REJECTED';
       return true;
     });
-  }, [meetings, activeFilter]);
+  }, [scopedMeetings, activeFilter]);
 
   const counts = useMemo(
     () => ({
-      ALL: meetings.length,
-      PENDING: meetings.filter((m) => m.status === 'PENDING_APPROVAL').length,
-      CONFIRMED: meetings.filter((m) => m.status === 'CONFIRMED').length,
-      RESCHEDULED: meetings.filter((m) => m.status === 'RESCHEDULED').length,
-      CANCELLED: meetings.filter((m) => m.status === 'CANCELLED' || m.status === 'REJECTED').length,
+      ALL: scopedMeetings.length,
+      PENDING: scopedMeetings.filter((m) => m.status === 'PENDING_APPROVAL').length,
+      CONFIRMED: scopedMeetings.filter((m) => m.status === 'CONFIRMED').length,
+      RESCHEDULED: scopedMeetings.filter((m) => m.status === 'RESCHEDULED').length,
+      CANCELLED: scopedMeetings.filter((m) => m.status === 'CANCELLED' || m.status === 'REJECTED').length,
     }),
-    [meetings]
+    [scopedMeetings]
   );
 
   // Submit Schedule / Request
@@ -402,6 +423,11 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
     setActionBusy(true);
 
     const matchedProject = projects.find((p) => p.projectCode === formProjectCode);
+    if (isClient && matchedProject?.allowClientMeetings === false) {
+      setActionError('Client consultation requests are disabled for this project.');
+      setActionBusy(false);
+      return;
+    }
     const resolvedProjectName = matchedProject?.name || formProjectCode || 'Studio Consultation';
     const apiMeetingType = 'OFFICE_MEETING' as const;
     const selectedHosts = hostAdmins.filter((a) => formHostAdminIds.includes(a.id));
@@ -411,6 +437,12 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
       setActionBusy(false);
       return;
     }
+
+    const extraAttendees = formAttendeesText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const mergedAttendees = Array.from(new Set([userName, ...extraAttendees].filter(Boolean)));
 
     const newMeeting: DesktopMeeting = {
       id: `m-${Date.now()}`,
@@ -424,7 +456,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
       rawType: apiMeetingType,
       status: isAdmin ? 'CONFIRMED' : 'PENDING_APPROVAL',
       location: formLocation.trim() || 'Studio HQ Boardroom',
-      attendees: [userName],
+      attendees: mergedAttendees,
       hostAdminId: formHostAdminIds[0] || undefined,
       hostAdminIds: formHostAdminIds,
       hostAdminName: selectedHosts.map((h) => h.fullName).join(', ') || userName,
@@ -439,7 +471,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
           type: apiMeetingType,
           agenda: formAgenda.trim(),
           location: newMeeting.location,
-          attendees: [userName],
+          attendees: mergedAttendees,
           hostAdminId: formHostAdminIds[0] || undefined,
           hostAdminIds: formHostAdminIds.length > 0 ? formHostAdminIds : undefined,
         });
@@ -451,6 +483,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
           type: apiMeetingType,
           agenda: formAgenda.trim(),
           location: newMeeting.location,
+          attendees: mergedAttendees,
           hostAdminId: formHostAdminIds[0] || undefined,
           hostAdminIds: formHostAdminIds.length > 0 ? formHostAdminIds : undefined,
         });
@@ -459,6 +492,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
       if (onScheduleSuccess) onScheduleSuccess(newMeeting);
       setIsScheduleModalOpen(false);
       setFormAgenda('');
+      setFormAttendeesText('');
       setFormLocation('');
       setActionError(null);
     } catch (err: any) {
@@ -679,7 +713,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {projects.length > 0 && (
+            {bookableProjects.length > 0 && (
               <div className="desk-form-group" style={{ marginBottom: 0 }}>
                 <label htmlFor="meeting-project-picker" style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F' }}>
                   Select Project *
@@ -693,7 +727,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                     setHasCheckedSlots(false);
                   }}
                 >
-                  {projects.map((p) => (
+                  {bookableProjects.map((p) => (
                     <option key={p.id} value={p.projectCode}>
                       {p.name} ({p.projectCode})
                     </option>
@@ -896,6 +930,54 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
             <h2 className="desk-section-title" style={{ margin: 0 }}>
               All Meetings History
             </h2>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+              {projects.length > 0 && (
+                <select
+                  aria-label="Filter history by project"
+                  data-testid="history-project-filter"
+                  className="desk-form-select"
+                  value={historyProjectFilter}
+                  onChange={(e) => setHistoryProjectFilter(e.target.value)}
+                  style={{ width: 'auto', minWidth: '160px', padding: '7px 10px', fontSize: '12.5px' }}
+                >
+                  <option value="ALL">All Projects</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.projectCode}>
+                      {p.name} ({p.projectCode})
+                    </option>
+                  ))}
+                </select>
+              )}
+              <div style={{ minWidth: '165px' }}>
+                <CalendarDatePicker
+                  testId="history-date-filter"
+                  value={historyDateFilter}
+                  onChange={(nextVal) => setHistoryDateFilter(nextVal)}
+                />
+              </div>
+              {(historyProjectFilter !== 'ALL' || historyDateFilter !== '') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistoryProjectFilter('ALL');
+                    setHistoryDateFilter('');
+                  }}
+                  data-testid="clear-history-filters"
+                  style={{
+                    padding: '7px 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #E1E1E4',
+                    background: '#FFFFFF',
+                    color: '#686869',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }} data-testid="meetings-filter-tabs">
               {(
                 [
@@ -1087,7 +1169,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                   {actionError}
                 </div>
               )}
-              {projects.length > 0 && (
+              {bookableProjects.length > 0 && (
                 <div className="desk-form-group">
                   <label>Project *</label>
                   <select
@@ -1096,7 +1178,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                     onChange={(e) => setFormProjectCode(e.target.value)}
                     data-testid="select-meeting-project"
                   >
-                    {projects.map((p) => (
+                    {bookableProjects.map((p) => (
                       <option key={p.id} value={p.projectCode}>
                         {p.name} ({p.projectCode})
                       </option>
@@ -1163,6 +1245,18 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                   onChange={(e) => setFormLocation(e.target.value)}
                   placeholder="Studio HQ Boardroom"
                   data-testid="input-meeting-location"
+                />
+              </div>
+
+              <div className="desk-form-group">
+                <label>Attendees (comma separated, optional)</label>
+                <input
+                  type="text"
+                  className="desk-form-input"
+                  value={formAttendeesText}
+                  onChange={(e) => setFormAttendeesText(e.target.value)}
+                  placeholder="e.g. Priya Sharma, Rohan Patel"
+                  data-testid="input-meeting-attendees"
                 />
               </div>
 

@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import {
   ChevronLeft,
+  ChevronRight,
   Megaphone,
   ShieldCheck,
   Plus,
@@ -15,6 +16,10 @@ import {
   Paperclip,
   Upload,
   Download,
+  Search,
+  RefreshCw,
+  FileText,
+  AlertCircle,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { AnnouncementItem, StudioPolicyItem } from '../../pages/Announcements/AnnouncementsPolicies';
@@ -44,6 +49,7 @@ export interface MobileAnnouncementsViewProps {
 }
 
 const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
+const PAGE_SIZE = 8;
 
 const AUDIENCE_LABELS: Record<string, string> = {
   ALL: 'All Studio & Clients',
@@ -83,6 +89,10 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
   const [policies, setPolicies] = useState<StudioPolicyItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [audienceFilter, setAudienceFilter] = useState<'ALL_AUDIENCES' | 'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS'>('ALL_AUDIENCES');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [announcementStatusTab, setAnnouncementStatusTab] = useState<'ALL' | 'PUBLISHED' | 'WITHDRAWN'>('ALL');
+  const [policyStatusTab, setPolicyStatusTab] = useState<'ALL' | 'PENDING' | 'ACKNOWLEDGED' | 'WITHDRAWN'>('ALL');
+  const [policyPage, setPolicyPage] = useState(1);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Create / Edit Modal
@@ -122,6 +132,10 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
+
+  useEffect(() => {
+    setPolicyPage(1);
+  }, [searchQuery, policyStatusTab]);
 
   const fetchContent = useCallback(async () => {
     setLoading(true);
@@ -165,6 +179,10 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
     e.preventDefault();
     if (!titleInput.trim()) {
       setBanner({ type: 'error', message: 'Title is required.' });
+      return;
+    }
+    if (activeTab === 'policies' && !bodyInput.trim()) {
+      setBanner({ type: 'error', message: 'Policy content is required.' });
       return;
     }
     setSubmitting(true);
@@ -423,17 +441,72 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
     );
   };
 
-  const visiblePolicies =
-    userRole === 'ADMIN' ? policies : policies.filter((p) => !p.isWithdrawn);
+  const isAdmin = userRole === 'ADMIN';
 
-  const filteredAnnouncements = announcements.filter((ann) => {
-    if (userRole !== 'ADMIN' && ann.isWithdrawn) return false;
-    if (audienceFilter !== 'ALL_AUDIENCES') {
-      const itemAudiences = ann.audiences && ann.audiences.length > 0 ? ann.audiences : [ann.audience];
-      if (!itemAudiences.includes(audienceFilter)) return false;
-    }
-    return true;
-  });
+  const metrics = useMemo(() => {
+    const activeAnnouncements = announcements.filter((a) => !a.isWithdrawn).length;
+    const activePolicies = policies.filter((p) => !p.isWithdrawn);
+    const withdrawnPolicies = policies.filter((p) => p.isWithdrawn).length;
+    const acknowledged = activePolicies.filter((p) => p.isAcknowledged).length;
+    const pendingAck = activePolicies.length - acknowledged;
+    return {
+      totalAnnouncements: announcements.length,
+      activeAnnouncements,
+      withdrawnAnnouncements: announcements.length - activeAnnouncements,
+      totalPolicies: policies.length,
+      activePolicies: activePolicies.length,
+      withdrawnPolicies,
+      acknowledged,
+      pendingAck,
+    };
+  }, [announcements, policies]);
+
+  const filteredPolicies = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return policies.filter((p) => {
+      if (!isAdmin && p.isWithdrawn) return false;
+      if (policyStatusTab === 'PENDING' && (p.isWithdrawn || p.isAcknowledged)) return false;
+      if (policyStatusTab === 'ACKNOWLEDGED' && (p.isWithdrawn || !p.isAcknowledged)) return false;
+      if (policyStatusTab === 'WITHDRAWN' && !p.isWithdrawn) return false;
+      if (q) {
+        const hay = [p.title, p.content || '', p.publisherName].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [policies, searchQuery, policyStatusTab, isAdmin]);
+
+  const policyTotalPages = Math.max(1, Math.ceil(filteredPolicies.length / PAGE_SIZE));
+  const safePolicyPage = Math.min(policyPage, policyTotalPages);
+  const paginatedPolicies = useMemo(() => {
+    const start = (safePolicyPage - 1) * PAGE_SIZE;
+    return filteredPolicies.slice(start, start + PAGE_SIZE);
+  }, [filteredPolicies, safePolicyPage]);
+
+  const filteredAnnouncements = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return announcements.filter((ann) => {
+      if (!isAdmin && ann.isWithdrawn) return false;
+      if (announcementStatusTab === 'PUBLISHED' && ann.isWithdrawn) return false;
+      if (announcementStatusTab === 'WITHDRAWN' && !ann.isWithdrawn) return false;
+      if (audienceFilter !== 'ALL_AUDIENCES') {
+        const itemAudiences = ann.audiences && ann.audiences.length > 0 ? ann.audiences : [ann.audience];
+        if (!itemAudiences.includes(audienceFilter)) return false;
+      }
+      if (q) {
+        const hay = [
+          ann.title,
+          ann.body || '',
+          ann.publisherName,
+          formatAudiencesLabel(ann.audience, ann.audiences),
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [announcements, searchQuery, announcementStatusTab, audienceFilter, isAdmin]);
 
   return (
     <div style={{ flex: 1, paddingBottom: '120px' }}>
@@ -470,35 +543,76 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
             </div>
           </div>
 
-          {userRole === 'ADMIN' && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
             <button
               type="button"
-              onClick={() => {
-                setEditingId(null);
-                setTitleInput('');
-                setBodyInput('');
-                setAudiencesInput(['ALL']);
-                setAttachmentsInput([]);
-                setAttachmentError(null);
-                setShowCreateModal(true);
-              }}
+              onClick={() => void fetchContent()}
+              disabled={loading}
+              aria-label="Refresh"
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '6px',
-                backgroundColor: '#BF935A',
-                color: '#FFFFFF',
-                border: 'none',
+                gap: '5px',
+                backgroundColor: '#FFFFFF',
+                color: '#352618',
+                border: '1px solid #E5E7EB',
                 borderRadius: '6px',
-                padding: '7px 14px',
+                padding: '7px 10px',
                 fontSize: '12px',
                 fontWeight: 600,
-                cursor: 'pointer',
+                cursor: loading ? 'not-allowed' : 'pointer',
+                opacity: loading ? 0.65 : 1,
               }}
             >
-              <Plus size={14} /> Publish
+              <RefreshCw size={13} />
+              <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
             </button>
-          )}
+
+            {userRole === 'ADMIN' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingId(null);
+                  setTitleInput('');
+                  setBodyInput('');
+                  setAudiencesInput(['ALL']);
+                  setAttachmentsInput([]);
+                  setAttachmentError(null);
+                  setShowCreateModal(true);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  backgroundColor: '#BF935A',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: '6px',
+                  padding: '7px 14px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <Plus size={14} /> Publish
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="figma-search-row" style={{ marginBottom: '2px' }}>
+          <div className="figma-search-input-wrap">
+            <Search size={18} />
+            <input
+              type="text"
+              className="figma-search-input"
+              placeholder={
+                activeTab === 'announcements' ? 'Search announcements...' : 'Search Policies...'
+              }
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
         </div>
       </div>
 
@@ -536,6 +650,38 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
           </div>
         ) : activeTab === 'announcements' ? (
           <>
+            <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', scrollbarWidth: 'none' }}>
+              {[
+                { id: 'ALL', label: 'All notices' },
+                { id: 'PUBLISHED', label: 'Published' },
+                ...(isAdmin
+                  ? [{ id: 'WITHDRAWN', label: `Withdrawn (${metrics.withdrawnAnnouncements})` }]
+                  : []),
+              ].map((tab) => {
+                const active = announcementStatusTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setAnnouncementStatusTab(tab.id as any)}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: '999px',
+                      border: active ? 'none' : '1px solid #E5E7EB',
+                      background: active ? '#BF935A' : '#FFFFFF',
+                      color: active ? '#FFFFFF' : '#4A4A4C',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
             {userRole === 'ADMIN' && announcements.length > 0 && (
               <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', scrollbarWidth: 'none' }}>
                 {[
@@ -711,25 +857,137 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
               ))
             )}
           </>
-        ) : visiblePolicies.length === 0 ? (
-          <div
-            style={{
-              background: '#FFFFFF',
-              borderRadius: '18px',
-              padding: '44px 20px',
-              textAlign: 'center',
-            }}
-          >
-            <ShieldCheck size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
-            <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700 }}>
-              No studio policies published
-            </h4>
-            <p style={{ margin: 0, fontSize: '12px', color: '#686869' }}>
-              Standard operating procedures and studio policies appear here.
-            </p>
-          </div>
         ) : (
-          visiblePolicies.map((pol) => (
+          <>
+            {/* Policies 3 Summary Metric Cards */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                gap: '8px',
+              }}
+            >
+              <div
+                style={{
+                  background: '#FFFFFF',
+                  borderRadius: '14px',
+                  padding: '10px',
+                  border: '1px solid rgba(0,0,0,0.05)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '4px' }}>
+                  <FileText size={13} color="#BF935A" />
+                  <span style={{ fontSize: '11px', fontWeight: 600, color: '#4A4A4C' }}>
+                    Total Policies
+                  </span>
+                </div>
+                <div style={{ fontSize: '18px', fontWeight: 800, color: '#0C0C0D' }}>
+                  {metrics.totalPolicies}
+                </div>
+                <div style={{ fontSize: '10px', color: '#686869', marginTop: '2px' }}>
+                  Studio governance documents
+                </div>
+              </div>
+
+              <div
+                style={{
+                  background: '#FFFFFF',
+                  borderRadius: '14px',
+                  padding: '10px',
+                  border: '1px solid rgba(0,0,0,0.05)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '4px' }}>
+                  <CheckCircle2 size={13} color="#027A48" />
+                  <span style={{ fontSize: '11px', fontWeight: 600, color: '#4A4A4C' }}>
+                    Published
+                  </span>
+                </div>
+                <div style={{ fontSize: '18px', fontWeight: 800, color: '#027A48' }}>
+                  {metrics.activePolicies}
+                </div>
+                <div style={{ fontSize: '10px', color: '#686869', marginTop: '2px' }}>
+                  {metrics.acknowledged} acknowledged by you
+                </div>
+              </div>
+
+              <div
+                style={{
+                  background: '#FFFFFF',
+                  borderRadius: '14px',
+                  padding: '10px',
+                  border: '1px solid rgba(0,0,0,0.05)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '4px' }}>
+                  <AlertCircle size={13} color="#B54708" />
+                  <span style={{ fontSize: '11px', fontWeight: 600, color: '#4A4A4C' }}>
+                    {isAdmin ? 'Withdrawn' : 'Pending'}
+                  </span>
+                </div>
+                <div style={{ fontSize: '18px', fontWeight: 800, color: '#B54708' }}>
+                  {isAdmin ? metrics.withdrawnPolicies : metrics.pendingAck}
+                </div>
+                <div style={{ fontSize: '10px', color: '#686869', marginTop: '2px' }}>
+                  {isAdmin ? 'Archived studio policies' : 'Awaiting read confirmation'}
+                </div>
+              </div>
+            </div>
+
+            {/* Policy Status Filter Tabs */}
+            <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', scrollbarWidth: 'none' }}>
+              {[
+                { id: 'ALL', label: 'All' },
+                { id: 'PENDING', label: `Pending (${metrics.pendingAck})` },
+                { id: 'ACKNOWLEDGED', label: `Acknowledged (${metrics.acknowledged})` },
+                ...(isAdmin
+                  ? [{ id: 'WITHDRAWN', label: `Withdrawn (${metrics.withdrawnPolicies})` }]
+                  : []),
+              ].map((tab) => {
+                const active = policyStatusTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setPolicyStatusTab(tab.id as any)}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: '999px',
+                      border: active ? 'none' : '1px solid #E5E7EB',
+                      background: active ? '#BF935A' : '#FFFFFF',
+                      color: active ? '#FFFFFF' : '#4A4A4C',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {filteredPolicies.length === 0 ? (
+              <div
+                style={{
+                  background: '#FFFFFF',
+                  borderRadius: '18px',
+                  padding: '44px 20px',
+                  textAlign: 'center',
+                }}
+              >
+                <ShieldCheck size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
+                <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700 }}>
+                  No studio policies published
+                </h4>
+                <p style={{ margin: 0, fontSize: '12px', color: '#686869' }}>
+                  Standard operating procedures and studio policies appear here.
+                </p>
+              </div>
+            ) : (
+              <>
+                {paginatedPolicies.map((pol) => (
             <div
               key={pol.id}
               style={{
@@ -864,7 +1122,79 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                 </div>
               </div>
             </div>
-          ))
+          ))}
+
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    padding: '8px 4px',
+                  }}
+                >
+                  <span style={{ fontSize: '12px', color: '#686869' }}>
+                    Showing {(safePolicyPage - 1) * PAGE_SIZE + 1}–
+                    {Math.min(safePolicyPage * PAGE_SIZE, filteredPolicies.length)} of{' '}
+                    {filteredPolicies.length} policies
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <button
+                      type="button"
+                      disabled={safePolicyPage <= 1}
+                      onClick={() => setPolicyPage((p) => Math.max(1, p - 1))}
+                      aria-label="Previous page"
+                      style={{
+                        border: '1px solid #E5E7EB',
+                        background: '#FFFFFF',
+                        color: '#352618',
+                        borderRadius: '8px',
+                        padding: '5px 8px',
+                        cursor: safePolicyPage <= 1 ? 'not-allowed' : 'pointer',
+                        opacity: safePolicyPage <= 1 ? 0.5 : 1,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    <span
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: '6px',
+                        background: '#FAF6EE',
+                        border: '1px solid #BF935A',
+                        color: '#695132',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {safePolicyPage}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safePolicyPage >= policyTotalPages}
+                      onClick={() => setPolicyPage((p) => Math.min(policyTotalPages, p + 1))}
+                      aria-label="Next page"
+                      style={{
+                        border: '1px solid #E5E7EB',
+                        background: '#FFFFFF',
+                        color: '#352618',
+                        borderRadius: '8px',
+                        padding: '5px 8px',
+                        cursor: safePolicyPage >= policyTotalPages ? 'not-allowed' : 'pointer',
+                        opacity: safePolicyPage >= policyTotalPages ? 0.5 : 1,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </>
         )}
       </div>
 
@@ -959,11 +1289,12 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
-                {activeTab === 'announcements' ? 'Circular Details' : 'Policy Content'}
+                {activeTab === 'announcements' ? 'Circular Details' : 'Policy Content *'}
               </label>
               <textarea
                 rows={4}
                 maxLength={2000}
+                required={activeTab === 'policies'}
                 placeholder="Write the official notice details..."
                 value={bodyInput}
                 onChange={(e) => setBodyInput(e.target.value)}

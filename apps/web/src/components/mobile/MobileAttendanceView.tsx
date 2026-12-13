@@ -108,6 +108,9 @@ export interface MobileAttendanceViewProps {
   pendingUpdates?: string[];
   authHeaders?: Record<string, string>;
   getAuthHeaders?: AuthHeadersInput;
+  onClockInSuccess?: () => Promise<void> | void;
+  onClockOutSuccess?: () => Promise<void> | void;
+  onDailyUpdateSuccess?: () => Promise<void> | void;
   onBack: () => void;
 }
 
@@ -181,6 +184,9 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   pendingUpdates: propPendingUpdates,
   authHeaders,
   getAuthHeaders,
+  onClockInSuccess,
+  onClockOutSuccess,
+  onDailyUpdateSuccess,
   onBack,
 }) => {
   const [activeTab, setActiveTab] = useState<'session' | 'my-history' | 'updates' | 'roster' | 'regularizations' | 'leave' | 'summary'>(
@@ -518,6 +524,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setBanner({ type: 'success', message: 'Clock-In recorded with GPS verification.' });
+        if (onClockInSuccess) await onClockInSuccess();
         await fetchAttendanceData();
       } else {
         setBanner({ type: 'error', message: data.error || 'Clock-In rejected.' });
@@ -551,6 +558,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       if (res.ok) {
         setGpsStatus(null);
         setBanner({ type: 'success', message: 'Clock-Out completed cleanly.' });
+        if (onClockOutSuccess) await onClockOutSuccess();
         await fetchAttendanceData();
       } else {
         setGpsStatus(null);
@@ -601,6 +609,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         setUpdateSummary('');
         setUpdateAttachments([]);
         setBanner({ type: 'success', message: `Daily work update logged for ${updateSlot}.` });
+        if (onDailyUpdateSuccess) await onDailyUpdateSuccess();
         await fetchAttendanceData();
       } else {
         setBanner({ type: 'error', message: data.error || 'Unable to log daily update.' });
@@ -1019,6 +1028,9 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Clock size={13} color="#352618" /> Started: {formatShortDateTime(activeSession.clockInAt)}
+                </span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700, color: '#352618' }} data-testid="mobile-working-duration">
+                  Working Duration: {formatDurationShort(activeSession.clockInAt)}
                 </span>
                 {activeSession.clockInAddress && (
                   <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -1694,6 +1706,116 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                 Note: You are currently not clocked in. Please Clock In from the <strong>Attendance</strong> section first to submit daily work updates.
               </div>
             )}
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ fontSize: '13px', fontWeight: 800, color: '#0C0C0D' }}>
+                My Work Logs
+              </div>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                <span
+                  data-testid="mobile-work-logs-submitted-count"
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    padding: '3px 9px',
+                    borderRadius: '999px',
+                    background: '#ECFDF3',
+                    color: '#027A48',
+                  }}
+                >
+                  Submitted ({submittedUpdates.length})
+                </span>
+                <span
+                  data-testid="mobile-work-logs-pending-count"
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    padding: '3px 9px',
+                    borderRadius: '999px',
+                    background: '#FFFAEB',
+                    color: '#B54708',
+                  }}
+                >
+                  Pending ({pendingUpdates.length})
+                </span>
+              </div>
+            </div>
+
+            {pendingUpdates.map((slot) => (
+              <div
+                key={`pending-${slot}`}
+                data-testid={`mobile-work-log-pending-${slot}`}
+                style={{
+                  background: '#FFFAEB',
+                  borderRadius: '16px',
+                  padding: '14px',
+                  border: '1px solid #FEDF89',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px', gap: '8px' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 700, color: '#B54708' }}>
+                    {slot}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: '10.5px',
+                      fontWeight: 700,
+                      padding: '2px 8px',
+                      borderRadius: '999px',
+                      background: '#FEF0C7',
+                      color: '#B54708',
+                    }}
+                  >
+                    PENDING
+                  </span>
+                </div>
+                <div style={{ fontSize: '12.5px', color: '#7A2E0E' }}>
+                  Required before Clock Out
+                </div>
+              </div>
+            ))}
+
+            {notApplicableSlots.map((na) => (
+              <div
+                key={`na-${na.label}`}
+                data-testid={`mobile-work-log-na-${na.label}`}
+                style={{
+                  background: '#F9FAFB',
+                  borderRadius: '16px',
+                  padding: '14px',
+                  border: '1px solid #EAECF0',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px', gap: '8px' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 700, color: '#475467' }}>
+                    {na.label}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: '10.5px',
+                      fontWeight: 700,
+                      padding: '2px 8px',
+                      borderRadius: '999px',
+                      background: '#F2F4F7',
+                      color: '#475467',
+                    }}
+                  >
+                    NOT_APPLICABLE
+                  </span>
+                </div>
+                <div style={{ fontSize: '12.5px', color: '#686869' }}>
+                  {na.reason || 'Not Applicable for this session'}
+                </div>
+              </div>
+            ))}
 
             {submittedUpdates.map((upd) => {
               const staffAttachments = normalizeWorkUpdateAttachments((upd as any).attachments);
