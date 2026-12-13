@@ -1479,6 +1479,11 @@ function MainApp() {
                   userRole={user.role}
                   authHeaders={getAuthHeaders()}
                   onBack={() => setMobileProjectStep('list')}
+                  onOpenProgressReport={() => {
+                    setSelectedProjectCode(mobileSelectedProject.projectCode);
+                    setMobileTab('home');
+                    setMobileSubModule('progress');
+                  }}
                   onSelectCategory={(phase, folderName) => {
                     setActivePhase(phase);
                     setActiveFolderName(folderName);

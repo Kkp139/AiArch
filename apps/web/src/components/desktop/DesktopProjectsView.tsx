@@ -36,6 +36,7 @@ import {
   Copy,
   FolderInput,
   FolderPlus,
+  Download,
 } from 'lucide-react';
 import {
   VaultDocumentActionModal,
@@ -143,6 +144,8 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   const [phaseViewMode, setPhaseViewMode] = useState<'grid' | 'list'>('grid');
   const [activePhaseFilter, setActivePhaseFilter] = useState<string>('CONCEPT');
   const [searchQuery, setSearchQuery] = useState('');
+  const [sheetSearchQuery, setSheetSearchQuery] = useState('');
+  const [sheetViewMode, setSheetViewMode] = useState<'grid' | 'list'>('list');
   const [selectedFolder, setSelectedFolder] = useState<VaultFolder | null>(null);
   const [activeBlueprintSheet, setActiveBlueprintSheet] = useState<BlueprintSheet | null>(null);
   const [liveFolderDocs, setLiveFolderDocs] = useState<Record<string, BlueprintSheet[]>>({});
@@ -679,6 +682,15 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
       (selectedFolder.id === '16_OTHER' ? liveFolderDocs['03_OTHER'] : undefined) ||
       testFolderSheets
     : [];
+
+  const sheetQuery = sheetSearchQuery.trim().toLowerCase();
+  const filteredFolderSheets = folderSheets.filter(
+    (s) =>
+      !sheetQuery ||
+      s.title.toLowerCase().includes(sheetQuery) ||
+      (s.code || '').toLowerCase().includes(sheetQuery) ||
+      (s.uploadedBy || '').toLowerCase().includes(sheetQuery)
+  );
 
   // ===========================================================================
   // STAGE 1: PROJECTS DIRECTORY (Figma 283:6289 & 283:8235)
@@ -1766,6 +1778,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               className="desk-btn desk-btn-secondary"
               onClick={() => {
                 setSelectedFolder(null);
+                setSheetSearchQuery('');
                 setVaultBanner(null);
               }}
               data-testid="back-to-vault-btn"
@@ -1807,123 +1820,356 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
             </div>
           )}
 
-          {folderSheets.length === 0 ? (
+          <div className="desk-vault-controls" style={{ justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', marginBottom: 14 }}>
+            <div className="desk-filter-search">
+              <Search size={16} style={{ color: 'var(--desk-text-muted)' }} />
+              <input
+                type="text"
+                placeholder="Search drawings..."
+                value={sheetSearchQuery}
+                onChange={(e) => setSheetSearchQuery(e.target.value)}
+                aria-label="Search drawings"
+                data-testid="sheet-search-input"
+              />
+            </div>
+
+            <div className="desk-view-mode-toggle" data-testid="sheet-view-mode-toggle">
+              <button
+                type="button"
+                className={`desk-toggle-btn ${sheetViewMode === 'grid' ? 'active' : ''}`}
+                onClick={() => setSheetViewMode('grid')}
+                title="Grid View"
+                aria-label="Sheets grid view"
+                data-testid="sheet-view-toggle-grid"
+              >
+                <LayoutGrid size={16} />
+              </button>
+              <button
+                type="button"
+                className={`desk-toggle-btn ${sheetViewMode === 'list' ? 'active' : ''}`}
+                onClick={() => setSheetViewMode('list')}
+                title="List View"
+                aria-label="Sheets list view"
+                data-testid="sheet-view-toggle-list"
+              >
+                <List size={16} />
+              </button>
+            </div>
+          </div>
+
+          {filteredFolderSheets.length === 0 ? (
             <div className="desk-empty-card" style={{ padding: '40px 24px', textAlign: 'center' }}>
               <FileText size={32} style={{ color: 'var(--desk-text-muted)', marginBottom: 10 }} />
-              <h3 style={{ margin: '0 0 6px', fontSize: 15, fontWeight: 700 }}>No drawings uploaded yet</h3>
+              <h3 style={{ margin: '0 0 6px', fontSize: 15, fontWeight: 700 }}>
+                {folderSheets.length === 0 ? 'No drawings uploaded yet' : `No drawings match "${sheetSearchQuery}"`}
+              </h3>
               <p style={{ margin: 0, fontSize: 13, color: 'var(--desk-text-muted)' }}>
-                Upload architectural sheets to {selectedFolder.name} to see them here.
+                {folderSheets.length === 0
+                  ? `Upload architectural sheets to ${selectedFolder.name} to see them here.`
+                  : 'Try another filename, code, or uploader keyword.'}
               </p>
+            </div>
+          ) : sheetViewMode === 'grid' ? (
+            <div
+              data-testid="folder-sheets-grid"
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+                gap: '14px',
+              }}
+            >
+              {filteredFolderSheets.map((sheet) => {
+                const isApproved = sheet.status === 'Approved';
+                const statusLabel = isApproved ? 'Approved' : sheet.status === 'Pending' ? 'Pending' : sheet.status || 'Pending';
+                return (
+                  <div
+                    key={sheet.id}
+                    className="desk-folder-card"
+                    style={{ padding: '16px', gap: '10px', cursor: 'default' }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <div className="desk-folder-icon-box">
+                        <FileText size={20} />
+                      </div>
+                      <span
+                        style={{
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          padding: '3px 9px',
+                          borderRadius: '999px',
+                          backgroundColor: isApproved ? '#ECFDF3' : '#FEF3C7',
+                          color: isApproved ? '#027A48' : '#B45309',
+                          border: `1px solid ${isApproved ? '#ABEFC6' : '#FDE68A'}`,
+                        }}
+                      >
+                        {statusLabel}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveBlueprintSheet(sheet)}
+                      data-testid={`inspect-blueprint-${sheet.id}`}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        padding: 0,
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                        color: 'inherit',
+                      }}
+                    >
+                      <div style={{ fontWeight: 700, fontSize: '14px', color: '#1D1D1F', wordBreak: 'break-word' }}>
+                        {sheet.title}
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#686869', marginTop: '3px' }}>
+                        {[sheet.code, sheet.revision].filter(Boolean).join(' • ')}
+                      </div>
+                    </button>
+
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 'auto', paddingTop: '8px', borderTop: '1px solid #F2EFEA' }}>
+                      {canDownloadVault ? (
+                        <button
+                          type="button"
+                          className="desk-btn desk-btn-secondary"
+                          title="Download Drawing"
+                          aria-label={`Download ${sheet.title}`}
+                          data-testid={`download-doc-${sheet.id}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleBlueprintDownload(sheet);
+                          }}
+                          style={{ padding: '5px 9px', fontSize: '12px' }}
+                        >
+                          <Download size={13} />
+                          <span>Download</span>
+                        </button>
+                      ) : <span />}
+
+                      {canManageVault && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <button
+                            type="button"
+                            className="desk-btn desk-btn-secondary"
+                            title="Move (Cut & Paste)"
+                            data-testid={`move-doc-${sheet.id}`}
+                            onClick={() => {
+                              setVaultModalError(null);
+                              setDocActionModal({
+                                mode: 'move',
+                                docId: sheet.id,
+                                docName: sheet.title,
+                                folderId: folderDbIds[selectedFolder.id] || selectedFolder.id,
+                              });
+                            }}
+                            style={{ padding: '5px 7px' }}
+                          >
+                            <FolderInput size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="desk-btn desk-btn-secondary"
+                            title="Copy to Folder"
+                            data-testid={`copy-doc-${sheet.id}`}
+                            onClick={() => {
+                              setVaultModalError(null);
+                              setDocActionModal({
+                                mode: 'copy',
+                                docId: sheet.id,
+                                docName: sheet.title,
+                                folderId: folderDbIds[selectedFolder.id] || selectedFolder.id,
+                              });
+                            }}
+                            style={{ padding: '5px 7px' }}
+                          >
+                            <Copy size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="desk-btn desk-btn-secondary"
+                            title="Rename Drawing"
+                            onClick={() => {
+                              setVaultModalError(null);
+                              setDocActionModal({
+                                mode: 'rename',
+                                docId: sheet.id,
+                                docName: sheet.title,
+                                folderId: folderDbIds[selectedFolder.id] || selectedFolder.id,
+                              });
+                            }}
+                            style={{ padding: '5px 7px' }}
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="desk-btn desk-btn-secondary"
+                            title="Delete Drawing"
+                            onClick={() => {
+                              setVaultModalError(null);
+                              setDocActionModal({
+                                mode: 'delete',
+                                docId: sheet.id,
+                                docName: sheet.title,
+                                folderId: folderDbIds[selectedFolder.id] || selectedFolder.id,
+                              });
+                            }}
+                            style={{ padding: '5px 7px', color: '#B42318' }}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           ) : (
             <div className="desk-project-drawing-list">
-              {folderSheets.map((sheet) => (
-                <div
-                  key={sheet.id}
-                  className="desk-project-drawing-row"
-                  style={{ display: 'flex', alignItems: 'center', gap: 10 }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setActiveBlueprintSheet(sheet)}
-                    data-testid={`inspect-blueprint-${sheet.id}`}
-                    style={{
-                      flex: 1,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 10,
-                      background: 'transparent',
-                      border: 'none',
-                      padding: 0,
-                      textAlign: 'left',
-                      cursor: 'pointer',
-                      color: 'inherit',
-                    }}
+              {filteredFolderSheets.map((sheet) => {
+                const isApproved = sheet.status === 'Approved';
+                const statusLabel = isApproved ? 'Approved' : sheet.status === 'Pending' ? 'Pending' : sheet.status || 'Pending';
+                return (
+                  <div
+                    key={sheet.id}
+                    className="desk-project-drawing-row"
+                    style={{ display: 'flex', alignItems: 'center', gap: 10 }}
                   >
-                    <span className="desk-table-icon"><FileText size={16} /></span>
-                    <span className="desk-project-drawing-label" data-testid={`sheet-row-${sheet.id}`}>
-                      <strong>{sheet.title}</strong>
-                      {sheet.code && <small>{sheet.code}</small>}
-                    </span>
-                    <ChevronRight size={16} aria-hidden="true" style={{ marginLeft: 'auto' }} />
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveBlueprintSheet(sheet)}
+                      data-testid={`inspect-blueprint-${sheet.id}`}
+                      style={{
+                        flex: 1,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        background: 'transparent',
+                        border: 'none',
+                        padding: 0,
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                        color: 'inherit',
+                      }}
+                    >
+                      <span className="desk-table-icon"><FileText size={16} /></span>
+                      <span className="desk-project-drawing-label" data-testid={`sheet-row-${sheet.id}`}>
+                        <strong>{sheet.title}</strong>
+                        {sheet.code && <small>{sheet.code}</small>}
+                      </span>
+                      <span
+                        style={{
+                          marginLeft: 'auto',
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          padding: '3px 9px',
+                          borderRadius: '999px',
+                          backgroundColor: isApproved ? '#ECFDF3' : '#FEF3C7',
+                          color: isApproved ? '#027A48' : '#B45309',
+                          border: `1px solid ${isApproved ? '#ABEFC6' : '#FDE68A'}`,
+                          flexShrink: 0,
+                        }}
+                      >
+                        {statusLabel}
+                      </span>
+                      <ChevronRight size={16} aria-hidden="true" />
+                    </button>
 
-                  {canManageVault && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    {canDownloadVault && (
                       <button
                         type="button"
                         className="desk-btn desk-btn-secondary"
-                        title="Move (Cut & Paste)"
-                        data-testid={`move-doc-${sheet.id}`}
-                        onClick={() => {
-                          setVaultModalError(null);
-                          setDocActionModal({
-                            mode: 'move',
-                            docId: sheet.id,
-                            docName: sheet.title,
-                            folderId: folderDbIds[selectedFolder.id] || selectedFolder.id,
-                          });
+                        title="Download Drawing"
+                        aria-label={`Download ${sheet.title}`}
+                        data-testid={`download-doc-${sheet.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleBlueprintDownload(sheet);
                         }}
                         style={{ padding: '6px 8px' }}
                       >
-                        <FolderInput size={14} />
+                        <Download size={14} />
                       </button>
-                      <button
-                        type="button"
-                        className="desk-btn desk-btn-secondary"
-                        title="Copy to Folder"
-                        data-testid={`copy-doc-${sheet.id}`}
-                        onClick={() => {
-                          setVaultModalError(null);
-                          setDocActionModal({
-                            mode: 'copy',
-                            docId: sheet.id,
-                            docName: sheet.title,
-                            folderId: folderDbIds[selectedFolder.id] || selectedFolder.id,
-                          });
-                        }}
-                        style={{ padding: '6px 8px' }}
-                      >
-                        <Copy size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        className="desk-btn desk-btn-secondary"
-                        title="Rename Drawing"
-                        onClick={() => {
-                          setVaultModalError(null);
-                          setDocActionModal({
-                            mode: 'rename',
-                            docId: sheet.id,
-                            docName: sheet.title,
-                            folderId: folderDbIds[selectedFolder.id] || selectedFolder.id,
-                          });
-                        }}
-                        style={{ padding: '6px 8px' }}
-                      >
-                        <Pencil size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        className="desk-btn desk-btn-secondary"
-                        title="Delete Drawing"
-                        onClick={() => {
-                          setVaultModalError(null);
-                          setDocActionModal({
-                            mode: 'delete',
-                            docId: sheet.id,
-                            docName: sheet.title,
-                            folderId: folderDbIds[selectedFolder.id] || selectedFolder.id,
-                          });
-                        }}
-                        style={{ padding: '6px 8px', color: '#B42318' }}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))}
+                    )}
+
+                    {canManageVault && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <button
+                          type="button"
+                          className="desk-btn desk-btn-secondary"
+                          title="Move (Cut & Paste)"
+                          data-testid={`move-doc-${sheet.id}`}
+                          onClick={() => {
+                            setVaultModalError(null);
+                            setDocActionModal({
+                              mode: 'move',
+                              docId: sheet.id,
+                              docName: sheet.title,
+                              folderId: folderDbIds[selectedFolder.id] || selectedFolder.id,
+                            });
+                          }}
+                          style={{ padding: '6px 8px' }}
+                        >
+                          <FolderInput size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="desk-btn desk-btn-secondary"
+                          title="Copy to Folder"
+                          data-testid={`copy-doc-${sheet.id}`}
+                          onClick={() => {
+                            setVaultModalError(null);
+                            setDocActionModal({
+                              mode: 'copy',
+                              docId: sheet.id,
+                              docName: sheet.title,
+                              folderId: folderDbIds[selectedFolder.id] || selectedFolder.id,
+                            });
+                          }}
+                          style={{ padding: '6px 8px' }}
+                        >
+                          <Copy size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="desk-btn desk-btn-secondary"
+                          title="Rename Drawing"
+                          onClick={() => {
+                            setVaultModalError(null);
+                            setDocActionModal({
+                              mode: 'rename',
+                              docId: sheet.id,
+                              docName: sheet.title,
+                              folderId: folderDbIds[selectedFolder.id] || selectedFolder.id,
+                            });
+                          }}
+                          style={{ padding: '6px 8px' }}
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="desk-btn desk-btn-secondary"
+                          title="Delete Drawing"
+                          onClick={() => {
+                            setVaultModalError(null);
+                            setDocActionModal({
+                              mode: 'delete',
+                              docId: sheet.id,
+                              docName: sheet.title,
+                              folderId: folderDbIds[selectedFolder.id] || selectedFolder.id,
+                            });
+                          }}
+                          style={{ padding: '6px 8px', color: '#B42318' }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

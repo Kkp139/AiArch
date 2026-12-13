@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   ChevronLeft,
+  ChevronRight,
   ChevronDown,
   TrendingUp,
   CheckCircle2,
@@ -10,6 +11,12 @@ import {
   Compass,
   HardHat,
   FolderArchive,
+  RefreshCw,
+  Search,
+  Calendar,
+  Target,
+  Hourglass,
+  Layers,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
@@ -46,12 +53,24 @@ interface ProgressReportData {
   completionPercentage: number;
   populatedFolders: number;
   totalFolders: number;
+  updatedAt?: string | null;
   phases: {
     concept: { populated: number; total: number; percentage: number };
     construction: { populated: number; total: number; percentage: number };
     other: { populated: number; total: number; percentage: number };
   };
   categories: ProgressCategoryItem[];
+}
+
+function formatUpdatedTimestamp(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 }
 
 export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> = ({
@@ -65,6 +84,10 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
   onBack,
 }) => {
   const [reportSection, setReportSection] = useState<'PROJECTS' | 'STAFF'>('PROJECTS');
+  const [showProjectList, setShowProjectList] = useState<boolean>(
+    projects.length > 0 && (!selectedProjectCode || selectedProjectCode === 'ALL')
+  );
+  const [projectSearch, setProjectSearch] = useState('');
   const [activeCode, setActiveCode] = useState(
     (selectedProjectCode !== 'ALL' && selectedProjectCode) || projects[0]?.projectCode || ''
   );
@@ -72,6 +95,8 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showCategories, setShowCategories] = useState(false);
+  const [phaseFilter, setPhaseFilter] = useState<'ALL' | 'CONCEPT' | 'CONSTRUCTION' | 'OTHER'>('ALL');
+  const [refreshTick, setRefreshTick] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const categoriesButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -129,6 +154,7 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
           completionPercentage: Number(raw.completionPercentage ?? 0),
           populatedFolders: Number(raw.populatedCategories ?? 0),
           totalFolders: Number(raw.totalCategories ?? (categories.length || 16)),
+          updatedAt: raw.lastUpdatedAt ?? raw.updatedAt ?? new Date().toISOString(),
           phases: {
             concept: {
               populated: Number(conceptPhase?.populated ?? 0),
@@ -205,6 +231,7 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
           completionPercentage: Math.round((populatedFolders / 16) * 100),
           populatedFolders,
           totalFolders,
+          updatedAt: new Date().toISOString(),
           phases: {
             concept: {
               populated: conceptPop,
@@ -244,7 +271,11 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
     const controller = new AbortController();
     void loadReport(controller.signal);
     return () => controller.abort();
-  }, [loadReport]);
+  }, [loadReport, refreshTick]);
+
+  useEffect(() => {
+    setPhaseFilter('ALL');
+  }, [activeCode]);
 
   // Strict RBAC: Only Admin and Client Leader can access Reports
   if (userRole !== 'ADMIN' && userRole !== 'CLIENT_LEADER') {
@@ -305,30 +336,83 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
           <span className="active">{showCategories ? 'Categories' : 'Progress Report'}</span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-          <button
-            type="button"
-            className="figma-back-btn"
-            aria-label={showCategories ? 'Back to progress report' : 'Back to dashboard'}
-            onClick={() => {
-              if (showCategories) {
-                setShowCategories(false);
-                requestAnimationFrame(() => categoriesButtonRef.current?.focus());
-              } else {
-                onBack();
-              }
-            }}
-          >
-            <ChevronLeft size={24} />
-          </button>
-          <div>
-            <h2 ref={headingRef} tabIndex={-1} style={{ fontSize: '20px', fontWeight: 800, margin: 0, color: '#0C0C0D' }}>
-              {showCategories ? 'Category Wise Progress' : 'Progress Report'}
-            </h2>
-            <div style={{ fontSize: '12px', color: '#686869' }}>
-              {showCategories ? currentReport?.projectName : '16-Folder Deliverable Tracking'}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+            <button
+              type="button"
+              className="figma-back-btn"
+              aria-label={showCategories ? 'Back to progress report' : 'Back to dashboard'}
+              onClick={() => {
+                if (showCategories) {
+                  setShowCategories(false);
+                  requestAnimationFrame(() => categoriesButtonRef.current?.focus());
+                } else {
+                  onBack();
+                }
+              }}
+            >
+              <ChevronLeft size={24} />
+            </button>
+            <div style={{ minWidth: 0 }}>
+              <h2 ref={headingRef} tabIndex={-1} style={{ fontSize: '20px', fontWeight: 800, margin: 0, color: '#0C0C0D' }}>
+                {showCategories ? 'Category Wise Progress' : 'Progress Report'}
+              </h2>
+              <div style={{ fontSize: '12px', color: '#686869' }}>
+                {showCategories ? currentReport?.projectName : '16-Folder Deliverable Tracking'}
+              </div>
             </div>
           </div>
+
+          {reportSection === 'PROJECTS' && !showProjectList && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+              {projects.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProjectList(true);
+                    setShowCategories(false);
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '6px 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #E5E7EB',
+                    background: '#FFFFFF',
+                    color: '#352618',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  All Projects
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label="Refresh progress report"
+                disabled={loading}
+                onClick={() => setRefreshTick((t) => t + 1)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '6px 10px',
+                  borderRadius: '8px',
+                  border: '1px solid #E5E7EB',
+                  background: '#FFFFFF',
+                  color: '#352618',
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                <RefreshCw size={13} className={loading ? 'animate-spin' : undefined} />
+                <span>Refresh</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {userRole === 'ADMIN' && !showCategories && (
@@ -361,7 +445,7 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
           </div>
         )}
 
-        {reportSection === 'PROJECTS' && !showCategories && projects.length > 0 && (
+        {reportSection === 'PROJECTS' && !showCategories && !showProjectList && projects.length > 0 && (
           <select
             aria-label="Project"
             value={activeCode}
@@ -394,6 +478,70 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
       <div className="mobile-progress-content">
         {reportSection === 'STAFF' && userRole === 'ADMIN' ? (
           <StaffReportsPanel authHeaders={authHeaders} getAuthHeaders={getAuthHeaders} />
+        ) : showProjectList && projects.length > 0 ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div className="figma-search-input-wrap">
+              <Search size={18} />
+              <input
+                type="text"
+                className="figma-search-input"
+                placeholder="Search project name or code..."
+                value={projectSearch}
+                onChange={(e) => setProjectSearch(e.target.value)}
+              />
+            </div>
+
+            {projects
+              .filter((p) => {
+                const q = projectSearch.trim().toLowerCase();
+                if (!q) return true;
+                return p.name.toLowerCase().includes(q) || p.projectCode.toLowerCase().includes(q);
+              })
+              .map((p) => {
+                const pPct = Math.round(p.completionPercentage ?? ((p.populatedFolders ?? 0) / 16) * 100);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveCode(p.projectCode);
+                      onSelectProjectCode?.(p.projectCode);
+                      setShowProjectList(false);
+                      setShowCategories(false);
+                    }}
+                    style={{
+                      width: '100%',
+                      textAlign: 'left',
+                      background: '#FFFFFF',
+                      border: '1px solid rgba(0,0,0,0.06)',
+                      borderRadius: '16px',
+                      padding: '14px 16px',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '8px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '15px', fontWeight: 700, color: '#0C0C0D' }}>{p.name}</div>
+                        <div style={{ fontSize: '12px', color: '#686869' }}>{p.projectCode}</div>
+                      </div>
+                      <ChevronRight size={16} color="#686869" />
+                    </div>
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>
+                        <span style={{ color: '#686869' }}>Progress</span>
+                        <span style={{ color: '#352618' }}>{pPct}%</span>
+                      </div>
+                      <div style={{ height: '6px', borderRadius: '99px', background: '#F2F2F5', overflow: 'hidden' }}>
+                        <div style={{ width: `${pPct}%`, height: '100%', borderRadius: '99px', background: '#BF935A' }} />
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+          </div>
         ) : loading ? (
           <div style={{ textAlign: 'center', padding: '56px 20px', color: '#686869' }}>
             <Loader2 size={28} color="#352618" className="animate-spin" style={{ margin: '0 auto 10px' }} />
@@ -418,7 +566,42 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
           </div>
         ) : showCategories ? (
           <>
-            {phaseGroups.map((phase) => {
+            <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', marginBottom: '10px', paddingBottom: '2px' }}>
+              {(
+                [
+                  { id: 'ALL', label: 'All Phases' },
+                  { id: 'CONCEPT', label: 'Concept Design' },
+                  { id: 'CONSTRUCTION', label: 'Construction Design' },
+                  { id: 'OTHER', label: '03_OTHER' },
+                ] as const
+              ).map((pill) => {
+                const active = phaseFilter === pill.id;
+                return (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setPhaseFilter(pill.id)}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: '999px',
+                      border: active ? 'none' : '1px solid #E5E7EB',
+                      background: active ? '#352618' : '#FFFFFF',
+                      color: active ? '#FFFFFF' : '#4A4A4C',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {pill.label}
+                  </button>
+                );
+              })}
+            </div>
+            {phaseGroups
+              .filter((phase) => phaseFilter === 'ALL' || phase.id === phaseFilter)
+              .map((phase) => {
               const folders = currentReport.categories.filter((category) => category.phaseGroup === phase.id);
               return (
                 <details key={phase.id} className="mobile-progress-group" open>
@@ -569,6 +752,21 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
                     <strong>{currentReport.populatedFolders}</strong> of <strong>16</strong> standard folders
                     populated
                   </div>
+                  {currentReport.updatedAt && (
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        fontSize: '11.5px',
+                        color: '#686869',
+                        marginTop: '6px',
+                      }}
+                    >
+                      <Calendar size={12} />
+                      <span>Updated {formatUpdatedTimestamp(currentReport.updatedAt)}</span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -582,7 +780,70 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
               />
             </div>
 
-            {/* 3-Phase Progress Bars */}
+            {/* 4 KPI Summary Cards */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                gap: '10px',
+              }}
+            >
+              {[
+                {
+                  label: 'Overall Progress',
+                  value: `${pct}%`,
+                  sub: pct >= 50 ? 'On track' : 'In progress',
+                  icon: Target,
+                  color: '#BF935A',
+                },
+                {
+                  label: 'Completed',
+                  value: String(currentReport.populatedFolders),
+                  sub: 'Categories populated',
+                  icon: CheckCircle2,
+                  color: '#027A48',
+                },
+                {
+                  label: 'Pending',
+                  value: String(Math.max(0, currentReport.totalFolders - currentReport.populatedFolders)),
+                  sub: 'Awaiting files',
+                  icon: Hourglass,
+                  color: '#B54708',
+                },
+                {
+                  label: 'Total',
+                  value: String(currentReport.totalFolders),
+                  sub: `${currentReport.categories.reduce((s, c) => s + (c.fileCount || 0), 0)} files`,
+                  icon: Layers,
+                  color: '#352618',
+                },
+              ].map((kpi) => {
+                const KpiIcon = kpi.icon;
+                return (
+                  <div
+                    key={kpi.label}
+                    style={{
+                      background: '#FFFFFF',
+                      borderRadius: '16px',
+                      padding: '12px 14px',
+                      border: '1px solid rgba(0,0,0,0.04)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '4px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#686869' }}>{kpi.label}</span>
+                      <KpiIcon size={14} color={kpi.color} />
+                    </div>
+                    <div style={{ fontSize: '20px', fontWeight: 800, color: '#0C0C0D' }}>{kpi.value}</div>
+                    <div style={{ fontSize: '11px', color: '#686869' }}>{kpi.sub}</div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* 3-Phase Progress Bars (Clickable to filter category breakdown) */}
             <div
               style={{
                 background: '#FFFFFF',
@@ -596,18 +857,21 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
             >
               {[
                 {
+                  key: 'CONCEPT' as const,
                   label: 'Concept Phase',
                   icon: Compass,
                   data: currentReport.phases.concept,
                   color: '#BF935A',
                 },
                 {
+                  key: 'CONSTRUCTION' as const,
                   label: 'Construction Phase',
                   icon: HardHat,
                   data: currentReport.phases.construction,
                   color: '#352618',
                 },
                 {
+                  key: 'OTHER' as const,
                   label: '03_OTHER',
                   icon: FolderArchive,
                   data: currentReport.phases.other,
@@ -615,8 +879,31 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
                 },
               ].map((phase) => {
                 const Icon = phase.icon;
+                const isSelectedPhase = phaseFilter === phase.key;
                 return (
-                  <div key={phase.label}>
+                  <div
+                    key={phase.label}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      setPhaseFilter(phase.key);
+                      setShowCategories(true);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setPhaseFilter(phase.key);
+                        setShowCategories(true);
+                      }
+                    }}
+                    style={{
+                      cursor: 'pointer',
+                      padding: '6px 8px',
+                      margin: '-6px -8px',
+                      borderRadius: '12px',
+                      background: isSelectedPhase ? 'rgba(191, 147, 90, 0.08)' : 'transparent',
+                    }}
+                  >
                     <div
                       style={{
                         display: 'flex',
@@ -669,9 +956,17 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
           </>
         )}
       </div>
-      {reportSection === 'PROJECTS' && !showCategories && !loading && currentReport && (
+      {reportSection === 'PROJECTS' && !showProjectList && !showCategories && !loading && currentReport && (
         <div className="mobile-progress-action">
-          <button ref={categoriesButtonRef} type="button" className="figma-btn-gold" onClick={() => setShowCategories(true)}>
+          <button
+            ref={categoriesButtonRef}
+            type="button"
+            className="figma-btn-gold"
+            onClick={() => {
+              setPhaseFilter('ALL');
+              setShowCategories(true);
+            }}
+          >
             View all categories
           </button>
         </div>

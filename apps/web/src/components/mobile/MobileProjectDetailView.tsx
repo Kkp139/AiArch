@@ -22,6 +22,7 @@ import {
   Plus,
   Pencil,
   Trash2,
+  TrendingUp,
   LucideIcon,
 } from 'lucide-react';
 import { ProjectSummary } from '../../App';
@@ -38,6 +39,7 @@ export interface MobileProjectDetailViewProps {
   getAuthHeaders?: AuthHeadersInput;
   onBack: () => void;
   onSelectCategory: (phase: 'concept' | 'construction' | 'other', folderName: string) => void;
+  onOpenProgressReport?: () => void;
   viewMode?: 'grid' | 'list';
   onViewModeChange?: (mode: 'grid' | 'list') => void;
 }
@@ -83,6 +85,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
   getAuthHeaders,
   onBack,
   onSelectCategory,
+  onOpenProgressReport,
   viewMode: propViewMode,
   onViewModeChange: propOnViewModeChange,
 }) => {
@@ -302,6 +305,29 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                   : selectedCustomPhaseName || project.name}
             </h2>
           </div>
+          {onOpenProgressReport && userRole !== 'STAFF' && (
+            <button
+              type="button"
+              onClick={onOpenProgressReport}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '6px 10px',
+                borderRadius: '8px',
+                border: '1px solid #E5DFD5',
+                background: '#FFFFFF',
+                color: '#352618',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              <TrendingUp size={13} />
+              <span>Progress Report</span>
+            </button>
+          )}
         </div>
 
         {/* Search & Toggle Bar */}

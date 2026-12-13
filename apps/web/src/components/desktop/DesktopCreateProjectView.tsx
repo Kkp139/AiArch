@@ -54,8 +54,10 @@ export const DesktopCreateProjectView: React.FC<DesktopCreateProjectViewProps> =
   const [description, setDescription] = useState('');
   const [totalAgreedFee, setTotalAgreedFee] = useState('');
   const [advancePaymentReceived, setAdvancePaymentReceived] = useState('');
+  const [allowClientDownloads, setAllowClientDownloads] = useState<'VIEW_AND_DOWNLOAD' | 'VIEW_ONLY'>('VIEW_AND_DOWNLOAD');
   const [showPricingClientLeader, setShowPricingClientLeader] = useState(true);
   const [showPricingClientViewer, setShowPricingClientViewer] = useState(false);
+  const [allowClientMeetings, setAllowClientMeetings] = useState(true);
 
   const [clients, setClients] = useState<ClientUserOption[]>([]);
   const [clientSearch, setClientSearch] = useState('');
@@ -169,10 +171,10 @@ export const DesktopCreateProjectView: React.FC<DesktopCreateProjectViewProps> =
           siteLocation: siteLocation.trim() || 'Studio HQ',
           totalAgreedFee: Number(totalAgreedFee) || 0,
           advancePaymentReceived: Number(advancePaymentReceived) || 0,
-          allowClientDownloads: 'VIEW_AND_DOWNLOAD',
+          allowClientDownloads,
           showPricingClientLeader,
           showPricingClientViewer,
-          allowClientMeetings: true,
+          allowClientMeetings,
         }),
       });
 
@@ -546,6 +548,33 @@ export const DesktopCreateProjectView: React.FC<DesktopCreateProjectViewProps> =
                       <span>Client Viewer</span>
                     </label>
                   </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', alignItems: 'center' }}>
+                <div className="desk-form-group" style={{ marginBottom: 0 }}>
+                  <label>Client Drawing Download Policy</label>
+                  <select
+                    className="desk-form-select"
+                    value={allowClientDownloads}
+                    onChange={(e) => setAllowClientDownloads(e.target.value as 'VIEW_AND_DOWNLOAD' | 'VIEW_ONLY')}
+                    data-testid="create-project-download-policy-select"
+                  >
+                    <option value="VIEW_AND_DOWNLOAD">Clients can View &amp; Download Sheets</option>
+                    <option value="VIEW_ONLY">View Only — No Downloads</option>
+                  </select>
+                </div>
+                <div className="desk-form-group" style={{ marginBottom: 0 }}>
+                  <label>Client Meetings</label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 500, cursor: 'pointer', marginTop: '6px' }}>
+                    <input
+                      type="checkbox"
+                      checked={allowClientMeetings}
+                      onChange={(e) => setAllowClientMeetings(e.target.checked)}
+                      data-testid="create-project-allow-meetings-checkbox"
+                    />
+                    <span>Allow Client Meeting Requests</span>
+                  </label>
                 </div>
               </div>
             </div>

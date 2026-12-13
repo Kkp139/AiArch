@@ -15,6 +15,8 @@ import {
   Loader2,
   Printer,
   Search,
+  RefreshCw,
+  Download,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
@@ -60,8 +62,10 @@ export interface MobilePaymentViewProps {
       referenceNumber?: string;
       bankName?: string;
       status?: 'PENDING_CLEARANCE' | 'CONFIRMED' | 'REVISION_REQUESTED';
+      discrepancyNote?: string;
     }
   ) => Promise<void>;
+  onDownloadReceipt?: (paymentId: string) => void;
   onRefresh?: () => Promise<void> | void;
   onBack: () => void;
 }
@@ -78,6 +82,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
   onCreatePayment,
   onSubmitDiscrepancy,
   onUpdatePayment,
+  onDownloadReceipt,
   onRefresh,
   onBack,
 }) => {
@@ -85,6 +90,8 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
     selectedProjectCode || projects[0]?.projectCode || 'ALL'
   );
   const [searchQuery, setSearchQuery] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [statusTab, setStatusTab] = useState<PaymentStatusTab>('ALL');
   const [localPayments, setLocalPayments] = useState<PaymentRecord[]>([]);
   const [loading, setLoading] = useState(false);
@@ -111,6 +118,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
   const [referenceNumber, setReferenceNumber] = useState('');
   const [bankName, setBankName] = useState('');
   const [paymentStatus, setPaymentStatus] = useState<'CONFIRMED' | 'PENDING_CLEARANCE' | 'REVISION_REQUESTED'>('CONFIRMED');
+  const [editDiscrepancyNote, setEditDiscrepancyNote] = useState('');
 
   useEffect(() => {
     if (selectedProjectCode) {
@@ -158,7 +166,36 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
 
   // Strict RBAC 1: Staff is NEVER allowed in Payments
   if (userRole === 'STAFF') {
-    return (
+    const handleDownloadReceipt = (record: PaymentRecord) => {
+    if (onDownloadReceipt) {
+      onDownloadReceipt(record.id);
+      return;
+    }
+    if (typeof window === 'undefined') return;
+    const receiptText = [
+      'A&F DESIGN — OFFICIAL ARCHITECTURAL TAX RECEIPT',
+      '==================================================',
+      `Receipt Ref   : ${record.referenceNumber || record.id}`,
+      `Project       : ${record.projectCode || activeProjectCode || 'STUDIO'} — ${record.projectName || ''}`,
+      `Milestone     : ${record.milestoneTitle}`,
+      `Amount Paid   : ${formatInrAmount(record.amount)}`,
+      `Payment Mode  : ${record.paymentMode}`,
+      `Issuing Bank  : ${record.bankName || 'N/A'}`,
+      `Status        : ${record.status}`,
+      `Recorded Date : ${formatShortDate(record.createdAt)}`,
+    ].join('\n');
+    const blob = new Blob([receiptText], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `AF-Receipt-${record.referenceNumber || record.id}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  return (
       <div style={{ flex: 1, paddingBottom: '120px' }}>
         <div className="figma-subpage-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -202,7 +239,36 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
       : showPricing;
 
   if (isClient && (!showPricing || !projectAllowsPricing)) {
-    return (
+    const handleDownloadReceipt = (record: PaymentRecord) => {
+    if (onDownloadReceipt) {
+      onDownloadReceipt(record.id);
+      return;
+    }
+    if (typeof window === 'undefined') return;
+    const receiptText = [
+      'A&F DESIGN — OFFICIAL ARCHITECTURAL TAX RECEIPT',
+      '==================================================',
+      `Receipt Ref   : ${record.referenceNumber || record.id}`,
+      `Project       : ${record.projectCode || activeProjectCode || 'STUDIO'} — ${record.projectName || ''}`,
+      `Milestone     : ${record.milestoneTitle}`,
+      `Amount Paid   : ${formatInrAmount(record.amount)}`,
+      `Payment Mode  : ${record.paymentMode}`,
+      `Issuing Bank  : ${record.bankName || 'N/A'}`,
+      `Status        : ${record.status}`,
+      `Recorded Date : ${formatShortDate(record.createdAt)}`,
+    ].join('\n');
+    const blob = new Blob([receiptText], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `AF-Receipt-${record.referenceNumber || record.id}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  return (
       <div style={{ flex: 1, paddingBottom: '120px' }}>
         <div className="figma-subpage-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -228,7 +294,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
 
   const allPayments = propPayments ?? localPayments;
   const visibleProjectCodes = new Set(visibleProjects.map((p) => p.projectCode.toUpperCase()));
-  const projectFilteredPayments =
+  const projectFilteredPayments = (
     activeProjectCode && activeProjectCode !== 'ALL'
       ? allPayments.filter(
           (p) => !p.projectCode || p.projectCode.toUpperCase() === activeProjectCode.toUpperCase()
@@ -237,7 +303,18 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
         ? allPayments.filter(
             (p) => !p.projectCode || visibleProjectCodes.has(p.projectCode.toUpperCase())
           )
-        : allPayments;
+        : allPayments
+  ).filter((p) => {
+    if (dateFrom) {
+      const itemDate = (p.createdAt || '').slice(0, 10);
+      if (itemDate < dateFrom) return false;
+    }
+    if (dateTo) {
+      const itemDate = (p.createdAt || '').slice(0, 10);
+      if (itemDate > dateTo) return false;
+    }
+    return true;
+  });
 
   const statusCounts = {
     ALL: projectFilteredPayments.length,
@@ -300,6 +377,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
     setReferenceNumber('');
     setBankName('');
     setPaymentStatus('CONFIRMED');
+    setEditDiscrepancyNote('');
     setShowRecordModal(true);
   };
 
@@ -318,6 +396,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
           ? 'REVISION_REQUESTED'
           : 'CONFIRMED'
     );
+    setEditDiscrepancyNote(p.discrepancyNote || '');
     setShowRecordModal(true);
   };
 
@@ -345,6 +424,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
           referenceNumber: referenceNumber.trim() || undefined,
           bankName: bankName.trim() || undefined,
           status: paymentStatus,
+          discrepancyNote: editDiscrepancyNote.trim() || undefined,
         };
         if (onUpdatePayment) {
           await onUpdatePayment(editingPayment.id, updatePayload);
@@ -449,6 +529,35 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
     }
   };
 
+  const handleDownloadReceipt = (record: PaymentRecord) => {
+    if (onDownloadReceipt) {
+      onDownloadReceipt(record.id);
+      return;
+    }
+    if (typeof window === 'undefined') return;
+    const receiptText = [
+      'A&F DESIGN — OFFICIAL ARCHITECTURAL TAX RECEIPT',
+      '==================================================',
+      `Receipt Ref   : ${record.referenceNumber || record.id}`,
+      `Project       : ${record.projectCode || activeProjectCode || 'STUDIO'} — ${record.projectName || ''}`,
+      `Milestone     : ${record.milestoneTitle}`,
+      `Amount Paid   : ${formatInrAmount(record.amount)}`,
+      `Payment Mode  : ${record.paymentMode}`,
+      `Issuing Bank  : ${record.bankName || 'N/A'}`,
+      `Status        : ${record.status}`,
+      `Recorded Date : ${formatShortDate(record.createdAt)}`,
+    ].join('\n');
+    const blob = new Blob([receiptText], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `AF-Receipt-${record.referenceNumber || record.id}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div style={{ flex: 1, paddingBottom: '120px' }}>
       <div className="figma-subpage-header">
@@ -482,27 +591,52 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
             </div>
           </div>
 
-          {userRole === 'ADMIN' && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <button
               type="button"
-              onClick={openCreateModal}
+              aria-label="Refresh payments"
+              disabled={loading}
+              onClick={() => void refreshData()}
               style={{
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
-                gap: '6px',
-                backgroundColor: '#BF935A',
-                color: '#FFFFFF',
-                border: 'none',
+                gap: '5px',
+                backgroundColor: '#FFFFFF',
+                color: '#352618',
+                border: '1px solid #E5E7EB',
                 borderRadius: '6px',
-                padding: '7px 14px',
+                padding: '7px 10px',
                 fontSize: '12px',
                 fontWeight: 600,
                 cursor: 'pointer',
               }}
             >
-              <Plus size={14} /> Record Entry
+              <RefreshCw size={13} className={loading ? 'animate-spin' : undefined} />
+              <span>Refresh</span>
             </button>
-          )}
+
+            {userRole === 'ADMIN' && (
+              <button
+                type="button"
+                onClick={openCreateModal}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  backgroundColor: '#BF935A',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: '6px',
+                  padding: '7px 14px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <Plus size={14} /> Record Entry
+              </button>
+            )}
+          </div>
         </div>
 
         {visibleProjects.length > 0 && (
@@ -569,6 +703,77 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
             }}
           />
         </div>
+
+        {/* Date-Range Filter (From / To) */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: '8px',
+            marginTop: '10px',
+          }}
+        >
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '11px', fontWeight: 700, color: '#686869' }}>
+            <span>From</span>
+            <input
+              type="date"
+              aria-label="From date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              style={{
+                width: '100%',
+                padding: '7px 10px',
+                borderRadius: '10px',
+                border: '1px solid #E5E7EB',
+                fontSize: '12px',
+                background: '#FFFFFF',
+                color: '#1D1D1F',
+                boxSizing: 'border-box',
+              }}
+            />
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '11px', fontWeight: 700, color: '#686869' }}>
+            <span>To</span>
+            <input
+              type="date"
+              aria-label="To date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              style={{
+                width: '100%',
+                padding: '7px 10px',
+                borderRadius: '10px',
+                border: '1px solid #E5E7EB',
+                fontSize: '12px',
+                background: '#FFFFFF',
+                color: '#1D1D1F',
+                boxSizing: 'border-box',
+              }}
+            />
+          </label>
+        </div>
+        {(dateFrom || dateTo) && (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '6px' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setDateFrom('');
+                setDateTo('');
+              }}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                fontSize: '11.5px',
+                fontWeight: 700,
+                color: '#BF935A',
+                cursor: 'pointer',
+              }}
+            >
+              Clear dates
+            </button>
+          </div>
+        )}
       </div>
 
       {banner && (
@@ -699,7 +904,36 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
           ] as const
         ).map((tab) => {
           const active = statusTab === tab.key;
-          return (
+          const handleDownloadReceipt = (record: PaymentRecord) => {
+    if (onDownloadReceipt) {
+      onDownloadReceipt(record.id);
+      return;
+    }
+    if (typeof window === 'undefined') return;
+    const receiptText = [
+      'A&F DESIGN — OFFICIAL ARCHITECTURAL TAX RECEIPT',
+      '==================================================',
+      `Receipt Ref   : ${record.referenceNumber || record.id}`,
+      `Project       : ${record.projectCode || activeProjectCode || 'STUDIO'} — ${record.projectName || ''}`,
+      `Milestone     : ${record.milestoneTitle}`,
+      `Amount Paid   : ${formatInrAmount(record.amount)}`,
+      `Payment Mode  : ${record.paymentMode}`,
+      `Issuing Bank  : ${record.bankName || 'N/A'}`,
+      `Status        : ${record.status}`,
+      `Recorded Date : ${formatShortDate(record.createdAt)}`,
+    ].join('\n');
+    const blob = new Blob([receiptText], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `AF-Receipt-${record.referenceNumber || record.id}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  return (
             <button
               key={tab.key}
               type="button"
@@ -756,7 +990,36 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
             const isConfirmed = payment.status === 'CONFIRMED';
             const isRevision = payment.status === 'REVISION_REQUESTED';
 
-            return (
+            const handleDownloadReceipt = (record: PaymentRecord) => {
+    if (onDownloadReceipt) {
+      onDownloadReceipt(record.id);
+      return;
+    }
+    if (typeof window === 'undefined') return;
+    const receiptText = [
+      'A&F DESIGN — OFFICIAL ARCHITECTURAL TAX RECEIPT',
+      '==================================================',
+      `Receipt Ref   : ${record.referenceNumber || record.id}`,
+      `Project       : ${record.projectCode || activeProjectCode || 'STUDIO'} — ${record.projectName || ''}`,
+      `Milestone     : ${record.milestoneTitle}`,
+      `Amount Paid   : ${formatInrAmount(record.amount)}`,
+      `Payment Mode  : ${record.paymentMode}`,
+      `Issuing Bank  : ${record.bankName || 'N/A'}`,
+      `Status        : ${record.status}`,
+      `Recorded Date : ${formatShortDate(record.createdAt)}`,
+    ].join('\n');
+    const blob = new Blob([receiptText], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `AF-Receipt-${record.referenceNumber || record.id}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  return (
               <div
                 key={payment.id}
                 style={{
@@ -997,27 +1260,50 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => window.print()}
-              style={{
-                width: '100%',
-                padding: '12px',
-                borderRadius: '12px',
-                border: 'none',
-                background: '#352618',
-                color: '#FFFFFF',
-                fontSize: '13px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-              }}
-            >
-              <Printer size={15} /> Print / Save PDF
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={() => handleDownloadReceipt(receiptModal)}
+                style={{
+                  width: '100%',
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: '#BF935A',
+                  color: '#FFFFFF',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                }}
+              >
+                <Download size={15} /> Download Receipt (.txt)
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                style={{
+                  width: '100%',
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: '#352618',
+                  color: '#FFFFFF',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                }}
+              >
+                <Printer size={15} /> Print / Save PDF
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1324,6 +1610,29 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
                 }}
               />
             </div>
+
+            {editingPayment && (
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                  Discrepancy Note
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Resolution or discrepancy note..."
+                  value={editDiscrepancyNote}
+                  onChange={(e) => setEditDiscrepancyNote(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    border: '1px solid #E5E7EB',
+                    fontSize: '13px',
+                    boxSizing: 'border-box',
+                    fontFamily: 'inherit',
+                  }}
+                />
+              </div>
+            )}
 
             <button
               type="submit"

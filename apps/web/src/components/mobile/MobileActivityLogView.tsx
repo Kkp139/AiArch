@@ -62,6 +62,7 @@ export const MobileActivityLogView: React.FC<MobileActivityLogViewProps> = ({
   );
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [entityFilter, setEntityFilter] = useState<string>('ALL');
 
   const fetchAuditLogs = useCallback(async () => {
     if (userRole !== 'ADMIN') return;
@@ -110,6 +111,9 @@ export const MobileActivityLogView: React.FC<MobileActivityLogViewProps> = ({
   }
 
   const filtered = logs.filter((log) => {
+    if (entityFilter !== 'ALL' && (log.entityType || '').toUpperCase() !== entityFilter) {
+      return false;
+    }
     const q = searchQuery.toLowerCase();
     return (
       (log.action || '').toLowerCase().includes(q) ||
@@ -145,15 +149,40 @@ export const MobileActivityLogView: React.FC<MobileActivityLogViewProps> = ({
           </div>
         </div>
 
-        <div className="figma-search-input-wrap">
-          <Search size={18} />
-          <input
-            type="text"
-            className="figma-search-input"
-            placeholder="Search actor, action or entity..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div className="figma-search-input-wrap">
+            <Search size={18} />
+            <input
+              type="text"
+              className="figma-search-input"
+              placeholder="Search actor, action or entity..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+          <select
+            aria-label="Filter by entity type"
+            value={entityFilter}
+            onChange={(e) => setEntityFilter(e.target.value)}
+            style={{
+              width: '100%',
+              padding: '9px 12px',
+              borderRadius: '10px',
+              border: '1px solid #E5E7EB',
+              fontSize: '13px',
+              fontWeight: 600,
+              background: '#F9F9FB',
+              color: '#0C0C0D',
+              boxSizing: 'border-box',
+            }}
+          >
+            <option value="ALL">All Entities</option>
+            <option value="PROJECT">Projects</option>
+            <option value="DOCUMENT">Documents</option>
+            <option value="PAYMENT">Payments</option>
+            <option value="MEETING">Meetings</option>
+            <option value="USER">Users</option>
+          </select>
         </div>
       </div>
 

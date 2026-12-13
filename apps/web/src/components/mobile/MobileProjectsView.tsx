@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, FolderKanban, Plus, ChevronLeft, Loader2, Pencil, Power, Trash2, MoreVertical } from 'lucide-react';
+import { Search, FolderKanban, Plus, ChevronLeft, Loader2, Pencil, Power, Trash2, MoreVertical, MapPin, FileText } from 'lucide-react';
 import { ProjectSummary } from '../../App';
 import { UserRole } from '../../context/AuthContext';
 import { MobileViewToggle } from './MobileViewToggle';
@@ -39,7 +39,8 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
 }) => {
   const [internalViewMode, setInternalViewMode] = useState<'grid' | 'list'>('grid');
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE' | 'COMPLETED'>('ALL');
+  const [page, setPage] = useState(1);
   const [editTarget, setEditTarget] = useState<{ project: ProjectSummary; mode: 'edit' | 'delete' } | null>(null);
   const [openMenuProjectId, setOpenMenuProjectId] = useState<string | null>(null);
 
@@ -81,12 +82,21 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
     const statusOk = isAdmin
       ? statusFilter === 'ALL'
         ? true
-        : project.status === statusFilter
-      : project.status === 'ACTIVE';
+        : statusFilter === 'ACTIVE'
+        ? project.status === 'ACTIVE'
+        : statusFilter === 'INACTIVE'
+        ? project.status === 'INACTIVE'
+        : (project.completionPercentage || 0) >= 100
+      : project.status === 'ACTIVE' && (statusFilter === 'ALL' || (project.completionPercentage || 0) >= 100);
     const textOk = [project.name, project.projectCode, project.siteLocation, project.category]
       .some((value) => value?.toLowerCase().includes(query));
     return statusOk && textOk;
   });
+
+  const pageSize = 8;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pagedProjects = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const getPercent = (project: ProjectSummary) => {
     const completion = project.completionPercentage ?? ((project.populatedFolders ?? 0) / 16) * 100;
@@ -290,36 +300,43 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
               placeholder="Search"
               aria-label="Search projects"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
             />
           </div>
 
           <MobileViewToggle viewMode={viewMode} onViewModeChange={setViewMode} />
         </div>
 
-        {isAdmin && (
-          <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
-            {(['ALL', 'ACTIVE', 'INACTIVE'] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setStatusFilter(tab)}
-                style={{
-                  padding: '5px 12px',
-                  borderRadius: '999px',
-                  border: statusFilter === tab ? '1px solid #BF935A' : '1px solid #E5DFD5',
-                  backgroundColor: statusFilter === tab ? '#BF935A' : '#FFFFFF',
-                  color: statusFilter === tab ? '#FFFFFF' : '#352618',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                {tab === 'ALL' ? 'All' : tab === 'ACTIVE' ? 'Active' : 'Inactive'}
-              </button>
-            ))}
-          </div>
-        )}
+        <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
+          {(isAdmin
+            ? (['ALL', 'ACTIVE', 'INACTIVE', 'COMPLETED'] as const)
+            : (['ALL', 'COMPLETED'] as const)
+          ).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => {
+                setStatusFilter(tab);
+                setPage(1);
+              }}
+              style={{
+                padding: '5px 12px',
+                borderRadius: '999px',
+                border: statusFilter === tab ? '1px solid #BF935A' : '1px solid #E5DFD5',
+                backgroundColor: statusFilter === tab ? '#BF935A' : '#FFFFFF',
+                color: statusFilter === tab ? '#FFFFFF' : '#352618',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              {tab === 'ALL' ? 'All' : tab === 'ACTIVE' ? 'Active' : tab === 'INACTIVE' ? 'Inactive' : 'Completed'}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Loading / Empty / Data states */}
@@ -371,7 +388,7 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
         </div>
       ) : viewMode === 'grid' ? (
         <div className="figma-project-grid-container mobile-project-tiles">
-          {filtered.map((project) => {
+          {pagedProjects.map((project) => {
             const percent = getPercent(project);
             return (
               <div key={project.id} style={{ position: 'relative' }}>
@@ -392,9 +409,18 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
                     </span>
                     <span style={{ width: '28px' }} />
                   </div>
-                  <span className="figma-project-title" style={{ textAlign: 'left', marginBottom: '6px' }}>
+                  <span className="figma-project-title" style={{ textAlign: 'left', marginBottom: '4px' }}>
                     {project.name}
                   </span>
+                  <span style={{ fontSize: '11px', color: '#686869', fontWeight: 600, marginBottom: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {project.category || 'Architecture'}
+                  </span>
+                  {project.siteLocation && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: '#686869', marginBottom: '4px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <MapPin size={11} style={{ flexShrink: 0 }} />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{project.siteLocation}</span>
+                    </span>
+                  )}
                   {project.status === 'INACTIVE' && (
                     <span style={{ fontSize: '10px', fontWeight: 700, color: '#B42318', marginBottom: '4px' }}>
                       Inactive
@@ -407,6 +433,10 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
                   <span className="mobile-project-list-track" aria-hidden="true">
                     <span style={{ width: `${percent}%` }} />
                   </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: '#686869', marginTop: '6px', fontWeight: 600 }}>
+                    <FileText size={11} />
+                    <span>{project.documentCount || 0} Drawings</span>
+                  </span>
                 </button>
                 <div style={{ position: 'absolute', top: '10px', right: '10px' }}>
                   {renderActionMenu(project)}
@@ -417,7 +447,7 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
         </div>
       ) : (
         <div className="figma-project-list-container mobile-project-list">
-          {filtered.map((project) => {
+          {pagedProjects.map((project) => {
             const percent = getPercent(project);
             return (
               <div
@@ -440,6 +470,19 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
                   </span>
                   {renderActionMenu(project)}
                 </span>
+                <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px', fontSize: '11.5px', color: '#686869', marginTop: '2px' }}>
+                  <span>{project.category || 'Architecture'}</span>
+                  {project.siteLocation && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                      <MapPin size={11} />
+                      <span>{project.siteLocation}</span>
+                    </span>
+                  )}
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontWeight: 600 }}>
+                    <FileText size={11} />
+                    <span>{project.documentCount || 0} Drawings</span>
+                  </span>
+                </span>
                 <span className="mobile-project-list-progress"><span>Project progress</span><strong>{percent}%</strong></span>
                 <span className="mobile-project-list-track" aria-hidden="true">
                   <span style={{ width: `${percent}%` }} />
@@ -447,6 +490,58 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {filtered.length > 0 && totalPages > 1 && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '12px',
+            padding: '16px 20px 8px',
+          }}
+        >
+          <button
+            type="button"
+            disabled={currentPage <= 1}
+            onClick={() => setPage(currentPage - 1)}
+            style={{
+              padding: '7px 14px',
+              borderRadius: '8px',
+              border: '1px solid #E5DFD5',
+              background: '#FFFFFF',
+              color: '#352618',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: currentPage <= 1 ? 'not-allowed' : 'pointer',
+              opacity: currentPage <= 1 ? 0.5 : 1,
+            }}
+          >
+            Previous
+          </button>
+          <span style={{ fontSize: '12px', color: '#686869', fontWeight: 600 }}>
+            Page {currentPage} of {totalPages}
+          </span>
+          <button
+            type="button"
+            disabled={currentPage >= totalPages}
+            onClick={() => setPage(currentPage + 1)}
+            style={{
+              padding: '7px 14px',
+              borderRadius: '8px',
+              border: '1px solid #E5DFD5',
+              background: '#FFFFFF',
+              color: '#352618',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: currentPage >= totalPages ? 'not-allowed' : 'pointer',
+              opacity: currentPage >= totalPages ? 0.5 : 1,
+            }}
+          >
+            Next
+          </button>
         </div>
       )}
 

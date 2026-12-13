@@ -60,6 +60,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
   const [users, setUsers] = useState<MobileUserDirectoryItem[]>([]);
   const [projectList, setProjectList] = useState<ProjectSummary[]>(projects);
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PENDING' | 'DEACTIVATED'>('ALL');
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
@@ -377,12 +378,29 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
     }
   };
 
-  const filtered = users.filter(
-    (u) =>
-      (u.fullName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (u.username || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (u.role || '').toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const isUserPending = (u: MobileUserDirectoryItem) =>
+    u.status !== 'DEACTIVATED' &&
+    (u.status === 'PENDING' ||
+      u.status === 'INVITED' ||
+      u.status === 'PENDING_APPROVAL' ||
+      Boolean((u as any).approvalPending) ||
+      Boolean((u as any).setupToken));
+
+  const filtered = users.filter((u) => {
+    const pending = isUserPending(u);
+    if (statusFilter === 'PENDING' && !pending) return false;
+    if (statusFilter === 'ACTIVE' && (u.status !== 'ACTIVE' || pending)) return false;
+    if (statusFilter === 'DEACTIVATED' && u.status !== 'DEACTIVATED') return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (u.fullName || '').toLowerCase().includes(q) ||
+      (u.username || '').toLowerCase().includes(q) ||
+      (u.role || '').toLowerCase().includes(q) ||
+      (u.mobile || '').toLowerCase().includes(q) ||
+      (u.email || '').toLowerCase().includes(q)
+    );
+  });
 
   return (
     <div style={{ flex: 1, paddingBottom: '120px' }}>
@@ -454,6 +472,40 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
+
+        <div style={{ display: 'flex', gap: '6px', marginTop: '10px', overflowX: 'auto', paddingBottom: '2px' }}>
+          {(
+            [
+              { id: 'ALL', label: 'All' },
+              { id: 'ACTIVE', label: 'Active' },
+              { id: 'PENDING', label: 'Invite Pending' },
+              { id: 'DEACTIVATED', label: 'Disabled' },
+            ] as const
+          ).map((pill) => {
+            const active = statusFilter === pill.id;
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setStatusFilter(pill.id)}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: '999px',
+                  border: active ? 'none' : '1px solid #E5E7EB',
+                  background: active ? '#352618' : '#FFFFFF',
+                  color: active ? '#FFFFFF' : '#4A4A4C',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
+              >
+                {pill.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {banner && (
@@ -505,8 +557,8 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
           </div>
         ) : (
           filtered.map((u) => {
-            const isActive = u.status === 'ACTIVE';
-            const isPending = u.status === 'PENDING' || u.status === 'INVITED';
+            const isPending = isUserPending(u);
+            const isActive = u.status === 'ACTIVE' && !isPending;
 
             return (
               <div
@@ -1032,28 +1084,30 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
                 </button>
               )}
 
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => handleUserStatusAction(selectedUser.id, 'resend-invite')}
-                style={{
-                  flex: 1,
-                  padding: '10px',
-                  borderRadius: '10px',
-                  border: '1px solid #E5E7EB',
-                  background: '#F9F9FB',
-                  color: '#352618',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '4px',
-                }}
-              >
-                <Send size={13} /> Resend Invite
-              </button>
+              {isUserPending(selectedUser) && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => handleUserStatusAction(selectedUser.id, 'resend-invite')}
+                  style={{
+                    flex: 1,
+                    padding: '10px',
+                    borderRadius: '10px',
+                    border: '1px solid #E5E7EB',
+                    background: '#F9F9FB',
+                    color: '#352618',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '4px',
+                  }}
+                >
+                  <Send size={13} /> Resend Invite
+                </button>
+              )}
 
               {(selectedUser as any).isMainAdmin ||
               (selectedUser.role === 'ADMIN' &&

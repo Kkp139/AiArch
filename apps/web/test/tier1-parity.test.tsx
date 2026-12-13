@@ -169,7 +169,7 @@ describe('Tier 1 Security, RBAC & Data-Correctness Parity', () => {
         expect.any(Object),
       );
     });
-    expect(screen.getByText('50%')).toBeInTheDocument();
+    expect(screen.getAllByText('50%').length).toBeGreaterThan(0);
   });
 
   it('MobileActivityLogView renders and searches summary field cleanly', async () => {

@@ -14,6 +14,8 @@ import {
   ShieldCheck,
   Smartphone,
   Briefcase,
+  FileText,
+  ArrowUpRight,
   LucideIcon,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
@@ -125,13 +127,51 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
     Boolean(attendanceStatus?.isClockedIn) &&
     (attendanceStatus?.pendingUpdates?.length ?? 0) > 0;
 
+  const isAdmin = user.role === 'ADMIN';
+  const isStaff = user.role === 'STAFF';
+
   return (
     <div style={{ flex: 1, minWidth: 0, width: '100%', boxSizing: 'border-box', paddingTop: '12px' }}>
+      {/* Client Leader Quick Action Header */}
+      {user.role === 'CLIENT_LEADER' && (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'flex-end',
+            padding: '0 20px 12px 20px',
+            boxSizing: 'border-box',
+          }}
+        >
+          <button
+            type="button"
+            data-testid="mobile-request-meeting-btn"
+            onClick={() => onNavigate('meetings')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '9px 14px',
+              borderRadius: '10px',
+              border: 'none',
+              background: '#1E1E1F',
+              color: '#FFFFFF',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.1)',
+            }}
+          >
+            <CalendarDays size={15} />
+            <span>Request Meeting</span>
+          </button>
+        </div>
+      )}
+
       {showPendingBanner && attendanceStatus && (
         <button
           type="button"
           data-testid="mobile-pending-updates-banner"
-          onClick={() => onNavigate('attendance')}
+          onClick={() => onNavigate('updates')}
           style={{
             width: 'calc(100% - 32px)',
             margin: '0 16px 12px 16px',
@@ -185,6 +225,32 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
               style={{ position: 'relative', boxSizing: 'border-box', minWidth: 0 }}
               onClick={() => onNavigate(card.id)}
             >
+              {card.count !== undefined && (
+                <span
+                  data-testid={`mobile-card-count-${card.id}`}
+                  style={{
+                    position: 'absolute',
+                    top: '8px',
+                    right: '8px',
+                    minWidth: '20px',
+                    height: '18px',
+                    padding: '0 6px',
+                    borderRadius: '999px',
+                    backgroundColor: '#F3EFEA',
+                    color: '#5C534A',
+                    border: '1px solid #E5DFD7',
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    lineHeight: '16px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxSizing: 'border-box',
+                  }}
+                >
+                  {card.count}
+                </span>
+              )}
               <div className="figma-card-icon-wrap" style={{ position: 'relative' }}>
                 <IconComponent size={20} strokeWidth={2} />
                 {moduleUnread > 0 && (
@@ -220,6 +286,131 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
           );
         })}
       </div>
+
+      {/* Bottom Action Bar (shown for non-Admin roles; hidden for Admin) */}
+      {!isAdmin && (
+        <div
+          data-testid="mobile-next-move-bar"
+          style={{
+            margin: '0 20px 24px 20px',
+            background: '#FFFFFF',
+            border: '1px solid #EAEAEA',
+            borderRadius: '14px',
+            padding: '14px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px',
+            boxSizing: 'border-box',
+          }}
+        >
+          <div>
+            <div style={{ fontSize: '14px', fontWeight: 700, color: '#1E1E1F' }}>
+              Make the next move.
+            </div>
+            <div style={{ fontSize: '12px', color: '#686869', marginTop: '2px' }}>
+              Everyday studio tools, one click away.
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+            }}
+          >
+            {isStaff && (
+              <button
+                type="button"
+                onClick={() => onNavigate('verification')}
+                data-testid="mobile-quick-action-upload"
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                  padding: '10px 12px',
+                  borderRadius: '10px',
+                  border: '1px solid #ECE8E1',
+                  background: '#FAF8F5',
+                  color: '#1E1E1F',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  boxSizing: 'border-box',
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                  <FileText size={15} color="#686869" />
+                  <span>Upload drawing</span>
+                </span>
+                <ArrowUpRight size={15} color="#686869" />
+              </button>
+            )}
+
+            {isStaff && (
+              <button
+                type="button"
+                onClick={() => onNavigate('projects')}
+                data-testid="mobile-quick-action-approvals"
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                  padding: '10px 12px',
+                  borderRadius: '10px',
+                  border: '1px solid #ECE8E1',
+                  background: '#FAF8F5',
+                  color: '#1E1E1F',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  boxSizing: 'border-box',
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                  <CheckSquare size={15} color="#686869" />
+                  <span>Review Approvals</span>
+                </span>
+                <ArrowUpRight size={15} color="#686869" />
+              </button>
+            )}
+
+            {user.role === 'CLIENT_LEADER' && (
+              <button
+                type="button"
+                onClick={() => onNavigate('meetings')}
+                data-testid="mobile-quick-action-schedule"
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                  padding: '10px 12px',
+                  borderRadius: '10px',
+                  border: '1px solid #ECE8E1',
+                  background: '#FAF8F5',
+                  color: '#1E1E1F',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  boxSizing: 'border-box',
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                  <CalendarDays size={15} color="#686869" />
+                  <span>Schedule meeting</span>
+                </span>
+                <ArrowUpRight size={15} color="#686869" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

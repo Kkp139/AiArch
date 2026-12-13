@@ -146,11 +146,18 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
     setBanner(null);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
-      const res = await fetch(`/api/auth/devices/${encodeURIComponent(id)}/${action}`, {
+      let res = await fetch(`/api/auth/devices/${encodeURIComponent(id)}/${action}`, {
         method: 'POST',
         headers,
         body: JSON.stringify({}),
       });
+      if (res.status === 404 || res.status === 405) {
+        res = await fetch(`/api/auth/devices/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({ status: action === 'approve' ? 'APPROVED' : 'REVOKED' }),
+        });
+      }
       if (res.ok) {
         setBanner({
           type: 'success',

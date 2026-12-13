@@ -177,6 +177,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
 
   // Tab 4: Devices
   const [devices, setDevices] = useState<DeviceSessionItem[]>([]);
+  const [deviceStatusFilter, setDeviceStatusFilter] = useState<'PENDING' | 'APPROVED' | 'REVOKED'>('PENDING');
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -1266,21 +1267,53 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
       )}
 
       {/* TAB 4: Device Approvals */}
-      {activeTab === 'devices' && (
+      {activeTab === 'devices' && (() => {
+        const pendingDevicesCount = devices.filter((d) => d.status === 'PENDING').length;
+        const trustedDevicesCount = devices.filter((d) => d.status === 'TRUSTED' || d.status === 'APPROVED').length;
+        const revokedDevicesCount = devices.filter((d) => d.status === 'REVOKED').length;
+        const filteredDevices = devices.filter((d) =>
+          deviceStatusFilter === 'APPROVED'
+            ? d.status === 'TRUSTED' || d.status === 'APPROVED'
+            : d.status === deviceStatusFilter
+        );
+        return (
         <div>
+          <div className="desk-tabs-bar" style={{ marginBottom: 14 }}>
+            <div className="desk-pill-tabs">
+              {(
+                [
+                  { id: 'PENDING', label: `Pending (${pendingDevicesCount})` },
+                  { id: 'APPROVED', label: `Trusted (${trustedDevicesCount})` },
+                  { id: 'REVOKED', label: `Revoked (${revokedDevicesCount})` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={`desk-pill-tab ${deviceStatusFilter === tab.id ? 'active' : ''}`}
+                  onClick={() => setDeviceStatusFilter(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {loading && devices.length === 0 ? (
             <div className="desk-empty-card">Loading registered devices...</div>
-          ) : devices.length === 0 ? (
+          ) : filteredDevices.length === 0 ? (
             <div className="desk-empty-card">
               <Laptop size={26} style={{ color: 'var(--brand-gold)', marginBottom: 8 }} />
-              <div style={{ fontWeight: 700, marginBottom: 4 }}>No pending device approvals</div>
+              <div style={{ fontWeight: 700, marginBottom: 4 }}>
+                No {deviceStatusFilter === 'APPROVED' ? 'trusted' : deviceStatusFilter.toLowerCase()} devices
+              </div>
               <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
                 Device fingerprinting requests from new staff or client browsers will appear here.
               </p>
             </div>
           ) : (
             <div className="desk-list-stack">
-              {devices.map((d) => {
+              {filteredDevices.map((d) => {
                 const isTrusted = d.status === 'TRUSTED' || d.status === 'APPROVED';
                 const isClientDevice = d.userRole === 'CLIENT_LEADER' || d.userRole === 'CLIENT_VIEWER';
                 const projectsLabel = isClientDevice
@@ -1349,7 +1382,8 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {/* Provision User Modal */}
       {showInviteModal && (
@@ -1649,6 +1683,21 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                 </div>
               </div>
               <div className="desk-modal-footer">
+                {editUserTarget.status !== 'ACTIVE' && (
+                  <button
+                    type="button"
+                    className="desk-btn desk-btn-soft-gold"
+                    disabled={submitting}
+                    onClick={async () => {
+                      await handleApproveUser(editUserTarget);
+                      closeEditUserModal();
+                    }}
+                    style={{ marginRight: 'auto' }}
+                  >
+                    <CheckCircle2 size={14} />
+                    <span>Approve Access</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className="desk-btn desk-btn-secondary"

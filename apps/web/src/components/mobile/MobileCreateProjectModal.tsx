@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { RequiredMark } from '../common/RequiredMark';
 import { blockInvalidNumberKeys, PROJECT_CODE_REGEX, sanitizeProjectCodeInput } from '../../utils/validation';
 import {
@@ -10,9 +10,32 @@ import {
   Download,
   Users,
   CheckCircle2,
+  Search,
   X,
 } from 'lucide-react';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
+
+interface ClientUserOption {
+  id: string;
+  fullName: string;
+  role: string;
+  username: string;
+}
+
+function generateProjectCode(name: string): string {
+  const clean = name
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s]/g, '')
+    .split(/\s+/)
+    .filter(Boolean);
+  if (clean.length === 0) return '';
+  const prefix = clean
+    .slice(0, 2)
+    .map((w) => w.slice(0, 3))
+    .join('');
+  return `AF-${prefix.slice(0, 6)}`;
+}
 
 export interface MobileCreateProjectModalProps {
   isOpen?: boolean;
@@ -49,9 +72,44 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
     allowClientMeetings: true,
   });
 
+  const [codeManuallyEdited, setCodeManuallyEdited] = useState(false);
+  const [clients, setClients] = useState<ClientUserOption[]>([]);
+  const [clientSearch, setClientSearch] = useState('');
+  const [selectedClientIds, setSelectedClientIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen === false) return;
+    let active = true;
+    const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
+    fetch('/api/auth/users', { headers })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data?.users) return;
+        const clientRows = (data.users as any[]).filter(
+          (u) =>
+            (u.role === 'CLIENT_LEADER' || u.role === 'CLIENT_VIEWER') &&
+            u.status === 'ACTIVE'
+        );
+        setClients(clientRows);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen, authHeaders, getAuthHeaders]);
+
+  const filteredClients = clients.filter((c) => {
+    if (selectedClientIds.includes(c.id)) return false;
+    const q = clientSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      c.fullName.toLowerCase().includes(q) ||
+      c.username.toLowerCase().includes(q)
+    );
+  });
 
   if (isOpen === false) return null;
 
@@ -101,11 +159,24 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
           showPricingClientLeader: formData.showPricingClientLeader,
           showPricingClientViewer: formData.showPricingClientViewer,
           allowClientMeetings: formData.allowClientMeetings,
+          assignedClientIds: selectedClientIds,
         }),
       });
 
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
+        const createdProjectId = data.project?.id || data.id;
+        if (createdProjectId && selectedClientIds.length > 0) {
+          await Promise.allSettled(
+            selectedClientIds.map((clientId) =>
+              fetch(`/api/auth/users/${clientId}/assignments`, {
+                method: 'PUT',
+                headers,
+                body: JSON.stringify({ projectIds: [createdProjectId], merge: true }),
+              })
+            )
+          );
+        }
         setSuccessMsg(
           `Project "${formData.projectName.trim()}" created with 16 standard architectural folders.`
         );
@@ -246,6 +317,106 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                Assigned Clients
+              </label>
+              <div style={{ position: 'relative' }}>
+                <Search
+                  size={14}
+                  color="#686869"
+                  style={{ position: 'absolute', left: '12px', top: '14px' }}
+                />
+                <input
+                  type="text"
+                  placeholder="Search clients..."
+                  value={clientSearch}
+                  onChange={(e) => setClientSearch(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '11px 12px 11px 34px',
+                    borderRadius: '12px',
+                    border: '1px solid #E5E7EB',
+                    fontSize: '14px',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+              {clientSearch.trim() && filteredClients.length > 0 && (
+                <div
+                  style={{
+                    marginTop: '6px',
+                    border: '1px solid #E5E7EB',
+                    borderRadius: '10px',
+                    maxHeight: '130px',
+                    overflowY: 'auto',
+                    background: '#FFFFFF',
+                  }}
+                >
+                  {filteredClients.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedClientIds((prev) => [...prev, c.id]);
+                        setClientSearch('');
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '9px 12px',
+                        border: 'none',
+                        background: 'transparent',
+                        textAlign: 'left',
+                        fontSize: '13px',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <span style={{ fontWeight: 600, color: '#0C0C0D' }}>{c.fullName}</span>
+                      <span style={{ color: '#686869', fontSize: '11px' }}>{c.role}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {selectedClientIds.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+                  {selectedClientIds.map((id) => {
+                    const c = clients.find((x) => x.id === id);
+                    if (!c) return null;
+                    return (
+                      <span
+                        key={id}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '5px 10px',
+                          borderRadius: '999px',
+                          background: '#FAF8F5',
+                          border: '1px solid #E5DFD5',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          color: '#352618',
+                        }}
+                      >
+                        {c.fullName}
+                        <button
+                          type="button"
+                          aria-label={`Remove ${c.fullName}`}
+                          onClick={() => setSelectedClientIds((prev) => prev.filter((x) => x !== id))}
+                          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'inline-flex', color: 'inherit' }}
+                        >
+                          <X size={13} />
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                 Project Code <RequiredMark />
               </label>
               <input
@@ -254,7 +425,10 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
                 maxLength={32}
                 placeholder="e.g. AF-RES-04"
                 value={formData.projectCode}
-                onChange={(e) => setFormData({ ...formData, projectCode: sanitizeProjectCodeInput(e.target.value) })}
+                onChange={(e) => {
+                  setCodeManuallyEdited(true);
+                  setFormData({ ...formData, projectCode: sanitizeProjectCodeInput(e.target.value) });
+                }}
                 style={{
                   width: '100%',
                   padding: '12px',
@@ -276,7 +450,14 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
                 maxLength={120}
                 placeholder="Enter project title"
                 value={formData.projectName}
-                onChange={(e) => setFormData({ ...formData, projectName: e.target.value })}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setFormData((prev) => ({
+                    ...prev,
+                    projectName: val,
+                    projectCode: codeManuallyEdited ? prev.projectCode : generateProjectCode(val),
+                  }));
+                }}
                 style={{
                   width: '100%',
                   padding: '12px',
@@ -361,6 +542,106 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                Assigned Clients
+              </label>
+              <div style={{ position: 'relative' }}>
+                <Search
+                  size={14}
+                  color="#686869"
+                  style={{ position: 'absolute', left: '12px', top: '14px' }}
+                />
+                <input
+                  type="text"
+                  placeholder="Search clients..."
+                  value={clientSearch}
+                  onChange={(e) => setClientSearch(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '11px 12px 11px 34px',
+                    borderRadius: '12px',
+                    border: '1px solid #E5E7EB',
+                    fontSize: '14px',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+              {clientSearch.trim() && filteredClients.length > 0 && (
+                <div
+                  style={{
+                    marginTop: '6px',
+                    border: '1px solid #E5E7EB',
+                    borderRadius: '10px',
+                    maxHeight: '130px',
+                    overflowY: 'auto',
+                    background: '#FFFFFF',
+                  }}
+                >
+                  {filteredClients.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedClientIds((prev) => [...prev, c.id]);
+                        setClientSearch('');
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '9px 12px',
+                        border: 'none',
+                        background: 'transparent',
+                        textAlign: 'left',
+                        fontSize: '13px',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <span style={{ fontWeight: 600, color: '#0C0C0D' }}>{c.fullName}</span>
+                      <span style={{ color: '#686869', fontSize: '11px' }}>{c.role}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {selectedClientIds.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+                  {selectedClientIds.map((id) => {
+                    const c = clients.find((x) => x.id === id);
+                    if (!c) return null;
+                    return (
+                      <span
+                        key={id}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '5px 10px',
+                          borderRadius: '999px',
+                          background: '#FAF8F5',
+                          border: '1px solid #E5DFD5',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          color: '#352618',
+                        }}
+                      >
+                        {c.fullName}
+                        <button
+                          type="button"
+                          aria-label={`Remove ${c.fullName}`}
+                          onClick={() => setSelectedClientIds((prev) => prev.filter((x) => x !== id))}
+                          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'inline-flex', color: 'inherit' }}
+                        >
+                          <X size={13} />
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                 Total Agreed Fee (₹ INR)
               </label>
               <input
@@ -423,6 +704,106 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div>
+              <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
+                Assigned Clients
+              </label>
+              <div style={{ position: 'relative' }}>
+                <Search
+                  size={14}
+                  color="#686869"
+                  style={{ position: 'absolute', left: '12px', top: '14px' }}
+                />
+                <input
+                  type="text"
+                  placeholder="Search clients..."
+                  value={clientSearch}
+                  onChange={(e) => setClientSearch(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '11px 12px 11px 34px',
+                    borderRadius: '12px',
+                    border: '1px solid #E5E7EB',
+                    fontSize: '14px',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+              {clientSearch.trim() && filteredClients.length > 0 && (
+                <div
+                  style={{
+                    marginTop: '6px',
+                    border: '1px solid #E5E7EB',
+                    borderRadius: '10px',
+                    maxHeight: '130px',
+                    overflowY: 'auto',
+                    background: '#FFFFFF',
+                  }}
+                >
+                  {filteredClients.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedClientIds((prev) => [...prev, c.id]);
+                        setClientSearch('');
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '9px 12px',
+                        border: 'none',
+                        background: 'transparent',
+                        textAlign: 'left',
+                        fontSize: '13px',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <span style={{ fontWeight: 600, color: '#0C0C0D' }}>{c.fullName}</span>
+                      <span style={{ color: '#686869', fontSize: '11px' }}>{c.role}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {selectedClientIds.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+                  {selectedClientIds.map((id) => {
+                    const c = clients.find((x) => x.id === id);
+                    if (!c) return null;
+                    return (
+                      <span
+                        key={id}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '5px 10px',
+                          borderRadius: '999px',
+                          background: '#FAF8F5',
+                          border: '1px solid #E5DFD5',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          color: '#352618',
+                        }}
+                      >
+                        {c.fullName}
+                        <button
+                          type="button"
+                          aria-label={`Remove ${c.fullName}`}
+                          onClick={() => setSelectedClientIds((prev) => prev.filter((x) => x !== id))}
+                          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'inline-flex', color: 'inherit' }}
+                        >
+                          <X size={13} />
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             <div>
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
                 <Download size={14} /> Client Drawing Download Policy
