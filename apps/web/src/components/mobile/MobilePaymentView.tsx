@@ -166,36 +166,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
 
   // Strict RBAC 1: Staff is NEVER allowed in Payments
   if (userRole === 'STAFF') {
-    const handleDownloadReceipt = (record: PaymentRecord) => {
-    if (onDownloadReceipt) {
-      onDownloadReceipt(record.id);
-      return;
-    }
-    if (typeof window === 'undefined') return;
-    const receiptText = [
-      'A&F DESIGN — OFFICIAL ARCHITECTURAL TAX RECEIPT',
-      '==================================================',
-      `Receipt Ref   : ${record.referenceNumber || record.id}`,
-      `Project       : ${record.projectCode || activeProjectCode || 'STUDIO'} — ${record.projectName || ''}`,
-      `Milestone     : ${record.milestoneTitle}`,
-      `Amount Paid   : ${formatInrAmount(record.amount)}`,
-      `Payment Mode  : ${record.paymentMode}`,
-      `Issuing Bank  : ${record.bankName || 'N/A'}`,
-      `Status        : ${record.status}`,
-      `Recorded Date : ${formatShortDate(record.createdAt)}`,
-    ].join('\n');
-    const blob = new Blob([receiptText], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `AF-Receipt-${record.referenceNumber || record.id}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
-
-  return (
+    return (
       <div style={{ flex: 1, paddingBottom: '120px' }}>
         <div className="figma-subpage-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -239,36 +210,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
       : showPricing;
 
   if (isClient && (!showPricing || !projectAllowsPricing)) {
-    const handleDownloadReceipt = (record: PaymentRecord) => {
-    if (onDownloadReceipt) {
-      onDownloadReceipt(record.id);
-      return;
-    }
-    if (typeof window === 'undefined') return;
-    const receiptText = [
-      'A&F DESIGN — OFFICIAL ARCHITECTURAL TAX RECEIPT',
-      '==================================================',
-      `Receipt Ref   : ${record.referenceNumber || record.id}`,
-      `Project       : ${record.projectCode || activeProjectCode || 'STUDIO'} — ${record.projectName || ''}`,
-      `Milestone     : ${record.milestoneTitle}`,
-      `Amount Paid   : ${formatInrAmount(record.amount)}`,
-      `Payment Mode  : ${record.paymentMode}`,
-      `Issuing Bank  : ${record.bankName || 'N/A'}`,
-      `Status        : ${record.status}`,
-      `Recorded Date : ${formatShortDate(record.createdAt)}`,
-    ].join('\n');
-    const blob = new Blob([receiptText], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `AF-Receipt-${record.referenceNumber || record.id}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
-
-  return (
+    return (
       <div style={{ flex: 1, paddingBottom: '120px' }}>
         <div className="figma-subpage-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -904,36 +846,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
           ] as const
         ).map((tab) => {
           const active = statusTab === tab.key;
-          const handleDownloadReceipt = (record: PaymentRecord) => {
-    if (onDownloadReceipt) {
-      onDownloadReceipt(record.id);
-      return;
-    }
-    if (typeof window === 'undefined') return;
-    const receiptText = [
-      'A&F DESIGN — OFFICIAL ARCHITECTURAL TAX RECEIPT',
-      '==================================================',
-      `Receipt Ref   : ${record.referenceNumber || record.id}`,
-      `Project       : ${record.projectCode || activeProjectCode || 'STUDIO'} — ${record.projectName || ''}`,
-      `Milestone     : ${record.milestoneTitle}`,
-      `Amount Paid   : ${formatInrAmount(record.amount)}`,
-      `Payment Mode  : ${record.paymentMode}`,
-      `Issuing Bank  : ${record.bankName || 'N/A'}`,
-      `Status        : ${record.status}`,
-      `Recorded Date : ${formatShortDate(record.createdAt)}`,
-    ].join('\n');
-    const blob = new Blob([receiptText], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `AF-Receipt-${record.referenceNumber || record.id}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
-
-  return (
+          return (
             <button
               key={tab.key}
               type="button"
@@ -990,36 +903,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
             const isConfirmed = payment.status === 'CONFIRMED';
             const isRevision = payment.status === 'REVISION_REQUESTED';
 
-            const handleDownloadReceipt = (record: PaymentRecord) => {
-    if (onDownloadReceipt) {
-      onDownloadReceipt(record.id);
-      return;
-    }
-    if (typeof window === 'undefined') return;
-    const receiptText = [
-      'A&F DESIGN — OFFICIAL ARCHITECTURAL TAX RECEIPT',
-      '==================================================',
-      `Receipt Ref   : ${record.referenceNumber || record.id}`,
-      `Project       : ${record.projectCode || activeProjectCode || 'STUDIO'} — ${record.projectName || ''}`,
-      `Milestone     : ${record.milestoneTitle}`,
-      `Amount Paid   : ${formatInrAmount(record.amount)}`,
-      `Payment Mode  : ${record.paymentMode}`,
-      `Issuing Bank  : ${record.bankName || 'N/A'}`,
-      `Status        : ${record.status}`,
-      `Recorded Date : ${formatShortDate(record.createdAt)}`,
-    ].join('\n');
-    const blob = new Blob([receiptText], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `AF-Receipt-${record.referenceNumber || record.id}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
-
-  return (
+            return (
               <div
                 key={payment.id}
                 style={{

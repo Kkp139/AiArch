@@ -199,41 +199,12 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
   onCancelMeeting,
   onRsvpMeeting,
 }) => {
-  // Meetings are limited to Admin and Client Leader accounts.
-  if (userRole === 'STAFF' || userRole === 'CLIENT_VIEWER') {
-    return (
-      <div className="desk-restricted-card" data-testid="meetings-staff-restricted">
-        <div className="desk-restricted-icon-box">
-          <ShieldAlert size={36} style={{ color: 'var(--desk-danger)' }} />
-        </div>
-        <h2 className="desk-restricted-title">Meetings Access Restricted</h2>
-        <p className="desk-restricted-desc">
-          Meetings are available to Studio Admins and Client Leaders.
-        </p>
-      </div>
-    );
-  }
-
   const isAdmin = userRole === 'ADMIN';
   const isClient = userRole === 'CLIENT_LEADER';
   const bookableProjects = useMemo(
     () => (isClient ? projects.filter((p) => p.allowClientMeetings !== false) : projects),
     [isClient, projects]
   );
-
-  if (isClient && (allowMeetings === false || (projects.length > 0 && bookableProjects.length === 0))) {
-    return (
-      <div className="desk-restricted-card" data-testid="meetings-disabled-notice">
-        <div className="desk-restricted-icon-box">
-          <ShieldAlert size={36} style={{ color: 'var(--desk-danger)' }} />
-        </div>
-        <h2 className="desk-restricted-title">Consultations Disabled</h2>
-        <p className="desk-restricted-desc">
-          Consultation bookings are currently disabled for your account by the studio administrator.
-        </p>
-      </div>
-    );
-  }
 
   const [hostAdmins, setHostAdmins] = useState<Array<{ id: string; fullName: string }>>([]);
   const [selectedHostAdminIds, setSelectedHostAdminIds] = useState<string[]>([]);
@@ -411,6 +382,35 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
     }),
     [scopedMeetings]
   );
+
+  // Meetings are limited to Admin and Client Leader accounts.
+  if (userRole === 'STAFF' || userRole === 'CLIENT_VIEWER') {
+    return (
+      <div className="desk-restricted-card" data-testid="meetings-staff-restricted">
+        <div className="desk-restricted-icon-box">
+          <ShieldAlert size={36} style={{ color: 'var(--desk-danger)' }} />
+        </div>
+        <h2 className="desk-restricted-title">Meetings Access Restricted</h2>
+        <p className="desk-restricted-desc">
+          Meetings are available to Studio Admins and Client Leaders.
+        </p>
+      </div>
+    );
+  }
+
+  if (isClient && (allowMeetings === false || (projects.length > 0 && bookableProjects.length === 0))) {
+    return (
+      <div className="desk-restricted-card" data-testid="meetings-disabled-notice">
+        <div className="desk-restricted-icon-box">
+          <ShieldAlert size={36} style={{ color: 'var(--desk-danger)' }} />
+        </div>
+        <h2 className="desk-restricted-title">Consultations Disabled</h2>
+        <p className="desk-restricted-desc">
+          Consultation bookings are currently disabled for your account by the studio administrator.
+        </p>
+      </div>
+    );
+  }
 
   // Submit Schedule / Request
   const handleSaveMeeting = async (e: React.FormEvent) => {
