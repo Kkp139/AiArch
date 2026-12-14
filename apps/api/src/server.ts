@@ -127,7 +127,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     { prefix: '/api/vault', domains: ['documents', 'projects', 'notifications'] },
     { prefix: '/api/projects', domains: ['projects', 'notifications'] },
     { prefix: '/api/meetings', domains: ['meetings', 'notifications'], roles: ['ADMIN', 'CLIENT_LEADER'] },
-    { prefix: '/api/payments', domains: ['payments', 'notifications'], roles: ['ADMIN', 'CLIENT_LEADER', 'CLIENT_VIEWER'] },
+    { prefix: '/api/payments', domains: ['payments', 'notifications'], roles: ['ADMIN', 'CLIENT_LEADER', 'CLIENT_VIEWER', 'AGENCY'] },
     { prefix: '/api/attendance/holidays', domains: ['attendance', 'meetings', 'notifications'] },
     { prefix: '/api/attendance', domains: ['attendance', 'notifications'], roles: ['ADMIN', 'STAFF'] },
     { prefix: '/api/targets', domains: ['targets', 'notifications'], roles: ['ADMIN', 'STAFF'] },

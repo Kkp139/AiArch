@@ -225,7 +225,7 @@ export async function authRoutes(app: FastifyInstance) {
       ? user.assignedProjects
       : user.assignedProjects.filter((p) => p.project.status === 'ACTIVE');
 
-    // Non-Admin users (STAFF, CLIENT_LEADER, CLIENT_VIEWER) require Admin Device Approval on EVERY login
+    // Non-Admin users (STAFF, CLIENT_LEADER, CLIENT_VIEWER, AGENCY) require Admin Device Approval on EVERY login
     if (user.role !== 'ADMIN') {
       const nonce = crypto.randomBytes(12).toString('hex');
       const approvalChallengeToken = generateDeviceChallengeToken(user.id, nonce, 15);
@@ -642,7 +642,16 @@ export async function authRoutes(app: FastifyInstance) {
     return users.map(u => ({
       id: u.id,
       fullName: u.fullName,
-      role: u.role === 'ADMIN' ? 'Admin' : u.role === 'STAFF' ? 'Staff' : u.role === 'CLIENT_LEADER' ? 'Client Leader' : 'Client Viewer',
+      role:
+        u.role === 'ADMIN'
+          ? 'Admin'
+          : u.role === 'STAFF'
+            ? 'Staff'
+            : u.role === 'CLIENT_LEADER'
+              ? 'Client Leader'
+              : u.role === 'AGENCY'
+                ? 'Agency'
+                : 'Client Viewer',
       status: u.status === 'ACTIVE' ? 'Active' : 'Inactive',
       avatarBg: u.role === 'ADMIN' ? '#4A3B32' : u.role === 'STAFF' ? '#1F3A52' : '#2D4A3E',
       avatarColor: u.role === 'ADMIN' ? '#E0A96D' : u.role === 'STAFF' ? '#58A6FF' : '#7EE787',
@@ -713,7 +722,7 @@ export async function authRoutes(app: FastifyInstance) {
         .optional()
         .or(z.literal('')),
       fullName: z.string().trim().min(2, 'Full Name must be at least 2 characters').max(80),
-      role: z.enum(['ADMIN', 'STAFF', 'CLIENT_LEADER', 'CLIENT_VIEWER']),
+      role: z.enum(['ADMIN', 'STAFF', 'CLIENT_LEADER', 'CLIENT_VIEWER', 'AGENCY']),
       mobile: z.string().min(10, 'Valid WhatsApp number is required'),
       email: z.string().trim().email('Invalid email address').max(120).optional().or(z.literal('')),
       assignedProjectIds: z.array(z.string()).optional().default([]),
@@ -752,7 +761,7 @@ export async function authRoutes(app: FastifyInstance) {
     const passwordHash = await hashPassword(plainPassword);
     const encryptedCredential = encryptCredential(plainPassword);
 
-    const isClientRole = role === 'CLIENT_LEADER' || role === 'CLIENT_VIEWER';
+    const isClientRole = role === 'CLIENT_LEADER' || role === 'CLIENT_VIEWER' || role === 'AGENCY';
     const effectiveProjectIds = isClientRole ? (assignedProjectIds || []) : [];
 
     const newUser = await prisma.user.create({
@@ -1362,7 +1371,7 @@ export async function authRoutes(app: FastifyInstance) {
     }
 
     const schema = z.object({
-      role: z.enum(['ADMIN', 'STAFF', 'CLIENT_LEADER', 'CLIENT_VIEWER']),
+      role: z.enum(['ADMIN', 'STAFF', 'CLIENT_LEADER', 'CLIENT_VIEWER', 'AGENCY']),
     });
 
     const body = schema.safeParse(request.body);
@@ -1521,7 +1530,7 @@ export async function authRoutes(app: FastifyInstance) {
     }
 
     const clientAppUrl = process.env.CLIENT_APP_URL || 'https://aandfdesign.sahajai.tech';
-    const isClientRole = targetUser.role === 'CLIENT_LEADER' || targetUser.role === 'CLIENT_VIEWER';
+    const isClientRole = targetUser.role === 'CLIENT_LEADER' || targetUser.role === 'CLIENT_VIEWER' || targetUser.role === 'AGENCY';
     const activeProjectNames = targetUser.assignedProjects
       .filter((ap) => ap.project.status === 'ACTIVE')
       .map((ap) => `${ap.project.projectCode} — ${ap.project.name}`);

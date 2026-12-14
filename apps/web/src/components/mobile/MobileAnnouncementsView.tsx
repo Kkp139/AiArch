@@ -60,6 +60,7 @@ const AUDIENCE_LABELS: Record<string, string> = {
   STAFF: 'Studio Staff Only',
   CLIENT_LEADERS: 'Client Leaders',
   CLIENT_VIEWERS: 'Client Viewers',
+  AGENCIES: 'Agencies',
 };
 
 function getAudienceLabel(audience: string): string {
@@ -93,7 +94,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
   );
   const [policies, setPolicies] = useState<StudioPolicyItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [audienceFilter, setAudienceFilter] = useState<'ALL_AUDIENCES' | 'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS'>('ALL_AUDIENCES');
+  const [audienceFilter, setAudienceFilter] = useState<'ALL_AUDIENCES' | 'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS' | 'AGENCIES'>('ALL_AUDIENCES');
   const [projectFilter, setProjectFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [announcementStatusTab, setAnnouncementStatusTab] = useState<'ALL' | 'PUBLISHED' | 'WITHDRAWN'>('ALL');
@@ -710,6 +711,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                   { id: 'STAFF', label: 'Staff Only' },
                   { id: 'CLIENT_LEADERS', label: 'Client Leaders' },
                   { id: 'CLIENT_VIEWERS', label: 'Client Viewers' },
+                  { id: 'AGENCIES', label: 'Agencies' },
                 ].map((opt) => {
                   const active = audienceFilter === opt.id;
                   return (

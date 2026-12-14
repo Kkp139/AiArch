@@ -13,7 +13,7 @@ export function validateProjectStatusTransition(
 }
 
 export function canRoleAccessProject(
-  role: 'ADMIN' | 'STAFF' | 'CLIENT_LEADER' | 'CLIENT_VIEWER',
+  role: 'ADMIN' | 'STAFF' | 'CLIENT_LEADER' | 'CLIENT_VIEWER' | 'AGENCY',
   projectStatus: ProjectLifecycleStatus,
   isAssigned: boolean = true
 ): { canView: boolean; canEdit: boolean } {
@@ -37,7 +37,7 @@ export function canRoleAccessProject(
     return { canView: isAssigned, canEdit: isAssigned };
   }
 
-  if (role === 'CLIENT_VIEWER') {
+  if (role === 'CLIENT_VIEWER' || role === 'AGENCY') {
     return { canView: isAssigned, canEdit: false };
   }
 

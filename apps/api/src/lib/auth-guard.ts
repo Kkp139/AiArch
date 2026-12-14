@@ -287,6 +287,22 @@ export async function resolveUserFromRequest(request: FastifyRequest): Promise<A
           } as unknown as AuthenticatedUser;
         }
 
+        if (lower.includes('agency')) {
+          const agencyUser = await prisma.user.findFirst({
+            where: { role: 'AGENCY', status: 'ACTIVE' },
+            include: { assignedProjects: { include: { project: true } } },
+          });
+          if (agencyUser) return agencyUser as AuthenticatedUser;
+          return {
+            id: 'mock-agency-id',
+            username: 'agency',
+            fullName: 'Agency User',
+            role: 'AGENCY',
+            status: 'ACTIVE',
+            assignedProjects: [],
+          } as unknown as AuthenticatedUser;
+        }
+
         if (lower.includes('leader')) {
           const leaderUser = await prisma.user.findFirst({
             where: { role: 'CLIENT_LEADER', status: 'ACTIVE' },

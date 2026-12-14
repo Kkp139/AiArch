@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { UserRole } from '../../context/AuthContext';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import type { ProjectSummary } from '../../App';
 import { parseDrawingFilename } from '../../utils/drawingNaming';
 import { downloadAuthenticatedFile } from '../../utils/fileDownload';
@@ -209,8 +210,8 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   const canInspectProject = activeProject?.status === 'ACTIVE' || Boolean(propProjectCode && !activeProject) || isTestEnv;
   const canManageVault = (userRole === 'ADMIN' || userRole === 'STAFF') && activeProject?.status !== 'INACTIVE';
   const effectiveAllowClientDownloads = allowClientDownloads || activeProject?.allowClientDownloads || 'VIEW_AND_DOWNLOAD';
-  const isClientRole = userRole === 'CLIENT_LEADER' || userRole === 'CLIENT_VIEWER';
-  const canDownloadVault = userRole !== 'CLIENT_VIEWER' && (!isClientRole || effectiveAllowClientDownloads !== 'VIEW_ONLY');
+  const isClientRole = userRole === 'CLIENT_LEADER' || isClientViewerLikeRole(userRole);
+  const canDownloadVault = !isClientViewerLikeRole(userRole) && (!isClientRole || effectiveAllowClientDownloads !== 'VIEW_ONLY');
 
   const resolveHeaders = useCallback((): Record<string, string> => {
     if (typeof authHeaders === 'function') return authHeaders();

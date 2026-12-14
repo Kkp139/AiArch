@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { UserRole } from '../../context/AuthContext';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import { VerificationItem, VerificationStatus } from '../../pages/Verification/VerificationList';
 import type { ProjectSummary } from '../../App';
 import {
@@ -178,7 +179,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
   onSubmitVerification,
 }) => {
   // 1. CLIENT ACCESS GATE: Verification is an internal studio workflow (Admin & Staff ONLY)
-  if (userRole === 'CLIENT_LEADER' || userRole === 'CLIENT_VIEWER') {
+  if (userRole === 'CLIENT_LEADER' || isClientViewerLikeRole(userRole)) {
     return (
       <div className="desk-restricted-card" data-testid="verification-client-restricted">
         <div className="desk-restricted-icon-box">

@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { UserProfile, UserRole } from '../../context/AuthContext';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import { formatDateDDMMYYYY } from '../../utils/dateFormat';
 import {
   FolderKanban,
@@ -63,11 +64,11 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'projects', label: 'Projects', icon: FolderKanban, roles: ['ADMIN', 'STAFF', 'CLIENT_LEADER', 'CLIENT_VIEWER'] },
-  { id: 'vault', label: 'Document Vault', icon: FileBox, roles: ['ADMIN', 'STAFF', 'CLIENT_LEADER', 'CLIENT_VIEWER'] },
+  { id: 'projects', label: 'Projects', icon: FolderKanban, roles: ['ADMIN', 'STAFF', 'CLIENT_LEADER', 'CLIENT_VIEWER', 'AGENCY'] },
+  { id: 'vault', label: 'Document Vault', icon: FileBox, roles: ['ADMIN', 'STAFF', 'CLIENT_LEADER', 'CLIENT_VIEWER', 'AGENCY'] },
   { id: 'verification', label: 'Verifications', icon: CheckSquare, roles: ['ADMIN', 'STAFF'] }, // STRICT SPEC: Admin & Staff only
-  { id: 'meetings', label: 'Meetings', icon: CalendarDays, roles: ['ADMIN', 'CLIENT_LEADER'] }, // STRICT SPEC: Admin & Client Leader only (Staff and Client Viewer forbidden)
-  { id: 'payments', label: 'Payments', icon: CreditCard, roles: ['ADMIN', 'CLIENT_LEADER', 'CLIENT_VIEWER'], requiresPricingToggle: true },
+  { id: 'meetings', label: 'Meetings', icon: CalendarDays, roles: ['ADMIN', 'CLIENT_LEADER'] }, // STRICT SPEC: Admin & Client Leader only (Staff, Client Viewer, and Agency forbidden)
+  { id: 'payments', label: 'Payments', icon: CreditCard, roles: ['ADMIN', 'CLIENT_LEADER', 'CLIENT_VIEWER', 'AGENCY'], requiresPricingToggle: true },
   { id: 'attendance', label: 'Attendance', icon: Clock, roles: ['ADMIN', 'STAFF'] },
   { id: 'chat', label: 'Project Chat', icon: MessageSquare, roles: ['ADMIN', 'CLIENT_LEADER'] },
 ];
@@ -122,13 +123,13 @@ export function Shell({
     }
 
     // 3. For Client roles, payments require showPricing toggle
-    if (item.id === 'payments' && (user.role === 'CLIENT_LEADER' || user.role === 'CLIENT_VIEWER')) {
+    if (item.id === 'payments' && (user.role === 'CLIENT_LEADER' || isClientViewerLikeRole(user.role))) {
       return !!user.showPricing;
     }
 
-    // 4. Meetings Rule: Admin is always allowed; Client Leader requires allowMeetings toggle; Staff & Client Viewer forbidden
+    // 4. Meetings Rule: Admin is always allowed; Client Leader requires allowMeetings toggle; Staff, Client Viewer & Agency forbidden
     if (item.id === 'meetings') {
-      if (user.role === 'STAFF' || user.role === 'CLIENT_VIEWER') {
+      if (user.role === 'STAFF' || isClientViewerLikeRole(user.role)) {
         return false;
       }
       if (user.role === 'CLIENT_LEADER') {

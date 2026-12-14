@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { UserRole } from '../../context/AuthContext';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import type { ProjectSummary } from '../../App';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
@@ -464,7 +465,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
   );
 
   // Meetings are limited to Admin and Client Leader accounts.
-  if (userRole === 'STAFF' || userRole === 'CLIENT_VIEWER') {
+  if (userRole === 'STAFF' || isClientViewerLikeRole(userRole)) {
     return (
       <div className="desk-restricted-card" data-testid="meetings-staff-restricted">
         <div className="desk-restricted-icon-box">

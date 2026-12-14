@@ -17,7 +17,7 @@ export interface PaymentItem {
 }
 
 export function canRoleViewPayments(
-  role: 'ADMIN' | 'STAFF' | 'CLIENT_LEADER' | 'CLIENT_VIEWER',
+  role: 'ADMIN' | 'STAFF' | 'CLIENT_LEADER' | 'CLIENT_VIEWER' | 'AGENCY',
   projectPricingVisible: boolean
 ): boolean {
   // Staff NEVER sees payments under any circumstances

@@ -28,7 +28,7 @@ export interface CreateSubmissionDto {
   submittedBy: string;
 }
 
-export function canRoleAccessVerification(role: 'ADMIN' | 'STAFF' | 'CLIENT_LEADER' | 'CLIENT_VIEWER'): boolean {
+export function canRoleAccessVerification(role: 'ADMIN' | 'STAFF' | 'CLIENT_LEADER' | 'CLIENT_VIEWER' | 'AGENCY'): boolean {
   return role === 'ADMIN' || role === 'STAFF';
 }
 

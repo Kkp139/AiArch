@@ -73,6 +73,7 @@ const UR = {
   STAFF: 'STAFF',
   CLIENT_LEADER: 'CLIENT_LEADER',
   CLIENT_VIEWER: 'CLIENT_VIEWER',
+  AGENCY: 'AGENCY',
 } as const;
 
 /**
@@ -107,7 +108,7 @@ export function validateTargetStatusTransition(
   targetStatus: string
 ): { allowed: boolean; error?: string } {
   // Clients are never permitted to touch targets
-  if (userRole === UR.CLIENT_LEADER || userRole === UR.CLIENT_VIEWER) {
+  if (userRole === UR.CLIENT_LEADER || userRole === UR.CLIENT_VIEWER || userRole === UR.AGENCY) {
     return { allowed: false, error: 'Access denied: Clients cannot access staff productivity targets.' };
   }
 

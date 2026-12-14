@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
+import { formatUserRoleLabel, isClientViewerLikeRole } from '../../utils/roleLabels';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 
 interface ClientUserOption {
@@ -91,7 +92,7 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
       if (!data?.users) return;
       const clientRows = (data.users as any[]).filter(
         (u) =>
-          (u.role === 'CLIENT_LEADER' || u.role === 'CLIENT_VIEWER') &&
+          (u.role === 'CLIENT_LEADER' || isClientViewerLikeRole(u.role)) &&
           u.status === 'ACTIVE'
       );
       setClients(clientRows);
@@ -384,7 +385,7 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
                       }}
                     >
                       <span style={{ fontWeight: 600, color: '#0C0C0D' }}>{c.fullName}</span>
-                      <span style={{ color: '#686869', fontSize: '11px' }}>{c.role}</span>
+                      <span style={{ color: '#686869', fontSize: '11px' }}>{formatUserRoleLabel(c.role)}</span>
                     </button>
                   ))}
                 </div>
@@ -673,7 +674,7 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
                       }}
                     >
                       <span style={{ fontWeight: 600, color: '#0C0C0D' }}>{c.fullName}</span>
-                      <span style={{ color: '#686869', fontSize: '11px' }}>{c.role}</span>
+                      <span style={{ color: '#686869', fontSize: '11px' }}>{formatUserRoleLabel(c.role)}</span>
                     </button>
                   ))}
                 </div>

@@ -10,6 +10,11 @@ export enum UserRole {
   STAFF = 'STAFF',
   CLIENT_LEADER = 'CLIENT_LEADER',
   CLIENT_VIEWER = 'CLIENT_VIEWER',
+  AGENCY = 'AGENCY',
+}
+
+export function isClientViewerLikeRole(role?: string | null): boolean {
+  return role === UserRole.CLIENT_VIEWER || role === UserRole.AGENCY;
 }
 
 export enum UserStatus {

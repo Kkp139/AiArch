@@ -17,6 +17,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
+import { formatUserRoleLabel } from '../../utils/roleLabels';
 import { ProjectSummary } from '../../App';
 import { AuthHeadersInput } from './mobileAuth';
 import { MobileProfileView } from './MobileProfileView';
@@ -62,7 +63,7 @@ type MoreSubView =
   | 'about'
   | 'help';
 
-function getRoleSubtitle(role: UserRole): string {
+function getRoleSubtitle(role: string): string {
   switch (role) {
     case 'ADMIN':
       return 'Principal Administrator';
@@ -72,8 +73,10 @@ function getRoleSubtitle(role: UserRole): string {
       return 'Client Leader';
     case 'CLIENT_VIEWER':
       return 'Client Viewer';
+    case 'AGENCY':
+      return 'Agency';
     default:
-      return role;
+      return formatUserRoleLabel(role) || role;
   }
 }
 

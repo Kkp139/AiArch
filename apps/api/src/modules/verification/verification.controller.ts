@@ -374,7 +374,7 @@ export async function verificationRoutes(app: FastifyInstance) {
               where: {
                 projectId: updated.projectId,
                 user: {
-                  role: { in: [UserRole.CLIENT_LEADER, UserRole.CLIENT_VIEWER] },
+                  role: { in: [UserRole.CLIENT_LEADER, UserRole.CLIENT_VIEWER, UserRole.AGENCY] },
                   status: 'ACTIVE',
                 },
               },

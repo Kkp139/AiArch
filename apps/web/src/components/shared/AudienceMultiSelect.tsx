@@ -1,13 +1,14 @@
 import React from 'react';
 import { Check } from 'lucide-react';
 
-export type AnnouncementAudienceCode = 'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS';
+export type AnnouncementAudienceCode = 'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS' | 'AGENCIES';
 
 export const AUDIENCE_OPTIONS: Array<{ code: AnnouncementAudienceCode; label: string }> = [
   { code: 'ALL', label: 'All Studio & Clients' },
   { code: 'STAFF', label: 'Studio Staff' },
   { code: 'CLIENT_LEADERS', label: 'Client Leaders' },
   { code: 'CLIENT_VIEWERS', label: 'Client Viewers' },
+  { code: 'AGENCIES', label: 'Agencies' },
 ];
 
 export function formatAudiencesLabel(audience: string, audiences?: string[]): string {
@@ -44,7 +45,8 @@ export function AudienceMultiSelect({ selected, onChange }: AudienceMultiSelectP
     if (
       next.includes('STAFF') &&
       next.includes('CLIENT_LEADERS') &&
-      next.includes('CLIENT_VIEWERS')
+      next.includes('CLIENT_VIEWERS') &&
+      next.includes('AGENCIES')
     ) {
       onChange(['ALL']);
       return;

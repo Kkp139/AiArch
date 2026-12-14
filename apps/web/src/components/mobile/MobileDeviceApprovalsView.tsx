@@ -11,6 +11,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
+import { formatUserRoleLabel, isClientViewerLikeRole } from '../../utils/roleLabels';
 import { AuthHeadersInput, formatShortDateTime, resolveAuthHeaders } from './mobileAuth';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 
@@ -308,7 +309,7 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
             const ownerUsername = dev.username || dev.user?.username;
             const ownerRole = dev.userRole || dev.user?.role;
             const isTrusted = dev.status === 'TRUSTED' || dev.status === 'APPROVED';
-            const isClientRole = ownerRole === 'CLIENT_LEADER' || ownerRole === 'CLIENT_VIEWER';
+            const isClientRole = ownerRole === 'CLIENT_LEADER' || isClientViewerLikeRole(ownerRole);
             const projectLabel = isClientRole
               ? (dev.assignedProjects && dev.assignedProjects.length > 0
                   ? dev.assignedProjects.map((p) => `${p.projectCode} — ${p.name}`).join(', ')
@@ -333,7 +334,7 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
                     </div>
                     <div style={{ fontSize: '12px', color: '#686869', marginTop: '2px' }}>
                       {dev.deviceName || dev.platform || 'Registered Device'}
-                      {ownerRole ? ` • ${ownerRole.replace('_', ' ')}` : ''}
+                      {ownerRole ? ` • ${formatUserRoleLabel(ownerRole)}` : ''}
                     </div>
                   </div>
                   {isTrusted ? (

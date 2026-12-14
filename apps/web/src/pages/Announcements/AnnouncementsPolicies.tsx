@@ -77,13 +77,14 @@ export interface AnnouncementsPoliciesProps {
   projects?: Array<{ id: string; projectCode: string; name: string; status?: string }>;
 }
 
-type AnnouncementAudienceValue = 'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS';
+type AnnouncementAudienceValue = 'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS' | 'AGENCIES';
 
 const AUDIENCE_LABELS: Record<string, string> = {
   ALL: 'All Studio & Clients',
   STAFF: 'Studio Staff Only',
   CLIENT_LEADERS: 'Client Leaders',
   CLIENT_VIEWERS: 'Client Viewers',
+  AGENCIES: 'Agencies',
   STAFF_ONLY: 'Studio Staff Only',
   CLIENTS_ONLY: 'Clients Only',
 };
@@ -107,6 +108,7 @@ function getAudiencePillClass(audience: string): string {
       return 'blue';
     case 'CLIENT_LEADERS':
     case 'CLIENT_VIEWERS':
+    case 'AGENCIES':
     case 'CLIENTS_ONLY':
       return 'gold';
     default:
@@ -349,7 +351,7 @@ export function AnnouncementsPolicies({
     setAnnBody(item.body || '');
     const rawList = Array.isArray(item.audiences) && item.audiences.length > 0 ? item.audiences : [item.audience];
     const validList = rawList.filter((v): v is AnnouncementAudienceCode =>
-      ['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS'].includes(v)
+      ['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS', 'AGENCIES'].includes(v)
     );
     setAnnAudiences(validList.length > 0 ? validList : ['ALL']);
     const existingProjectIds = Array.isArray(item.projectIds)
@@ -955,6 +957,7 @@ export function AnnouncementsPolicies({
                 <option value="STAFF">Studio Staff Only</option>
                 <option value="CLIENT_LEADERS">Client Leaders</option>
                 <option value="CLIENT_VIEWERS">Client Viewers</option>
+                <option value="AGENCIES">Agencies</option>
               </select>
             </>
           )}

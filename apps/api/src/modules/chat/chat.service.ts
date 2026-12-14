@@ -1,4 +1,4 @@
-export type UserRole = 'ADMIN' | 'STAFF' | 'CLIENT_LEADER' | 'CLIENT_VIEWER';
+export type UserRole = 'ADMIN' | 'STAFF' | 'CLIENT_LEADER' | 'CLIENT_VIEWER' | 'AGENCY';
 
 export interface ChatAttachment {
   fileName: string;
@@ -45,7 +45,7 @@ export function canUserAccessProjectChat(
   if (userRole === 'CLIENT_LEADER') {
     return userProjectIds.includes(targetProjectId);
   }
-  // STAFF and CLIENT_VIEWER are strictly blocked from project chat
+  // STAFF, CLIENT_VIEWER, and AGENCY are strictly blocked from project chat
   return false;
 }
 

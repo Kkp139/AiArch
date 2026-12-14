@@ -8,6 +8,7 @@ import { resolveUserFromRequest, userHasProjectAccess } from '../../lib/auth-gua
 import { recordAuditLog } from '../../lib/audit.service';
 import { setFileStreamingHeaders } from '../../lib/file-headers';
 import { storageService } from '../../services/storage.service';
+import { isClientViewerLikeRole } from '../../lib/enums';
 
 const SITE_PHOTOS_CATEGORY_CODE = '17_SITE_PHOTOS';
 const SITE_PHOTOS_VIDEO_EXTS = new Set(['.mp4', '.mov', '.webm', '.mkv']);
@@ -57,7 +58,7 @@ function getDownloadAccess(
   permissions: Array<{ role: string; accessLevel: 'VIEW_ONLY' | 'VIEW_AND_DOWNLOAD' }>
 ) {
   if (role === 'ADMIN') return 'VIEW_AND_DOWNLOAD';
-  if (role === 'CLIENT_VIEWER' || (role === 'CLIENT_LEADER' && projectAccess === 'VIEW_ONLY')) {
+  if (isClientViewerLikeRole(role) || (role === 'CLIENT_LEADER' && projectAccess === 'VIEW_ONLY')) {
     return 'VIEW_ONLY';
   }
   return permissions.find((permission) => permission.role === role)?.accessLevel ?? 'VIEW_AND_DOWNLOAD';
@@ -103,7 +104,7 @@ export async function vaultRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
     }
 
-    const isClient = user.role === 'CLIENT_LEADER' || user.role === 'CLIENT_VIEWER';
+    const isClient = user.role === 'CLIENT_LEADER' || isClientViewerLikeRole(user.role);
     if (isClient && project.status === 'INACTIVE') {
       return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
     }
@@ -175,8 +176,8 @@ export async function vaultRoutes(app: FastifyInstance) {
       return reply.status(401).send({ error: 'Authentication required.' });
     }
 
-    if (user.role === 'CLIENT_VIEWER') {
-      return reply.status(403).send({ error: 'Forbidden: Client Viewers cannot upload documents.' });
+    if (isClientViewerLikeRole(user.role)) {
+      return reply.status(403).send({ error: 'Forbidden: Client Viewers and Agencies cannot upload documents.' });
     }
 
     const schema = z.object({
@@ -379,7 +380,7 @@ export async function vaultRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Access denied: Site Photos is restricted to Studio Admins.' });
     }
 
-    const isClient = user.role === 'CLIENT_LEADER' || user.role === 'CLIENT_VIEWER';
+    const isClient = user.role === 'CLIENT_LEADER' || isClientViewerLikeRole(user.role);
     if (isClient && document.project.status === 'INACTIVE') {
       return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
     }
@@ -411,8 +412,8 @@ export async function vaultRoutes(app: FastifyInstance) {
     if (!user) {
       return reply.status(401).send({ error: 'Authentication required.' });
     }
-    if (user.role === 'CLIENT_VIEWER') {
-      return reply.status(403).send({ error: 'Forbidden: Client Viewers cannot upload documents.' });
+    if (isClientViewerLikeRole(user.role)) {
+      return reply.status(403).send({ error: 'Forbidden: Client Viewers and Agencies cannot upload documents.' });
     }
 
     const schema = z.object({
@@ -520,7 +521,7 @@ export async function vaultRoutes(app: FastifyInstance) {
     if (document.folder.categoryCode === SITE_PHOTOS_CATEGORY_CODE && user.role !== 'ADMIN') {
       return reply.status(403).send({ error: 'Access denied: Site Photos is restricted to Studio Admins.' });
     }
-    const isClient = user.role === 'CLIENT_LEADER' || user.role === 'CLIENT_VIEWER';
+    const isClient = user.role === 'CLIENT_LEADER' || isClientViewerLikeRole(user.role);
     if (isClient && document.project.status === 'INACTIVE') {
       return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
     }
@@ -563,8 +564,8 @@ export async function vaultRoutes(app: FastifyInstance) {
     if (!key || key.includes('..') || key.includes('\\') || !isAllowedKeyPrefix) {
       return reply.status(400).send({ error: 'Invalid or missing file key.' });
     }
-    if (request.query.download === '1' && user.role === 'CLIENT_VIEWER') {
-      return reply.status(403).send({ error: 'Download permission denied for Client Viewer.' });
+    if (request.query.download === '1' && isClientViewerLikeRole(user.role)) {
+      return reply.status(403).send({ error: 'Download permission denied for Client Viewer / Agency.' });
     }
 
     const keyParts = key.replace(/^\/+/, '').split('/');

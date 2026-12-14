@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { UserRole } from '../../context/AuthContext';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import { ShieldX, CreditCard, AlertCircle, FileText, CheckCircle2, Clock, Plus } from 'lucide-react';
 import { blockInvalidNumberKeys } from '../../utils/validation';
 import { SearchableSelect } from '../../components/shared/SearchableSelect';
@@ -106,7 +107,7 @@ export function PaymentLedger({
   }
 
   // 2. Client pricing toggle check
-  const isClient = userRole === 'CLIENT_LEADER' || userRole === 'CLIENT_VIEWER';
+  const isClient = userRole === 'CLIENT_LEADER' || isClientViewerLikeRole(userRole);
   if (isClient && !showPricing) {
     return (
       <div

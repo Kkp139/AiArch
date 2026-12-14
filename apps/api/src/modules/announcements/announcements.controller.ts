@@ -233,8 +233,8 @@ export async function announcementRoutes(app: FastifyInstance) {
     const schema = z.object({
       title: z.string().min(2, 'Title is required (min 2 characters)'),
       body: z.string().optional(),
-      audience: z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS']).optional().default('ALL'),
-      audiences: z.array(z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS'])).min(1).optional(),
+      audience: z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS', 'AGENCIES']).optional().default('ALL'),
+      audiences: z.array(z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS', 'AGENCIES'])).min(1).optional(),
       projectIds: z.array(z.string().min(1)).optional(),
       attachments: attachmentsArraySchema.optional().default([]),
     });
@@ -269,10 +269,12 @@ export async function announcementRoutes(app: FastifyInstance) {
         roleSet.add(UserRole.STAFF);
         roleSet.add(UserRole.CLIENT_LEADER);
         roleSet.add(UserRole.CLIENT_VIEWER);
+        roleSet.add(UserRole.AGENCY);
       } else {
         if (normalized.list.includes('STAFF')) roleSet.add(UserRole.STAFF);
         if (normalized.list.includes('CLIENT_LEADERS')) roleSet.add(UserRole.CLIENT_LEADER);
         if (normalized.list.includes('CLIENT_VIEWERS')) roleSet.add(UserRole.CLIENT_VIEWER);
+        if (normalized.list.includes('AGENCIES')) roleSet.add(UserRole.AGENCY);
       }
       const recipientRoles = Array.from(roleSet);
       const nonAdminRoles = recipientRoles.filter((r) => r !== UserRole.ADMIN);
@@ -395,8 +397,8 @@ export async function announcementRoutes(app: FastifyInstance) {
     const schema = z.object({
       title: z.string().min(2).optional(),
       body: z.string().nullable().optional(),
-      audience: z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS']).optional(),
-      audiences: z.array(z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS'])).min(1).optional(),
+      audience: z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS', 'AGENCIES']).optional(),
+      audiences: z.array(z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS', 'AGENCIES'])).min(1).optional(),
       projectIds: z.array(z.string().min(1)).optional(),
       attachments: attachmentsArraySchema.optional(),
       isWithdrawn: z.boolean().optional(),

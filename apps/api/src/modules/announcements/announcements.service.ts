@@ -7,6 +7,7 @@ const UR = {
   STAFF: 'STAFF',
   CLIENT_LEADER: 'CLIENT_LEADER',
   CLIENT_VIEWER: 'CLIENT_VIEWER',
+  AGENCY: 'AGENCY',
 } as const;
 
 const AA = {
@@ -14,6 +15,7 @@ const AA = {
   STAFF: 'STAFF',
   CLIENT_LEADERS: 'CLIENT_LEADERS',
   CLIENT_VIEWERS: 'CLIENT_VIEWERS',
+  AGENCIES: 'AGENCIES',
 } as const;
 
 /**
@@ -23,7 +25,8 @@ export function normalizeAnnouncementAudiences(
   audience?: string,
   audiences?: unknown
 ): { primary: 'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS'; list: string[] } {
-  const valid = new Set(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS']);
+  const valid = new Set(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS', 'AGENCIES']);
+  const prismaAudiences = new Set(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS']);
   let rawList: string[] = [];
 
   if (Array.isArray(audiences)) {
@@ -40,13 +43,15 @@ export function normalizeAnnouncementAudiences(
   if (
     deduped.includes(AA.STAFF) &&
     deduped.includes(AA.CLIENT_LEADERS) &&
-    deduped.includes(AA.CLIENT_VIEWERS)
+    deduped.includes(AA.CLIENT_VIEWERS) &&
+    deduped.includes(AA.AGENCIES)
   ) {
     return { primary: 'ALL', list: [AA.ALL] };
   }
 
+  const primaryCandidate = deduped.find((v) => prismaAudiences.has(v)) ?? AA.CLIENT_VIEWERS;
   return {
-    primary: deduped[0] as 'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS',
+    primary: primaryCandidate as 'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS',
     list: deduped,
   };
 }
@@ -81,7 +86,8 @@ export function canUserReadAnnouncement(
     list.includes(AA.ALL) ||
     (list.includes(AA.STAFF) && userRole === UR.STAFF) ||
     (list.includes(AA.CLIENT_LEADERS) && userRole === UR.CLIENT_LEADER) ||
-    (list.includes(AA.CLIENT_VIEWERS) && userRole === UR.CLIENT_VIEWER);
+    (list.includes(AA.CLIENT_VIEWERS) && userRole === UR.CLIENT_VIEWER) ||
+    (list.includes(AA.AGENCIES) && userRole === UR.AGENCY);
   if (!roleMatches) return false;
 
   const scopedProjectIds = normalizeAnnouncementProjectIds(projectIdsJson);
@@ -96,7 +102,7 @@ export function canUserReadAnnouncement(
  */
 export function getAudiencesForRole(role: string): string[] {
   if (role === UR.ADMIN) {
-    return [AA.ALL, AA.STAFF, AA.CLIENT_LEADERS, AA.CLIENT_VIEWERS];
+    return [AA.ALL, AA.STAFF, AA.CLIENT_LEADERS, AA.CLIENT_VIEWERS, AA.AGENCIES];
   }
   if (role === UR.STAFF) {
     return [AA.ALL, AA.STAFF];
@@ -106,6 +112,9 @@ export function getAudiencesForRole(role: string): string[] {
   }
   if (role === UR.CLIENT_VIEWER) {
     return [AA.ALL, AA.CLIENT_VIEWERS];
+  }
+  if (role === UR.AGENCY) {
+    return [AA.ALL, AA.AGENCIES];
   }
   return [AA.ALL];
 }

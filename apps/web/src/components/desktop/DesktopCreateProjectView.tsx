@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { RequiredMark } from '../common/RequiredMark';
 import { blockInvalidNumberKeys, PROJECT_CODE_REGEX, sanitizeProjectCodeInput } from '../../utils/validation';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import { Upload, X, Search, CheckCircle2, AlertCircle } from 'lucide-react';
 import './desktop.css';
 
@@ -79,7 +80,7 @@ export const DesktopCreateProjectView: React.FC<DesktopCreateProjectViewProps> =
       if (!data?.users) return;
       const clientRows = (data.users as any[]).filter(
         (u) =>
-          (u.role === 'CLIENT_LEADER' || u.role === 'CLIENT_VIEWER') &&
+          (u.role === 'CLIENT_LEADER' || isClientViewerLikeRole(u.role)) &&
           u.status === 'ACTIVE'
       );
       setClients(clientRows);

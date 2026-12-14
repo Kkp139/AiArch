@@ -4,6 +4,7 @@ import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { ConfirmModal } from '../shared/ConfirmModal';
 import { WorkSlotsEditor } from '../shared/WorkSlotsEditor';
 import { formatDateTimeDDMMYYYY } from '../../utils/dateFormat';
+import { formatUserRoleLabel, isClientViewerLikeRole } from '../../utils/roleLabels';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import {
   DEFAULT_WORK_UPDATE_SLOTS,
@@ -459,7 +460,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
       return;
     }
     const formattedMobile = formatIndianE164(inviteMobile);
-    const isClientInviteRole = inviteRole === 'CLIENT_LEADER' || inviteRole === 'CLIENT_VIEWER';
+    const isClientInviteRole = inviteRole === 'CLIENT_LEADER' || isClientViewerLikeRole(inviteRole);
     setSubmitting(true);
     setBanner(null);
     try {
@@ -725,7 +726,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
         const err = await roleRes.json().catch(() => ({}));
         throw new Error(err.error || 'Failed to update role');
       }
-      if (editUserRole === 'CLIENT_LEADER' || editUserRole === 'CLIENT_VIEWER') {
+      if (editUserRole === 'CLIENT_LEADER' || isClientViewerLikeRole(editUserRole)) {
         const projRes = await fetch(`/api/auth/users/${editUserTarget.id}/assignments`, {
           method: 'PUT',
           headers: authHeaders(),
@@ -973,7 +974,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                           )}
                         </td>
                         <td>
-                          <span className="desk-pill gold">{u.role.replace('_', ' ')}</span>
+                          <span className="desk-pill gold">{formatUserRoleLabel(u.role)}</span>
                         </td>
                         <td>
                           <div>{u.mobile}</div>
@@ -1321,7 +1322,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
             <div className="desk-list-stack">
               {filteredDevices.map((d) => {
                 const isTrusted = d.status === 'TRUSTED' || d.status === 'APPROVED';
-                const isClientDevice = d.userRole === 'CLIENT_LEADER' || d.userRole === 'CLIENT_VIEWER';
+                const isClientDevice = d.userRole === 'CLIENT_LEADER' || isClientViewerLikeRole(d.userRole);
                 const projectsLabel = isClientDevice
                   ? (d.assignedProjects && d.assignedProjects.length > 0
                       ? d.assignedProjects.map((p) => `${p.projectCode} — ${p.name}`).join(', ')
@@ -1344,7 +1345,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                       >
                         {isTrusted ? 'TRUSTED' : d.status}
                       </span>
-                      {d.userRole && <span className="desk-pill gold">{d.userRole.replace('_', ' ')}</span>}
+                      {d.userRole && <span className="desk-pill gold">{formatUserRoleLabel(d.userRole)}</span>}
                     </div>
                     <div style={{ fontWeight: 700, fontSize: 15 }}>
                       {d.userName}{' '}
@@ -1452,7 +1453,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                         onChange={(e) => {
                           const nextRole = e.target.value as UserRole;
                           setInviteRole(nextRole);
-                          if (nextRole !== 'CLIENT_LEADER' && nextRole !== 'CLIENT_VIEWER') {
+                          if (nextRole !== 'CLIENT_LEADER' && !isClientViewerLikeRole(nextRole)) {
                             setInviteProjects([]);
                           }
                         }}
@@ -1460,10 +1461,11 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                         <option value="STAFF">Studio Staff</option>
                         <option value="CLIENT_LEADER">Client Leader</option>
                         <option value="CLIENT_VIEWER">Client Viewer</option>
+                        <option value="AGENCY">Agency</option>
                         <option value="ADMIN">Studio Admin</option>
                       </select>
                     </div>
-                    {(inviteRole === 'CLIENT_LEADER' || inviteRole === 'CLIENT_VIEWER') && (
+                    {(inviteRole === 'CLIENT_LEADER' || isClientViewerLikeRole(inviteRole)) && (
                       <div className="desk-form-group">
                         <label>Assign Projects</label>
                         <MultiSelectDropdown
@@ -1619,9 +1621,10 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                     <option value="STAFF">Studio Staff</option>
                     <option value="CLIENT_LEADER">Client Leader</option>
                     <option value="CLIENT_VIEWER">Client Viewer</option>
+                    <option value="AGENCY">Agency</option>
                   </select>
                 </div>
-                {(editUserRole === 'CLIENT_LEADER' || editUserRole === 'CLIENT_VIEWER') && (
+                {(editUserRole === 'CLIENT_LEADER' || isClientViewerLikeRole(editUserRole)) && (
                   <div className="desk-form-group">
                     <label>Assigned Projects</label>
                     <MultiSelectDropdown

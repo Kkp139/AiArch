@@ -19,6 +19,7 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
+import { AppUserRole, formatUserRoleLabel, isClientViewerLikeRole } from '../../utils/roleLabels';
 import { ProjectSummary } from '../../App';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
@@ -35,7 +36,7 @@ export interface MobileUserDirectoryItem {
   fullName: string;
   email?: string | null;
   mobile?: string | null;
-  role: UserRole;
+  role: AppUserRole;
   status: string;
   assignedProjectIds?: string[];
   projects?: Array<{ id: string; projectCode: string; name: string }>;
@@ -73,7 +74,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [mobile, setMobile] = useState('');
-  const [role, setRole] = useState<UserRole>('CLIENT_LEADER');
+  const [role, setRole] = useState<AppUserRole>('CLIENT_LEADER');
   const [selectedProjIds, setSelectedProjIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [generatedInvite, setGeneratedInvite] = useState<{
@@ -91,7 +92,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
   const [editFullName, setEditFullName] = useState('');
   const [editMobile, setEditMobile] = useState('');
   const [editEmail, setEditEmail] = useState('');
-  const [editRole, setEditRole] = useState<UserRole>('STAFF');
+  const [editRole, setEditRole] = useState<AppUserRole>('STAFF');
   const [editProjectIds, setEditProjectIds] = useState<string[]>([]);
 
   useEffect(() => {
@@ -178,7 +179,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
       return;
     }
     const formattedMobile = formatIndianE164(mobile);
-    const isClientCreateRole = role === 'CLIENT_LEADER' || role === 'CLIENT_VIEWER';
+    const isClientCreateRole = role === 'CLIENT_LEADER' || isClientViewerLikeRole(role);
     setSubmitting(true);
     setBanner(null);
     try {
@@ -294,7 +295,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
         }
       }
 
-      if (editRole === 'CLIENT_LEADER' || editRole === 'CLIENT_VIEWER') {
+      if (editRole === 'CLIENT_LEADER' || isClientViewerLikeRole(editRole)) {
         const projRes = await fetch(`/api/auth/users/${encodeURIComponent(selectedUser.id)}/assignments`, {
           method: 'PUT',
           headers,
@@ -406,6 +407,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
       (u.fullName || '').toLowerCase().includes(q) ||
       (u.username || '').toLowerCase().includes(q) ||
       (u.role || '').toLowerCase().includes(q) ||
+      formatUserRoleLabel(u.role).toLowerCase().includes(q) ||
       (u.mobile || '').toLowerCase().includes(q) ||
       (u.email || '').toLowerCase().includes(q)
     );
@@ -587,7 +589,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
                       {u.fullName}
                     </div>
                     <div style={{ fontSize: '12px', color: '#686869' }}>
-                      @{u.username} • {u.role.replace('_', ' ')}
+                      @{u.username} • {formatUserRoleLabel(u.role)}
                     </div>
                   </div>
                   <span
@@ -733,9 +735,9 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
                   <select
                     value={role}
                     onChange={(e) => {
-                      const nextRole = e.target.value as UserRole;
+                      const nextRole = e.target.value as AppUserRole;
                       setRole(nextRole);
-                      if (nextRole !== 'CLIENT_LEADER' && nextRole !== 'CLIENT_VIEWER') {
+                      if (nextRole !== 'CLIENT_LEADER' && !isClientViewerLikeRole(nextRole)) {
                         setSelectedProjIds([]);
                       }
                     }}
@@ -745,10 +747,11 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
                     <option value="STAFF">Staff Architect</option>
                     <option value="CLIENT_LEADER">Client Leader</option>
                     <option value="CLIENT_VIEWER">Client Viewer</option>
+                    <option value="AGENCY">Agency</option>
                   </select>
                 </div>
 
-                {(role === 'CLIENT_LEADER' || role === 'CLIENT_VIEWER') && (
+                {(role === 'CLIENT_LEADER' || isClientViewerLikeRole(role)) && (
                   <div>
                     <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '6px' }}>
                       Assign Projects
@@ -931,17 +934,18 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
                   (selectedUser.role === 'ADMIN' &&
                     ['admin', 'superadmin'].includes((selectedUser.username || '').trim().toLowerCase()))
                 }
-                onChange={(e) => setEditRole(e.target.value as UserRole)}
+                onChange={(e) => setEditRole(e.target.value as AppUserRole)}
                 style={{ width: '100%', padding: '10px', borderRadius: '10px', border: '1px solid #E5E7EB', fontSize: '13px', background: '#FFFFFF' }}
               >
                 <option value="ADMIN">Admin</option>
                 <option value="STAFF">Staff Architect</option>
                 <option value="CLIENT_LEADER">Client Leader</option>
                 <option value="CLIENT_VIEWER">Client Viewer</option>
+                <option value="AGENCY">Agency</option>
               </select>
             </div>
 
-            {(editRole === 'CLIENT_LEADER' || editRole === 'CLIENT_VIEWER') && (
+            {(editRole === 'CLIENT_LEADER' || isClientViewerLikeRole(editRole)) && (
               <div>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '6px' }}>
                   <FolderKanban size={13} /> Project Access

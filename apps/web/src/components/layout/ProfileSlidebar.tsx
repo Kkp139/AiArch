@@ -16,6 +16,7 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
+import { formatUserRoleLabel } from '../../utils/roleLabels';
 
 export interface ProfileSlidebarProps {
   isOpen: boolean;
@@ -43,9 +44,9 @@ function formatRoleLabel(role: UserRole): string {
     case 'STAFF':
       return 'Studio Staff';
     case 'CLIENT_LEADER':
-      return 'Client Leader';
     case 'CLIENT_VIEWER':
-      return 'Client Viewer';
+    case 'AGENCY':
+      return formatUserRoleLabel(role);
     default:
       return role;
   }

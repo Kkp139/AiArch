@@ -18,6 +18,7 @@ import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import { ScheduledMeeting } from '../../pages/Meetings/MeetingCalendar';
 import { AuthHeadersInput, formatShortDate, resolveAuthHeaders } from './mobileAuth';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import { getTodayIstYmd } from '../../utils/dateFormat';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { SearchableSelect } from '../shared/SearchableSelect';
@@ -420,7 +421,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
         !dateStr ||
         dateStr === 'ALL' ||
         userRole === 'STAFF' ||
-        userRole === 'CLIENT_VIEWER'
+        isClientViewerLikeRole(userRole)
       ) {
         return;
       }
@@ -459,7 +460,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
   }, [rescheduleTarget, rescheduleDate, fetchBusySlotsForDate]);
 
   useEffect(() => {
-    if (userRole === 'STAFF' || userRole === 'CLIENT_VIEWER' || isTestEnv) return;
+    if (userRole === 'STAFF' || isClientViewerLikeRole(userRole) || isTestEnv) return;
     let cancelled = false;
     const loadAdmins = async () => {
       try {
@@ -491,8 +492,8 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
     [busySlotsByDate, selectedDate]
   );
 
-  // Strict RBAC isolation (Staff blocked; Client Viewer has read-only access)
-  if (userRole === 'STAFF' || userRole === 'CLIENT_VIEWER') {
+  // Strict RBAC isolation (Staff blocked; Client Viewer / Agency has read-only access)
+  if (userRole === 'STAFF' || isClientViewerLikeRole(userRole)) {
     return (
       <div style={{ flex: 1, paddingBottom: '120px' }}>
         <div className="figma-subpage-header">

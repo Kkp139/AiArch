@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { MobileViewToggle } from './MobileViewToggle';
 import { AuthHeadersInput, formatShortDate, resolveAuthHeaders } from './mobileAuth';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import { downloadAuthenticatedFile } from '../../utils/fileDownload';
 import { parseDrawingFilename } from '../../utils/drawingNaming';
 import {
@@ -498,9 +499,9 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
   const isInactiveProject = projectStatus === 'INACTIVE';
   const canUpload = userRole === 'ADMIN';
   const canManage = (userRole === 'ADMIN' || userRole === 'STAFF') && !isInactiveProject;
-  const isClientRole = userRole === 'CLIENT_LEADER' || userRole === 'CLIENT_VIEWER';
+  const isClientRole = userRole === 'CLIENT_LEADER' || isClientViewerLikeRole(userRole);
   const canDownload =
-    userRole !== 'CLIENT_VIEWER' && (!isClientRole || effectiveDownloadPolicy !== 'VIEW_ONLY');
+    !isClientViewerLikeRole(userRole) && (!isClientRole || effectiveDownloadPolicy !== 'VIEW_ONLY');
 
   return (
     <div

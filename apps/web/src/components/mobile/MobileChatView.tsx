@@ -12,6 +12,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import { ProjectSummary } from '../../App';
 import { ChatMessageItem } from '../../pages/Chat/ProjectChatRoom';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
@@ -142,7 +143,7 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
   }, [activeMessages.length, activeProjectCode]);
 
   // Strict RBAC: Only ADMIN and CLIENT_LEADER have access to Project Chat
-  if (userRole === 'STAFF' || userRole === 'CLIENT_VIEWER') {
+  if (userRole === 'STAFF' || isClientViewerLikeRole(userRole)) {
     return (
       <div style={{ flex: 1, paddingBottom: '120px' }}>
         <div className="figma-subpage-header">

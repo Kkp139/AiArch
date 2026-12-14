@@ -6,6 +6,7 @@ import {
   Menu,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
+import { formatUserRoleLabel } from '../../utils/roleLabels';
 import { ProfileSlidebar } from '../layout/ProfileSlidebar';
 import './mobile.css';
 
@@ -37,7 +38,7 @@ export interface MobileShellProps {
   children: React.ReactNode;
 }
 
-function getRoleSubtitle(role: UserRole): string {
+function getRoleSubtitle(role: string): string {
   switch (role) {
     case 'ADMIN':
       return 'Principal Admin';
@@ -47,8 +48,10 @@ function getRoleSubtitle(role: UserRole): string {
       return 'Client Leader';
     case 'CLIENT_VIEWER':
       return 'Client Viewer';
+    case 'AGENCY':
+      return 'Agency';
     default:
-      return role;
+      return formatUserRoleLabel(role) || role;
   }
 }
 

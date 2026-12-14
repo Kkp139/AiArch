@@ -1,5 +1,6 @@
 import React from 'react';
 import type { UserRole } from '../../context/AuthContext';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import type { ProjectSummary } from '../../App';
 
 export interface PaymentProgressInfo {
@@ -17,7 +18,7 @@ export function derivePaymentProgressFromProject(
   const canSeePricing =
     userRole === 'ADMIN' ||
     (userRole === 'CLIENT_LEADER' && Boolean(project.showPricingClientLeader)) ||
-    (userRole === 'CLIENT_VIEWER' && Boolean(project.showPricingClientViewer));
+    (isClientViewerLikeRole(userRole) && Boolean(project.showPricingClientViewer));
   if (!canSeePricing) return null;
 
   const totalAgreedFee = Number(project.totalAgreedFee || 0);

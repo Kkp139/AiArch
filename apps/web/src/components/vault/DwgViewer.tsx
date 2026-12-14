@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { formatDateDDMMYYYY } from '../../utils/dateFormat';
 import { UserRole } from '../../context/AuthContext';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import { ZoomIn, ZoomOut, RotateCcw, Download, ShieldAlert } from 'lucide-react';
 import { downloadAuthenticatedFile } from '../../utils/fileDownload';
 
@@ -24,7 +25,7 @@ export function DwgViewer({
   userEmail,
 }: DwgViewerProps) {
   const [zoomLevel, setZoomLevel] = useState(100);
-  const isViewOnly = userRole === 'CLIENT_VIEWER';
+  const isViewOnly = isClientViewerLikeRole(userRole);
 
   const handleZoomIn = () => setZoomLevel((prev) => Math.min(prev + 25, 250));
   const handleZoomOut = () => setZoomLevel((prev) => Math.max(prev - 25, 50));

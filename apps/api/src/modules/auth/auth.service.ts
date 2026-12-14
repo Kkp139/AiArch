@@ -75,7 +75,7 @@ export interface SeedUser {
   id: string;
   username: string;
   fullName: string;
-  role: 'ADMIN' | 'STAFF' | 'CLIENT_LEADER' | 'CLIENT_VIEWER';
+  role: 'ADMIN' | 'STAFF' | 'CLIENT_LEADER' | 'CLIENT_VIEWER' | 'AGENCY';
   mobile: string;
   passwordPlainText: string;
   showPricing: boolean;
@@ -98,7 +98,7 @@ export const SEED_USERS: Record<string, SeedUser> = {
 export function createUser(userData: {
   username: string;
   fullName: string;
-  role: 'ADMIN' | 'STAFF' | 'CLIENT_LEADER' | 'CLIENT_VIEWER';
+  role: 'ADMIN' | 'STAFF' | 'CLIENT_LEADER' | 'CLIENT_VIEWER' | 'AGENCY';
   mobile: string;
   passwordPlainText: string;
   showPricing?: boolean;
@@ -115,7 +115,7 @@ export function createUser(userData: {
     role: userData.role,
     mobile: userData.mobile.trim(),
     passwordPlainText: userData.passwordPlainText,
-    showPricing: userData.showPricing ?? (userData.role !== 'CLIENT_VIEWER' && userData.role !== 'STAFF'),
+    showPricing: userData.showPricing ?? (userData.role !== 'CLIENT_VIEWER' && userData.role !== 'AGENCY' && userData.role !== 'STAFF'),
     status: 'ACTIVE',
   };
 

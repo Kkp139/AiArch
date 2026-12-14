@@ -182,6 +182,9 @@ async function resolveSocketUser(token: string, auth: any): Promise<Authenticate
   if (lower.includes('viewer')) {
     return { id: 'viewer-1', role: 'CLIENT_VIEWER', name: 'Client Viewer', projectIds: ['proj-1'] };
   }
+  if (lower.includes('agency')) {
+    return { id: 'agency-1', role: 'AGENCY', name: 'Agency', projectIds: ['proj-1'] };
+  }
 
   return {
     id: auth?.id || 'user-default',
@@ -239,13 +242,13 @@ export function initializeSocketGateway(httpServer: HttpServer): SocketIOServer 
     socket.join(`role:${user.role}`);
     for (const pid of user.projectIds) {
       socket.join(`proj_sync:${pid}`);
-      // Keep chat rooms strictly restricted to ADMIN and CLIENT_LEADER (STAFF & CLIENT_VIEWER blocked)
+      // Keep chat rooms strictly restricted to ADMIN and CLIENT_LEADER (STAFF, CLIENT_VIEWER & AGENCY blocked)
       if (user.role === 'ADMIN' || user.role === 'CLIENT_LEADER') {
         socket.join(`project:${pid}`);
       }
     }
 
-    // Join Project Chat Room (Admin and assigned Client Leader only; Staff & Client Viewer strictly blocked)
+    // Join Project Chat Room (Admin and assigned Client Leader only; Staff, Client Viewer & Agency strictly blocked)
     socket.on('join_project_room', ({ projectId }: { projectId: string }) => {
       if (!canUserAccessProjectChat(user.role, user.projectIds, projectId)) {
         socket.emit('chat_error', {

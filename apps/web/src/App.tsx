@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { AuthProvider, useAuth, UserRole } from './context/AuthContext';
+import { isClientViewerLikeRole } from './utils/roleLabels';
 import { LoginPage } from './pages/Auth/LoginPage';
 import { ResponsiveShell } from './components/layout/ResponsiveShell';
 import { InAppNotificationItem } from './components/layout/Shell';
@@ -296,7 +297,7 @@ function MainApp() {
   const fetchPayments = useCallback(async () => {
     if (!user || user.role === 'STAFF') return;
     if (user.role !== 'ADMIN' && !selectedProjectCode) return;
-    if (user.role === 'CLIENT_VIEWER' || user.role === 'CLIENT_LEADER') {
+    if (isClientViewerLikeRole(user.role) || user.role === 'CLIENT_LEADER') {
       const activeProj = projects.find((p) => p.projectCode === selectedProjectCode);
       const allowedByProject = activeProj
         ? user.role === 'CLIENT_LEADER'
@@ -330,7 +331,7 @@ function MainApp() {
 
   // Fetch Meetings
   const fetchMeetings = useCallback(async () => {
-    if (!user || user.role === 'STAFF' || user.role === 'CLIENT_VIEWER') return;
+    if (!user || user.role === 'STAFF' || isClientViewerLikeRole(user.role)) return;
     try {
       const url = user.role === 'ADMIN'
         ? '/api/meetings'

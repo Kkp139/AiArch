@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { UserRole } from '../../context/AuthContext';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import type { ProjectSummary } from '../../App';
 import type { VerificationItem } from '../../pages/Verification/VerificationList';
 import type { PaymentRecord } from '../../pages/Payments/PaymentLedger';
@@ -111,7 +112,7 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
 }) => {
   const isAdmin = user.role === 'ADMIN';
   const isStaff = user.role === 'STAFF';
-  const isClient = user.role === 'CLIENT_LEADER' || user.role === 'CLIENT_VIEWER';
+  const isClient = user.role === 'CLIENT_LEADER' || isClientViewerLikeRole(user.role);
 
   // Sample upcoming meetings
   const defaultMeetings: UpcomingMeeting[] = [

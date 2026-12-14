@@ -1,4 +1,5 @@
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../../utils/dateFormat';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 
 export type AuthHeadersInput = Record<string, string> | (() => Record<string, string>);
 
@@ -71,5 +72,5 @@ export function formatShortDateTime(value?: string | Date | null): string {
 }
 
 export function isMobileClientRole(role?: string): boolean {
-  return role === 'CLIENT_LEADER' || role === 'CLIENT_VIEWER';
+  return role === 'CLIENT_LEADER' || isClientViewerLikeRole(role);
 }

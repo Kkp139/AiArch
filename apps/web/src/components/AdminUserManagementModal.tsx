@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { UserPlus, X, CheckCircle2, AlertCircle, Shield, Users, Copy, Check, Eye, EyeOff } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, UserRole } from '../context/AuthContext';
+import { formatUserRoleLabel, isClientViewerLikeRole } from '../utils/roleLabels';
 import { RequiredMark } from './common/RequiredMark';
 import { IndianPhoneInput } from './common/IndianPhoneInput';
 import { formatIndianE164, INDIAN_MOBILE_ERROR, isValidIndianTenDigits } from '../utils/phone';
@@ -10,7 +11,7 @@ interface UserRecord {
   id: string;
   username: string;
   fullName: string;
-  role: 'ADMIN' | 'STAFF' | 'CLIENT_LEADER' | 'CLIENT_VIEWER';
+  role: UserRole;
   mobile: string;
   email?: string;
   status: string;
@@ -43,7 +44,7 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [role, setRole] = useState<'ADMIN' | 'STAFF' | 'CLIENT_LEADER' | 'CLIENT_VIEWER'>('STAFF');
+  const [role, setRole] = useState<UserRole>('STAFF');
   const [mobile, setMobile] = useState('');
   const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
 
@@ -144,7 +145,7 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
           fullName: fullName.trim(),
           role,
           mobile: formatIndianE164(mobile),
-          assignedProjectIds: role === 'CLIENT_LEADER' || role === 'CLIENT_VIEWER' ? selectedProjects : [],
+          assignedProjectIds: role === 'CLIENT_LEADER' || isClientViewerLikeRole(role) ? selectedProjects : [],
         }),
       });
 
@@ -368,7 +369,7 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
                 onChange={(e: any) => {
                   const nextRole = e.target.value;
                   setRole(nextRole);
-                  if (nextRole !== 'CLIENT_LEADER' && nextRole !== 'CLIENT_VIEWER') {
+                  if (nextRole !== 'CLIENT_LEADER' && !isClientViewerLikeRole(nextRole)) {
                     setSelectedProjects([]);
                   }
                 }}
@@ -387,11 +388,12 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
                 <option value="STAFF">Staff Architect (All Active Projects by Default)</option>
                 <option value="CLIENT_LEADER">Client Leader (Drawings, Chat, Meetings & Approvals)</option>
                 <option value="CLIENT_VIEWER">Client Viewer (Read-only Drawing Access)</option>
+                <option value="AGENCY">Agency (Read-only Drawing Access)</option>
               </select>
             </div>
 
             {/* Multi-Project Assignment Section (Client roles only) */}
-            {(role === 'CLIENT_LEADER' || role === 'CLIENT_VIEWER') && (
+            {(role === 'CLIENT_LEADER' || isClientViewerLikeRole(role)) && (
               <div>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: '8px' }}>
                   Multi-Project Assignment (Select one or more active studio projects)
@@ -573,7 +575,7 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
                             color: u.role === 'ADMIN' ? 'var(--accent-gold)' : u.role === 'STAFF' ? 'var(--accent-emerald)' : 'var(--accent-indigo)',
                           }}
                         >
-                          {u.role}
+                          {formatUserRoleLabel(u.role)}
                         </span>
                       </td>
                       <td style={{ padding: '10px 12px', color: 'var(--text-secondary)' }}>{u.mobile}</td>

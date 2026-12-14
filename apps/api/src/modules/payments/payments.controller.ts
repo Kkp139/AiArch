@@ -2,6 +2,7 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { PaymentMode, PaymentStatus, UserRole } from '@prisma/client';
+import { isClientViewerLikeRole } from '../../lib/enums';
 import { resolveUserFromRequest, userHasProjectAccess } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
 import { notificationQueueService, sanitizePushText } from '../../lib/queue.service';
@@ -18,7 +19,7 @@ async function notifyPaymentStakeholders(params: {
     const safeMessage = sanitizePushText(params.rawMessage, params.projectCode);
     const allowedClientRoles: UserRole[] = [];
     if (params.showPricingClientLeader) allowedClientRoles.push(UserRole.CLIENT_LEADER);
-    if (params.showPricingClientViewer) allowedClientRoles.push(UserRole.CLIENT_VIEWER);
+    if (params.showPricingClientViewer) allowedClientRoles.push(UserRole.CLIENT_VIEWER, UserRole.AGENCY);
 
     if (allowedClientRoles.length === 0) return;
 
@@ -94,8 +95,8 @@ export async function paymentRoutes(app: FastifyInstance) {
     if (user.role === 'CLIENT_LEADER' && !project.showPricingClientLeader) {
       return reply.status(403).send({ error: 'Pricing visibility is disabled for Client Leaders on this project.' });
     }
-    if (user.role === 'CLIENT_VIEWER' && !project.showPricingClientViewer) {
-      return reply.status(403).send({ error: 'Pricing visibility is disabled for Client Viewers on this project.' });
+    if (isClientViewerLikeRole(user.role) && !project.showPricingClientViewer) {
+      return reply.status(403).send({ error: 'Pricing visibility is disabled for Client Viewers and Agencies on this project.' });
     }
 
     const payments = await prisma.payment.findMany({
@@ -158,8 +159,8 @@ export async function paymentRoutes(app: FastifyInstance) {
       if (user.role === 'CLIENT_LEADER' && !project.showPricingClientLeader) {
         return reply.status(403).send({ error: 'Pricing visibility is disabled for Client Leaders on this project.' });
       }
-      if (user.role === 'CLIENT_VIEWER' && !project.showPricingClientViewer) {
-        return reply.status(403).send({ error: 'Pricing visibility is disabled for Client Viewers on this project.' });
+      if (isClientViewerLikeRole(user.role) && !project.showPricingClientViewer) {
+        return reply.status(403).send({ error: 'Pricing visibility is disabled for Client Viewers and Agencies on this project.' });
       }
       where.projectId = project.id;
     } else if (user.role !== 'ADMIN') {
@@ -516,8 +517,8 @@ export async function paymentRoutes(app: FastifyInstance) {
     if (user.role === 'CLIENT_LEADER' && !payment.project.showPricingClientLeader) {
       return reply.status(403).send({ error: 'Pricing visibility is disabled for Client Leaders on this project.' });
     }
-    if (user.role === 'CLIENT_VIEWER' && !payment.project.showPricingClientViewer) {
-      return reply.status(403).send({ error: 'Pricing visibility is disabled for Client Viewers on this project.' });
+    if (isClientViewerLikeRole(user.role) && !payment.project.showPricingClientViewer) {
+      return reply.status(403).send({ error: 'Pricing visibility is disabled for Client Viewers and Agencies on this project.' });
     }
 
     const updated = await prisma.payment.update({

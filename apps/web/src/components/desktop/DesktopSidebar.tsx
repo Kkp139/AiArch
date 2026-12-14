@@ -52,7 +52,7 @@ export interface DesktopSidebarProps {
  * - ADMIN: Dashboard, Projects, Meetings, Progress Report, Payments, Design Verification, Attendance, Targets, Updates, Portfolio, Announcements, Chats, Reminders, Policies, Settings
  * - STAFF: Dashboard, Projects, Design Verification, Attendance, Targets, Updates, Announcements, Policies
  * - CLIENT_LEADER: Dashboard, Projects, Meetings (if allowMeetings !== false), Progress Report, Payments (if showPricing), Announcements, Chats, Policies
- * - CLIENT_VIEWER: Dashboard, Projects, Payments (if showPricing), Announcements, Policies
+ * - CLIENT_VIEWER / AGENCY: Dashboard, Projects, Payments (if showPricing), Announcements, Policies
  */
 export function getSidebarNavItems(
   role: UserRole,
@@ -112,7 +112,7 @@ export function getSidebarNavItems(
     return items;
   }
 
-  // CLIENT_VIEWER: No Meetings, No Chat, No Progress Report, No Verification, No Attendance, No Targets, No Reminders
+  // CLIENT_VIEWER & AGENCY: No Meetings, No Chat, No Progress Report, No Verification, No Attendance, No Targets, No Reminders
   const viewerItems: NavItemConfig[] = [
     { id: 'dashboard', label: 'Overview', icon: LayoutGrid, section: 'operations' },
     { id: 'projects', label: 'Projects', icon: Folder, section: 'operations' },

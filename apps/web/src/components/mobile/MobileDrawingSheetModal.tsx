@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { DrawingItem } from './MobileDrawingFolderView';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import { downloadAuthenticatedFile, openAuthenticatedFile } from '../../utils/fileDownload';
 import { AuthenticatedFilePreview } from '../common/AuthenticatedFilePreview';
 
@@ -88,9 +89,9 @@ export const MobileDrawingSheetModal: React.FC<MobileDrawingSheetModalProps> = (
   if (!drawing) return null;
 
   const isApproved = drawing.status === 'Approved';
-  const isClient = userRole === 'CLIENT_LEADER' || userRole === 'CLIENT_VIEWER';
+  const isClient = userRole === 'CLIENT_LEADER' || isClientViewerLikeRole(userRole);
   const downloadAllowed =
-    userRole !== 'CLIENT_VIEWER' && (!isClient || allowClientDownloads !== 'VIEW_ONLY');
+    !isClientViewerLikeRole(userRole) && (!isClient || allowClientDownloads !== 'VIEW_ONLY');
   const displayPreview = previewUrl || (!drawing.isDwg ? resolvedUrl : null);
 
   const handleOpenExternal = async () => {

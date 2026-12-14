@@ -21,6 +21,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import type { ProjectSummary } from '../../App';
 import type { PaymentRecord } from '../../pages/Payments/PaymentLedger';
 
@@ -187,7 +188,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
   const isAdmin = userRole === 'ADMIN';
   const isStaff = userRole === 'STAFF';
   const isClientLeader = userRole === 'CLIENT_LEADER';
-  const isClient = userRole === 'CLIENT_LEADER' || userRole === 'CLIENT_VIEWER';
+  const isClient = userRole === 'CLIENT_LEADER' || isClientViewerLikeRole(userRole);
   const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
   const [localPayments, setLocalPayments] = useState<PaymentRecord[]>(() =>

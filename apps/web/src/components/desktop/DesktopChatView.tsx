@@ -11,6 +11,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
+import { formatUserRoleLabel, isClientViewerLikeRole } from '../../utils/roleLabels';
 import type { ProjectSummary } from '../../App';
 import type { ChatMessageItem } from '../../pages/Chat/ProjectChatRoom';
 import { downloadAuthenticatedFile } from '../../utils/fileDownload';
@@ -73,7 +74,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
   onSendMessage,
   getAuthHeaders,
 }) => {
-  const isRestricted = user.role === 'STAFF' || user.role === 'CLIENT_VIEWER';
+  const isRestricted = user.role === 'STAFF' || isClientViewerLikeRole(user.role);
 
   const derivedThreads = useMemo<ChatThreadItem[]>(() => {
     if (threads && threads.length > 0) return threads;
@@ -184,7 +185,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
         <p className="desk-restricted-desc">
           {user.role === 'STAFF'
             ? 'Direct project messaging is strictly scoped between Studio Admin and the Client Leader.'
-            : 'Client Viewer accounts do not have permission to participate in Client Leader chat rooms.'}
+            : `${formatUserRoleLabel(user.role)} accounts do not have permission to participate in Client Leader chat rooms.`}
         </p>
       </div>
     );

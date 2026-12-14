@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { UserRole } from '../../context/AuthContext';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import { RequiredMark } from '../common/RequiredMark';
 import { SearchableSelect } from '../shared/SearchableSelect';
 import type { ProjectSummary } from '../../App';
@@ -343,7 +344,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   const activeUser = user || { fullName: userName || 'Studio Member', role: userRole || 'STAFF' };
 
   // Strict RBAC: Client roles are restricted from internal studio attendance & work updates
-  if (activeUser.role === 'CLIENT_LEADER' || activeUser.role === 'CLIENT_VIEWER') {
+  if (activeUser.role === 'CLIENT_LEADER' || isClientViewerLikeRole(activeUser.role)) {
     return (
       <div className="desktop-access-restricted" data-testid="attendance-restricted-card">
         <div className="desktop-access-restricted-icon">

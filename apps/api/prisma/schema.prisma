@@ -13,6 +13,7 @@ enum UserRole {
   STAFF
   CLIENT_LEADER
   CLIENT_VIEWER
+  AGENCY
 }
 
 enum UserStatus {

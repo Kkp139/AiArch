@@ -4,6 +4,7 @@ import { GridView, VaultFileItem } from '../../components/vault/GridView';
 import { UploadModal, UploadResult } from '../../components/vault/UploadModal';
 import { DwgViewer } from '../../components/vault/DwgViewer';
 import { UserRole, useAuth } from '../../context/AuthContext';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import { Upload, LayoutGrid, ListFilter, CheckCircle2 } from 'lucide-react';
 import { ConfirmModal } from '../../components/shared/ConfirmModal';
 
@@ -266,7 +267,7 @@ export function DocumentExplorer({
             files={currentFolderFiles}
             onOpenFile={setActivePreviewFile}
             onDeleteFile={handleDeleteFile}
-            isViewOnly={userRole === 'CLIENT_VIEWER'}
+            isViewOnly={isClientViewerLikeRole(userRole)}
           />
         </div>
       </div>

@@ -3,6 +3,7 @@ import './auth.css';
 import { EditorialPanel } from './EditorialPanel';
 import { SignInForm } from './SignInForm';
 import { useAuth } from '../../context/AuthContext';
+import { formatUserRoleLabel, isClientViewerLikeRole } from '../../utils/roleLabels';
 import { useResponsive } from '../../hooks/useResponsive';
 import { usePwaInstall } from '../../pwa/usePwaInstall';
 import { ArrowRight, X, ShieldCheck, Headphones, Users, Download, Smartphone, Loader2, CheckCircle2, RefreshCw } from 'lucide-react';
@@ -323,8 +324,8 @@ export const LoginPage: React.FC = () => {
           </div>
 
           <div style={{ fontSize: '12px', color: '#686869', marginBottom: '16px', padding: '10px 12px', borderRadius: '10px', backgroundColor: '#FAF8F5', border: '1px solid #EAE4DA' }}>
-            <div><strong>Username:</strong> @{userPreview.username} • <strong>Role:</strong> {userPreview.role.replace('_', ' ')}</div>
-            {(userPreview.role === 'CLIENT_LEADER' || userPreview.role === 'CLIENT_VIEWER') && userPreview.projects && userPreview.projects.length > 0 && (
+            <div><strong>Username:</strong> @{userPreview.username} • <strong>Role:</strong> {formatUserRoleLabel(userPreview.role)}</div>
+            {(userPreview.role === 'CLIENT_LEADER' || isClientViewerLikeRole(userPreview.role)) && userPreview.projects && userPreview.projects.length > 0 && (
               <div style={{ marginTop: '4px' }}>
                 <strong>Projects:</strong> {userPreview.projects.map((p) => `${p.projectCode} — ${p.name}`).join(', ')}
               </div>

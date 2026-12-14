@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { UserRole } from '../../context/AuthContext';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import { CalendarDatePicker } from '../../components/shared/CalendarDatePicker';
 import { addDaysYmd, formatDateDDMMYYYY, getTodayIstYmd } from '../../utils/dateFormat';
 import {
@@ -89,8 +90,8 @@ export function MeetingCalendar({
   getAuthHeaders,
   projects = [],
 }: MeetingCalendarProps) {
-  // STRICT SPEC: Meetings are exclusively for Admin and Client Leader. Staff and Client Viewer are forbidden.
-  if (userRole === 'STAFF' || userRole === 'CLIENT_VIEWER') {
+  // STRICT SPEC: Meetings are exclusively for Admin and Client Leader. Staff, Client Viewer, and Agency are forbidden.
+  if (userRole === 'STAFF' || isClientViewerLikeRole(userRole)) {
     return (
       <div
         style={{

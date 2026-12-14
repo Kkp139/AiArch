@@ -15,6 +15,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import { AuthenticatedFilePreview } from '../common/AuthenticatedFilePreview';
 import { openAuthenticatedFile } from '../../utils/fileDownload';
 import './desktop.css';
@@ -66,7 +67,7 @@ export const DesktopBlueprintViewer: React.FC<DesktopBlueprintViewerProps> = ({
     ]
   );
 
-  const isViewOnly = userRole === 'CLIENT_VIEWER' || !canDownload;
+  const isViewOnly = isClientViewerLikeRole(userRole) || !canDownload;
   const isImagePreview =
     !!sheet.previewUrl &&
     (sheet.previewUrl.startsWith('data:image') ||

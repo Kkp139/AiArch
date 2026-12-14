@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { DownloadPermission, UserRole } from '@prisma/client';
+import { isClientViewerLikeRole } from '../../lib/enums';
 import { prisma } from '../../lib/prisma';
 import { calculateProgress } from './progress.service';
 import { validateProjectStatusTransition } from './projects.service';
@@ -49,7 +50,7 @@ export async function projectRoutes(app: FastifyInstance) {
     }
 
     const requestedStatus = request.query?.status?.toUpperCase();
-    const isClient = user.role === 'CLIENT_LEADER' || user.role === 'CLIENT_VIEWER';
+    const isClient = user.role === 'CLIENT_LEADER' || isClientViewerLikeRole(user.role);
 
     // Clients have zero access to Inactive projects
     if (isClient && requestedStatus === 'INACTIVE') {
@@ -100,7 +101,7 @@ export async function projectRoutes(app: FastifyInstance) {
       // ADMIN: always visible
       // STAFF: NEVER visible (Strict Staff Isolation)
       // CLIENT_LEADER: only if p.showPricingClientLeader === true
-      // CLIENT_VIEWER: only if p.showPricingClientViewer === true
+      // CLIENT_VIEWER / AGENCY: only if p.showPricingClientViewer === true
       const canSeePricing = user.role === 'ADMIN'
         ? true
         : user.role === 'STAFF'
@@ -178,7 +179,7 @@ export async function projectRoutes(app: FastifyInstance) {
       return reply.status(404).send({ error: 'Project not found' });
     }
 
-    if ((user.role === 'CLIENT_LEADER' || user.role === 'CLIENT_VIEWER') && project.status === 'INACTIVE') {
+    if ((user.role === 'CLIENT_LEADER' || isClientViewerLikeRole(user.role)) && project.status === 'INACTIVE') {
       return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
     }
 
@@ -444,7 +445,7 @@ export async function projectRoutes(app: FastifyInstance) {
     const canSeePricing =
       user.role === 'ADMIN' ||
       (user.role === 'CLIENT_LEADER' && project.showPricingClientLeader) ||
-      (user.role === 'CLIENT_VIEWER' && project.showPricingClientViewer);
+      (isClientViewerLikeRole(user.role) && project.showPricingClientViewer);
     const totalAgreedFee = canSeePricing ? Number(project.totalAgreedFee || 0) : 0;
     const totalPaid = canSeePricing ? Number(project.advancePaymentReceived || 0) : 0;
     const paymentProgress =
@@ -504,7 +505,7 @@ export async function projectRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
     }
 
-    if ((user.role === 'CLIENT_LEADER' || user.role === 'CLIENT_VIEWER') && project.status === 'INACTIVE') {
+    if ((user.role === 'CLIENT_LEADER' || isClientViewerLikeRole(user.role)) && project.status === 'INACTIVE') {
       return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
     }
 
@@ -542,7 +543,7 @@ export async function projectRoutes(app: FastifyInstance) {
 
     const entrySchema = z.object({
       folderId: z.string().min(1),
-      role: z.enum(['ADMIN', 'STAFF', 'CLIENT_LEADER', 'CLIENT_VIEWER']),
+      role: z.enum(['ADMIN', 'STAFF', 'CLIENT_LEADER', 'CLIENT_VIEWER', 'AGENCY']),
       accessLevel: z.enum(['VIEW_ONLY', 'VIEW_AND_DOWNLOAD']),
     });
 

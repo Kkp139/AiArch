@@ -46,7 +46,7 @@ export async function targetRoutes(app: FastifyInstance) {
     }
 
     // Master Spec Section 10.2: Assigned Staff can see their target; clients cannot access targets.
-    if (user.role === UserRole.CLIENT_LEADER || user.role === UserRole.CLIENT_VIEWER) {
+    if (user.role === UserRole.CLIENT_LEADER || user.role === UserRole.CLIENT_VIEWER || user.role === UserRole.AGENCY) {
       return reply.status(403).send({ error: 'Access denied: Client accounts cannot access staff targets.' });
     }
 

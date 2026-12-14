@@ -15,6 +15,7 @@ import {
   Paperclip,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import { CalendarDatePicker } from '../../components/shared/CalendarDatePicker';
 import { WorkUpdateAttachmentPicker } from '../../components/shared/WorkUpdateAttachmentPicker';
 import { AttachmentGalleryLightbox } from '../../components/shared/AttachmentGalleryLightbox';
@@ -109,7 +110,7 @@ function normalizeTargetItem(raw: any): StaffTargetItem {
 export function StaffTargets({ userRole, authHeaders, projects = [] }: StaffTargetsProps) {
   const isAdmin = userRole === 'ADMIN';
   const isStaff = userRole === 'STAFF';
-  const isClient = userRole === 'CLIENT_LEADER' || userRole === 'CLIENT_VIEWER';
+  const isClient = userRole === 'CLIENT_LEADER' || isClientViewerLikeRole(userRole);
 
   const [targets, setTargets] = useState<StaffTargetItem[]>([]);
   const [staffUsers, setStaffUsers] = useState<StaffOption[]>([]);

@@ -13,6 +13,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
+import { formatUserRoleLabel } from '../../utils/roleLabels';
 import { ProjectSummary } from '../../App';
 
 export interface MobileProfileViewProps {
@@ -34,7 +35,7 @@ export interface MobileProfileViewProps {
   onDeleteAccount?: () => Promise<void> | void;
 }
 
-function getRoleTitle(role: UserRole): string {
+function getRoleTitle(role: string): string {
   switch (role) {
     case 'ADMIN':
       return 'Principal Studio Admin';
@@ -44,8 +45,10 @@ function getRoleTitle(role: UserRole): string {
       return 'Client Leader';
     case 'CLIENT_VIEWER':
       return 'Client Viewer';
+    case 'AGENCY':
+      return 'Agency';
     default:
-      return role;
+      return formatUserRoleLabel(role) || role;
   }
 }
 

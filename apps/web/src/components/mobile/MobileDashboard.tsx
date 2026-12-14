@@ -19,6 +19,7 @@ import {
   LucideIcon,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 
 export interface MobileDashboardMetrics {
   projectsCount?: number;
@@ -81,7 +82,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
       ];
     }
 
-    if (user.role === 'CLIENT_LEADER' || user.role === 'CLIENT_VIEWER') {
+    if (user.role === 'CLIENT_LEADER' || isClientViewerLikeRole(user.role)) {
       const cards: ActionCardDef[] = [
         { id: 'projects', label: 'Projects', icon: FolderKanban, count: getMetricCount(metrics?.projectsCount) },
       ];

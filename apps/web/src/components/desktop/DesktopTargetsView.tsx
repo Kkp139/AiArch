@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { UserRole } from '../../context/AuthContext';
+import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import { RequiredMark } from '../common/RequiredMark';
 import { StaffTargetItem } from '../../pages/Targets/StaffTargets';
 import type { ProjectSummary } from '../../App';
@@ -143,7 +144,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
   };
 
   const isClient =
-    effectiveUser.role === 'CLIENT_LEADER' || effectiveUser.role === 'CLIENT_VIEWER';
+    effectiveUser.role === 'CLIENT_LEADER' || isClientViewerLikeRole(effectiveUser.role);
   const isAdmin = effectiveUser.role === 'ADMIN';
   const isStaff = effectiveUser.role === 'STAFF';
 
