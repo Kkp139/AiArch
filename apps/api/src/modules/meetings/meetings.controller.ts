@@ -5,6 +5,8 @@ import { TimeSlot, MeetingType, MeetingStatus, UserRole } from '@prisma/client';
 import { sendMeetingConfirmationEmail } from '../../lib/email.service';
 import { resolveUserFromRequest, userHasProjectAccess } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
+import { notificationQueueService } from '../../lib/queue.service';
+import { emitNotificationToUser, emitRealtimeUpdate } from '../../gateway/socket.gateway';
 import { isFutureDate, isRoleAllowedToRequestMeeting } from './meetings.service';
 import { findHolidayForDate } from '../attendance/holiday.service';
 
@@ -44,6 +46,138 @@ function extractMeetingHostIds(m: { hostAdminId?: string | null; notes?: string 
     return Array.from(new Set(parsed.hostAdminIds.filter((id: unknown): id is string => typeof id === 'string' && id.trim().length > 0)));
   }
   return m.hostAdminId ? [m.hostAdminId] : [];
+}
+
+function buildAdminApprovalsMap(
+  hostIds: string[],
+  status: string,
+  parsedNotes: any,
+): Record<string, 'PENDING' | 'APPROVED'> {
+  const rawApprovals =
+    parsedNotes?.adminApprovals && typeof parsedNotes.adminApprovals === 'object'
+      ? (parsedNotes.adminApprovals as Record<string, unknown>)
+      : {};
+  const isCompletedOrConfirmed = status === 'CONFIRMED' || status === 'COMPLETED';
+  const result: Record<string, 'PENDING' | 'APPROVED'> = {};
+
+  for (const hid of hostIds) {
+    if (isCompletedOrConfirmed) {
+      result[hid] = 'APPROVED';
+    } else {
+      result[hid] = rawApprovals[hid] === 'APPROVED' ? 'APPROVED' : 'PENDING';
+    }
+  }
+  return result;
+}
+
+function buildApprovalProgress(
+  hostIds: string[],
+  adminApprovals: Record<string, 'PENDING' | 'APPROVED'>,
+) {
+  const approvedAdminIds = hostIds.filter((hid) => adminApprovals[hid] === 'APPROVED');
+  const pendingAdminIds = hostIds.filter((hid) => adminApprovals[hid] !== 'APPROVED');
+  return {
+    approvedCount: approvedAdminIds.length,
+    totalCount: hostIds.length,
+    pendingAdminIds,
+    approvedAdminIds,
+  };
+}
+
+function enrichMeetingResponse(
+  m: any,
+  user: { id: string; role: string },
+  adminNameById: Map<string, string>,
+) {
+  const parsedNotes = parseMeetingNotes(m.notes);
+  const hostIds = extractMeetingHostIds(m);
+
+  const hostAdminNames: Record<string, string> = {};
+  const fallbackNames: string[] = Array.isArray(parsedNotes?.hostAdminNames)
+    ? parsedNotes.hostAdminNames
+    : [];
+
+  hostIds.forEach((hid, idx) => {
+    const resolved =
+      adminNameById.get(hid) ||
+      (m.hostAdmin?.id === hid ? m.hostAdmin.fullName : undefined) ||
+      (m.approver?.id === hid ? m.approver.fullName : undefined) ||
+      fallbackNames[idx];
+    if (resolved) {
+      hostAdminNames[hid] = resolved;
+    }
+  });
+
+  const adminApprovals = buildAdminApprovalsMap(hostIds, m.status, parsedNotes);
+  const approvalProgress = buildApprovalProgress(hostIds, adminApprovals);
+  const canCurrentAdminApprove =
+    user.role === 'ADMIN' &&
+    (m.status === 'REQUESTED' || m.status === 'RESCHEDULE_PENDING') &&
+    (hostIds.length === 0 || hostIds.includes(user.id)) &&
+    adminApprovals[user.id] !== 'APPROVED';
+
+  const resolvedNameList = hostIds.map((hid) => hostAdminNames[hid]).filter(Boolean);
+
+  return {
+    id: m.id,
+    projectId: m.projectId,
+    projectCode: m.project?.projectCode || 'GENERAL',
+    projectName: m.project?.name || 'Studio General',
+    projectCodes: parsedNotes?.projectCodes || (m.project?.projectCode ? [m.project.projectCode] : []),
+    bookingDate: m.bookingDate.toISOString().split('T')[0],
+    slot: m.slot,
+    slotTime: REVERSE_SLOT_MAP[m.slot as TimeSlot] || m.slot,
+    type: m.type,
+    status: m.status,
+    notes: m.notes,
+    agenda: parsedNotes?.agenda || (m.notes && !m.notes.startsWith('{') ? m.notes : 'Architectural Design Review'),
+    attendees: parsedNotes?.attendees || [m.requester?.fullName || 'Client'],
+    location: parsedNotes?.location || 'Studio HQ',
+    taskDetails: parsedNotes?.taskDetails || '',
+    replacesMeetingId: m.replacesMeetingId,
+    requestedBy: m.requester?.fullName || 'Unknown',
+    requestedById: m.requestedBy,
+    approvedBy: m.approver?.fullName || null,
+    hostAdminId: hostIds[0] || m.hostAdminId || m.approvedBy || null,
+    hostAdminIds: hostIds,
+    hostAdminNames,
+    hostAdminName:
+      resolvedNameList.length > 0
+        ? resolvedNameList.join(', ')
+        : m.hostAdmin?.fullName || m.approver?.fullName || null,
+    adminApprovals,
+    approvalProgress,
+    canCurrentAdminApprove,
+    rsvp: parsedNotes?.rsvp || {},
+    createdAt: m.createdAt,
+  };
+}
+
+async function notifyAndPushUser(params: {
+  recipientId: string;
+  projectId?: string | null;
+  projectCode?: string | null;
+  title: string;
+  message: string;
+}) {
+  const notif = await prisma.notification.create({
+    data: {
+      recipientId: params.recipientId,
+      projectId: params.projectId ?? null,
+      category: 'MEETING',
+      title: params.title,
+      message: params.message,
+      deepLink: '/meetings',
+    },
+  });
+  emitNotificationToUser(params.recipientId, notif);
+  await notificationQueueService.enqueuePushNotification({
+    recipientId: params.recipientId,
+    title: params.title,
+    rawBody: params.message,
+    projectCode: params.projectCode || 'GENERAL',
+    inAppNotificationId: notif.id,
+  });
 }
 
 export async function meetingRoutes(app: FastifyInstance) {
@@ -130,44 +264,91 @@ export async function meetingRoutes(app: FastifyInstance) {
     });
 
     const visibleMeetings = user.role === 'ADMIN'
-      ? meetings
+      ? meetings.filter((m) => {
+          const hostIds = extractMeetingHostIds(m);
+          return (
+            hostIds.includes(user.id) ||
+            m.requestedBy === user.id ||
+            (!m.hostAdminId && hostIds.length === 0)
+          );
+        })
       : meetings.filter((m) => !m.project || m.project.status === 'ACTIVE');
 
-    return visibleMeetings.map((m) => {
-      const parsedNotes = parseMeetingNotes(m.notes);
-      const hostIds = extractMeetingHostIds(m);
-      const hostNames: string[] = Array.isArray(parsedNotes?.hostAdminNames) && parsedNotes.hostAdminNames.length > 0
-        ? parsedNotes.hostAdminNames
-        : (m.hostAdmin?.fullName || m.approver?.fullName ? [m.hostAdmin?.fullName || m.approver?.fullName] : []);
+    const allAdmins = visibleMeetings.length > 0
+      ? await prisma.user.findMany({
+          where: { role: UserRole.ADMIN },
+          select: { id: true, fullName: true },
+        })
+      : [];
+    const adminNameById = new Map<string, string>(allAdmins.map((a) => [a.id, a.fullName]));
 
-      return {
-        id: m.id,
-        projectId: m.projectId,
-        projectCode: m.project?.projectCode || 'GENERAL',
-        projectName: m.project?.name || 'Studio General',
-        projectCodes: parsedNotes?.projectCodes || (m.project?.projectCode ? [m.project.projectCode] : []),
-        bookingDate: m.bookingDate.toISOString().split('T')[0],
-        slot: m.slot,
-        slotTime: REVERSE_SLOT_MAP[m.slot] || m.slot,
-        type: m.type,
-        status: m.status,
-        notes: m.notes,
-        agenda: parsedNotes?.agenda || (m.notes && !m.notes.startsWith('{') ? m.notes : 'Architectural Design Review'),
-        attendees: parsedNotes?.attendees || [m.requester.fullName],
-        location: parsedNotes?.location || 'Studio HQ',
-        taskDetails: parsedNotes?.taskDetails || '',
-        replacesMeetingId: m.replacesMeetingId,
-        requestedBy: m.requester.fullName,
-        requestedById: m.requestedBy,
-        approvedBy: m.approver?.fullName || null,
-        hostAdminId: hostIds[0] || m.hostAdminId || m.approvedBy || null,
-        hostAdminIds: hostIds,
-        hostAdminNames: hostNames,
-        hostAdminName: hostNames.length > 0 ? hostNames.join(', ') : (m.hostAdmin?.fullName || m.approver?.fullName || null),
-        rsvp: parsedNotes?.rsvp || {},
-        createdAt: m.createdAt,
-      };
+    return visibleMeetings.map((m) => enrichMeetingResponse(m, user, adminNameById));
+  });
+
+  // Get anonymized busy slots for Admin and Client Leader (no client/project/agenda leakage)
+  app.get('/api/meetings/busy-slots', async (
+    request: FastifyRequest<{ Querystring: { date?: string; hostAdminIds?: string } }>,
+    reply: FastifyReply
+  ) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+
+    if (!isRoleAllowedToRequestMeeting(user.role)) {
+      return reply.status(403).send({ error: 'Access denied.' });
+    }
+
+    const { date, hostAdminIds } = request.query;
+    if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return reply.status(400).send({ error: 'Date format must be YYYY-MM-DD' });
+    }
+
+    const filterHostIds = hostAdminIds
+      ? hostAdminIds.split(',').map((id) => id.trim()).filter(Boolean)
+      : [];
+
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const maxD = new Date(now);
+    maxD.setDate(maxD.getDate() + 6);
+    const maxIso = `${maxD.getFullYear()}-${String(maxD.getMonth() + 1).padStart(2, '0')}-${String(maxD.getDate()).padStart(2, '0')}`;
+
+    const activeMeetings = await prisma.meeting.findMany({
+      where: {
+        status: { in: ['REQUESTED', 'CONFIRMED', 'RESCHEDULE_PENDING'] },
+        bookingDate: date ? new Date(date) : { gte: new Date(todayIso), lte: new Date(maxIso) },
+      },
+      select: {
+        bookingDate: true,
+        slot: true,
+        hostAdminId: true,
+        notes: true,
+      },
+      orderBy: { bookingDate: 'asc' },
     });
+
+    const seen = new Set<string>();
+    const busySlots: Array<{ date: string; slot: string; hostAdminId: string }> = [];
+
+    for (const m of activeMeetings) {
+      const dateStr = m.bookingDate.toISOString().split('T')[0];
+      const slotStr = REVERSE_SLOT_MAP[m.slot] || m.slot;
+      const mHosts = extractMeetingHostIds(m);
+
+      for (const hid of mHosts) {
+        if (filterHostIds.length > 0 && !filterHostIds.includes(hid)) {
+          continue;
+        }
+        const key = `${dateStr}#${slotStr}#${hid}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          busySlots.push({ date: dateStr, slot: slotStr, hostAdminId: hid });
+        }
+      }
+    }
+
+    return { busySlots };
   });
 
   // Request or Schedule a Meeting Slot (Admin -> CONFIRMED; Client Leader -> REQUESTED; Staff & Client Viewer -> 403)
@@ -332,6 +513,10 @@ export async function meetingRoutes(app: FastifyInstance) {
     const isAdmin = user.role === 'ADMIN';
     const finalAttendees = attendees.length > 0 ? attendees : [user.fullName];
     const meetingAgenda = agenda || notes || 'Architectural Review';
+    const initialAdminApprovals: Record<string, 'PENDING' | 'APPROVED'> = {};
+    for (const hid of hostAdminUsers.map((a) => a.id)) {
+      initialAdminApprovals[hid] = isAdmin ? 'APPROVED' : 'PENDING';
+    }
 
     const structuredNotes = JSON.stringify({
       agenda: meetingAgenda,
@@ -341,6 +526,7 @@ export async function meetingRoutes(app: FastifyInstance) {
       projectCodes: resolvedProjects.map((p) => p.projectCode),
       hostAdminIds: hostAdminUsers.map((a) => a.id),
       hostAdminNames: hostAdminUsers.map((a) => a.fullName),
+      adminApprovals: initialAdminApprovals,
     });
 
     let meeting;
@@ -389,15 +575,12 @@ export async function meetingRoutes(app: FastifyInstance) {
           });
           if (attendeeUser && !notifiedIds.has(attendeeUser.id)) {
             notifiedIds.add(attendeeUser.id);
-            await prisma.notification.create({
-              data: {
-                recipientId: attendeeUser.id,
-                projectId: primaryProject?.id,
-                category: 'MEETING',
-                title: `Meeting Scheduled: ${meetingAgenda}`,
-                message: `${user.fullName} scheduled a Meeting on ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
-                deepLink: '/meetings',
-              },
+            await notifyAndPushUser({
+              recipientId: attendeeUser.id,
+              projectId: primaryProject?.id,
+              projectCode: primaryProject?.projectCode,
+              title: `Meeting Scheduled: ${meetingAgenda}`,
+              message: `${user.fullName} scheduled a Meeting on ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
             });
           }
         }
@@ -414,39 +597,51 @@ export async function meetingRoutes(app: FastifyInstance) {
           for (const la of leaderAssignments) {
             if (!notifiedIds.has(la.userId)) {
               notifiedIds.add(la.userId);
-              await prisma.notification.create({
-                data: {
-                  recipientId: la.userId,
-                  projectId: primaryProject?.id,
-                  category: 'MEETING',
-                  title: `Meeting Confirmed: ${meetingAgenda}`,
-                  message: `Studio scheduled a Meeting on ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
-                  deepLink: '/meetings',
-                },
+              await notifyAndPushUser({
+                recipientId: la.userId,
+                projectId: primaryProject?.id,
+                projectCode: primaryProject?.projectCode,
+                title: `Meeting Confirmed: ${meetingAgenda}`,
+                message: `Studio scheduled a Meeting on ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
               });
             }
           }
         }
-      } else {
-        // CLIENT_LEADER requested -> notify all active Admins
-        const admins = await prisma.user.findMany({
-          where: { role: UserRole.ADMIN, status: 'ACTIVE' },
-          select: { id: true },
-        });
-        const adminTargets = admins.filter((a) => !notifiedIds.has(a.id));
-        if (adminTargets.length > 0) {
-          await prisma.notification.createMany({
-            data: adminTargets.map((a) => ({
-              recipientId: a.id,
+
+        // Notify co-host Admins (hid !== user.id)
+        for (const host of hostAdminUsers) {
+          if (!notifiedIds.has(host.id)) {
+            notifiedIds.add(host.id);
+            await notifyAndPushUser({
+              recipientId: host.id,
               projectId: primaryProject?.id,
-              category: 'MEETING',
+              projectCode: primaryProject?.projectCode,
+              title: `Meeting Confirmed: ${meetingAgenda}`,
+              message: `${user.fullName} scheduled a Meeting with you on ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
+            });
+          }
+        }
+      } else {
+        // CLIENT_LEADER requested -> notify/push ONLY the selected requestedHostIds
+        for (const host of hostAdminUsers) {
+          if (!notifiedIds.has(host.id)) {
+            notifiedIds.add(host.id);
+            await notifyAndPushUser({
+              recipientId: host.id,
+              projectId: primaryProject?.id,
+              projectCode: primaryProject?.projectCode,
               title: `New Meeting Request for ${hostNamesLabel}: ${meetingAgenda}`,
               message: `${user.fullName} requested a Meeting with ${hostNamesLabel} on ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
-              deepLink: '/meetings',
-            })),
-          });
+            });
+          }
         }
       }
+      emitRealtimeUpdate('meetings', {
+        projectId: primaryProject?.id,
+        projectCode: primaryProject?.projectCode,
+        userIds: Array.from(notifiedIds),
+        action: isAdmin ? 'CONFIRMED' : 'REQUESTED',
+      });
     } catch (e) {
       console.error('[Meetings] Notification dispatch failed:', e);
     }
@@ -516,8 +711,111 @@ export async function meetingRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: `Cannot approve a meeting that is ${existing.status.toLowerCase()}.` });
     }
 
-    // Recheck admin-wise slot availability before confirmation across all selected hosts
+    // Per-host Admin authorization check
     const targetHostIds = extractMeetingHostIds(existing);
+    if (targetHostIds.length > 0 && !targetHostIds.includes(user.id)) {
+      return reply.status(403).send({
+        error: 'Access denied: Only the selected host Admin(s) can approve this meeting.',
+      });
+    }
+
+    const parsedNotes = parseMeetingNotes(existing.notes) || {};
+    const adminApprovals = buildAdminApprovalsMap(targetHostIds, existing.status, parsedNotes);
+    adminApprovals[user.id] = 'APPROVED';
+    const allApproved =
+      targetHostIds.length === 0 || targetHostIds.every((hid) => adminApprovals[hid] === 'APPROVED');
+
+    const updatedNotesStr = JSON.stringify({
+      ...parsedNotes,
+      ...(targetHostIds.length > 0 ? { hostAdminIds: targetHostIds } : {}),
+      adminApprovals,
+    });
+
+    if (!allApproved) {
+      const updatedPartial = await prisma.meeting.update({
+        where: { id: existing.id },
+        data: {
+          notes: updatedNotesStr,
+        },
+        include: {
+          project: true,
+          requester: true,
+        },
+      });
+
+      const progress = buildApprovalProgress(targetHostIds, adminApprovals);
+      const partialMessage = `${progress.approvedCount}/${progress.totalCount} Admin approvals received — awaiting co-host approval.`;
+      const dateStr = updatedPartial.bookingDate.toISOString().split('T')[0];
+      const slotStr = REVERSE_SLOT_MAP[updatedPartial.slot];
+
+      try {
+        const notifiedIds = new Set<string>([user.id]);
+        for (const pendingHid of progress.pendingAdminIds) {
+          if (!notifiedIds.has(pendingHid)) {
+            notifiedIds.add(pendingHid);
+            await notifyAndPushUser({
+              recipientId: pendingHid,
+              projectId: updatedPartial.projectId,
+              projectCode: updatedPartial.project?.projectCode,
+              title: `Co-Host Approval Needed (${progress.approvedCount}/${progress.totalCount})`,
+              message: `${user.fullName} approved the consultation on ${dateStr} (${slotStr}). ${partialMessage}`,
+            });
+          }
+        }
+        if (!notifiedIds.has(updatedPartial.requestedBy)) {
+          notifiedIds.add(updatedPartial.requestedBy);
+          await notifyAndPushUser({
+            recipientId: updatedPartial.requestedBy,
+            projectId: updatedPartial.projectId,
+            projectCode: updatedPartial.project?.projectCode,
+            title: `Meeting Approval Progress (${progress.approvedCount}/${progress.totalCount})`,
+            message: `${user.fullName} approved your consultation on ${dateStr} (${slotStr}). ${partialMessage}`,
+          });
+        }
+        emitRealtimeUpdate('meetings', {
+          projectId: updatedPartial.projectId ?? undefined,
+          projectCode: updatedPartial.project?.projectCode,
+          userIds: Array.from(notifiedIds),
+          action: 'PARTIAL_APPROVED',
+        });
+      } catch (err) {
+        console.error('[Meetings] Partial approval notification failed:', err);
+      }
+
+      await recordAuditLog({
+        actorId: user.id,
+        actorName: user.fullName,
+        actorRole: user.role,
+        action: 'APPROVE_MEETING_PARTIAL',
+        entityType: 'MEETING',
+        entityId: updatedPartial.id,
+        oldData: { status: existing.status },
+        newData: {
+          status: updatedPartial.status,
+          adminApprovals,
+          approvedCount: progress.approvedCount,
+          totalCount: progress.totalCount,
+        },
+      });
+
+      return {
+        success: true,
+        allApproved: false,
+        adminApprovals,
+        approvalProgress: progress,
+        meeting: {
+          id: updatedPartial.id,
+          bookingDate: dateStr,
+          slotTime: slotStr,
+          status: updatedPartial.status,
+          replacesMeetingId: updatedPartial.replacesMeetingId,
+          adminApprovals,
+          approvalProgress: progress,
+        },
+      };
+    }
+
+    // Recheck admin-wise slot availability before full confirmation across all selected hosts
     const effectiveHostIds = targetHostIds.length > 0 ? targetHostIds : [user.id];
     const confirmedInSlot = await prisma.meeting.findMany({
       where: {
@@ -544,6 +842,7 @@ export async function meetingRoutes(app: FastifyInstance) {
         data: {
           status: MeetingStatus.CONFIRMED,
           approvedBy: user.id,
+          notes: updatedNotesStr,
         },
         include: {
           project: true,
@@ -561,16 +860,38 @@ export async function meetingRoutes(app: FastifyInstance) {
       return confirmed;
     });
 
+    const dateStr = updated.bookingDate.toISOString().split('T')[0];
+    const slotStr = REVERSE_SLOT_MAP[updated.slot];
+
     try {
-      await prisma.notification.create({
-        data: {
+      const notifiedIds = new Set<string>([user.id]);
+      if (!notifiedIds.has(updated.requestedBy)) {
+        notifiedIds.add(updated.requestedBy);
+        await notifyAndPushUser({
           recipientId: updated.requestedBy,
           projectId: updated.projectId,
-          category: 'MEETING',
-          title: 'Meeting Request Confirmed',
-          message: `Your consultation on ${updated.bookingDate.toISOString().split('T')[0]} (${REVERSE_SLOT_MAP[updated.slot]}) has been confirmed by ${user.fullName}.`,
-          deepLink: '/meetings',
-        },
+          projectCode: updated.project?.projectCode,
+          title: 'Meeting Confirmed',
+          message: `Your consultation on ${dateStr} (${slotStr}) has been confirmed by ${user.fullName}.`,
+        });
+      }
+      for (const hid of targetHostIds) {
+        if (!notifiedIds.has(hid)) {
+          notifiedIds.add(hid);
+          await notifyAndPushUser({
+            recipientId: hid,
+            projectId: updated.projectId,
+            projectCode: updated.project?.projectCode,
+            title: 'Meeting Confirmed',
+            message: `Consultation on ${dateStr} (${slotStr}) is now confirmed.`,
+          });
+        }
+      }
+      emitRealtimeUpdate('meetings', {
+        projectId: updated.projectId ?? undefined,
+        projectCode: updated.project?.projectCode,
+        userIds: Array.from(notifiedIds),
+        action: 'CONFIRMED',
       });
     } catch (err) {
       console.error('[Meetings] Notification failed:', err);
@@ -584,28 +905,35 @@ export async function meetingRoutes(app: FastifyInstance) {
       entityType: 'MEETING',
       entityId: updated.id,
       oldData: { status: existing.status },
-      newData: { status: updated.status, approvedBy: user.id, replacesMeetingId: updated.replacesMeetingId },
+      newData: { status: updated.status, approvedBy: user.id, replacesMeetingId: updated.replacesMeetingId, adminApprovals },
     });
 
-    if (updated.requester.email) {
+    if (updated.requester?.email) {
       sendMeetingConfirmationEmail(updated.requester.email, {
         fullName: updated.requester.fullName,
         projectCode: updated.project?.projectCode || 'A&F Design',
-        date: updated.bookingDate.toISOString().split('T')[0],
-        slot: REVERSE_SLOT_MAP[updated.slot],
+        date: dateStr,
+        slot: slotStr,
         agenda: updated.notes || 'Architectural Review',
       }).catch((err) => console.error('Failed to send meeting confirmation email:', err));
     }
 
+    const progress = buildApprovalProgress(targetHostIds, adminApprovals);
+
     return {
       success: true,
+      allApproved: true,
+      adminApprovals,
+      approvalProgress: progress,
       meeting: {
         id: updated.id,
-        bookingDate: updated.bookingDate.toISOString().split('T')[0],
-        slotTime: REVERSE_SLOT_MAP[updated.slot],
+        bookingDate: dateStr,
+        slotTime: slotStr,
         status: updated.status,
         replacesMeetingId: updated.replacesMeetingId,
         approvedBy: user.fullName,
+        adminApprovals,
+        approvalProgress: progress,
       },
     };
   });
@@ -635,6 +963,13 @@ export async function meetingRoutes(app: FastifyInstance) {
       return reply.status(404).send({ error: 'Meeting not found.' });
     }
 
+    const rejectHostIds = extractMeetingHostIds(existing);
+    if (rejectHostIds.length > 0 && !rejectHostIds.includes(user.id)) {
+      return reply.status(403).send({
+        error: 'Access denied: Only the selected host Admin(s) can reject this meeting.',
+      });
+    }
+
     const updated = await prisma.meeting.update({
       where: { id: existing.id },
       data: {
@@ -644,15 +979,11 @@ export async function meetingRoutes(app: FastifyInstance) {
     });
 
     try {
-      await prisma.notification.create({
-        data: {
-          recipientId: updated.requestedBy,
-          projectId: updated.projectId,
-          category: 'MEETING',
-          title: 'Meeting Request Declined',
-          message: `Your consultation request for ${updated.bookingDate.toISOString().split('T')[0]} (${REVERSE_SLOT_MAP[updated.slot]}) was declined.${reason ? ` Reason: ${reason}` : ''}`,
-          deepLink: '/meetings',
-        },
+      await notifyAndPushUser({
+        recipientId: updated.requestedBy,
+        projectId: updated.projectId,
+        title: 'Meeting Request Declined',
+        message: `Your consultation request for ${updated.bookingDate.toISOString().split('T')[0]} (${REVERSE_SLOT_MAP[updated.slot]}) was declined.${reason ? ` Reason: ${reason}` : ''}`,
       });
     } catch (err) {
       console.error('[Meetings] Reject notification failed:', err);
@@ -701,7 +1032,18 @@ export async function meetingRoutes(app: FastifyInstance) {
       return reply.status(404).send({ error: 'Original meeting not found' });
     }
 
-    if (user.role === 'CLIENT_LEADER' && original.requestedBy !== user.id) {
+    if (user.role === 'ADMIN') {
+      const rescheduleHostIds = extractMeetingHostIds(original);
+      if (
+        rescheduleHostIds.length > 0 &&
+        !rescheduleHostIds.includes(user.id) &&
+        original.requestedBy !== user.id
+      ) {
+        return reply.status(403).send({
+          error: 'Access denied: Only the selected host Admin(s) or requester can reschedule this meeting.',
+        });
+      }
+    } else if (user.role === 'CLIENT_LEADER' && original.requestedBy !== user.id) {
       if (!original.projectId || !userHasProjectAccess(user, original.projectId)) {
         return reply.status(403).send({ error: 'Access denied: You can only reschedule meetings for your assigned projects.' });
       }
@@ -793,10 +1135,15 @@ export async function meetingRoutes(app: FastifyInstance) {
       });
     }
 
+    const rescheduleApprovals: Record<string, 'PENDING' | 'APPROVED'> = {};
+    for (const hid of originalHostIds) {
+      rescheduleApprovals[hid] = 'PENDING';
+    }
+
     const structuredRescheduleNotes = JSON.stringify({
       ...(originalNotes || {}),
       taskDetails: notes || originalNotes?.taskDetails || `Reschedule of meeting ${original.id}`,
-      ...(originalHostIds.length > 0 ? { hostAdminIds: originalHostIds } : {}),
+      ...(originalHostIds.length > 0 ? { hostAdminIds: originalHostIds, adminApprovals: rescheduleApprovals } : {}),
     });
 
     let replacement;
@@ -828,24 +1175,46 @@ export async function meetingRoutes(app: FastifyInstance) {
     }
 
     try {
-      const admins = await prisma.user.findMany({
-        where: { role: UserRole.ADMIN, status: 'ACTIVE' },
-        select: { id: true },
-      });
-      if (admins.length > 0) {
-        await prisma.notification.createMany({
-          data: admins
-            .filter((a) => a.id !== user.id)
-            .map((a) => ({
-              recipientId: a.id,
-              projectId: original.projectId,
-              category: 'MEETING',
-              title: 'Meeting Reschedule Requested',
-              message: `${user.fullName} requested to reschedule to ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
-              deepLink: '/meetings',
-            })),
+      const targetAdminIds = originalHostIds.length > 0
+        ? originalHostIds.filter((hid) => hid !== user.id)
+        : (
+            await prisma.user.findMany({
+              where: { role: UserRole.ADMIN, status: 'ACTIVE' },
+              select: { id: true },
+            })
+          )
+            .map((a) => a.id)
+            .filter((id) => id !== user.id);
+
+      const notifiedIds = new Set<string>([user.id]);
+      for (const adminId of targetAdminIds) {
+        if (!notifiedIds.has(adminId)) {
+          notifiedIds.add(adminId);
+          await notifyAndPushUser({
+            recipientId: adminId,
+            projectId: original.projectId,
+            projectCode: original.project?.projectCode,
+            title: 'Meeting Reschedule Requested',
+            message: `${user.fullName} requested to reschedule to ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
+          });
+        }
+      }
+      if (user.role === 'ADMIN' && !notifiedIds.has(original.requestedBy)) {
+        notifiedIds.add(original.requestedBy);
+        await notifyAndPushUser({
+          recipientId: original.requestedBy,
+          projectId: original.projectId,
+          projectCode: original.project?.projectCode,
+          title: 'Meeting Reschedule Requested',
+          message: `${user.fullName} requested to reschedule to ${bookingDate} (${REVERSE_SLOT_MAP[enumSlot]}).`,
         });
       }
+      emitRealtimeUpdate('meetings', {
+        projectId: original.projectId ?? undefined,
+        projectCode: original.project?.projectCode,
+        userIds: Array.from(notifiedIds),
+        action: 'RESCHEDULE_PENDING',
+      });
     } catch (err) {
       console.error('[Meetings] Reschedule notification failed:', err);
     }
@@ -903,7 +1272,18 @@ export async function meetingRoutes(app: FastifyInstance) {
     if (!meeting) {
       return reply.status(404).send({ error: 'Meeting not found' });
     }
-    if (user.role !== 'ADMIN') {
+    const cancelHostIds = extractMeetingHostIds(meeting);
+    if (user.role === 'ADMIN') {
+      if (
+        cancelHostIds.length > 0 &&
+        !cancelHostIds.includes(user.id) &&
+        meeting.requestedBy !== user.id
+      ) {
+        return reply.status(403).send({
+          error: 'Access denied: Only the selected host Admin(s) or requester can cancel this meeting.',
+        });
+      }
+    } else {
       if (meeting.projectId) {
         if (!userHasProjectAccess(user, meeting.projectId)) {
           return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
@@ -920,6 +1300,37 @@ export async function meetingRoutes(app: FastifyInstance) {
       where: { id: meeting.id },
       data: { status: MeetingStatus.CANCELLED },
     });
+
+    try {
+      const notifiedIds = new Set<string>([user.id]);
+      if (!notifiedIds.has(meeting.requestedBy)) {
+        notifiedIds.add(meeting.requestedBy);
+        await notifyAndPushUser({
+          recipientId: meeting.requestedBy,
+          projectId: meeting.projectId,
+          title: 'Meeting Cancelled',
+          message: `Your consultation on ${meeting.bookingDate.toISOString().split('T')[0]} (${REVERSE_SLOT_MAP[meeting.slot]}) was cancelled by ${user.fullName}.`,
+        });
+      }
+      for (const hid of cancelHostIds) {
+        if (!notifiedIds.has(hid)) {
+          notifiedIds.add(hid);
+          await notifyAndPushUser({
+            recipientId: hid,
+            projectId: meeting.projectId,
+            title: 'Meeting Cancelled',
+            message: `Consultation on ${meeting.bookingDate.toISOString().split('T')[0]} (${REVERSE_SLOT_MAP[meeting.slot]}) was cancelled by ${user.fullName}.`,
+          });
+        }
+      }
+      emitRealtimeUpdate('meetings', {
+        projectId: meeting.projectId ?? undefined,
+        userIds: Array.from(notifiedIds),
+        action: 'CANCELLED',
+      });
+    } catch (err) {
+      console.error('[Meetings] Cancel notification failed:', err);
+    }
 
     await recordAuditLog({
       actorId: user.id,

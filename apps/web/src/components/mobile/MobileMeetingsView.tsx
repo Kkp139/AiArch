@@ -38,12 +38,178 @@ function normalizeSlotString(slot?: string): string {
   return slot;
 }
 
+export interface MobileAdminApproval {
+  adminId?: string;
+  adminName?: string;
+  approved?: boolean;
+  status?: string;
+  approvedAt?: string | null;
+}
+
+export interface MobileApprovalProgress {
+  approved?: number;
+  approvedCount?: number;
+  total?: number;
+  totalCount?: number;
+  label?: string;
+}
+
+export interface MobileMeeting extends ScheduledMeeting {
+  hostAdminId?: string | null;
+  hostAdminIds?: string[];
+  hostAdminName?: string | null;
+  hostAdminNames?: string[];
+  adminApprovals?: Record<string, boolean | MobileAdminApproval> | MobileAdminApproval[];
+  approvalProgress?: MobileApprovalProgress | string | null;
+  canCurrentAdminApprove?: boolean;
+}
+
+export function mapRawMeeting(raw: any): MobileMeeting {
+  const hostAdminIds: string[] = Array.isArray(raw?.hostAdminIds)
+    ? raw.hostAdminIds.filter((id: unknown): id is string => typeof id === 'string' && id.trim().length > 0)
+    : raw?.hostAdminId
+      ? [String(raw.hostAdminId)]
+      : [];
+
+  const hostAdminNames: string[] = Array.isArray(raw?.hostAdminNames)
+    ? raw.hostAdminNames.filter((n: unknown): n is string => typeof n === 'string' && n.trim().length > 0)
+    : raw?.hostAdminName
+      ? String(raw.hostAdminName)
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : raw?.approvedBy
+        ? [String(raw.approvedBy)]
+        : [];
+
+  return {
+    ...(raw || {}),
+    id: String(raw?.id || `m-${Date.now()}`),
+    projectCode: raw?.projectCode || raw?.project?.projectCode || '',
+    projectName: raw?.projectName || raw?.project?.name || raw?.projectCode || '',
+    bookingDate: raw?.bookingDate || raw?.date || '',
+    slot: raw?.slot || raw?.slotTime || FIXED_MEETING_SLOTS[0],
+    slotTime: raw?.slotTime || raw?.slot || FIXED_MEETING_SLOTS[0],
+    type: raw?.type || 'OFFICE_MEETING',
+    status: raw?.status || 'CONFIRMED',
+    agenda: raw?.agenda || '',
+    attendees: Array.isArray(raw?.attendees) ? raw.attendees : [],
+    rsvp: raw?.rsvp || {},
+    requestedBy: raw?.requestedBy || '',
+    hostAdminId: raw?.hostAdminId ?? hostAdminIds[0] ?? null,
+    hostAdminIds,
+    hostAdminName: raw?.hostAdminName ?? (hostAdminNames.length > 0 ? hostAdminNames.join(', ') : null),
+    hostAdminNames,
+    adminApprovals: raw?.adminApprovals,
+    approvalProgress: raw?.approvalProgress ?? null,
+    canCurrentAdminApprove:
+      typeof raw?.canCurrentAdminApprove === 'boolean' ? raw.canCurrentAdminApprove : undefined,
+  };
+}
+
+function isHostAdminApproved(m: MobileMeeting, adminId: string): boolean {
+  if (!adminId) return m.status === 'CONFIRMED';
+  const approvals = m.adminApprovals;
+  if (Array.isArray(approvals)) {
+    const found = approvals.find((a) => a?.adminId === adminId);
+    if (found) {
+      return Boolean(found.approved || found.status === 'APPROVED' || found.approvedAt);
+    }
+  } else if (approvals && typeof approvals === 'object') {
+    const entry = approvals[adminId];
+    if (typeof entry === 'boolean') return entry;
+    if (typeof entry === 'string') return entry === 'APPROVED';
+    if (entry && typeof entry === 'object') {
+      return Boolean(entry.approved || entry.status === 'APPROVED' || entry.approvedAt);
+    }
+  }
+  return m.status === 'CONFIRMED';
+}
+
+function getApprovalProgress(m: MobileMeeting): { approved: number; total: number; label: string } | null {
+  if (typeof m.approvalProgress === 'string') {
+    const match = m.approvalProgress.match(/(\d+)\s*\/\s*(\d+)/);
+    if (match) {
+      const approved = Number(match[1]);
+      const total = Number(match[2]);
+      if (total > 0) return { approved, total, label: `${approved}/${total} Approved` };
+    }
+  } else if (m.approvalProgress && typeof m.approvalProgress === 'object') {
+    const approved = m.approvalProgress.approved ?? m.approvalProgress.approvedCount ?? 0;
+    const total = m.approvalProgress.total ?? m.approvalProgress.totalCount ?? (m.hostAdminIds?.length || 0);
+    if (total > 0) return { approved, total, label: `${approved}/${total} Approved` };
+  }
+
+  const hostIds = m.hostAdminIds || [];
+  if (hostIds.length > 1 && m.adminApprovals) {
+    const approved = hostIds.filter((id) => isHostAdminApproved(m, id)).length;
+    return { approved, total: hostIds.length, label: `${approved}/${hostIds.length} Approved` };
+  }
+  return null;
+}
+
+function hasCurrentAdminApproved(
+  m: MobileMeeting,
+  currentUserId?: string,
+  userFullName?: string
+): boolean {
+  if (currentUserId && isHostAdminApproved(m, currentUserId)) return true;
+  if (userFullName && m.approvedBy && m.approvedBy === userFullName) return true;
+  return false;
+}
+
+function normalizeBusySlotsResponse(data: any): Record<string, string[]> {
+  const result: Record<string, string[]> = {};
+  const addBusy = (rawSlot: string, hostIds: string[]) => {
+    const slotKey = normalizeSlotString(rawSlot);
+    const existing = result[slotKey] || [];
+    result[slotKey] = Array.from(new Set([...existing, ...hostIds]));
+  };
+
+  const rawList = Array.isArray(data?.busySlots)
+    ? data.busySlots
+    : Array.isArray(data?.slots)
+      ? data.slots
+      : null;
+
+  if (rawList) {
+    for (const item of rawList) {
+      if (typeof item === 'string') {
+        addBusy(item, ['*']);
+      } else if (item && typeof item === 'object') {
+        const slotVal = item.slotTime || item.slot;
+        if (!slotVal) continue;
+        const ids: string[] = Array.isArray(item.hostAdminIds)
+          ? item.hostAdminIds.filter((id: unknown): id is string => typeof id === 'string' && id.trim().length > 0)
+          : item.hostAdminId
+            ? [String(item.hostAdminId)]
+            : ['*'];
+        addBusy(String(slotVal), ids.length > 0 ? ids : ['*']);
+      }
+    }
+    return result;
+  }
+
+  if (data?.busySlots && typeof data.busySlots === 'object') {
+    for (const [rawSlot, val] of Object.entries(data.busySlots)) {
+      if (Array.isArray(val)) {
+        const ids = val.filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
+        if (ids.length > 0) addBusy(rawSlot, ids);
+      } else if (val === true) {
+        addBusy(rawSlot, ['*']);
+      }
+    }
+  }
+  return result;
+}
+
 export interface MobileMeetingsViewProps {
   userRole: UserRole;
   userFullName?: string;
+  currentUserId?: string;
   allowMeetings?: boolean;
   projects?: ProjectSummary[];
-  meetings?: ScheduledMeeting[];
+  meetings?: Array<ScheduledMeeting | MobileMeeting>;
   selectedProjectCode?: string;
   authHeaders?: Record<string, string>;
   getAuthHeaders?: AuthHeadersInput;
@@ -140,6 +306,7 @@ const DEFAULT_TEST_MEETINGS: ScheduledMeeting[] = [
 export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
   userRole,
   userFullName = '',
+  currentUserId,
   allowMeetings = true,
   projects = [],
   meetings: propMeetings,
@@ -161,9 +328,10 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
   const [selectedDate, setSelectedDate] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<MeetingStatusFilter>('ALL');
   const [projectFilter, setProjectFilter] = useState<string>(selectedProjectCode || 'ALL');
-  const [localMeetings, setLocalMeetings] = useState<ScheduledMeeting[]>(
-    isTestEnv ? DEFAULT_TEST_MEETINGS : []
+  const [localMeetings, setLocalMeetings] = useState<MobileMeeting[]>(
+    isTestEnv ? DEFAULT_TEST_MEETINGS.map(mapRawMeeting) : []
   );
+  const [busySlotsByDate, setBusySlotsByDate] = useState<Record<string, Record<string, string[]>>>({});
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -172,7 +340,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
   const [hostAdmins, setHostAdmins] = useState<Array<{ id: string; fullName: string; username?: string }>>([]);
   const [selectedHostAdminIds, setSelectedHostAdminIds] = useState<string[]>([]);
   const [formHostAdminIds, setFormHostAdminIds] = useState<string[]>([]);
-  const [activeDetailMeeting, setActiveDetailMeeting] = useState<ScheduledMeeting | null>(null);
+  const [activeDetailMeeting, setActiveDetailMeeting] = useState<MobileMeeting | null>(null);
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState<string>('');
 
@@ -191,7 +359,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
   const [formAttendeesText, setFormAttendeesText] = useState('');
 
   // Reschedule Modal
-  const [rescheduleTarget, setRescheduleTarget] = useState<ScheduledMeeting | null>(null);
+  const [rescheduleTarget, setRescheduleTarget] = useState<MobileMeeting | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState(upcomingDays[0]?.iso || '');
   const [rescheduleSlot, setRescheduleSlot] = useState<string>(FIXED_MEETING_SLOTS[0]);
   const [rescheduleReason, setRescheduleReason] = useState('');
@@ -217,9 +385,15 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
       if (res.ok) {
         const data = await res.json();
         const rows = Array.isArray(data) ? data : data.meetings || [];
-        setLocalMeetings(rows.length > 0 ? rows : (isTestEnv ? DEFAULT_TEST_MEETINGS : []));
+        setLocalMeetings(
+          rows.length > 0
+            ? rows.map(mapRawMeeting)
+            : isTestEnv
+              ? DEFAULT_TEST_MEETINGS.map(mapRawMeeting)
+              : []
+        );
       } else {
-        setLocalMeetings(isTestEnv ? DEFAULT_TEST_MEETINGS : []);
+        setLocalMeetings(isTestEnv ? DEFAULT_TEST_MEETINGS.map(mapRawMeeting) : []);
       }
     } catch {
       // Handled smoothly via state
@@ -233,6 +407,52 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
       fetchMeetings();
     }
   }, [propMeetings, fetchMeetings]);
+
+  const fetchBusySlotsForDate = useCallback(
+    async (dateStr: string) => {
+      if (
+        isTestEnv ||
+        !authHeaders ||
+        !dateStr ||
+        dateStr === 'ALL' ||
+        userRole === 'STAFF' ||
+        userRole === 'CLIENT_VIEWER'
+      ) {
+        return;
+      }
+      try {
+        const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
+        const res = await fetch(`/api/meetings/busy-slots?date=${encodeURIComponent(dateStr)}`, {
+          headers,
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const normalized = normalizeBusySlotsResponse(data);
+        setBusySlotsByDate((prev) => ({ ...prev, [dateStr]: normalized }));
+      } catch {
+        // Ignore gracefully
+      }
+    },
+    [authHeaders, getAuthHeaders, userRole]
+  );
+
+  useEffect(() => {
+    if (selectedDate && selectedDate !== 'ALL') {
+      void fetchBusySlotsForDate(selectedDate);
+    }
+  }, [selectedDate, fetchBusySlotsForDate]);
+
+  useEffect(() => {
+    if (showFormModal && formDate) {
+      void fetchBusySlotsForDate(formDate);
+    }
+  }, [showFormModal, formDate, fetchBusySlotsForDate]);
+
+  useEffect(() => {
+    if (rescheduleTarget && rescheduleDate) {
+      void fetchBusySlotsForDate(rescheduleDate);
+    }
+  }, [rescheduleTarget, rescheduleDate, fetchBusySlotsForDate]);
 
   useEffect(() => {
     if (userRole === 'STAFF' || userRole === 'CLIENT_VIEWER' || isTestEnv) return;
@@ -316,7 +536,149 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
     );
   }
 
-  const allMeetings = propMeetings ?? localMeetings;
+  const allMeetings: MobileMeeting[] = useMemo(
+    () => (propMeetings ?? localMeetings).map(mapRawMeeting),
+    [propMeetings, localMeetings]
+  );
+  const busySlots = useMemo(
+    () => (selectedDate !== 'ALL' ? busySlotsByDate[selectedDate] || {} : {}),
+    [busySlotsByDate, selectedDate]
+  );
+
+  const getSlotAvailability = (slot: string, dateStr: string, targetHostIds: string[]) => {
+    const meetingInSlot = allMeetings.find((m) => {
+      if (
+        normalizeDateKey(m.bookingDate) !== dateStr ||
+        m.status === 'CANCELLED' ||
+        m.status === 'REJECTED' ||
+        normalizeSlotString(m.slotTime || m.slot) !== slot
+      ) {
+        return false;
+      }
+      const meetingHosts: string[] =
+        Array.isArray(m.hostAdminIds) && m.hostAdminIds.length > 0
+          ? m.hostAdminIds
+          : m.hostAdminId
+            ? [m.hostAdminId]
+            : [];
+      if (targetHostIds.length === 0 || meetingHosts.length === 0) return true;
+      return meetingHosts.some((hid) => targetHostIds.includes(hid));
+    });
+
+    const dateBusyMap = dateStr === selectedDate ? busySlots : busySlotsByDate[dateStr] || {};
+    const slotBusyHosts = dateBusyMap[normalizeSlotString(slot)] || [];
+    const isBusyFromApi =
+      slotBusyHosts.includes('*') ||
+      (targetHostIds.length > 0
+        ? targetHostIds.some((hid) => slotBusyHosts.includes(hid))
+        : hostAdmins.length > 0
+          ? hostAdmins.every((admin) => slotBusyHosts.includes(admin.id))
+          : slotBusyHosts.length > 0);
+
+    return {
+      meetingInSlot,
+      isBusy: Boolean(meetingInSlot) || isBusyFromApi,
+    };
+  };
+
+  const renderHostApprovalsSection = (mtg: MobileMeeting, compact = false) => {
+    const hostIds = Array.isArray(mtg.hostAdminIds) ? mtg.hostAdminIds : [];
+    const hostNames = Array.isArray(mtg.hostAdminNames) ? mtg.hostAdminNames : [];
+    const fallbackNames =
+      hostNames.length > 0
+        ? hostNames
+        : mtg.hostAdminName
+          ? mtg.hostAdminName
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : [];
+
+    const hostCount = Math.max(hostIds.length, fallbackNames.length);
+    if (hostCount === 0) return null;
+
+    const hosts = Array.from({ length: hostCount }, (_, idx) => {
+      const id = hostIds[idx] || '';
+      const resolvedAdmin = id ? hostAdmins.find((a) => a.id === id) : undefined;
+      const name = fallbackNames[idx] || resolvedAdmin?.fullName || 'Studio Admin';
+      const approved = isHostAdminApproved(mtg, id);
+      return { id: id || `${name}-${idx}`, name, approved };
+    });
+
+    const progress = getApprovalProgress(mtg);
+    const showApprovalState =
+      mtg.status === 'REQUESTED' ||
+      mtg.status === 'RESCHEDULE_PENDING' ||
+      mtg.status === 'CONFIRMED';
+
+    return (
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '6px',
+          marginBottom: compact ? '10px' : '4px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '11px', fontWeight: 700, color: '#4A4A4C' }}>
+            Host Admins
+          </span>
+          {progress && progress.total > 1 && progress.approved > 0 && progress.approved < progress.total && (
+            <span
+              style={{
+                fontSize: '10.5px',
+                fontWeight: 700,
+                padding: '2px 8px',
+                borderRadius: '999px',
+                background: '#FFFAEB',
+                color: '#B54708',
+                border: '1px solid #FEDF89',
+              }}
+            >
+              {progress.label}
+            </span>
+          )}
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+          {hosts.map((host) => {
+            const approvedPill = host.approved || mtg.status === 'CONFIRMED';
+            return (
+              <span
+                key={host.id}
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  padding: '3px 8px',
+                  borderRadius: '999px',
+                  background: showApprovalState
+                    ? approvedPill
+                      ? '#ECFDF3'
+                      : '#FFFAEB'
+                    : '#F2F4F7',
+                  color: showApprovalState
+                    ? approvedPill
+                      ? '#027A48'
+                      : '#B54708'
+                    : '#475467',
+                  border: `1px solid ${
+                    showApprovalState
+                      ? approvedPill
+                        ? '#ABEFC6'
+                        : '#FEDF89'
+                      : '#E5E7EB'
+                  }`,
+                }}
+              >
+                {host.name}
+                {showApprovalState ? ` • ${approvedPill ? 'Approved' : 'Pending'}` : ''}
+              </span>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
 
   const projectScopedMeetings = allMeetings.filter((m) => {
     const matchesProject =
@@ -354,6 +716,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
   const refreshData = async () => {
     if (onRefresh) await onRefresh();
     if (!propMeetings) await fetchMeetings();
+    if (selectedDate !== 'ALL') await fetchBusySlotsForDate(selectedDate);
   };
 
   const handleSubmitNewMeeting = async (e: React.FormEvent) => {
@@ -792,26 +1155,11 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
             )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {FIXED_MEETING_SLOTS.map((slot) => {
-                const meetingInSlot = allMeetings.find((m) => {
-                  if (
-                    normalizeDateKey(m.bookingDate) !== selectedDate ||
-                    m.status === 'CANCELLED' ||
-                    m.status === 'REJECTED' ||
-                    normalizeSlotString(m.slotTime || m.slot) !== slot
-                  ) {
-                    return false;
-                  }
-                  const mAny = m as any;
-                  const meetingHosts: string[] =
-                    Array.isArray(mAny.hostAdminIds) && mAny.hostAdminIds.length > 0
-                      ? mAny.hostAdminIds
-                      : mAny.hostAdminId
-                        ? [mAny.hostAdminId]
-                        : [];
-                  if (selectedHostAdminIds.length === 0 || meetingHosts.length === 0) return true;
-                  return meetingHosts.some((hid) => selectedHostAdminIds.includes(hid));
-                });
-                const isBooked = Boolean(meetingInSlot);
+                const { meetingInSlot, isBusy } = getSlotAvailability(
+                  slot,
+                  selectedDate,
+                  selectedHostAdminIds
+                );
                 return (
                   <div
                     key={slot}
@@ -822,13 +1170,27 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                       gap: '8px',
                       padding: '9px 12px',
                       borderRadius: '10px',
-                      background: isBooked ? '#F9F9FB' : '#ECFDF3',
-                      border: `1px solid ${isBooked ? '#E5E7EB' : '#ABEFC6'}`,
+                      background: isBusy ? '#F9F9FB' : '#ECFDF3',
+                      border: `1px solid ${isBusy ? '#E5E7EB' : '#ABEFC6'}`,
                     }}
                   >
-                    <span style={{ fontSize: '13px', fontWeight: 700, color: '#0C0C0D' }}>
-                      {slot}
-                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span style={{ fontSize: '13px', fontWeight: 700, color: '#0C0C0D' }}>
+                        {slot}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: '10.5px',
+                          fontWeight: 700,
+                          padding: '2px 7px',
+                          borderRadius: '999px',
+                          background: isBusy ? '#FEF3F2' : '#D1FADF',
+                          color: isBusy ? '#B42318' : '#027A48',
+                        }}
+                      >
+                        {isBusy ? 'Busy' : 'Open'}
+                      </span>
+                    </div>
                     {meetingInSlot ? (
                       <button
                         type="button"
@@ -847,6 +1209,21 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                       >
                         Booked • View
                       </button>
+                    ) : isBusy ? (
+                      <span
+                        data-testid={`mobile-slot-busy-${slot}`}
+                        style={{
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          color: '#B42318',
+                          background: '#FEF3F2',
+                          border: '1px solid #FECDCA',
+                          borderRadius: '8px',
+                          padding: '4px 10px',
+                        }}
+                      >
+                        Unavailable
+                      </span>
                     ) : (
                       <button
                         type="button"
@@ -1015,6 +1392,8 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                   </span>
                 </div>
 
+                {renderHostApprovalsSection(mtg, true)}
+
                 {Array.isArray(mtg.attendees) && mtg.attendees.length > 0 && (
                   <div
                     style={{
@@ -1121,25 +1500,46 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                     {userRole === 'ADMIN' &&
                       (mtg.status === 'REQUESTED' || mtg.status === 'RESCHEDULE_PENDING') && (
                         <>
-                          <button
-                            type="button"
-                            onClick={() => handleApprove(mtg.id)}
-                            style={{
-                              padding: '8px 10px',
-                              borderRadius: '10px',
-                              border: 'none',
-                              background: '#352618',
-                              color: '#FFFFFF',
-                              fontSize: '12px',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                            }}
-                          >
-                            <Check size={12} /> Approve
-                          </button>
+                          {mtg.canCurrentAdminApprove !== false ? (
+                            <button
+                              type="button"
+                              onClick={() => handleApprove(mtg.id)}
+                              style={{
+                                padding: '8px 10px',
+                                borderRadius: '10px',
+                                border: 'none',
+                                background: '#352618',
+                                color: '#FFFFFF',
+                                fontSize: '12px',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                              }}
+                            >
+                              <Check size={12} /> Approve
+                            </button>
+                          ) : (
+                            hasCurrentAdminApproved(mtg, currentUserId, userFullName) && (
+                              <span
+                                style={{
+                                  padding: '8px 10px',
+                                  borderRadius: '10px',
+                                  background: '#ECFDF3',
+                                  color: '#027A48',
+                                  border: '1px solid #ABEFC6',
+                                  fontSize: '11.5px',
+                                  fontWeight: 700,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                }}
+                              >
+                                <CheckCircle2 size={12} /> You Approved • Awaiting Co-Host
+                              </span>
+                            )
+                          )}
                           <button
                             type="button"
                             onClick={() => {
@@ -1410,11 +1810,16 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                     background: '#FFFFFF',
                   }}
                 >
-                  {FIXED_MEETING_SLOTS.map((slot) => (
-                    <option key={slot} value={slot}>
-                      {slot}
-                    </option>
-                  ))}
+                  {FIXED_MEETING_SLOTS.map((slot) => {
+                    const { isBusy } = formDate
+                      ? getSlotAvailability(slot, formDate, formHostAdminIds)
+                      : { isBusy: false };
+                    return (
+                      <option key={slot} value={slot}>
+                        {slot} ({isBusy ? 'Busy' : 'Open'})
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             </div>
@@ -1570,11 +1975,16 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                     background: '#FFFFFF',
                   }}
                 >
-                  {FIXED_MEETING_SLOTS.map((slot) => (
-                    <option key={slot} value={slot}>
-                      {slot}
-                    </option>
-                  ))}
+                  {FIXED_MEETING_SLOTS.map((slot) => {
+                    const { isBusy } = formDate
+                      ? getSlotAvailability(slot, formDate, formHostAdminIds)
+                      : { isBusy: false };
+                    return (
+                      <option key={slot} value={slot}>
+                        {slot} ({isBusy ? 'Busy' : 'Open'})
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             </div>
@@ -1677,11 +2087,27 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
               <div>
                 <strong>Status:</strong> {activeDetailMeeting.status}
               </div>
-              {(activeDetailMeeting as any).hostAdminName && (
-                <div>
-                  <strong>Meet With:</strong> {(activeDetailMeeting as any).hostAdminName}
-                </div>
-              )}
+              {renderHostApprovalsSection(activeDetailMeeting)}
+              {userRole === 'ADMIN' &&
+                (activeDetailMeeting.status === 'REQUESTED' ||
+                  activeDetailMeeting.status === 'RESCHEDULE_PENDING') &&
+                activeDetailMeeting.canCurrentAdminApprove === false &&
+                hasCurrentAdminApproved(activeDetailMeeting, currentUserId, userFullName) && (
+                  <div
+                    style={{
+                      padding: '6px 10px',
+                      borderRadius: '10px',
+                      background: '#ECFDF3',
+                      color: '#027A48',
+                      border: '1px solid #ABEFC6',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      alignSelf: 'flex-start',
+                    }}
+                  >
+                    You Approved • Awaiting Co-Host
+                  </div>
+                )}
               {activeDetailMeeting.location && (
                 <div>
                   <strong>Location:</strong> {activeDetailMeeting.location}

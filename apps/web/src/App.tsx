@@ -932,6 +932,7 @@ function MainApp() {
         <DesktopMeetingsView
           userRole={user.role}
           userName={user.fullName}
+          currentUserId={user.id}
           projectCode={selectedProjectCode}
           projects={projects}
           meetings={meetings}
@@ -1547,6 +1548,7 @@ function MainApp() {
             <MobileMeetingsView
               userRole={user.role}
               userFullName={user.fullName}
+              currentUserId={user.id}
               allowMeetings={user.allowMeetings}
               projects={projects}
               meetings={meetings as any}

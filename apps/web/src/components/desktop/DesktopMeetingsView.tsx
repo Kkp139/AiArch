@@ -50,6 +50,15 @@ export interface DesktopMeeting {
   hostAdminId?: string | null;
   hostAdminIds?: string[];
   hostAdminName?: string | null;
+  hostAdminNames?: Record<string, string>;
+  adminApprovals?: Record<string, 'PENDING' | 'APPROVED'>;
+  approvalProgress?: {
+    approvedCount: number;
+    totalCount: number;
+    pendingAdminIds: string[];
+    approvedAdminIds: string[];
+  };
+  canCurrentAdminApprove?: boolean;
   rsvp?: Record<string, 'IN' | 'OUT'>;
 }
 
@@ -58,6 +67,7 @@ export type ScheduledMeeting = DesktopMeeting;
 export interface DesktopMeetingsViewProps {
   userRole?: UserRole;
   userName?: string;
+  currentUserId?: string;
   projectCode?: string;
   projects?: ProjectSummary[];
   meetings?: any[];
@@ -165,6 +175,14 @@ function mapRawMeeting(raw: any, fallbackProjectCode: string): DesktopMeeting {
         ? [raw.hostAdminId]
         : [],
     hostAdminName: raw.hostAdminName || raw.approvedBy || null,
+    hostAdminNames:
+      raw.hostAdminNames && typeof raw.hostAdminNames === 'object' ? raw.hostAdminNames : undefined,
+    adminApprovals:
+      raw.adminApprovals && typeof raw.adminApprovals === 'object' ? raw.adminApprovals : undefined,
+    approvalProgress:
+      raw.approvalProgress && typeof raw.approvalProgress === 'object' ? raw.approvalProgress : undefined,
+    canCurrentAdminApprove:
+      typeof raw.canCurrentAdminApprove === 'boolean' ? raw.canCurrentAdminApprove : undefined,
     rsvp: raw.rsvp || {},
   };
 }
@@ -187,6 +205,7 @@ function getStatusPillStyle(status: DesktopMeeting['status']) {
 export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
   userRole = 'STAFF',
   userName = 'Studio Member',
+  currentUserId,
   projectCode = 'AF-VILLA',
   projects = [],
   meetings: propMeetings,
@@ -212,6 +231,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
   const [selectedHostAdminIds, setSelectedHostAdminIds] = useState<string[]>([]);
   const [formHostAdminIds, setFormHostAdminIds] = useState<string[]>([]);
   const [hasCheckedSlots, setHasCheckedSlots] = useState<boolean>(false);
+  const [busySlots, setBusySlots] = useState<Array<{ date: string; slot: string; hostAdminId: string }>>([]);
 
   useEffect(() => {
     if (isTestEnv) return;
@@ -325,6 +345,68 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
   );
   const [formDate, setFormDate] = useState(defaultSelectedDate);
   const [formSlot, setFormSlot] = useState<string>('12:00–13:30');
+
+  useEffect(() => {
+    if (isTestEnv || !getAuthHeaders || !selectedDate) return;
+    let active = true;
+    fetch(`/api/meetings/busy-slots?date=${encodeURIComponent(selectedDate)}`, {
+      headers: getAuthHeaders(),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        const rawList = Array.isArray(data)
+          ? data
+          : Array.isArray(data.busySlots)
+            ? data.busySlots
+            : [];
+        const normalized = rawList.map((item: any) => ({
+          date: toIstYmd(item.date || item.bookingDate || selectedDate),
+          slot: String(item.slot || item.slotTime || ''),
+          hostAdminId: String(item.hostAdminId || ''),
+        }));
+        setBusySlots((prev) => [
+          ...prev.filter((b) => b.date !== selectedDate),
+          ...normalized,
+        ]);
+      })
+      .catch(() => { });
+    return () => {
+      active = false;
+    };
+  }, [selectedDate, getAuthHeaders, isTestEnv]);
+
+  useEffect(() => {
+    if (isTestEnv || !getAuthHeaders || !isScheduleModalOpen || !formDate || formDate === selectedDate) {
+      return;
+    }
+    let active = true;
+    fetch(`/api/meetings/busy-slots?date=${encodeURIComponent(formDate)}`, {
+      headers: getAuthHeaders(),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        const rawList = Array.isArray(data)
+          ? data
+          : Array.isArray(data.busySlots)
+            ? data.busySlots
+            : [];
+        const normalized = rawList.map((item: any) => ({
+          date: toIstYmd(item.date || item.bookingDate || formDate),
+          slot: String(item.slot || item.slotTime || ''),
+          hostAdminId: String(item.hostAdminId || ''),
+        }));
+        setBusySlots((prev) => [
+          ...prev.filter((b) => b.date !== formDate),
+          ...normalized,
+        ]);
+      })
+      .catch(() => { });
+    return () => {
+      active = false;
+    };
+  }, [isScheduleModalOpen, formDate, selectedDate, getAuthHeaders, isTestEnv]);
   const [formAgenda, setFormAgenda] = useState('');
   const [formAttendeesText, setFormAttendeesText] = useState('');
   const [formType, setFormType] = useState<'STUDIO' | 'VIRTUAL'>('STUDIO');
@@ -543,13 +625,75 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
     }
   };
 
+  const isPendingApprovalState = (m: DesktopMeeting) =>
+    m.status === 'PENDING_APPROVAL' ||
+    m.status === 'RESCHEDULED' ||
+    m.rawStatus === 'REQUESTED' ||
+    m.rawStatus === 'RESCHEDULE_PENDING';
+
+  const isCurrentAdminApprovedAwaitingCoHost = (m: DesktopMeeting) =>
+    isAdmin &&
+    isPendingApprovalState(m) &&
+    m.canCurrentAdminApprove === false &&
+    Boolean(currentUserId && m.adminApprovals?.[currentUserId] === 'APPROVED');
+
+  const getHostAdminEntries = (m: DesktopMeeting) => {
+    const ids =
+      m.hostAdminIds && m.hostAdminIds.length > 0
+        ? m.hostAdminIds
+        : m.hostAdminId
+          ? [m.hostAdminId]
+          : [];
+    return ids.map((hid) => {
+      const name =
+        m.hostAdminNames?.[hid] ||
+        hostAdmins.find((a) => a.id === hid)?.fullName ||
+        (ids.length === 1 && m.hostAdminName ? m.hostAdminName : 'Studio Admin');
+      const approval: 'APPROVED' | 'PENDING' | undefined =
+        m.adminApprovals?.[hid] ||
+        (m.approvalProgress?.approvedAdminIds?.includes(hid)
+          ? 'APPROVED'
+          : m.approvalProgress?.pendingAdminIds?.includes(hid)
+            ? 'PENDING'
+            : undefined);
+      return { id: hid, name, approval };
+    });
+  };
+
   const handleApprove = async (meeting: DesktopMeeting) => {
     setActionError(null);
     setActionBusy(true);
     try {
       if (onApproveMeeting) await onApproveMeeting(meeting.id);
       setMeetings((prev) =>
-        prev.map((m) => (m.id === meeting.id ? { ...m, status: 'CONFIRMED' } : m))
+        prev.map((m) => {
+          if (m.id !== meeting.id) return m;
+          if (
+            m.approvalProgress &&
+            m.approvalProgress.totalCount > 1 &&
+            m.approvalProgress.approvedCount + 1 < m.approvalProgress.totalCount &&
+            currentUserId
+          ) {
+            const nextApproved = Array.from(
+              new Set([...m.approvalProgress.approvedAdminIds, currentUserId])
+            );
+            const nextPending = m.approvalProgress.pendingAdminIds.filter(
+              (id) => id !== currentUserId
+            );
+            return {
+              ...m,
+              canCurrentAdminApprove: false,
+              adminApprovals: { ...(m.adminApprovals || {}), [currentUserId]: 'APPROVED' },
+              approvalProgress: {
+                ...m.approvalProgress,
+                approvedCount: nextApproved.length,
+                approvedAdminIds: nextApproved,
+                pendingAdminIds: nextPending,
+              },
+            };
+          }
+          return { ...m, status: 'CONFIRMED', canCurrentAdminApprove: false };
+        })
       );
       setActiveDetailMeeting(null);
       setAdminFeedback('');
@@ -816,11 +960,12 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {FIXED_DAILY_SLOTS.map((slot) => {
+                  const slotStart = slot.time.split('–')[0].trim();
                   const meetingInSlot = meetings.find((m) => {
                     if (m.date !== selectedDate || m.status === 'CANCELLED' || m.status === 'REJECTED') {
                       return false;
                     }
-                    if (!m.slotTime.includes(slot.time.split('–')[0].trim())) {
+                    if (!m.slotTime.includes(slotStart)) {
                       return false;
                     }
                     const meetingHosts = m.hostAdminIds && m.hostAdminIds.length > 0
@@ -831,6 +976,14 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                     if (selectedHostAdminIds.length === 0 || meetingHosts.length === 0) return true;
                     return meetingHosts.some((hid) => selectedHostAdminIds.includes(hid));
                   });
+
+                  const isBusySlot = busySlots.some((b) => {
+                    if (b.date !== selectedDate || !b.slot.includes(slotStart)) return false;
+                    if (selectedHostAdminIds.length === 0) return true;
+                    return selectedHostAdminIds.includes(b.hostAdminId);
+                  });
+
+                  const isSlotBooked = Boolean(meetingInSlot) || isBusySlot;
 
                   return (
                     <button
@@ -843,7 +996,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                         if (selectedHostAdminIds.length > 0) setFormHostAdminIds(selectedHostAdminIds);
                         if (meetingInSlot) {
                           setActiveDetailMeeting(meetingInSlot);
-                        } else {
+                        } else if (!isBusySlot) {
                           setIsScheduleModalOpen(true);
                         }
                       }}
@@ -854,14 +1007,14 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                         gap: '10px',
                         padding: '12px 14px',
                         borderRadius: '12px',
-                        background: meetingInSlot ? '#F9F9FB' : '#ECFDF3',
-                        border: `1px solid ${meetingInSlot ? '#E5E7EB' : '#ABEFC6'}`,
-                        cursor: 'pointer',
+                        background: isSlotBooked ? '#F9F9FB' : '#ECFDF3',
+                        border: `1px solid ${isSlotBooked ? '#E5E7EB' : '#ABEFC6'}`,
+                        cursor: !meetingInSlot && isBusySlot ? 'not-allowed' : 'pointer',
                         textAlign: 'left',
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                        <Clock size={16} style={{ color: meetingInSlot ? '#686869' : '#027A48' }} />
+                        <Clock size={16} style={{ color: isSlotBooked ? '#686869' : '#027A48' }} />
                         <span style={{ fontSize: '14px', fontWeight: 700, color: '#1D1D1F' }}>
                           {slot.time}
                         </span>
@@ -887,6 +1040,20 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                           }}
                         >
                           Booked • View
+                        </span>
+                      ) : isBusySlot ? (
+                        <span
+                          style={{
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            color: '#686869',
+                            background: '#E5E7EB',
+                            padding: '4px 10px',
+                            borderRadius: '999px',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          Taken
                         </span>
                       ) : (
                         <span
@@ -1091,6 +1258,95 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                         </div>
                       </div>
 
+                      {(() => {
+                        const hostEntries = getHostAdminEntries(m);
+                        const showProgress =
+                          Boolean(m.approvalProgress) &&
+                          (m.approvalProgress?.totalCount ?? 0) > 1 &&
+                          m.status !== 'CONFIRMED' &&
+                          m.rawStatus !== 'COMPLETED';
+                        if (hostEntries.length === 0 && !m.hostAdminName && !showProgress) return null;
+                        return (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                              <span style={{ fontSize: '11px', color: '#686869', fontWeight: 600 }}>Host Admins</span>
+                              {showProgress && m.approvalProgress && (
+                                <span
+                                  data-testid={`approval-progress-${m.id}`}
+                                  style={{
+                                    fontSize: '11px',
+                                    fontWeight: 700,
+                                    padding: '2px 8px',
+                                    borderRadius: '999px',
+                                    backgroundColor: 'rgba(191, 147, 90, 0.16)',
+                                    color: '#695132',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  {m.approvalProgress.approvedCount}/{m.approvalProgress.totalCount} Approved
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                              {hostEntries.length > 0 ? (
+                                hostEntries.map((h) => (
+                                  <span
+                                    key={h.id}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '5px',
+                                      fontSize: '11.5px',
+                                      fontWeight: 600,
+                                      padding: '3px 8px',
+                                      borderRadius: '999px',
+                                      backgroundColor:
+                                        h.approval === 'APPROVED'
+                                          ? 'rgba(40, 199, 111, 0.14)'
+                                          : h.approval === 'PENDING'
+                                            ? 'rgba(255, 159, 67, 0.16)'
+                                            : '#F4F4F6',
+                                      color:
+                                        h.approval === 'APPROVED'
+                                          ? '#138A4B'
+                                          : h.approval === 'PENDING'
+                                            ? '#D97706'
+                                            : '#4A4A4C',
+                                    }}
+                                  >
+                                    <span>{h.name}</span>
+                                    {h.approval === 'APPROVED' && <span>✓ Approved</span>}
+                                    {h.approval === 'PENDING' && <span>⏳ Pending</span>}
+                                  </span>
+                                ))
+                              ) : (
+                                <span style={{ fontSize: '12px', fontWeight: 600, color: '#1D1D1F' }}>
+                                  {m.hostAdminName}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
+
+                      {isCurrentAdminApprovedAwaitingCoHost(m) && (
+                        <div
+                          data-testid={`you-approved-badge-${m.id}`}
+                          style={{
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            color: '#138A4B',
+                            backgroundColor: 'rgba(40, 199, 111, 0.12)',
+                            border: '1px solid rgba(40, 199, 111, 0.35)',
+                            padding: '6px 10px',
+                            borderRadius: '8px',
+                            textAlign: 'center',
+                          }}
+                        >
+                          You Approved • Awaiting Co-Host
+                        </div>
+                      )}
+
                       <div
                         style={{
                           display: 'grid',
@@ -1138,7 +1394,9 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                         cursor: 'pointer',
                       }}
                     >
-                      {isAdmin && m.status === 'PENDING_APPROVAL' ? 'Review Request' : 'View Details'}
+                      {isAdmin && isPendingApprovalState(m) && m.canCurrentAdminApprove !== false
+                        ? 'Review Request'
+                        : 'View Details'}
                     </button>
                   </div>
                 );
@@ -1211,16 +1469,31 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                   data-testid="select-meeting-slot"
                 >
                   {FIXED_DAILY_SLOTS.map((slot) => {
-                    const taken = meetings.some(
-                      (m) =>
-                        m.date === formDate &&
-                        m.status !== 'CANCELLED' &&
-                        m.status !== 'REJECTED' &&
-                        m.slotTime.includes(slot.time.split('–')[0].trim())
-                    );
+                    const slotStart = slot.time.split('–')[0].trim();
+                    const takenInMeetings = meetings.some((m) => {
+                      if (m.date !== formDate || m.status === 'CANCELLED' || m.status === 'REJECTED') {
+                        return false;
+                      }
+                      if (!m.slotTime.includes(slotStart)) {
+                        return false;
+                      }
+                      const meetingHosts = m.hostAdminIds && m.hostAdminIds.length > 0
+                        ? m.hostAdminIds
+                        : m.hostAdminId
+                          ? [m.hostAdminId]
+                          : [];
+                      if (formHostAdminIds.length === 0 || meetingHosts.length === 0) return true;
+                      return meetingHosts.some((hid) => formHostAdminIds.includes(hid));
+                    });
+                    const takenInBusySlots = busySlots.some((b) => {
+                      if (b.date !== formDate || !b.slot.includes(slotStart)) return false;
+                      if (formHostAdminIds.length === 0) return true;
+                      return formHostAdminIds.includes(b.hostAdminId);
+                    });
+                    const taken = takenInMeetings || takenInBusySlots;
                     return (
                       <option key={slot.id} value={slot.time}>
-                        {slot.time} ({slot.label}){taken ? ' — Booked' : ''}
+                        {slot.time} ({slot.label}){taken ? ' (Taken)' : ''}
                       </option>
                     );
                   })}
@@ -1305,7 +1578,9 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
           <div className="desk-modal-dialog" style={{ maxWidth: '760px', width: '92vw' }}>
             <div className="desk-modal-header">
               <h2 className="desk-modal-title">
-                {isAdmin && activeDetailMeeting.status === 'PENDING_APPROVAL'
+                {isAdmin &&
+                isPendingApprovalState(activeDetailMeeting) &&
+                activeDetailMeeting.canCurrentAdminApprove !== false
                   ? 'Review Request'
                   : 'Meeting Details'}
               </h2>
@@ -1389,6 +1664,94 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                 </div>
               </div>
 
+              {/* Host Admins & Multi-Admin Approval Progress */}
+              {(() => {
+                const hostEntries = getHostAdminEntries(activeDetailMeeting);
+                const showProgress =
+                  Boolean(activeDetailMeeting.approvalProgress) &&
+                  (activeDetailMeeting.approvalProgress?.totalCount ?? 0) > 1 &&
+                  activeDetailMeeting.status !== 'CONFIRMED' &&
+                  activeDetailMeeting.rawStatus !== 'COMPLETED';
+                if (hostEntries.length === 0 && !activeDetailMeeting.hostAdminName && !showProgress) {
+                  return null;
+                }
+                return (
+                  <div
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: '10px',
+                      backgroundColor: '#FAF8F5',
+                      border: '1px solid #EAE6E1',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '8px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '12px', fontWeight: 600, color: '#686869' }}>
+                        Host Admins
+                      </span>
+                      {showProgress && activeDetailMeeting.approvalProgress && (
+                        <span
+                          data-testid="detail-approval-progress"
+                          style={{
+                            fontSize: '11.5px',
+                            fontWeight: 700,
+                            padding: '3px 9px',
+                            borderRadius: '999px',
+                            backgroundColor: 'rgba(191, 147, 90, 0.16)',
+                            color: '#695132',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {activeDetailMeeting.approvalProgress.approvedCount}/
+                          {activeDetailMeeting.approvalProgress.totalCount} Approved
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                      {hostEntries.length > 0 ? (
+                        hostEntries.map((h) => (
+                          <span
+                            key={h.id}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              fontSize: '12.5px',
+                              fontWeight: 600,
+                              padding: '4px 10px',
+                              borderRadius: '999px',
+                              backgroundColor:
+                                h.approval === 'APPROVED'
+                                  ? 'rgba(40, 199, 111, 0.14)'
+                                  : h.approval === 'PENDING'
+                                    ? 'rgba(255, 159, 67, 0.16)'
+                                    : '#FFFFFF',
+                              border: '1px solid #EAEAED',
+                              color:
+                                h.approval === 'APPROVED'
+                                  ? '#138A4B'
+                                  : h.approval === 'PENDING'
+                                    ? '#D97706'
+                                    : '#1D1D1F',
+                            }}
+                          >
+                            <span>{h.name}</span>
+                            {h.approval === 'APPROVED' && <span>✓ Approved</span>}
+                            {h.approval === 'PENDING' && <span>⏳ Pending</span>}
+                          </span>
+                        ))
+                      ) : (
+                        <span style={{ fontSize: '13px', fontWeight: 600, color: '#1D1D1F' }}>
+                          {activeDetailMeeting.hostAdminName}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* RSVP Section */}
               {activeDetailMeeting.status !== 'CANCELLED' &&
                 activeDetailMeeting.status !== 'REJECTED' && (
@@ -1466,7 +1829,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                 )}
 
               {/* Admin Review Feedback & Info Banner */}
-              {isAdmin && activeDetailMeeting.status === 'PENDING_APPROVAL' && (
+              {isAdmin && isPendingApprovalState(activeDetailMeeting) && (
                 <>
                   <div className="desk-form-group" style={{ marginBottom: 0 }}>
                     <label>Admin feedback</label>
@@ -1519,7 +1882,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
               )}
 
               <div className="desk-modal-footer" style={{ flexWrap: 'wrap', gap: '10px' }}>
-                {isAdmin && activeDetailMeeting.status === 'PENDING_APPROVAL' && (
+                {isAdmin && isPendingApprovalState(activeDetailMeeting) && (
                   <>
                     <button
                       type="button"
@@ -1542,27 +1905,49 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                     >
                       <XCircle size={15} /> Reject Request
                     </button>
-                    <button
-                      type="button"
-                      disabled={actionBusy}
-                      onClick={() => handleApprove(activeDetailMeeting)}
-                      data-testid="approve-meeting-btn"
-                      style={{
-                        padding: '10px 18px',
-                        borderRadius: '8px',
-                        border: 'none',
-                        backgroundColor: '#50A164',
-                        color: '#FFFFFF',
-                        fontWeight: 600,
-                        fontSize: '14px',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                      }}
-                    >
-                      <CheckCircle2 size={15} /> Approve Request
-                    </button>
+                    {activeDetailMeeting.canCurrentAdminApprove !== false ? (
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => handleApprove(activeDetailMeeting)}
+                        data-testid="approve-meeting-btn"
+                        style={{
+                          padding: '10px 18px',
+                          borderRadius: '8px',
+                          border: 'none',
+                          backgroundColor: '#50A164',
+                          color: '#FFFFFF',
+                          fontWeight: 600,
+                          fontSize: '14px',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                        }}
+                      >
+                        <CheckCircle2 size={15} /> Approve Request
+                      </button>
+                    ) : (
+                      isCurrentAdminApprovedAwaitingCoHost(activeDetailMeeting) && (
+                        <span
+                          data-testid="detail-you-approved-badge"
+                          style={{
+                            padding: '9px 14px',
+                            borderRadius: '8px',
+                            backgroundColor: 'rgba(40, 199, 111, 0.14)',
+                            border: '1px solid rgba(40, 199, 111, 0.35)',
+                            color: '#138A4B',
+                            fontWeight: 600,
+                            fontSize: '13px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                          }}
+                        >
+                          You Approved • Awaiting Co-Host
+                        </span>
+                      )
+                    )}
                   </>
                 )}
 

@@ -139,7 +139,7 @@ describe('Previous-Day Missing Clock-Out Blocks Next-Day Clock-In', () => {
 
   it('P1/P3: allows Clock-In once previous session is closed via Approved Regularization', async () => {
     const app = await buildApp();
-    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    const twoDaysAgo = new Date('2026-12-10T05:00:00.000Z');
     attendanceStore.push({
       id: 'att-old',
       userId: 'staff-1',
