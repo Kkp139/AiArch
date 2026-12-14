@@ -212,6 +212,16 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
     );
   }
 
+  const resetCreateForm = () => {
+    setNewTitle('');
+    setNewDescription('');
+    setNewStartDate('');
+    setNewDueDate(getTodayIstYmd());
+    setSelectedStaffIds([]);
+    setSelectedProjectIds([]);
+    setModalError(null);
+  };
+
   const handleCreateTarget = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newDueDate || selectedStaffIds.length === 0) {
@@ -243,12 +253,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setShowCreateModal(false);
-        setModalError(null);
-        setNewTitle('');
-        setNewDescription('');
-        setNewStartDate('');
-        setSelectedStaffIds([]);
-        setSelectedProjectIds([]);
+        resetCreateForm();
         setBanner({ type: 'success', message: 'Target assigned and staff notified.' });
         if (onRefresh) {
           await onRefresh();
@@ -450,7 +455,10 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
             {userRole === 'ADMIN' && (
               <button
                 type="button"
-                onClick={() => setShowCreateModal(true)}
+                onClick={() => {
+                  resetCreateForm();
+                  setShowCreateModal(true);
+                }}
                 style={{
                   display: 'flex',
                   alignItems: 'center',

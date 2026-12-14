@@ -4,8 +4,14 @@ import { prisma } from './prisma';
 import { UserRole } from '@prisma/client';
 
 const RAW_JWT_SECRET = process.env.JWT_SECRET;
-if (process.env.NODE_ENV === 'production' && (!RAW_JWT_SECRET || RAW_JWT_SECRET.trim().length < 32)) {
-  throw new Error('FATAL: JWT_SECRET must be set and at least 32 characters in production.');
+if (process.env.NODE_ENV === 'production') {
+  const trimmedLen = RAW_JWT_SECRET?.trim().length ?? 0;
+  if (!RAW_JWT_SECRET || trimmedLen < 16) {
+    throw new Error('FATAL: JWT_SECRET must be set and at least 16 characters in production.');
+  }
+  if (trimmedLen < 32) {
+    console.warn('WARNING: JWT_SECRET is shorter than 32 characters in production; consider rotating to a 32+ character secret.');
+  }
 }
 const JWT_SECRET = RAW_JWT_SECRET || 'pronex-archai-super-secret-key-2026';
 

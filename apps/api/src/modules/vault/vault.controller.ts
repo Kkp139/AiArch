@@ -441,13 +441,16 @@ export async function vaultRoutes(app: FastifyInstance) {
       where: { id: 'singleton' },
       select: { maxFileSizeMb: true, allowedExtensions: true },
     });
-    const maxFileSizeMb = studioSettings?.maxFileSizeMb ?? 50;
+    const extension = path.extname(fileKey).toLowerCase();
+    const isAdminVideo = user.role === 'ADMIN' && SITE_PHOTOS_VIDEO_EXTS.has(extension);
+    const fileKeyParts = fileKey.replace(/^\/+/, '').split('/');
+    const isSitePhotosTarget =
+      fileKeyParts.includes(SITE_PHOTOS_CATEGORY_CODE) || fileKey.includes(`/${SITE_PHOTOS_CATEGORY_CODE}/`);
+    const maxFileSizeMb = (isSitePhotosTarget || isAdminVideo) ? 50 : (studioSettings?.maxFileSizeMb ?? 50);
     if (buffer.length > maxFileSizeMb * 1024 * 1024) {
       return reply.status(400).send({ error: `File size exceeds the maximum ${maxFileSizeMb} MB limit.` });
     }
 
-    const extension = path.extname(fileKey).toLowerCase();
-    const isAdminVideo = user.role === 'ADMIN' && SITE_PHOTOS_VIDEO_EXTS.has(extension);
     const configuredExtensions = studioSettings?.allowedExtensions
       .toLowerCase()
       .split(',')
@@ -556,7 +559,8 @@ export async function vaultRoutes(app: FastifyInstance) {
     }
 
     const key = request.query.key?.trim();
-    if (!key || key.includes('..') || key.includes('\\') || !key.startsWith('projects/')) {
+    const isAllowedKeyPrefix = Boolean(key && (key.startsWith('projects/') || key.startsWith('previews/projects/')));
+    if (!key || key.includes('..') || key.includes('\\') || !isAllowedKeyPrefix) {
       return reply.status(400).send({ error: 'Invalid or missing file key.' });
     }
     if (request.query.download === '1' && user.role === 'CLIENT_VIEWER') {
@@ -564,7 +568,9 @@ export async function vaultRoutes(app: FastifyInstance) {
     }
 
     const keyParts = key.replace(/^\/+/, '').split('/');
-    const keyProjectCode = keyParts.length >= 2 ? keyParts[1] : '';
+    const keyProjectCode = key.startsWith('previews/projects/')
+      ? (keyParts.length >= 3 ? keyParts[2] : '')
+      : (keyParts.length >= 2 ? keyParts[1] : '');
     if (!keyProjectCode) {
       return reply.status(400).send({ error: 'Invalid project file key.' });
     }

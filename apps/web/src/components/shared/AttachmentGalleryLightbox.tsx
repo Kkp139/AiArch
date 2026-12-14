@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -40,6 +40,8 @@ const AuthenticatedImageThumbnail: React.FC<{
   const [thumbUrl, setThumbUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const headersRef = useRef(headers);
+  headersRef.current = headers;
 
   useEffect(() => {
     let active = true;
@@ -48,7 +50,7 @@ const AuthenticatedImageThumbnail: React.FC<{
 
     (async () => {
       try {
-        const res = await fetch(url, { headers: resolveAuthHeaders(headers) });
+        const res = await fetch(url, { headers: resolveAuthHeaders(headersRef.current) });
         if (!res.ok) throw new Error('Failed');
         const blob = await res.blob();
         if (!active) return;
@@ -63,7 +65,7 @@ const AuthenticatedImageThumbnail: React.FC<{
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [attachment.key, buildFileUrl, headers]);
+  }, [attachment.key, buildFileUrl]);
 
   return (
     <button

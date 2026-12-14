@@ -201,22 +201,17 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
   }
 
   const openEditModal = (item: ReminderItem) => {
-    const dueRaw = item.dueAt || item.dueDate || '';
-    const parsed = dueRaw ? new Date(dueRaw) : new Date();
-    const safeDate = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
-    const yyyy = safeDate.getFullYear();
-    const mm = String(safeDate.getMonth() + 1).padStart(2, '0');
-    const dd = String(safeDate.getDate()).padStart(2, '0');
-    const hh = String(safeDate.getHours()).padStart(2, '0');
-    const min = String(safeDate.getMinutes()).padStart(2, '0');
+    const dueSource = item.dueAt || item.dueDate || '';
+    const dueDateYmd = toIstYmd(dueSource) || getTodayIstYmd();
+    const dueTimeHm = item.dueAt ? formatTimeHHMM(item.dueAt, '09:00') : '09:00';
 
     setEditingId(item.id);
     setNewTitle(item.title || '');
     setNewNotes(item.notes || '');
     setNewPriority(item.priority || 'NORMAL');
     setNewProjectId(item.projectId || '');
-    setNewDueDate(`${yyyy}-${mm}-${dd}`);
-    setNewDueTime(`${hh}:${min}`);
+    setNewDueDate(dueDateYmd);
+    setNewDueTime(dueTimeHm);
     setShowAddModal(true);
   };
 
@@ -226,7 +221,9 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
       setBanner({ type: 'error', message: 'Reminder title and due date are required.' });
       return;
     }
-    const dueDateObj = new Date(`${newDueDate}T${newDueTime || '09:00'}:00`);
+    const timePart = (newDueTime || '09:00').trim();
+    const normalizedTime = /^\d{2}:\d{2}$/.test(timePart) ? `${timePart}:00` : timePart;
+    const dueDateObj = new Date(`${newDueDate}T${normalizedTime}+05:30`);
     if (Number.isNaN(dueDateObj.getTime())) {
       setBanner({ type: 'error', message: 'Please enter a valid due date and time.' });
       return;

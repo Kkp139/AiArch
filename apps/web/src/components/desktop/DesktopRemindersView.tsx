@@ -278,7 +278,8 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
     setModalError(null);
 
     const timePart = formDueTime.trim() || '09:00';
-    const dueAtDate = new Date(`${formDueDate}T${timePart}`);
+    const normalizedTime = /^\d{2}:\d{2}$/.test(timePart) ? `${timePart}:00` : timePart;
+    const dueAtDate = new Date(`${formDueDate}T${normalizedTime}+05:30`);
     const dueAtIso = Number.isNaN(dueAtDate.getTime())
       ? new Date().toISOString()
       : dueAtDate.toISOString();

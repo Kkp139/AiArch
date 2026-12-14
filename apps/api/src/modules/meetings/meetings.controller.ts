@@ -903,12 +903,17 @@ export async function meetingRoutes(app: FastifyInstance) {
     if (!meeting) {
       return reply.status(404).send({ error: 'Meeting not found' });
     }
-    if (user.role !== 'ADMIN' && (!meeting.projectId || !userHasProjectAccess(user, meeting.projectId))) {
-      return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
-    }
-
-    if (user.role !== 'ADMIN' && meeting.requestedBy !== user.id) {
-      return reply.status(403).send({ error: 'Access denied: You can only cancel meetings booked by your account.' });
+    if (user.role !== 'ADMIN') {
+      if (meeting.projectId) {
+        if (!userHasProjectAccess(user, meeting.projectId)) {
+          return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
+        }
+      } else if (meeting.requestedBy !== user.id) {
+        return reply.status(403).send({ error: 'Access denied: You are not authorized to cancel this Studio General consultation.' });
+      }
+      if (meeting.requestedBy !== user.id) {
+        return reply.status(403).send({ error: 'Access denied: You can only cancel meetings booked by your account.' });
+      }
     }
 
     const updated = await prisma.meeting.update({
@@ -965,16 +970,31 @@ export async function meetingRoutes(app: FastifyInstance) {
     if (!meeting) {
       return reply.status(404).send({ error: 'Meeting not found' });
     }
-    if (user.role !== 'ADMIN' && (!meeting.projectId || !userHasProjectAccess(user, meeting.projectId))) {
-      return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
-    }
-
     let parsedNotes: any = {};
     if (meeting.notes && typeof meeting.notes === 'string') {
       try {
         parsedNotes = JSON.parse(meeting.notes);
       } catch {
         parsedNotes = { notes: meeting.notes };
+      }
+    }
+
+    if (user.role !== 'ADMIN') {
+      if (meeting.projectId) {
+        if (!userHasProjectAccess(user, meeting.projectId)) {
+          return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
+        }
+      } else {
+        const attendeesList: string[] = Array.isArray(parsedNotes?.attendees)
+          ? parsedNotes.attendees.map((a: unknown) => String(a).trim().toLowerCase()).filter(Boolean)
+          : [];
+        const userIdentifiers = [user.id, user.fullName, user.email]
+          .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+          .map((v) => v.trim().toLowerCase());
+        const isListedAttendee = user.role === 'CLIENT_LEADER' && userIdentifiers.some((id) => attendeesList.includes(id));
+        if (meeting.requestedBy !== user.id && !isListedAttendee) {
+          return reply.status(403).send({ error: 'Access denied: You are not invited to this Studio General consultation.' });
+        }
       }
     }
 

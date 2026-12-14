@@ -541,7 +541,7 @@ export function StaffTargets({ userRole, authHeaders, projects = [] }: StaffTarg
                       </button>
                     )}
                     {(isStaff || isAdmin) &&
-                      (item.status === 'PENDING' || item.status === 'IN_PROGRESS') && (
+                      (item.status === 'PENDING' || item.status === 'IN_PROGRESS' || item.status === 'OVERDUE') && (
                         <button
                           type="button"
                           className="desk-btn desk-btn-sm desk-btn-primary"

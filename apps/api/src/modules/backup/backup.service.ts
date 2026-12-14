@@ -20,11 +20,22 @@ export interface RunDatabaseBackupOptions {
   triggeredById?: string;
 }
 
+const PRISMA_ONLY_QUERY_PARAMS = ['schema', 'pgbouncer', 'connection_limit', 'pool_timeout'] as const;
+
+export function sanitizePgDumpUrl(rawUrl: string): string {
+  const parsed = new URL(rawUrl);
+  for (const param of PRISMA_ONLY_QUERY_PARAMS) {
+    parsed.searchParams.delete(param);
+  }
+  return parsed.toString();
+}
+
 function runPgDumpGzipped(databaseUrl: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
+    const sanitizedUrl = sanitizePgDumpUrl(databaseUrl);
     const child = spawn(
       'pg_dump',
-      ['--no-owner', '--no-acl', '--clean', '--if-exists', databaseUrl],
+      ['--no-owner', '--no-acl', '--clean', '--if-exists', sanitizedUrl],
       { stdio: ['ignore', 'pipe', 'pipe'] },
     );
 
