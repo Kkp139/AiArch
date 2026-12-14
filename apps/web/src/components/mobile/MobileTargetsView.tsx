@@ -21,6 +21,7 @@ import { ProjectSummary } from '../../App';
 import { StaffTargetItem } from '../../pages/Targets/StaffTargets';
 import { AuthHeadersInput, formatShortDate, isMobileClientRole, resolveAuthHeaders } from './mobileAuth';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
+import { CalendarDatePicker } from '../shared/CalendarDatePicker';
 import { getTodayIstYmd } from '../../utils/validation';
 
 export interface MobileTargetsViewProps {
@@ -976,39 +977,24 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                   Start Date
                 </label>
-                <input
-                  type="date"
+                <CalendarDatePicker
                   value={newStartDate}
                   max={newDueDate || undefined}
-                  onChange={(e) => setNewStartDate(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px',
-                    borderRadius: '10px',
-                    border: '1px solid #E5E7EB',
-                    fontSize: '13px',
-                    boxSizing: 'border-box',
-                  }}
+                  allowClear
+                  placeholder="DD-MM-YYYY"
+                  onChange={(val) => setNewStartDate(val)}
                 />
               </div>
               <div>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                   Due Date *
                 </label>
-                <input
-                  type="date"
-                  required
+                <CalendarDatePicker
                   value={newDueDate}
                   min={newStartDate || undefined}
-                  onChange={(e) => setNewDueDate(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px',
-                    borderRadius: '10px',
-                    border: '1px solid #E5E7EB',
-                    fontSize: '13px',
-                    boxSizing: 'border-box',
-                  }}
+                  alignRight
+                  placeholder="DD-MM-YYYY"
+                  onChange={(val) => setNewDueDate(val)}
                 />
               </div>
             </div>

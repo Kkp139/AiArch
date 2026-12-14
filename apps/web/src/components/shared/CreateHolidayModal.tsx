@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { CalendarOff, Trash2, X, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { CalendarDatePicker } from './CalendarDatePicker';
+import { formatDateDDMMYYYY, getTodayIstYmd } from '../../utils/dateFormat';
 
 export interface HolidayItem {
   id: string;
@@ -18,13 +20,11 @@ export interface CreateHolidayModalProps {
 }
 
 function getTodayYmd(): string {
-  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  return getTodayIstYmd();
 }
 
 function formatShortYmd(ymd: string): string {
-  const d = new Date(`${ymd}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return ymd;
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return formatDateDDMMYYYY(ymd, ymd);
 }
 
 export const CreateHolidayModal: React.FC<CreateHolidayModalProps> = ({
@@ -319,23 +319,15 @@ export const CreateHolidayModal: React.FC<CreateHolidayModalProps> = ({
               <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#352618', marginBottom: '5px' }}>
                 Start Date *
               </label>
-              <input
-                type="date"
+              <CalendarDatePicker
+                ariaLabel="Holiday Start Date"
+                placeholder="DD-MM-YYYY"
                 value={startDate}
                 min={today}
-                onChange={(e) => {
-                  const val = e.target.value;
+                onChange={(val) => {
+                  if (!val) return;
                   setStartDate(val);
                   if (endDate < val) setEndDate(val);
-                }}
-                required
-                style={{
-                  width: '100%',
-                  padding: '8px 10px',
-                  borderRadius: '10px',
-                  border: '1.5px solid #D5CEC4',
-                  fontSize: '13px',
-                  boxSizing: 'border-box',
                 }}
               />
             </div>
@@ -343,19 +335,14 @@ export const CreateHolidayModal: React.FC<CreateHolidayModalProps> = ({
               <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#352618', marginBottom: '5px' }}>
                 End Date *
               </label>
-              <input
-                type="date"
+              <CalendarDatePicker
+                ariaLabel="Holiday End Date"
+                placeholder="DD-MM-YYYY"
                 value={endDate}
                 min={startDate >= today ? startDate : today}
-                onChange={(e) => setEndDate(e.target.value)}
-                required
-                style={{
-                  width: '100%',
-                  padding: '8px 10px',
-                  borderRadius: '10px',
-                  border: '1.5px solid #D5CEC4',
-                  fontSize: '13px',
-                  boxSizing: 'border-box',
+                onChange={(val) => {
+                  if (!val) return;
+                  setEndDate(val);
                 }}
               />
             </div>

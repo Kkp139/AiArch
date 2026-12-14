@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Calendar, CheckCircle2, ChevronRight, Users } from 'lucide-react';
 import type { StaffLeaveItem, StaffSessionItem, StaffSummaryTarget } from './StaffAttendanceDetailModal';
+import { addDaysYmd, getTodayIstYmd, toIstYmd } from '../../utils/dateFormat';
 
 export interface RosterStaffOverview {
   id: string;
@@ -18,9 +19,7 @@ interface AttendanceSummaryPanelProps {
 }
 
 function toDayKey(isoOrDate: string | Date): string {
-  const d = new Date(isoOrDate);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toISOString().slice(0, 10);
+  return toIstYmd(isoOrDate);
 }
 
 export function AttendanceSummaryPanel({
@@ -57,7 +56,7 @@ export function AttendanceSummaryPanel({
       }
     }
 
-    const today = new Date();
+    const todayKey = getTodayIstYmd();
     const days: Array<{
       key: string;
       label: string;
@@ -68,9 +67,8 @@ export function AttendanceSummaryPanel({
     }> = [];
 
     for (let i = rangeDays - 1; i >= 0; i -= 1) {
-      const d = new Date(today);
-      d.setDate(today.getDate() - i);
-      const key = toDayKey(d);
+      const key = addDaysYmd(todayKey, -i);
+      const d = new Date(`${key}T00:00:00.000Z`);
       let presentCount = 0;
       let leaveCount = 0;
       let absentCount = 0;
@@ -87,8 +85,8 @@ export function AttendanceSummaryPanel({
 
       days.push({
         key,
-        label: d.toLocaleDateString('en-US', { weekday: 'short' }),
-        dateNum: String(d.getDate()).padStart(2, '0'),
+        label: d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }),
+        dateNum: key.slice(8, 10),
         presentCount,
         leaveCount,
         absentCount,
@@ -96,9 +94,7 @@ export function AttendanceSummaryPanel({
     }
 
     // Per-staff insights in selected range
-    const rangeStart = new Date(today);
-    rangeStart.setDate(today.getDate() - (rangeDays - 1));
-    const rangeStartKey = toDayKey(rangeStart);
+    const rangeStartKey = addDaysYmd(todayKey, -(rangeDays - 1));
 
     const perStaff = staffRoster.map((st) => {
       let presentDays = 0;

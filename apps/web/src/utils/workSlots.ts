@@ -6,12 +6,13 @@ export interface WorkUpdateSlot {
 }
 
 export const DEFAULT_WORK_UPDATE_SLOTS: WorkUpdateSlot[] = [
-  { id: 'slot-1', label: '10:30 AM - 1:30 PM', startTime: '10:30', endTime: '13:30' },
-  { id: 'slot-2', label: '2:30 PM - 5:00 PM', startTime: '14:30', endTime: '17:00' },
-  { id: 'slot-3', label: '5:00 PM - 7:30 PM', startTime: '17:00', endTime: '19:30' },
+  { id: 'slot-1', label: '10:30 - 13:30', startTime: '10:30', endTime: '13:30' },
+  { id: 'slot-2', label: '14:30 - 17:00', startTime: '14:30', endTime: '17:00' },
+  { id: 'slot-3', label: '17:00 - 19:30', startTime: '17:00', endTime: '19:30' },
 ];
 
 const HHMM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const LEGACY_12H_LABEL_REGEX = /^\d{1,2}:\d{2}\s*(AM|PM)\s*-\s*\d{1,2}:\d{2}\s*(AM|PM)$/i;
 
 export function parseTimeToMinutes(hhmm: string): number | null {
   const m = HHMM_REGEX.exec((hhmm || '').trim());
@@ -19,29 +20,27 @@ export function parseTimeToMinutes(hhmm: string): number | null {
   return Number(m[1]) * 60 + Number(m[2]);
 }
 
-export function formatMinutesTo12h(totalMins: number): string {
+export function formatMinutesTo24h(totalMins: number): string {
   const clamped = ((totalMins % 1440) + 1440) % 1440;
   const h24 = Math.floor(clamped / 60);
   const m = clamped % 60;
-  const period = h24 >= 12 ? 'PM' : 'AM';
-  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-  return `${h12}:${String(m).padStart(2, '0')} ${period}`;
+  return `${String(h24).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-export function formatTime12h(hhmm: string): string {
+export function formatTime24h(hhmm: string): string {
   const mins = parseTimeToMinutes(hhmm);
-  return mins === null ? hhmm : formatMinutesTo12h(mins);
+  return mins === null ? hhmm : formatMinutesTo24h(mins);
 }
 
 export function buildSlotLabel(startTime: string, endTime: string): string {
-  return `${formatTime12h(startTime)} - ${formatTime12h(endTime)}`;
+  return `${formatTime24h(startTime)} - ${formatTime24h(endTime)}`;
 }
 
 export function getSlotReminderSummary(endTime: string): string {
   const endMins = parseTimeToMinutes(endTime);
   if (endMins === null) return '';
-  const r1 = endMins >= 30 ? formatMinutesTo12h(endMins - 30) : null;
-  const r2 = endMins >= 10 ? formatMinutesTo12h(endMins - 10) : null;
+  const r1 = endMins >= 30 ? formatMinutesTo24h(endMins - 30) : null;
+  const r2 = endMins >= 10 ? formatMinutesTo24h(endMins - 10) : null;
   return [r1, r2].filter(Boolean).join(' & ');
 }
 
@@ -73,9 +72,13 @@ export function normalizeWorkUpdateSlots(raw: unknown): WorkUpdateSlot[] {
       const endTime = typeof obj.endTime === 'string' ? obj.endTime.trim() : '';
       if (!HHMM_REGEX.test(startTime) || !HHMM_REGEX.test(endTime)) return;
       const customLabel = typeof obj.label === 'string' ? obj.label.trim() : '';
+      const resolvedLabel =
+        customLabel && !LEGACY_12H_LABEL_REGEX.test(customLabel)
+          ? customLabel
+          : buildSlotLabel(startTime, endTime);
       out.push({
         id: typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : `slot-${idx + 1}`,
-        label: customLabel || buildSlotLabel(startTime, endTime),
+        label: resolvedLabel,
         startTime,
         endTime,
       });

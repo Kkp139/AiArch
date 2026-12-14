@@ -4,6 +4,7 @@ import { UserRole } from '../../context/AuthContext';
 import type { ProjectSummary } from '../../App';
 import { parseDrawingFilename } from '../../utils/drawingNaming';
 import { downloadAuthenticatedFile } from '../../utils/fileDownload';
+import { formatDateDDMMYYYY } from '../../utils/dateFormat';
 import {
   LucideIcon,
   FolderKanban,
@@ -271,7 +272,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               : d.verificationStatus === 'REVISION_REQUIRED'
               ? 'Revision Required'
               : 'In Review',
-          date: d.createdAt ? String(d.createdAt).slice(0, 10) : '',
+          date: d.createdAt ? formatDateDDMMYYYY(d.createdAt, '') : '',
           uploadedBy: d.uploader?.fullName || 'Studio Member',
           previewUrl: d.previewKey ? `/api/vault/file?key=${encodeURIComponent(d.previewKey)}` : null,
           isDwg: Boolean(d.isDwg),

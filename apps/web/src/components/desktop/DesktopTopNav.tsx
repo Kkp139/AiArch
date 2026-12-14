@@ -12,6 +12,7 @@ import {
 import { UserRole } from '../../context/AuthContext';
 import { InAppNotificationItem } from '../layout/Shell';
 import { usePwaInstall } from '../../pwa/usePwaInstall';
+import { formatDateDDMMYYYY } from '../../utils/dateFormat';
 import './desktop.css';
 
 export interface DesktopTopNavProps {
@@ -307,7 +308,7 @@ export const DesktopTopNav: React.FC<DesktopTopNavProps> = ({
                             {notif.category}
                           </span>
                           <span style={{ fontSize: '11px', color: 'var(--desk-text-muted)' }}>
-                            {notif.createdAt ? new Date(notif.createdAt).toLocaleDateString() : ''}
+                            {notif.createdAt ? formatDateDDMMYYYY(notif.createdAt, '') : ''}
                           </span>
                         </div>
                         <div

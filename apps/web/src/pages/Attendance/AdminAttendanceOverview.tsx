@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { formatDateDDMMYYYY, formatTimeHHMM, formatTimeHHMMSS } from '../../utils/dateFormat';
 import {
   Clock,
   MapPin,
@@ -96,23 +97,11 @@ export const AdminAttendanceOverview: React.FC<AdminAttendanceOverviewProps> = (
   });
 
   const formatTime = (isoString?: string | null) => {
-    if (!isoString) return '—';
-    try {
-      const d = new Date(isoString);
-      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
-    } catch {
-      return isoString;
-    }
+    return formatTimeHHMM(isoString);
   };
 
   const formatDate = (isoString?: string | null) => {
-    if (!isoString) return '—';
-    try {
-      const d = new Date(isoString);
-      return d.toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' });
-    } catch {
-      return isoString;
-    }
+    return formatDateDDMMYYYY(isoString);
   };
 
   return (
@@ -146,7 +135,7 @@ export const AdminAttendanceOverview: React.FC<AdminAttendanceOverviewProps> = (
               STUDIO OVERSIGHT
             </span>
             <span style={{ fontSize: '12px', color: 'var(--text-muted, #8E8E93)' }}>
-              Last checked: {lastRefreshed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+              Last checked: {formatTimeHHMMSS(lastRefreshed)}
             </span>
           </div>
           <h2 style={{ fontSize: '22px', fontWeight: 700, color: 'var(--text-primary, #FFFFFF)', margin: 0 }}>

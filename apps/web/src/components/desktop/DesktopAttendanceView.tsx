@@ -42,6 +42,14 @@ import { GeofenceSettingsModal } from '../shared/GeofenceSettingsModal';
 import { CreateHolidayModal } from '../shared/CreateHolidayModal';
 import { StaffAttendanceDetailModal, type StaffSummaryTarget } from '../shared/StaffAttendanceDetailModal';
 import { RegularizationFilterBar, type StaffFilterOption } from '../shared/RegularizationFilterBar';
+import { CalendarDatePicker } from '../shared/CalendarDatePicker';
+import {
+  formatDateDDMMYYYY,
+  formatDateTimeDDMMYYYY,
+  formatTimeHHMM,
+  getTodayIstYmd,
+  toIstYmd,
+} from '../../utils/dateFormat';
 import {
   DEFAULT_REGULARIZATION_FILTERS,
   type RegularizationFilterState,
@@ -113,9 +121,7 @@ interface AdminAttendanceSession {
 }
 
 function toLocalDateKey(isoOrDate: string | Date): string {
-  const d = new Date(isoOrDate);
-  if (Number.isNaN(d.getTime())) return '';
-  return new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
+  return toIstYmd(isoOrDate);
 }
 
 function formatTotalHours(inVal?: string | null, outVal?: string | null): string {
@@ -198,7 +204,7 @@ const DEFAULT_STAFF: StaffMemberRecord[] = [
     name: 'Farhan Admani',
     role: 'Principal Architect',
     status: 'PRESENT',
-    clockInTime: '09:15 AM',
+    clockInTime: '09:15',
     location: 'Studio HQ (Ahmedabad)',
     avatar: 'FA',
   },
@@ -207,7 +213,7 @@ const DEFAULT_STAFF: StaffMemberRecord[] = [
     name: 'Sonu Sharma',
     role: 'Senior UI/UX & BIM Lead',
     status: 'ON_SITE',
-    clockInTime: '09:30 AM',
+    clockInTime: '09:30',
     location: 'Courtyard Villa Site',
     avatar: 'SS',
   },
@@ -216,7 +222,7 @@ const DEFAULT_STAFF: StaffMemberRecord[] = [
     name: 'Rajesh Patel',
     role: 'CAD Draftsman',
     status: 'PRESENT',
-    clockInTime: '09:45 AM',
+    clockInTime: '09:45',
     location: 'Studio HQ (Ahmedabad)',
     avatar: 'RP',
   },
@@ -225,7 +231,7 @@ const DEFAULT_STAFF: StaffMemberRecord[] = [
     name: 'Ananya Roy',
     role: 'Interior Architect',
     status: 'PRESENT',
-    clockInTime: '09:20 AM',
+    clockInTime: '09:20',
     location: 'Studio HQ (Ahmedabad)',
     avatar: 'AR',
   },
@@ -234,7 +240,7 @@ const DEFAULT_STAFF: StaffMemberRecord[] = [
     name: 'Vikram Mehta',
     role: 'Site Engineer',
     status: 'ON_SITE',
-    clockInTime: '08:50 AM',
+    clockInTime: '08:50',
     location: 'Artilla Inn Site',
     avatar: 'VM',
   },
@@ -245,7 +251,7 @@ const DEFAULT_REGULARIZATIONS: RegularizationRequest[] = [
     id: 'reg-1',
     staffName: 'Rajesh Patel',
     date: '2026-11-04',
-    requestedTime: '09:00 AM',
+    requestedTime: '09:00',
     reason: 'Client site layout measurement visit before arriving at studio.',
     status: 'PENDING',
     requestType: 'REGULARIZATION',
@@ -254,7 +260,7 @@ const DEFAULT_REGULARIZATIONS: RegularizationRequest[] = [
     id: 'reg-2',
     staffName: 'Ananya Roy',
     date: '2026-11-03',
-    requestedTime: '09:30 AM',
+    requestedTime: '09:30',
     reason: 'Marble supplier vendor warehouse sample inspection.',
     status: 'PENDING',
     requestType: 'REGULARIZATION',
@@ -264,24 +270,15 @@ const DEFAULT_REGULARIZATIONS: RegularizationRequest[] = [
 const SCHEDULE_STORAGE_KEY = 'ab_studio_update_schedule_v1';
 
 function formatTimeShort(iso?: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return formatTimeHHMM(iso);
 }
 
 function formatDateShort(iso?: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  return formatDateDDMMYYYY(iso);
 }
 
 function formatDateTimeShort(iso?: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}, ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  return formatDateTimeDDMMYYYY(iso);
 }
 
 function getInitials(name: string): string {
@@ -292,33 +289,30 @@ function getInitials(name: string): string {
 }
 
 function subtractTenMinutes(timeLabel: string): string {
-  const match = timeLabel.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  const match = timeLabel.trim().match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
   if (!match) return '10 min prior';
   let hour = parseInt(match[1], 10);
   const minute = parseInt(match[2], 10);
-  const period = match[3].toUpperCase();
+  const period = match[3]?.toUpperCase();
   if (period === 'PM' && hour !== 12) hour += 12;
   if (period === 'AM' && hour === 12) hour = 0;
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return '10 min prior';
   const totalMins = (hour * 60 + minute - 10 + 1440) % 1440;
   const remH24 = Math.floor(totalMins / 60);
   const remM = totalMins % 60;
-  const remPeriod = remH24 >= 12 ? 'PM' : 'AM';
-  const remH12 = remH24 % 12 === 0 ? 12 : remH24 % 12;
-  return `${remH12}:${remM.toString().padStart(2, '0')} ${remPeriod}`;
+  return `${String(remH24).padStart(2, '0')}:${String(remM).padStart(2, '0')}`;
 }
 
 function computeIntervalPreview(intervalHours: number): Array<{ due: string; reminder: string }> {
   const rows: Array<{ due: string; reminder: string }> = [];
-  const startMinutes = 9 * 60; // Example: 9:00 AM Clock In
+  const startMinutes = 9 * 60; // Example: 09:00 Clock In
   const stepMinutes = Math.round(intervalHours * 60);
   for (let i = 1; i <= 4; i += 1) {
     const dueTotal = startMinutes + stepMinutes * i;
     if (dueTotal >= 20 * 60) break;
     const h24 = Math.floor(dueTotal / 60) % 24;
     const m = dueTotal % 60;
-    const period = h24 >= 12 ? 'PM' : 'AM';
-    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-    const dueLabel = `${h12}:${m.toString().padStart(2, '0')} ${period}`;
+    const dueLabel = `${String(h24).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
     rows.push({ due: dueLabel, reminder: subtractTenMinutes(dueLabel) });
   }
   return rows;
@@ -384,8 +378,8 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
     regularizations: StaffLeaveItem[];
   } | null>(null);
   const [myHistoryLoading, setMyHistoryLoading] = useState(false);
-  const todayYmd = useMemo(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }), []);
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
+  const todayYmd = useMemo(() => getTodayIstYmd(), []);
+  const [selectedDate, setSelectedDate] = useState(() => getTodayIstYmd());
   const [regFilters, setRegFilters] = useState<RegularizationFilterState>(DEFAULT_REGULARIZATION_FILTERS);
   const [leaveFilters, setLeaveFilters] = useState<RegularizationFilterState>(DEFAULT_REGULARIZATION_FILTERS);
   const [searchQuery, setSearchQuery] = useState('');
@@ -398,7 +392,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
 
   // Clock In/Out state (synced with liveStatus or controlled prop)
   const [internalClockedIn, setInternalClockedIn] = useState(controlledClockedIn);
-  const [clockInTime, setClockInTime] = useState(controlledClockedIn ? '09:30 AM' : '');
+  const [clockInTime, setClockInTime] = useState(controlledClockedIn ? '09:30' : '');
   const [leaveCancelRequested, setLeaveCancelRequested] = useState(false);
 
   useEffect(() => {
@@ -437,7 +431,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   const [regModalError, setRegModalError] = useState<string | null>(null);
   const [regType, setRegType] = useState<'REGULARIZATION' | 'LEAVE'>('REGULARIZATION');
   const [regStaffUserId, setRegStaffUserId] = useState<string>('');
-  const [regDate, setRegDate] = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
+  const [regDate, setRegDate] = useState(() => getTodayIstYmd());
   const [regClockInTime, setRegClockInTime] = useState('09:30');
   const [regClockOutTime, setRegClockOutTime] = useState('18:30');
   const [regReason, setRegReason] = useState('');
@@ -470,7 +464,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
     } catch {
       // ignore
     }
-    return ['11:00 AM', '2:00 PM', '5:00 PM'];
+    return ['11:00', '14:00', '17:00'];
   });
   const [intervalHours, setIntervalHours] = useState<number>(() => {
     try {
@@ -730,7 +724,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       }
     } else {
       if (isTestEnv && !hasGeoApi) {
-        const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const now = formatTimeHHMM(new Date());
         setInternalClockedIn(true);
         setClockInTime(now);
         if (onClockIn) onClockIn(defaultCoords);
@@ -743,7 +737,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       try {
         const coords = await resolveClockCoords();
         if (isTestEnv) {
-          const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const now = formatTimeHHMM(new Date());
           setInternalClockedIn(true);
           setClockInTime(now);
           if (onClockIn) onClockIn(coords);
@@ -1081,8 +1075,8 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
     const days = Array.from({ length: 7 }, (_, idx) => {
       const d = new Date(monday);
       d.setDate(monday.getDate() + idx);
-      const isoDay = d.toISOString().split('T')[0];
-      const daySessions = adminSessions.filter((s) => s.clockInAt?.startsWith(isoDay));
+      const isoDay = toIstYmd(d);
+      const daySessions = adminSessions.filter((s) => toIstYmd(s.clockInAt) === isoDay);
       const uniqueUsers = new Set(daySessions.map((s) => s.userId));
       const onSiteUsers = new Set(
         daySessions
@@ -1106,7 +1100,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
     const onSiteByStaff: Record<string, number> = {};
     const presentByStaff: Record<string, Set<string>> = {};
     adminSessions.forEach((s) => {
-      const dayKey = s.clockInAt?.split('T')[0] || '';
+      const dayKey = toIstYmd(s.clockInAt);
       if (!presentByStaff[s.staffName]) presentByStaff[s.staffName] = new Set();
       presentByStaff[s.staffName].add(dayKey);
       if ((s.clockInAddress || '').toLowerCase().includes('site') && !(s.clockInAddress || '').toLowerCase().includes('studio hq')) {
@@ -1455,7 +1449,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => setFixedSlots([...fixedSlots, '6:00 PM'])}
+                      onClick={() => setFixedSlots([...fixedSlots, '18:00'])}
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -1601,7 +1595,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                 <span>
                   {scheduleMode === 'FIXED'
                     ? `Every day · ${fixedSlots.length} fixed update time${fixedSlots.length === 1 ? '' : 's'}`
-                    : 'Example · Clock In at 9:00 AM'}
+                    : 'Example · Clock In at 09:00'}
                 </span>
               </div>
 
@@ -1662,7 +1656,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                 <p style={{ margin: 0, fontSize: '13px', color: '#686869' }}>
                   {scheduleMode === 'FIXED'
                     ? 'Updates are due at the same selected times each day, not at intervals from Clock In.'
-                    : 'Each person’s schedule starts at their own Clock In time. A 9:30 AM clock-in means the first update is due at 10:30 AM.'}
+                    : 'Each person’s schedule starts at their own Clock In time. A 09:30 clock-in means the first update is due at 10:30.'}
                 </p>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#695132', fontSize: '13px' }}>
                   <Bell size={15} />
@@ -2019,16 +2013,16 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                     className="desktop-search-input"
                   />
                 </div>
-                <input
-                  type="date"
-                  className="desktop-form-input"
+                <CalendarDatePicker
                   value={updatesDateFilter}
-                  onChange={(e) => {
-                    setUpdatesDateFilter(e.target.value);
-                    if (e.target.value) setUpdatesTab('ALL_STAFF');
+                  onChange={(nextVal) => {
+                    setUpdatesDateFilter(nextVal);
+                    if (nextVal) setUpdatesTab('ALL_STAFF');
                   }}
-                  style={{ width: 'auto', height: '40px' }}
-                  title="Filter updates by date"
+                  placeholder="DD-MM-YYYY"
+                  allowClear
+                  compact
+                  ariaLabel="Filter updates by date"
                 />
                 {(updatesDateFilter || updatesStaffFilter !== 'ALL' || updatesSearch) && (
                   <button
@@ -2357,44 +2351,23 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                       className="desktop-search-input"
                     />
                   </div>
-                  <div
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      background: '#FFFFFF',
-                      border: '1px solid #E5E7EB',
-                      borderRadius: '8px',
-                      padding: '6px 10px',
+                  <CalendarDatePicker
+                    ariaLabel="Filter staff roster by date"
+                    testId="roster-date-filter"
+                    value={selectedDate}
+                    max={todayYmd}
+                    compact
+                    placeholder="DD-MM-YYYY"
+                    onChange={(val) => {
+                      if (!val) return;
+                      if (val > todayYmd) {
+                        setSelectedDate(todayYmd);
+                        setBannerMessage({ type: 'error', text: 'Future dates cannot be selected for attendance.' });
+                        return;
+                      }
+                      setSelectedDate(val);
                     }}
-                  >
-                    <Calendar size={15} color="#686869" />
-                    <input
-                      type="date"
-                      aria-label="Filter staff roster by date"
-                      data-testid="roster-date-filter"
-                      value={selectedDate}
-                      max={todayYmd}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (!val) return;
-                        if (val > todayYmd) {
-                          setSelectedDate(todayYmd);
-                          setBannerMessage({ type: 'error', text: 'Future dates cannot be selected for attendance.' });
-                          return;
-                        }
-                        setSelectedDate(val);
-                      }}
-                      style={{
-                        border: 'none',
-                        outline: 'none',
-                        fontSize: '13.5px',
-                        fontWeight: 600,
-                        color: '#1D1D1F',
-                        background: 'transparent',
-                      }}
-                    />
-                  </div>
+                  />
                 </div>
                 <span className="desktop-table-count">{filteredStaff.length} Staff Members</span>
               </div>
@@ -2540,7 +2513,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                         {req.requestType === 'LEAVE' ? 'Leave' : 'Regularization'}
                       </span>
                     </td>
-                    <td>{req.date}</td>
+                    <td>{formatDateDDMMYYYY(req.date)}</td>
                     <td>{req.requestedTime}</td>
                     <td style={{ maxWidth: '280px' }}>{req.reason}</td>
                     <td>
@@ -2662,7 +2635,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                       </div>
                     </td>
                     <td>Casual Leave</td>
-                    <td>{req.date}</td>
+                    <td>{formatDateDDMMYYYY(req.date)}</td>
                     <td style={{ maxWidth: '300px' }}>{req.reason}</td>
                     <td>
                       {req.status === 'APPROVED' && <span className="desktop-pill-confirmed">Approved</span>}
@@ -2748,7 +2721,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       {isStaff && activeTab === 'CLOCK_IN_OUT' && (() => {
         const rawClockInIso = liveStatus?.activeSession?.clockInAt || null;
         const startedAtText = rawClockInIso
-          ? `${new Date(rawClockInIso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}, ${new Date(rawClockInIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}`
+          ? formatDateTimeDDMMYYYY(rawClockInIso)
           : clockInTime || '—';
         const durationMins = rawClockInIso
           ? Math.max(0, Math.floor((Date.now() - new Date(rawClockInIso).getTime()) / 60000))
@@ -2903,7 +2876,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                   <AlertTriangle size={18} color="#DC2626" style={{ flexShrink: 0, marginTop: '2px' }} />
                   <div>
                     <div style={{ fontWeight: 700, marginBottom: '4px' }}>
-                      Clock-In Blocked — Missing Clock-Out ({pendingPreviousSession.date})
+                      Clock-In Blocked — Missing Clock-Out ({formatDateDDMMYYYY(pendingPreviousSession.date)})
                     </div>
                     <div>
                       Please submit a Regularization request or ask your Admin to Force Clock-Out to unlock today&apos;s Clock-In.
@@ -2947,7 +2920,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                   : approvedLeaveToday
                     ? 'You are on approved leave today. Ask Admin to cancel your leave first.'
                     : !internalClockedIn && pendingPreviousSession
-                      ? `Missing Clock-Out on ${pendingPreviousSession.date}. Submit a Regularization request or ask Admin to Force Clock-Out.`
+                      ? `Missing Clock-Out on ${formatDateDDMMYYYY(pendingPreviousSession.date)}. Submit a Regularization request or ask Admin to Force Clock-Out.`
                       : undefined
               }
               style={{
@@ -3128,14 +3101,15 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
               )}
               <div className="desktop-form-group">
                 <label>Target Date <RequiredMark /></label>
-                <input
-                  type="date"
-                  required
-                  className="desktop-form-select"
+                <CalendarDatePicker
+                  ariaLabel="Target Date"
                   value={regDate}
                   min={regType === 'LEAVE' ? todayYmd : undefined}
                   max={regType !== 'LEAVE' ? todayYmd : undefined}
-                  onChange={(e) => setRegDate(e.target.value)}
+                  placeholder="DD-MM-YYYY"
+                  onChange={(val) => {
+                    if (val) setRegDate(val);
+                  }}
                 />
               </div>
               {regType === 'REGULARIZATION' && (

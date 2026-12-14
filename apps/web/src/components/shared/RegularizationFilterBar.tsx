@@ -1,5 +1,6 @@
 import React from 'react';
 import { Filter, RotateCcw } from 'lucide-react';
+import { CalendarDatePicker } from './CalendarDatePicker';
 import {
   DEFAULT_REGULARIZATION_FILTERS,
   PeriodPreset,
@@ -99,23 +100,29 @@ export const RegularizationFilterBar: React.FC<RegularizationFilterBarProps> = (
 
         {filters.period === 'CUSTOM' && (
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-            <input
-              type="date"
-              aria-label="Custom range from date"
-              value={filters.customFrom}
-              max={maxDate}
-              onChange={(e) => onChange({ ...filters, customFrom: e.target.value })}
-              style={selectStyle}
-            />
+            <div style={{ width: '145px' }}>
+              <CalendarDatePicker
+                compact
+                allowClear
+                ariaLabel="Custom range from date"
+                placeholder="DD-MM-YYYY"
+                value={filters.customFrom}
+                max={maxDate}
+                onChange={(val) => onChange({ ...filters, customFrom: val })}
+              />
+            </div>
             <span style={{ fontSize: '12px', color: '#6E675F', fontWeight: 600 }}>to</span>
-            <input
-              type="date"
-              aria-label="Custom range to date"
-              value={filters.customTo}
-              max={maxDate}
-              onChange={(e) => onChange({ ...filters, customTo: e.target.value })}
-              style={selectStyle}
-            />
+            <div style={{ width: '145px' }}>
+              <CalendarDatePicker
+                compact
+                allowClear
+                ariaLabel="Custom range to date"
+                placeholder="DD-MM-YYYY"
+                value={filters.customTo}
+                max={maxDate}
+                onChange={(val) => onChange({ ...filters, customTo: val })}
+              />
+            </div>
           </div>
         )}
 

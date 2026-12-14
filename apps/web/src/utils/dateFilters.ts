@@ -1,3 +1,7 @@
+import { addDaysYmd, getTodayIstYmd } from './dateFormat';
+
+export { getTodayIstYmd };
+
 export type PeriodPreset = 'ALL' | 'LAST_7' | 'LAST_30' | 'THIS_MONTH' | 'THIS_YEAR' | 'CUSTOM';
 export type StatusFilterValue = 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED';
 
@@ -17,14 +21,8 @@ export const DEFAULT_REGULARIZATION_FILTERS: RegularizationFilterState = {
   status: 'ALL',
 };
 
-export function getTodayIstYmd(now: Date = new Date()): string {
-  return new Date(now.getTime() + 330 * 60000).toISOString().slice(0, 10);
-}
-
 function shiftYmd(ymd: string, deltaDays: number): string {
-  const [y, m, d] = ymd.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
-  return dt.toISOString().slice(0, 10);
+  return addDaysYmd(ymd, deltaDays);
 }
 
 export function computePeriodBounds(

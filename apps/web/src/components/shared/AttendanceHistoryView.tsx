@@ -1,5 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Calendar, Clock, Info } from 'lucide-react';
+import { CalendarDatePicker } from './CalendarDatePicker';
+import {
+  addDaysYmd,
+  formatDateDDMMYYYY,
+  formatTimeHHMM,
+  getTodayIstYmd,
+  toIstYmd,
+} from '../../utils/dateFormat';
 
 export interface StaffSummaryTarget {
   userId: string;
@@ -46,28 +54,16 @@ interface AttendanceHistoryViewProps {
 }
 
 function toDayKey(isoOrDate: string | Date): string {
-  const d = new Date(isoOrDate);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toISOString().slice(0, 10);
+  return toIstYmd(isoOrDate);
 }
 
 function addDaysToKey(dayKey: string, delta: number): string {
-  const d = new Date(`${dayKey}T00:00:00.000Z`);
-  d.setUTCDate(d.getUTCDate() + delta);
-  return d.toISOString().slice(0, 10);
-}
-
-function toIstYmd(input: string | Date): string {
-  const d = typeof input === 'string' ? new Date(input) : input;
-  if (Number.isNaN(d.getTime())) return '';
-  return new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
+  return addDaysYmd(dayKey, delta);
 }
 
 function formatShortTime(iso: string | null, isMissingPastDay = false): string {
   if (!iso) return isMissingPastDay ? 'Missing' : '------';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  return formatTimeHHMM(iso, iso);
 }
 
 function formatHours(startIso: string, endIso: string | null): string {
@@ -88,7 +84,7 @@ export function AttendanceHistoryView({
   onRangeChange,
   loading = false,
 }: AttendanceHistoryViewProps) {
-  const todayKey = useMemo(() => toDayKey(new Date()), []);
+  const todayKey = useMemo(() => getTodayIstYmd(), []);
   const accountCreatedKey = useMemo(
     () => (staff.accountCreatedAt ? toDayKey(staff.accountCreatedAt) : ''),
     [staff.accountCreatedAt]
@@ -96,10 +92,10 @@ export function AttendanceHistoryView({
 
   const [rangeMode, setRangeMode] = useState<AttendanceRangeMode>('7d');
   const [customFrom, setCustomFrom] = useState<string>(() => {
-    const d = addDaysToKey(toDayKey(new Date()), -29);
+    const d = addDaysToKey(getTodayIstYmd(), -29);
     return accountCreatedKey && d < accountCreatedKey ? accountCreatedKey : d;
   });
-  const [customTo, setCustomTo] = useState<string>(() => toDayKey(new Date()));
+  const [customTo, setCustomTo] = useState<string>(() => getTodayIstYmd());
 
   const effectiveBounds = useMemo(() => {
     let rawStart = todayKey;
@@ -212,7 +208,7 @@ export function AttendanceHistoryView({
       days.push({
         key: cursor,
         label: d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }),
-        shortDate: d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' }),
+        shortDate: formatDateDDMMYYYY(cursor),
         status,
         hours: Math.round((dayMins / 60) * 10) / 10,
       });
@@ -291,49 +287,37 @@ export function AttendanceHistoryView({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C' }}>From</label>
-            <input
-              type="date"
-              value={effectiveBounds.startKey}
-              min={accountCreatedKey || undefined}
-              max={effectiveBounds.endKey}
-              onChange={(e) => {
-                const val = e.target.value;
-                if (!val) return;
-                setCustomFrom(accountCreatedKey && val < accountCreatedKey ? accountCreatedKey : val);
-              }}
-              style={{
-                padding: '6px 10px',
-                borderRadius: '8px',
-                border: '1px solid #D1D5DB',
-                fontSize: '12.5px',
-                fontWeight: 600,
-                color: '#1D1D1F',
-                background: '#FFFFFF',
-              }}
-            />
+            <div style={{ width: '145px' }}>
+              <CalendarDatePicker
+                compact
+                ariaLabel="From date"
+                placeholder="DD-MM-YYYY"
+                value={effectiveBounds.startKey}
+                min={accountCreatedKey || undefined}
+                max={effectiveBounds.endKey}
+                onChange={(val) => {
+                  if (!val) return;
+                  setCustomFrom(accountCreatedKey && val < accountCreatedKey ? accountCreatedKey : val);
+                }}
+              />
+            </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C' }}>To</label>
-            <input
-              type="date"
-              value={effectiveBounds.endKey}
-              min={accountCreatedKey || undefined}
-              max={todayKey}
-              onChange={(e) => {
-                const val = e.target.value;
-                if (!val) return;
-                setCustomTo(val > todayKey ? todayKey : val);
-              }}
-              style={{
-                padding: '6px 10px',
-                borderRadius: '8px',
-                border: '1px solid #D1D5DB',
-                fontSize: '12.5px',
-                fontWeight: 600,
-                color: '#1D1D1F',
-                background: '#FFFFFF',
-              }}
-            />
+            <div style={{ width: '145px' }}>
+              <CalendarDatePicker
+                compact
+                ariaLabel="To date"
+                placeholder="DD-MM-YYYY"
+                value={effectiveBounds.endKey}
+                min={accountCreatedKey || undefined}
+                max={todayKey}
+                onChange={(val) => {
+                  if (!val) return;
+                  setCustomTo(val > todayKey ? todayKey : val);
+                }}
+              />
+            </div>
           </div>
         </div>
       )}
@@ -354,31 +338,10 @@ export function AttendanceHistoryView({
           <Info size={13} color="#8B5E3C" />
           <span>
             Showing records from{' '}
-            <strong>
-              {new Date(`${effectiveBounds.startKey}T00:00:00.000Z`).toLocaleDateString('en-GB', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric',
-                timeZone: 'UTC',
-              })}
-            </strong>{' '}
+            <strong>{formatDateDDMMYYYY(effectiveBounds.startKey)}</strong>{' '}
             to{' '}
-            <strong>
-              {new Date(`${effectiveBounds.endKey}T00:00:00.000Z`).toLocaleDateString('en-GB', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric',
-                timeZone: 'UTC',
-              })}
-            </strong>{' '}
-            (Account created:{' '}
-            {new Date(`${accountCreatedKey}T00:00:00.000Z`).toLocaleDateString('en-GB', {
-              day: '2-digit',
-              month: 'short',
-              year: 'numeric',
-              timeZone: 'UTC',
-            })}
-            )
+            <strong>{formatDateDDMMYYYY(effectiveBounds.endKey)}</strong>{' '}
+            (Account created: {formatDateDDMMYYYY(accountCreatedKey)})
           </span>
         </div>
       )}
@@ -541,13 +504,7 @@ export function AttendanceHistoryView({
                     gap: '6px',
                   }}
                 >
-                  <span>
-                    {new Date(sess.clockInAt).toLocaleDateString('en-GB', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                    })}
-                  </span>
+                  <span>{formatDateDDMMYYYY(sess.clockInAt)}</span>
                   <span style={{ color: '#352618', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                     <Clock size={12} /> {formatShortTime(sess.clockInAt)} –{' '}
                     {formatShortTime(sess.clockOutAt ?? null, !sess.clockOutAt && toIstYmd(sess.clockInAt) < toIstYmd(new Date()))} ({formatHours(sess.clockInAt, sess.clockOutAt ?? null)})

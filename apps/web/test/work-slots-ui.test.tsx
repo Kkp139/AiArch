@@ -15,10 +15,10 @@ describe('Work Slots Editor & Staff Dashboard Pending Update UI', () => {
     const onChange = vi.fn();
     render(<WorkSlotsEditor slots={DEFAULT_WORK_UPDATE_SLOTS} onChange={onChange} />);
 
-    expect(screen.getByText(/Slot 1: 10:30 AM - 1:30 PM/)).toBeInTheDocument();
-    expect(screen.getByText(/Slot 2: 2:30 PM - 5:00 PM/)).toBeInTheDocument();
-    expect(screen.getByText(/Slot 3: 5:00 PM - 7:30 PM/)).toBeInTheDocument();
-    expect(screen.getByText(/1:00 PM & 1:20 PM/)).toBeInTheDocument();
+    expect(screen.getByText(/Slot 1: 10:30 - 13:30/)).toBeInTheDocument();
+    expect(screen.getByText(/Slot 2: 14:30 - 17:00/)).toBeInTheDocument();
+    expect(screen.getByText(/Slot 3: 17:00 - 19:30/)).toBeInTheDocument();
+    expect(screen.getByText(/13:00 & 13:20/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Add Slot/i }));
     expect(onChange).toHaveBeenCalledTimes(1);
@@ -84,7 +84,7 @@ describe('Work Slots Editor & Staff Dashboard Pending Update UI', () => {
     expect(banner).toBeInTheDocument();
     expect(screen.getByText(/1 Work Update Pending/i)).toBeInTheDocument();
     fireEvent.click(banner);
-    expect(onNavigate).toHaveBeenCalledWith('attendance');
+    expect(onNavigate).toHaveBeenCalledWith('updates');
   });
 
   it('AttendanceHistoryView: past-day missing Clock-Out shows Missing / 0h 0m, and updates after Regularization', () => {

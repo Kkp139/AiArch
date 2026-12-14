@@ -1,3 +1,5 @@
+import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../../utils/dateFormat';
+
 export type AuthHeadersInput = Record<string, string> | (() => Record<string, string>);
 
 /**
@@ -55,31 +57,17 @@ export function formatInrCompact(amount?: number | null): string {
 }
 
 /**
- * Normalizes backend date strings safely for display.
+ * Normalizes backend date strings safely for display (DD-MM-YYYY).
  */
 export function formatShortDate(value?: string | Date | null): string {
-  if (!value) return '—';
-  const date = typeof value === 'string' ? new Date(value) : value;
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
+  return formatDateDDMMYYYY(value);
 }
 
+/**
+ * Formats backend timestamp safely as DD-MM-YYYY HH:MM (24-hour IST).
+ */
 export function formatShortDateTime(value?: string | Date | null): string {
-  if (!value) return '—';
-  const date = typeof value === 'string' ? new Date(value) : value;
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
+  return formatDateTimeDDMMYYYY(value);
 }
 
 export function isMobileClientRole(role?: string): boolean {

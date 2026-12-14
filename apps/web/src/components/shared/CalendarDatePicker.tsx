@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
 
 export interface CalendarDatePickerProps {
   id?: string;
@@ -8,6 +8,14 @@ export interface CalendarDatePickerProps {
   max?: string; // YYYY-MM-DD
   onChange: (nextIsoDate: string) => void;
   testId?: string;
+  placeholder?: string;
+  allowClear?: boolean;
+  compact?: boolean;
+  disabled?: boolean;
+  ariaLabel?: string;
+  alignRight?: boolean;
+  className?: string;
+  buttonStyle?: React.CSSProperties;
 }
 
 function parseIsoParts(iso: string): { year: number; month: number; day: number } | null {
@@ -27,6 +35,14 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
   max,
   onChange,
   testId,
+  placeholder = 'DD-MM-YYYY',
+  allowClear = false,
+  compact = false,
+  disabled = false,
+  ariaLabel,
+  alignRight = false,
+  className,
+  buttonStyle,
 }) => {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -63,15 +79,9 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
 
   const displayLabel = useMemo(() => {
     const p = parseIsoParts(value);
-    if (!p) return 'Select date';
-    const d = new Date(p.year, p.month, p.day);
-    return d.toLocaleDateString('en-GB', {
-      weekday: 'short',
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-  }, [value]);
+    if (!p) return placeholder;
+    return `${String(p.day).padStart(2, '0')}-${String(p.month + 1).padStart(2, '0')}-${p.year}`;
+  }, [value, placeholder]);
 
   const monthLabel = useMemo(() => {
     const d = new Date(viewYear, viewMonth, 1);
@@ -104,36 +114,74 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
     setViewMonth(next.getMonth());
   };
 
+  const hasValue = Boolean(parseIsoParts(value));
+
   return (
-    <div ref={containerRef} style={{ position: 'relative', width: '100%' }}>
-      <button
-        id={id}
-        type="button"
-        data-testid={testId}
-        aria-expanded={open}
-        onClick={() => setOpen((prev) => !prev)}
-        style={{
-          width: '100%',
-          minHeight: '42px',
-          padding: '9px 12px',
-          borderRadius: '10px',
-          border: open ? '1.5px solid #BF935A' : '1.5px solid #D5CEC4',
-          background: '#FFFFFF',
-          color: '#1D1D1F',
-          fontSize: '13.5px',
-          fontWeight: 600,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '8px',
-          cursor: 'pointer',
-          textAlign: 'left',
-          boxSizing: 'border-box',
-        }}
-      >
-        <span>{displayLabel}</span>
-        <Calendar size={16} style={{ color: '#686869', flexShrink: 0 }} />
-      </button>
+    <div ref={containerRef} className={className} style={{ position: 'relative', width: '100%' }}>
+      <div style={{ position: 'relative', display: 'flex', alignItems: 'center', width: '100%' }}>
+        <button
+          id={id}
+          type="button"
+          data-testid={testId}
+          aria-label={ariaLabel}
+          aria-expanded={open}
+          disabled={disabled}
+          onClick={() => !disabled && setOpen((prev) => !prev)}
+          style={{
+            width: '100%',
+            minHeight: compact ? '36px' : '42px',
+            padding: compact ? (allowClear && hasValue ? '6px 32px 6px 10px' : '6px 10px') : (allowClear && hasValue ? '9px 34px 9px 12px' : '9px 12px'),
+            borderRadius: compact ? '8px' : '10px',
+            border: open ? '1.5px solid #BF935A' : '1.5px solid #D5CEC4',
+            background: disabled ? '#F5F5F7' : '#FFFFFF',
+            color: hasValue ? '#1D1D1F' : '#8E8E93',
+            fontSize: compact ? '12.5px' : '13.5px',
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '8px',
+            cursor: disabled ? 'not-allowed' : 'pointer',
+            textAlign: 'left',
+            boxSizing: 'border-box',
+            fontVariantNumeric: 'tabular-nums',
+            ...buttonStyle,
+          }}
+        >
+          <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayLabel}</span>
+          {!(allowClear && hasValue) && <Calendar size={compact ? 14 : 16} style={{ color: '#686869', flexShrink: 0 }} />}
+        </button>
+        {allowClear && hasValue && !disabled && (
+          <button
+            type="button"
+            aria-label="Clear date"
+            onClick={(e) => {
+              e.stopPropagation();
+              onChange('');
+              setOpen(false);
+            }}
+            style={{
+              position: 'absolute',
+              right: '8px',
+              top: '50%',
+              transform: 'translateY(-50%)',
+              width: '20px',
+              height: '20px',
+              borderRadius: '999px',
+              border: 'none',
+              background: '#F3F0EB',
+              color: '#686869',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              padding: 0,
+            }}
+          >
+            <X size={12} />
+          </button>
+        )}
+      </div>
 
       {open && (
         <div
@@ -142,7 +190,7 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
           style={{
             position: 'absolute',
             top: 'calc(100% + 4px)',
-            left: 0,
+            ...(alignRight ? { right: 0 } : { left: 0 }),
             zIndex: 90,
             width: '280px',
             maxWidth: 'calc(100vw - 32px)',

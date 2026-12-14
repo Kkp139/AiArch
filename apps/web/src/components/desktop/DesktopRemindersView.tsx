@@ -2,6 +2,14 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { RequiredMark } from '../common/RequiredMark';
 import {
+  addDaysYmd,
+  formatDateDDMMYYYY,
+  formatTimeHHMM,
+  getTodayIstYmd,
+  toIstYmd,
+} from '../../utils/dateFormat';
+import { CalendarDatePicker } from '../shared/CalendarDatePicker';
+import {
   BellRing,
   CheckCircle2,
   Clock,
@@ -48,33 +56,21 @@ export interface DesktopRemindersViewProps {
 
 const PAGE_SIZE = 8;
 
-function pad2(n: number): string {
-  return String(n).padStart(2, '0');
-}
-
-function toLocalDateInput(date: Date): string {
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
-}
-
-function toLocalTimeInput(date: Date): string {
-  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
-}
-
 function normalizeReminder(raw: any): StudioReminderItem {
   const rawDueAt = raw?.dueAt;
-  let dueDate = String(raw?.dueDate || '').slice(0, 10);
+  let dueDate = toIstYmd(raw?.dueDate);
   let dueTime = raw?.dueTime || '';
 
   if (rawDueAt) {
     const parsed = new Date(rawDueAt);
     if (!Number.isNaN(parsed.getTime())) {
-      dueDate = toLocalDateInput(parsed);
-      dueTime = toLocalTimeInput(parsed);
+      dueDate = toIstYmd(parsed);
+      dueTime = formatTimeHHMM(parsed, '');
     }
   }
 
   if (!dueDate) {
-    dueDate = toLocalDateInput(new Date());
+    dueDate = getTodayIstYmd();
   }
 
   return {
@@ -105,25 +101,12 @@ function getPriorityPillClass(priority: ReminderPriority): string {
 }
 
 function formatDisplayDate(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  if (!y || !m || !d) return dateStr;
-  const date = new Date(y, m - 1, d);
-  return date.toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
+  return formatDateDDMMYYYY(dateStr, dateStr || '—');
 }
 
 function formatDisplayTime(timeStr?: string): string {
   if (!timeStr) return '';
-  const [hhStr, mmStr] = timeStr.split(':');
-  const hh = Number(hhStr);
-  const mm = Number(mmStr);
-  if (Number.isNaN(hh) || Number.isNaN(mm)) return timeStr;
-  const period = hh >= 12 ? 'PM' : 'AM';
-  const hour12 = hh % 12 === 0 ? 12 : hh % 12;
-  return `${pad2(hour12)}:${pad2(mm)} ${period}`;
+  return formatTimeHHMM(timeStr, timeStr);
 }
 
 export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
@@ -155,7 +138,7 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formTitle, setFormTitle] = useState<string>('');
   const [formProjectId, setFormProjectId] = useState<string>('');
-  const [formDueDate, setFormDueDate] = useState<string>(toLocalDateInput(new Date()));
+  const [formDueDate, setFormDueDate] = useState<string>(getTodayIstYmd());
   const [formDueTime, setFormDueTime] = useState<string>('10:30');
   const [formPriority, setFormPriority] = useState<ReminderPriority>('MEDIUM');
   const [formNotes, setFormNotes] = useState<string>('');
@@ -199,10 +182,8 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
     setPage(1);
   }, [tab, priorityFilter, projectFilter, searchQuery]);
 
-  const todayIso = toLocalDateInput(new Date());
-  const nextWeekDate = new Date();
-  nextWeekDate.setDate(nextWeekDate.getDate() + 7);
-  const nextWeekIso = toLocalDateInput(nextWeekDate);
+  const todayIso = getTodayIstYmd();
+  const nextWeekIso = addDaysYmd(todayIso, 7);
 
   const stats = useMemo(() => {
     const pending = reminders.filter((r) => !r.isCompleted);
@@ -812,12 +793,11 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
                   <div className="desk-form-group">
                     <label>Due Date <RequiredMark /></label>
-                    <input
-                      type="date"
-                      className="desk-form-input"
+                    <CalendarDatePicker
                       value={formDueDate}
-                      onChange={(e) => setFormDueDate(e.target.value)}
-                      required
+                      onChange={setFormDueDate}
+                      placeholder="DD-MM-YYYY"
+                      ariaLabel="Reminder due date"
                     />
                   </div>
                   <div className="desk-form-group">

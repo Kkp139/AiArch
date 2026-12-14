@@ -14,6 +14,13 @@ import {
   X,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
+import { CalendarDatePicker } from '../../components/shared/CalendarDatePicker';
+import {
+  addDaysYmd,
+  formatDateDDMMYYYY,
+  getTodayIstYmd,
+  toIstYmd,
+} from '../../utils/dateFormat';
 
 export interface StaffTargetItem {
   id: string;
@@ -68,7 +75,7 @@ function normalizeTargetItem(raw: any): StaffTargetItem {
     id: String(raw?.id || ''),
     title: raw?.title || 'Untitled Target',
     description: raw?.description ?? null,
-    dueDate: String(raw?.dueDate || new Date().toISOString()).slice(0, 10),
+    dueDate: toIstYmd(raw?.dueDate) || getTodayIstYmd(),
     status: raw?.status || 'PENDING',
     submissionNotes: raw?.submissionNotes ?? null,
     submittedAt: raw?.submittedAt ?? null,
@@ -107,7 +114,7 @@ export function StaffTargets({ userRole, authHeaders, projects = [] }: StaffTarg
   const [newTitle, setNewTitle] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [newDueDate, setNewDueDate] = useState(
-    new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+    () => addDaysYmd(getTodayIstYmd(), 7),
   );
   const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
@@ -465,7 +472,7 @@ export function StaffTargets({ userRole, authHeaders, projects = [] }: StaffTarg
                     }}
                   >
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                      <Calendar size={13} /> Due {item.dueDate}
+                      <Calendar size={13} /> Due {formatDateDDMMYYYY(item.dueDate)}
                     </span>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                       <User size={13} />
@@ -561,12 +568,13 @@ export function StaffTargets({ userRole, authHeaders, projects = [] }: StaffTarg
                 </div>
                 <div className="desk-form-group">
                   <label>Due Date</label>
-                  <input
-                    type="date"
-                    className="desk-form-input"
+                  <CalendarDatePicker
+                    ariaLabel="Due Date"
+                    placeholder="DD-MM-YYYY"
                     value={newDueDate}
-                    onChange={(e) => setNewDueDate(e.target.value)}
-                    required
+                    onChange={(val) => {
+                      if (val) setNewDueDate(val);
+                    }}
                   />
                 </div>
                 <div className="desk-form-group">

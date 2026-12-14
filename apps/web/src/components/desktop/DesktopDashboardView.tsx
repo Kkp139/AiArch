@@ -27,6 +27,7 @@ import {
   Briefcase,
 } from 'lucide-react';
 import './desktop.css';
+import { formatDateDDMMYYYY } from '../../utils/dateFormat';
 
 export interface DashboardMetric {
   id: string;
@@ -154,7 +155,7 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
           projectCode: m.projectCode || m.project?.projectCode || 'PROJECT',
           projectName: m.projectName || m.project?.name || 'Project',
           clientName: m.clientName || 'Client Representative',
-          date: m.bookingDate ? String(m.bookingDate).slice(0, 10) : 'Today',
+          date: m.bookingDate ? formatDateDDMMYYYY(m.bookingDate, 'Today') : 'Today',
           slotTime: m.slot || m.slotTime || '12:00 – 13:30',
           meetUrl: m.meetUrl,
           status: m.status === 'CONFIRMED' ? 'CONFIRMED' : 'PENDING_APPROVAL',

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { UserRole } from '../../context/AuthContext';
 import { ConfirmModal } from '../../components/shared/ConfirmModal';
+import { formatDateDDMMYYYY } from '../../utils/dateFormat';
 import {
   CheckCircle2,
   RotateCcw,
@@ -334,7 +335,7 @@ export function VerificationList({
     }
 
     const sheetNo = `A-10${item.revisionNumber}`;
-    const dateStr = new Date(item.submittedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    const dateStr = formatDateDDMMYYYY(item.submittedAt);
 
     newWindow.document.write(`<!DOCTYPE html>
 <html lang="en">
@@ -770,7 +771,7 @@ export function VerificationList({
                         <span>•</span>
                         <span>Submitted by <strong style={{ color: 'var(--text-primary)' }}>{item.submittedBy || 'Studio Member'}</strong></span>
                         <span>•</span>
-                        <span>{new Date(item.submittedAt).toLocaleDateString()}</span>
+                        <span>{formatDateDDMMYYYY(item.submittedAt)}</span>
                       </div>
                     </div>
                   </div>

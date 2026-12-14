@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { RequiredMark } from '../common/RequiredMark';
 import { blockInvalidNumberKeys } from '../../utils/validation';
+import { formatDateDDMMYYYY, toIstYmd } from '../../utils/dateFormat';
+import { CalendarDatePicker } from '../shared/CalendarDatePicker';
 import {
   IndianRupee,
   Plus,
@@ -122,14 +124,7 @@ function formatPaymentMode(mode: PaymentRecord['paymentMode']): string {
 }
 
 function formatDisplayDate(dateStr: string): string {
-  const parsed = new Date(dateStr);
-  if (Number.isNaN(parsed.getTime())) return dateStr;
-  return parsed.toLocaleDateString('en-IN', {
-    weekday: 'short',
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
+  return formatDateDDMMYYYY(dateStr, dateStr || '—');
 }
 
 const TEST_PAYMENTS_FIXTURE: PaymentRecord[] = [
@@ -343,11 +338,11 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
         return false;
       }
       if (dateFrom) {
-        const itemDate = p.createdAt.slice(0, 10);
+        const itemDate = toIstYmd(p.createdAt);
         if (itemDate < dateFrom) return false;
       }
       if (dateTo) {
-        const itemDate = p.createdAt.slice(0, 10);
+        const itemDate = toIstYmd(p.createdAt);
         if (itemDate > dateTo) return false;
       }
       return true;
@@ -1012,20 +1007,26 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
               <div className="desk-form-group" style={{ marginBottom: 0 }}>
                 <label>From</label>
-                <input
-                  type="date"
-                  className="desk-form-input"
+                <CalendarDatePicker
+                  compact
+                  allowClear
                   value={draftDateFrom}
-                  onChange={(e) => setDraftDateFrom(e.target.value)}
+                  max={draftDateTo || undefined}
+                  onChange={setDraftDateFrom}
+                  placeholder="DD-MM-YYYY"
+                  ariaLabel="Filter payments from date"
                 />
               </div>
               <div className="desk-form-group" style={{ marginBottom: 0 }}>
                 <label>To</label>
-                <input
-                  type="date"
-                  className="desk-form-input"
+                <CalendarDatePicker
+                  compact
+                  allowClear
                   value={draftDateTo}
-                  onChange={(e) => setDraftDateTo(e.target.value)}
+                  min={draftDateFrom || undefined}
+                  onChange={setDraftDateTo}
+                  placeholder="DD-MM-YYYY"
+                  ariaLabel="Filter payments to date"
                 />
               </div>
             </div>

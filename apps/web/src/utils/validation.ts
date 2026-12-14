@@ -1,11 +1,6 @@
 import React from 'react';
 
-/**
- * Returns today's date in YYYY-MM-DD format using IST (Asia/Kolkata).
- */
-export function getTodayIstYmd(): string {
-  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-}
+export { getTodayIstYmd } from './dateFormat';
 
 /**
  * Prevents typing scientific notation ('e', 'E'), '+', and optionally '-' into number inputs.

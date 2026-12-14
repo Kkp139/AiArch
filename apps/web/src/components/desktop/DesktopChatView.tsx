@@ -20,6 +20,7 @@ import {
 } from '../shared/ChatAttachmentPreviewModal';
 import { AuthenticatedChatImage } from '../shared/AuthenticatedChatImage';
 import { uploadChatAttachmentOriginal, validateChatAttachmentFile } from '../../utils/chatAttachmentUpload';
+import { formatTimeHHMM } from '../../utils/dateFormat';
 
 export type { ChatMessageItem };
 
@@ -433,10 +434,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                           <span style={{ fontSize: 11, color: '#86868B', flexShrink: 0 }}>
                             {(() => {
                               const raw = t.lastMessageTime || t.updatedAt || '';
-                              const parsed = Date.parse(raw);
-                              return Number.isNaN(parsed)
-                                ? raw
-                                : new Date(parsed).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                              return formatTimeHHMM(raw, raw);
                             })()}
                           </span>
                         )}
@@ -512,7 +510,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
               ) : (
                 [...activeMessages, ...optimisticMessages.filter((m) => m.projectCode === selectedCode)].map((msg) => {
                   const isMine = msg.senderName === user.fullName && msg.senderRole === user.role;
-                  const msgTime = new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                  const msgTime = formatTimeHHMM(msg.createdAt, '');
                   const isUploadingMsg = Boolean((msg as any).isUploading);
                   const isAutoAttachmentText =
                     Boolean(msg.attachmentUrl) &&

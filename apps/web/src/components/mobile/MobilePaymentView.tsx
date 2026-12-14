@@ -29,6 +29,8 @@ import {
   isMobileClientRole,
   resolveAuthHeaders,
 } from './mobileAuth';
+import { CalendarDatePicker } from '../shared/CalendarDatePicker';
+import { toIstYmd } from '../../utils/dateFormat';
 
 const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
@@ -248,11 +250,11 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
         : allPayments
   ).filter((p) => {
     if (dateFrom) {
-      const itemDate = (p.createdAt || '').slice(0, 10);
+      const itemDate = toIstYmd(p.createdAt);
       if (itemDate < dateFrom) return false;
     }
     if (dateTo) {
-      const itemDate = (p.createdAt || '').slice(0, 10);
+      const itemDate = toIstYmd(p.createdAt);
       if (itemDate > dateTo) return false;
     }
     return true;
@@ -655,44 +657,31 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
             marginTop: '10px',
           }}
         >
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '11px', fontWeight: 700, color: '#686869' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '11px', fontWeight: 700, color: '#686869' }}>
             <span>From</span>
-            <input
-              type="date"
-              aria-label="From date"
+            <CalendarDatePicker
+              compact
+              allowClear
+              ariaLabel="From date"
               value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '7px 10px',
-                borderRadius: '10px',
-                border: '1px solid #E5E7EB',
-                fontSize: '12px',
-                background: '#FFFFFF',
-                color: '#1D1D1F',
-                boxSizing: 'border-box',
-              }}
+              max={dateTo || undefined}
+              placeholder="DD-MM-YYYY"
+              onChange={(val) => setDateFrom(val)}
             />
-          </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '11px', fontWeight: 700, color: '#686869' }}>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '11px', fontWeight: 700, color: '#686869' }}>
             <span>To</span>
-            <input
-              type="date"
-              aria-label="To date"
+            <CalendarDatePicker
+              compact
+              allowClear
+              alignRight
+              ariaLabel="To date"
               value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '7px 10px',
-                borderRadius: '10px',
-                border: '1px solid #E5E7EB',
-                fontSize: '12px',
-                background: '#FFFFFF',
-                color: '#1D1D1F',
-                boxSizing: 'border-box',
-              }}
+              min={dateFrom || undefined}
+              placeholder="DD-MM-YYYY"
+              onChange={(val) => setDateTo(val)}
             />
-          </label>
+          </div>
         </div>
         {(dateFrom || dateTo) && (
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '6px' }}>

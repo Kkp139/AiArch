@@ -3,6 +3,7 @@ import { UserRole } from '../../context/AuthContext';
 import type { ProjectSummary } from '../../App';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
+import { addDaysYmd, formatDateDDMMYYYY, getTodayIstYmd, toIstYmd } from '../../utils/dateFormat';
 import {
   Clock,
   Video,
@@ -145,7 +146,7 @@ function mapRawMeeting(raw: any, fallbackProjectCode: string): DesktopMeeting {
     projectCode: raw.projectCode || raw.project?.projectCode || fallbackProjectCode,
     projectName: raw.projectName || raw.project?.name || raw.projectCode || 'Studio Consultation',
     clientName: raw.requestedBy || raw.clientName || 'Client Representative',
-    date: String(raw.bookingDate || raw.date || '').slice(0, 10),
+    date: toIstYmd(raw.bookingDate || raw.date),
     slotTime: raw.slotTime || raw.slot || '12:00–13:30',
     agenda: raw.agenda || 'Architectural Design Review',
     type: mappedType,
@@ -293,12 +294,8 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
         : [];
 
   const defaultSelectedDate =
-    isTestEnv && !propMeetings ? '2026-11-04' : formatLocalDateISO(new Date());
-  const maxClientDate = useMemo(() => {
-    const base = new Date(`${defaultSelectedDate}T00:00:00`);
-    base.setDate(base.getDate() + 6);
-    return formatLocalDateISO(base);
-  }, [defaultSelectedDate]);
+    isTestEnv && !propMeetings ? '2026-11-04' : getTodayIstYmd();
+  const maxClientDate = useMemo(() => addDaysYmd(defaultSelectedDate, 6), [defaultSelectedDate]);
 
   // State
   const [selectedDate, setSelectedDate] = useState(defaultSelectedDate);
@@ -809,7 +806,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }} data-testid="figma-meeting-slots">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                 <div style={{ fontSize: '14px', fontWeight: 700, color: '#1D1D1F' }}>
-                  Available Slots — {new Date(`${selectedDate}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}
+                  Available Slots — {formatDateDDMMYYYY(selectedDate)}
                 </div>
                 <span style={{ fontSize: '12px', color: '#027A48', fontWeight: 600 }}>
                   Click any open slot to book
@@ -1062,7 +1059,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                             {m.projectName}
                           </div>
                           <div style={{ fontSize: '12px', color: '#686869' }}>
-                            Meeting • {m.date}
+                            Meeting • {formatDateDDMMYYYY(m.date)}
                           </div>
                         </div>
                         <span
@@ -1354,7 +1351,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                   <div>
                     <div style={{ fontSize: '12px', color: '#686869' }}>Date & Time</div>
                     <div style={{ fontSize: '14px', fontWeight: 600, color: '#1D1D1F' }}>
-                      {activeDetailMeeting.date}, {activeDetailMeeting.slotTime}
+                      {formatDateDDMMYYYY(activeDetailMeeting.date)}, {activeDetailMeeting.slotTime}
                     </div>
                   </div>
                 </div>

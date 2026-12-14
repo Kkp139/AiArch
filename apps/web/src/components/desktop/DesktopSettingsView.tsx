@@ -3,6 +3,7 @@ import { RequiredMark } from '../common/RequiredMark';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { ConfirmModal } from '../shared/ConfirmModal';
 import { WorkSlotsEditor } from '../shared/WorkSlotsEditor';
+import { formatDateTimeDDMMYYYY } from '../../utils/dateFormat';
 import {
   DEFAULT_WORK_UPDATE_SLOTS,
   WorkUpdateSlot,
@@ -1243,7 +1244,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                     {filteredLogs.map((log) => (
                       <tr key={log.id}>
                         <td style={{ whiteSpace: 'nowrap', fontSize: 12 }}>
-                          {new Date(log.createdAt).toLocaleString()}
+                          {formatDateTimeDDMMYYYY(log.createdAt)}
                         </td>
                         <td>
                           <div style={{ fontWeight: 600 }}>{log.actorName}</div>

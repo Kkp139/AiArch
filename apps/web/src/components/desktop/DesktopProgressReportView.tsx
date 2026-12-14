@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { OFFICIAL_16_FOLDERS } from './DesktopProjectsView';
 import { StaffReportsPanel } from '../shared/StaffReportsPanel';
+import { formatDateDDMMYYYY } from '../../utils/dateFormat';
 import {
   derivePaymentProgressFromProject,
   PaymentProgressComparison,
@@ -77,14 +78,7 @@ function normalizePhaseGroup(phase: string | undefined): 'CONCEPT' | 'CONSTRUCTI
 }
 
 function formatUpdatedTimestamp(iso: string | null | undefined): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
+  return formatDateDDMMYYYY(iso);
 }
 
 export const DesktopProgressReportView: React.FC<DesktopProgressReportViewProps> = ({

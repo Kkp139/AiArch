@@ -18,7 +18,6 @@ import {
   ShieldCheck,
   ChevronRight,
   CalendarOff,
-  Calendar,
   Eye,
   Paperclip,
   BarChart3,
@@ -61,27 +60,21 @@ import {
   isMobileClientRole,
   resolveAuthHeaders,
 } from './mobileAuth';
+import { CalendarDatePicker } from '../shared/CalendarDatePicker';
+import { formatTimeHHMM, getTodayIstYmd, toIstYmd } from '../../utils/dateFormat';
 
 const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
 function toLocalDateKey(isoOrDate?: string | Date | null): string {
-  if (!isoOrDate) return '';
-  const d = new Date(isoOrDate);
-  if (Number.isNaN(d.getTime())) return '';
-  return new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
+  return toIstYmd(isoOrDate);
 }
 
 function formatTimeOnly(iso?: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+  return formatTimeHHMM(iso);
 }
 
 function toIstYmdLocal(input: string | Date): string {
-  const d = typeof input === 'string' ? new Date(input) : input;
-  if (Number.isNaN(d.getTime())) return '';
-  return new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
+  return toIstYmd(input);
 }
 
 function formatDurationShort(clockInIso?: string | null, clockOutIso?: string | null): string {
@@ -216,7 +209,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     title: string;
     reason?: string | null;
   } | null>(null);
-  const todayYmd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const todayYmd = getTodayIstYmd();
   const [selectedDate, setSelectedDate] = useState(todayYmd);
   const [regFilters, setRegFilters] = useState<RegularizationFilterState>(DEFAULT_REGULARIZATION_FILTERS);
   const [leaveFilters, setLeaveFilters] = useState<RegularizationFilterState>(DEFAULT_REGULARIZATION_FILTERS);
@@ -276,7 +269,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   const [showRegModal, setShowRegModal] = useState(false);
   const [regType, setRegType] = useState<'REGULARIZATION' | 'LEAVE'>('REGULARIZATION');
   const [regStaffUserId, setRegStaffUserId] = useState<string>('');
-  const [regDate, setRegDate] = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
+  const [regDate, setRegDate] = useState(() => getTodayIstYmd());
   const [regClockInTime, setRegClockInTime] = useState('09:30');
   const [regClockOutTime, setRegClockOutTime] = useState('18:30');
   const [regReason, setRegReason] = useState('');
@@ -1154,7 +1147,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                   <AlertTriangle size={16} color="#DC2626" style={{ flexShrink: 0, marginTop: '2px' }} />
                   <div>
                     <div style={{ fontWeight: 700, marginBottom: '3px' }}>
-                      Clock-In Blocked — Missing Clock-Out ({pendingPreviousSession.date})
+                      Clock-In Blocked — Missing Clock-Out ({formatShortDate(pendingPreviousSession.date)})
                     </div>
                     <div>
                       Please submit a Regularization request or ask your Admin to Force Clock-Out to unlock today&apos;s Clock-In.
@@ -1411,20 +1404,16 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                         background: '#FFFFFF',
                       }}
                     />
-                    <input
-                      type="date"
-                      aria-label="Filter mobile updates by date"
+                    <CalendarDatePicker
+                      compact
+                      allowClear
+                      alignRight
+                      ariaLabel="Filter mobile updates by date"
                       value={mobileUpdatesDateFilter}
-                      onChange={(e) => {
-                        setMobileUpdatesDateFilter(e.target.value);
-                        if (e.target.value) setMobileUpdatesFilter('ALL');
-                      }}
-                      style={{
-                        padding: '7px 10px',
-                        borderRadius: '10px',
-                        border: '1px solid #D1D5DB',
-                        fontSize: '12px',
-                        background: '#FFFFFF',
+                      placeholder="DD-MM-YYYY"
+                      onChange={(val) => {
+                        setMobileUpdatesDateFilter(val);
+                        if (val) setMobileUpdatesFilter('ALL');
                       }}
                     />
                     {(mobileUpdatesDateFilter || mobileUpdatesStaffFilter !== 'ALL' || mobileUpdatesSearch) && (
@@ -2000,46 +1989,23 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                       boxSizing: 'border-box',
                     }}
                   />
-                  <div
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      padding: '8px 9px',
-                      borderRadius: '12px',
-                      border: '1px solid #E5E7EB',
-                      background: '#FFFFFF',
-                      flexShrink: 0,
+                  <CalendarDatePicker
+                    compact
+                    alignRight
+                    ariaLabel="Filter roster by date"
+                    testId="mobile-roster-date-filter"
+                    value={selectedDate}
+                    max={todayYmd}
+                    onChange={(val) => {
+                      if (!val) return;
+                      if (val > todayYmd) {
+                        setSelectedDate(todayYmd);
+                        setBanner({ type: 'error', message: 'Future dates cannot be selected for attendance.' });
+                        return;
+                      }
+                      setSelectedDate(val);
                     }}
-                  >
-                    <Calendar size={14} color="#686869" />
-                    <input
-                      type="date"
-                      aria-label="Filter roster by date"
-                      data-testid="mobile-roster-date-filter"
-                      value={selectedDate}
-                      max={todayYmd}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (!val) return;
-                        if (val > todayYmd) {
-                          setSelectedDate(todayYmd);
-                          setBanner({ type: 'error', message: 'Future dates cannot be selected for attendance.' });
-                          return;
-                        }
-                        setSelectedDate(val);
-                      }}
-                      style={{
-                        border: 'none',
-                        outline: 'none',
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        color: '#1D1D1F',
-                        background: 'transparent',
-                        width: '108px',
-                      }}
-                    />
-                  </div>
+                  />
                 </div>
 
                 {staffRoster.length === 0 ? (
@@ -2574,20 +2540,13 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                 Target Date *
               </label>
-              <input
-                type="date"
-                required
+              <CalendarDatePicker
                 value={regDate}
                 min={regType === 'LEAVE' ? todayYmd : undefined}
                 max={regType !== 'LEAVE' ? todayYmd : undefined}
-                onChange={(e) => setRegDate(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '10px',
-                  borderRadius: '10px',
-                  border: '1px solid #E5E7EB',
-                  fontSize: '13px',
-                  boxSizing: 'border-box',
+                placeholder="DD-MM-YYYY"
+                onChange={(val) => {
+                  if (val) setRegDate(val);
                 }}
               />
             </div>

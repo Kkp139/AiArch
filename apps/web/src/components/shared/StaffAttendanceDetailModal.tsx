@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, LogOut } from 'lucide-react';
+import { getTodayIstYmd, toIstYmd } from '../../utils/dateFormat';
 import {
   AttendanceHistoryView,
   type StaffLeaveItem,
@@ -17,12 +18,6 @@ interface StaffAttendanceDetailModalProps {
   onClose: () => void;
 }
 
-function toIstYmdLocal(input: string | Date): string {
-  const d = typeof input === 'string' ? new Date(input) : input;
-  if (Number.isNaN(d.getTime())) return '';
-  return new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
-}
-
 export function StaffAttendanceDetailModal({
   staff,
   sessions,
@@ -33,11 +28,11 @@ export function StaffAttendanceDetailModal({
   const [forcing, setForcing] = useState(false);
   if (!staff) return null;
 
-  const todayIst = toIstYmdLocal(new Date());
+  const todayIst = getTodayIstYmd();
   const activeOpenSession = sessions.find(
     (s) =>
       !s.clockOutAt &&
-      toIstYmdLocal(s.clockInAt) === todayIst &&
+      toIstYmd(s.clockInAt) === todayIst &&
       ((s.userId && s.userId === staff.userId) || s.username === staff.username)
   );
 

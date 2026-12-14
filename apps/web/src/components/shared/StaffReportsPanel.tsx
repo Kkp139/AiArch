@@ -7,6 +7,8 @@ import {
   X,
 } from 'lucide-react';
 import { resolveAuthHeaders, type AuthHeadersInput } from '../mobile/mobileAuth';
+import { CalendarDatePicker } from './CalendarDatePicker';
+import { getTodayIstYmd } from '../../utils/dateFormat';
 
 export interface StaffReportItem {
   userId: string;
@@ -53,19 +55,16 @@ interface StaffReportsPanelProps {
 type PeriodPreset = 'MONTHLY' | 'QUARTERLY' | 'YEARLY' | 'CUSTOM';
 
 function getPresetRange(preset: PeriodPreset): { from: string; to: string } {
-  const now = new Date();
-  const toIso = now.toISOString().slice(0, 10);
+  const toIso = getTodayIstYmd();
+  const [y, m] = toIso.split('-').map(Number);
   if (preset === 'MONTHLY') {
-    const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    return { from: from.toISOString().slice(0, 10), to: toIso };
+    return { from: `${y}-${String(m).padStart(2, '0')}-01`, to: toIso };
   }
   if (preset === 'QUARTERLY') {
-    const qStartMonth = Math.floor(now.getUTCMonth() / 3) * 3;
-    const from = new Date(Date.UTC(now.getUTCFullYear(), qStartMonth, 1));
-    return { from: from.toISOString().slice(0, 10), to: toIso };
+    const qStartMonth = Math.floor((m - 1) / 3) * 3 + 1;
+    return { from: `${y}-${String(qStartMonth).padStart(2, '0')}-01`, to: toIso };
   }
-  const from = new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
-  return { from: from.toISOString().slice(0, 10), to: toIso };
+  return { from: `${y}-01-01`, to: toIso };
 }
 
 export function StaffReportsPanel({ authHeaders, getAuthHeaders }: StaffReportsPanelProps) {
@@ -215,27 +214,35 @@ export function StaffReportsPanel({ authHeaders, getAuthHeaders }: StaffReportsP
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#686869' }}>
             <Calendar size={14} />
             <span>From:</span>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => {
-                setPeriod('CUSTOM');
-                setFromDate(e.target.value);
-              }}
-              style={{ padding: '6px 8px', borderRadius: '8px', border: '1px solid #E5E7EB', fontSize: '12px' }}
-            />
+            <div style={{ width: '140px' }}>
+              <CalendarDatePicker
+                compact
+                ariaLabel="Report from date"
+                placeholder="DD-MM-YYYY"
+                value={fromDate}
+                onChange={(val) => {
+                  if (!val) return;
+                  setPeriod('CUSTOM');
+                  setFromDate(val);
+                }}
+              />
+            </div>
           </div>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#686869' }}>
             <span>To:</span>
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => {
-                setPeriod('CUSTOM');
-                setToDate(e.target.value);
-              }}
-              style={{ padding: '6px 8px', borderRadius: '8px', border: '1px solid #E5E7EB', fontSize: '12px' }}
-            />
+            <div style={{ width: '140px' }}>
+              <CalendarDatePicker
+                compact
+                ariaLabel="Report to date"
+                placeholder="DD-MM-YYYY"
+                value={toDate}
+                onChange={(val) => {
+                  if (!val) return;
+                  setPeriod('CUSTOM');
+                  setToDate(val);
+                }}
+              />
+            </div>
           </div>
         </div>
 

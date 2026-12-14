@@ -1,5 +1,6 @@
 import React from 'react';
 import { FileText, Eye, Download, Clock, Trash2 } from 'lucide-react';
+import { formatDateDDMMYYYY } from '../../utils/dateFormat';
 
 export interface VaultFileItem {
   id: string;
@@ -113,7 +114,7 @@ export function GridView({ files, onOpenFile, onDownloadFile, onDeleteFile, isVi
             <div style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'flex', gap: '8px' }}>
               <span>{formatSize(file.fileSize)}</span>
               <span>•</span>
-              <span>{new Date(file.updatedAt).toLocaleDateString()}</span>
+              <span>{formatDateDDMMYYYY(file.updatedAt)}</span>
             </div>
           </div>
 

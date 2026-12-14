@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { UserRole } from '../../context/AuthContext';
+import { CalendarDatePicker } from '../../components/shared/CalendarDatePicker';
+import { addDaysYmd, formatDateDDMMYYYY, getTodayIstYmd } from '../../utils/dateFormat';
 import {
   Calendar,
   Clock,
@@ -118,11 +120,7 @@ export function MeetingCalendar({
   const [meetingFilter, setMeetingFilter] = useState<'ALL' | 'INVITED' | 'UPCOMING' | 'OFFICE' | 'SITE'>('ALL');
 
   // Slot booking state
-  const [selectedDate, setSelectedDate] = useState(() => {
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    return tomorrow.toISOString().split('T')[0];
-  });
+  const [selectedDate, setSelectedDate] = useState(() => addDaysYmd(getTodayIstYmd(), 1));
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
   const [agenda, setAgenda] = useState('');
 
@@ -140,11 +138,7 @@ export function MeetingCalendar({
   const [isArrangeModalOpen, setIsArrangeModalOpen] = useState(false);
   const [arrangeTask, setArrangeTask] = useState('');
   const [arrangeProject, setArrangeProject] = useState(projectCode || projects[0]?.projectCode || '');
-  const [arrangeDate, setArrangeDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    return d.toISOString().split('T')[0];
-  });
+  const [arrangeDate, setArrangeDate] = useState(() => addDaysYmd(getTodayIstYmd(), 1));
   const [arrangeSlot, setArrangeSlot] = useState<string>(FIXED_MEETING_SLOTS[0]);
   const [arrangeType, setArrangeType] = useState<'OFFICE_MEETING'>('OFFICE_MEETING');
   const [selectedAttendees, setSelectedAttendees] = useState<string[]>([]);
@@ -323,7 +317,7 @@ export function MeetingCalendar({
     if (meetingFilter === 'INVITED') return isUserInvolved(m);
     if (meetingFilter === 'OFFICE') return m.type === 'OFFICE_MEETING';
     if (meetingFilter === 'UPCOMING') {
-      const today = new Date().toISOString().split('T')[0];
+      const today = getTodayIstYmd();
       return m.bookingDate >= today && m.status !== 'CANCELLED';
     }
     return true;
@@ -455,7 +449,7 @@ export function MeetingCalendar({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
           <div>
             <h3 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
-              Available Consultation Slots for {selectedDate}
+              Available Consultation Slots for {formatDateDDMMYYYY(selectedDate)}
             </h3>
             <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
               Select a 90-minute studio window to reserve or book
@@ -464,20 +458,17 @@ export function MeetingCalendar({
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Date:</span>
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => handleDateChange(e.target.value)}
-              style={{
-                backgroundColor: 'var(--bg-tertiary)',
-                border: '1px solid var(--border-subtle)',
-                borderRadius: 'var(--radius-sm)',
-                color: 'var(--text-primary)',
-                padding: '6px 12px',
-                fontSize: '13px',
-                fontFamily: 'inherit',
-              }}
-            />
+            <div style={{ width: '145px' }}>
+              <CalendarDatePicker
+                compact
+                ariaLabel="Consultation date"
+                placeholder="DD-MM-YYYY"
+                value={selectedDate}
+                onChange={(val) => {
+                  if (val) handleDateChange(val);
+                }}
+              />
+            </div>
           </div>
         </div>
 
@@ -1333,20 +1324,12 @@ export function MeetingCalendar({
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px' }}>
                     Meeting Date <span style={{ color: 'var(--accent-rose)' }}>*</span>
                   </label>
-                  <input
-                    type="date"
+                  <CalendarDatePicker
+                    ariaLabel="Meeting Date"
+                    placeholder="DD-MM-YYYY"
                     value={arrangeDate}
-                    onChange={(e) => setArrangeDate(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '10px 14px',
-                      backgroundColor: 'var(--bg-tertiary)',
-                      border: '1px solid var(--border-subtle)',
-                      borderRadius: 'var(--radius-md)',
-                      color: 'var(--text-primary)',
-                      fontSize: '13px',
-                      outline: 'none',
-                      boxSizing: 'border-box',
+                    onChange={(val) => {
+                      if (val) setArrangeDate(val);
                     }}
                   />
                 </div>

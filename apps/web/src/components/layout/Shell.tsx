@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { UserProfile, UserRole } from '../../context/AuthContext';
+import { formatDateDDMMYYYY } from '../../utils/dateFormat';
 import {
   FolderKanban,
   FileBox,
@@ -489,7 +490,7 @@ export function Shell({
 
                                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                                     <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-                                      {notif.createdAt ? new Date(notif.createdAt).toLocaleDateString() : 'Recent'}
+                                      {notif.createdAt ? formatDateDDMMYYYY(notif.createdAt) : 'Recent'}
                                     </span>
 
                                     <button

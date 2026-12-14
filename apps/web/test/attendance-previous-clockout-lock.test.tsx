@@ -64,12 +64,12 @@ describe('Previous-Day Missing Clock-Out UI Blocker (Desktop & Mobile Parity)', 
     );
 
     const blocker = await screen.findByTestId('prev-clockout-blocker');
-    expect(blocker).toHaveTextContent('2026-12-13');
+    expect(blocker).toHaveTextContent('13-12-2026');
     expect(screen.getByTestId('attendance-clock-in-btn')).toBeDisabled();
 
     fireEvent.click(screen.getByTestId('prev-clockout-regularize-btn'));
     await waitFor(() => {
-      expect(screen.getByDisplayValue('2026-12-13')).toBeInTheDocument();
+      expect(screen.getByText('13-12-2026')).toBeInTheDocument();
     });
   });
 
@@ -86,12 +86,12 @@ describe('Previous-Day Missing Clock-Out UI Blocker (Desktop & Mobile Parity)', 
     );
 
     const blocker = await screen.findByTestId('mobile-prev-clockout-blocker');
-    expect(blocker).toHaveTextContent('2026-12-13');
+    expect(blocker).toHaveTextContent('13-12-2026');
     expect(screen.getByTestId('mobile-clock-in-btn')).toBeDisabled();
 
     fireEvent.click(screen.getByTestId('mobile-prev-clockout-regularize-btn'));
     await waitFor(() => {
-      expect(screen.getByDisplayValue('2026-12-13')).toBeInTheDocument();
+      expect(screen.getByText('13-12-2026')).toBeInTheDocument();
     });
   });
 });

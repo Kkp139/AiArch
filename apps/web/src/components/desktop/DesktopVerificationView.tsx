@@ -10,6 +10,7 @@ import {
   downloadAuthenticatedFile,
   openAuthenticatedFile,
 } from '../../utils/fileDownload';
+import { formatDateDDMMYYYY } from '../../utils/dateFormat';
 import { AuthenticatedFilePreview } from '../common/AuthenticatedFilePreview';
 import { StarRating } from '../common/StarRating';
 import { RequiredMark } from '../common/RequiredMark';
@@ -160,14 +161,7 @@ function getFileFormatLabel(fileKey?: string): string {
 }
 
 function formatShortDate(iso?: string | null): string {
-  if (!iso) return '—';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
+  return formatDateDDMMYYYY(iso);
 }
 
 export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = ({

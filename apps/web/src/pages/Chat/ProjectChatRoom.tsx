@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { UserRole } from '../../context/AuthContext';
 import { ShieldX, Send, Image, AlertCircle, Paperclip } from 'lucide-react';
+import { formatTimeHHMM } from '../../utils/dateFormat';
 
 export interface ChatMessageItem {
   id: string;
@@ -141,7 +142,7 @@ export function ProjectChatRoom({
               }}
             >
               <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '4px' }}>
-                {msg.senderName} • {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                {msg.senderName} • {formatTimeHHMM(msg.createdAt)}
               </div>
               <div
                 style={{

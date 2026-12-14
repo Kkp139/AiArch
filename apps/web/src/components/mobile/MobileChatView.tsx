@@ -15,6 +15,7 @@ import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import { ChatMessageItem } from '../../pages/Chat/ProjectChatRoom';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
+import { formatTimeHHMM } from '../../utils/dateFormat';
 import { downloadAuthenticatedFile } from '../../utils/fileDownload';
 import {
   ChatAttachmentPreviewModal,
@@ -532,11 +533,9 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
                 const isMine = userName
                   ? msg.senderName === userName && msg.senderRole === userRole
                   : msg.senderRole === userRole;
-                const parsedTime = msg.createdAt ? new Date(msg.createdAt) : null;
-                const formattedTime =
-                  parsedTime && !Number.isNaN(parsedTime.getTime())
-                    ? parsedTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                    : msg.createdAt;
+                const formattedTime = msg.createdAt
+                  ? formatTimeHHMM(msg.createdAt, msg.createdAt)
+                  : msg.createdAt;
 
                 return (
                   <div

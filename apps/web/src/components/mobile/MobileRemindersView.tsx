@@ -19,40 +19,27 @@ import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import { AuthHeadersInput, formatShortDateTime, resolveAuthHeaders } from './mobileAuth';
 import { ConfirmModal } from '../shared/ConfirmModal';
+import { CalendarDatePicker } from '../shared/CalendarDatePicker';
+import { addDaysYmd, formatTimeHHMM, getTodayIstYmd, toIstYmd } from '../../utils/dateFormat';
 
 const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 const PAGE_SIZE = 8;
 
-function pad2(n: number): string {
-  return String(n).padStart(2, '0');
-}
-
-function toLocalDateInput(date: Date): string {
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
-}
-
-function toLocalTimeInput(date: Date): string {
-  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
-}
-
 function getReminderDueDate(item: { dueAt?: string; dueDate?: string }): string {
   if (item.dueAt) {
-    const parsed = new Date(item.dueAt);
-    if (!Number.isNaN(parsed.getTime())) {
-      return toLocalDateInput(parsed);
-    }
+    const ymd = toIstYmd(item.dueAt);
+    if (ymd) return ymd;
   }
-  return String(item.dueDate || '').slice(0, 10) || toLocalDateInput(new Date());
+  return toIstYmd(item.dueDate) || getTodayIstYmd();
 }
 
 function getReminderSortKey(item: { dueAt?: string; dueDate?: string }): string {
   if (item.dueAt) {
-    const parsed = new Date(item.dueAt);
-    if (!Number.isNaN(parsed.getTime())) {
-      return `${toLocalDateInput(parsed)}T${toLocalTimeInput(parsed)}`;
-    }
+    const ymd = toIstYmd(item.dueAt);
+    const hm = formatTimeHHMM(item.dueAt, '');
+    if (ymd && hm) return `${ymd}T${hm}`;
   }
-  const d = String(item.dueDate || '').slice(0, 10);
+  const d = toIstYmd(item.dueDate);
   return `${d}T00:00`;
 }
 
@@ -130,7 +117,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const [newTitle, setNewTitle] = useState('');
-  const [newDueDate, setNewDueDate] = useState(new Date().toISOString().split('T')[0]);
+  const [newDueDate, setNewDueDate] = useState(() => getTodayIstYmd());
   const [newDueTime, setNewDueTime] = useState('10:00');
   const [newPriority, setNewPriority] = useState<'HIGH' | 'MEDIUM' | 'NORMAL'>('NORMAL');
   const [newProjectId, setNewProjectId] = useState('');
@@ -330,10 +317,8 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
     }
   };
 
-  const todayIso = toLocalDateInput(new Date());
-  const nextWeekDate = new Date();
-  nextWeekDate.setDate(nextWeekDate.getDate() + 7);
-  const nextWeekIso = toLocalDateInput(nextWeekDate);
+  const todayIso = getTodayIstYmd();
+  const nextWeekIso = addDaysYmd(todayIso, 7);
 
   const pendingReminders = reminders.filter((r) => !r.isCompleted);
   const pendingCount = pendingReminders.length;
@@ -961,19 +946,10 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                   Due Date *
                 </label>
-                <input
-                  type="date"
-                  required
+                <CalendarDatePicker
                   value={newDueDate}
-                  onChange={(e) => setNewDueDate(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px',
-                    borderRadius: '10px',
-                    border: '1px solid #E5E7EB',
-                    fontSize: '13px',
-                    boxSizing: 'border-box',
-                  }}
+                  placeholder="DD-MM-YYYY"
+                  onChange={(val) => setNewDueDate(val)}
                 />
               </div>
 

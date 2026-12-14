@@ -4,6 +4,8 @@ import { RequiredMark } from '../common/RequiredMark';
 import { StaffTargetItem } from '../../pages/Targets/StaffTargets';
 import type { ProjectSummary } from '../../App';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
+import { CalendarDatePicker } from '../shared/CalendarDatePicker';
+import { addDaysYmd, formatDateDDMMYYYY, getTodayIstYmd } from '../../utils/dateFormat';
 import {
   Target,
   Plus,
@@ -101,18 +103,11 @@ const DEFAULT_TARGETS: StaffTargetItem[] = [
 ];
 
 function formatDateLabel(dateStr?: string | null): string {
-  if (!dateStr) return '—';
-  const parsed = new Date(dateStr);
-  if (Number.isNaN(parsed.getTime())) return dateStr;
-  return parsed.toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
+  return formatDateDDMMYYYY(dateStr);
 }
 
 function getDefaultDueDate(): string {
-  return new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  return addDaysYmd(getTodayIstYmd(), 7);
 }
 
 export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
@@ -755,7 +750,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                   <td>
                     <div className="desktop-time-cell">
                       <Calendar size={13} color="#86868B" />
-                      <span>{tgt.dueDate}</span>
+                      <span>{formatDateLabel(tgt.dueDate)}</span>
                     </div>
                   </td>
                   <td>
@@ -872,23 +867,23 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div className="desktop-form-group">
                   <label>Start Date (Optional)</label>
-                  <input
-                    type="date"
-                    className="desktop-form-input"
+                  <CalendarDatePicker
+                    allowClear
                     value={createStartDate}
                     max={createDueDate || undefined}
-                    onChange={(e) => setCreateStartDate(e.target.value)}
+                    onChange={setCreateStartDate}
+                    placeholder="DD-MM-YYYY"
+                    ariaLabel="Target start date"
                   />
                 </div>
                 <div className="desktop-form-group">
                   <label>Due Date *</label>
-                  <input
-                    type="date"
-                    className="desktop-form-input"
+                  <CalendarDatePicker
                     value={createDueDate}
                     min={createStartDate || undefined}
-                    onChange={(e) => setCreateDueDate(e.target.value)}
-                    required
+                    onChange={setCreateDueDate}
+                    placeholder="DD-MM-YYYY"
+                    ariaLabel="Target due date"
                   />
                 </div>
               </div>
