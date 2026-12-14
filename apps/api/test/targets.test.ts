@@ -155,7 +155,14 @@ describe('Staff Targets & Productivity Management (Master Spec Section 10.2)', (
       expect(res.allowed).toBe(true);
     });
 
-    it('allows Staff to submit target for review (IN_PROGRESS -> SUBMITTED)', () => {
+    it('allows Staff to submit target for review (PENDING or IN_PROGRESS -> SUBMITTED)', () => {
+      const fromPending = validateTargetStatusTransition(
+        UserRole.STAFF,
+        TargetStatus.PENDING,
+        TargetStatus.SUBMITTED,
+      );
+      expect(fromPending.allowed).toBe(true);
+
       const res = validateTargetStatusTransition(
         UserRole.STAFF,
         TargetStatus.IN_PROGRESS,

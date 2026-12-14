@@ -131,8 +131,11 @@ export function validateTargetStatusTransition(
       return { allowed: true };
     }
 
-    // Staff can submit for review (IN_PROGRESS or OVERDUE -> SUBMITTED)
-    if ((currentStatus === TS.IN_PROGRESS || currentStatus === TS.OVERDUE) && targetStatus === TS.SUBMITTED) {
+    // Staff can submit for review (PENDING, IN_PROGRESS, or OVERDUE -> SUBMITTED)
+    if (
+      (currentStatus === TS.PENDING || currentStatus === TS.IN_PROGRESS || currentStatus === TS.OVERDUE) &&
+      targetStatus === TS.SUBMITTED
+    ) {
       return { allowed: true };
     }
 
