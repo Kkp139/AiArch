@@ -15,6 +15,7 @@ import {
   sanitizeStoredAttachments,
 } from './announcements.service';
 import { notificationQueueService } from '../../lib/queue.service';
+import { setFileStreamingHeaders } from '../../lib/file-headers';
 import { storageService } from '../../services/storage.service';
 
 const attachmentItemSchema = z.object({
@@ -112,6 +113,28 @@ export async function announcementRoutes(app: FastifyInstance) {
         return reply.status(400).send({ error: 'Invalid or missing attachment key.' });
       }
 
+      if (user.role !== UserRole.ADMIN) {
+        const [announcements, policies] = await Promise.all([
+          prisma.announcement.findMany({
+            select: { audience: true, audiences: true, attachments: true },
+          }),
+          prisma.studioPolicy.findMany({
+            select: { attachments: true },
+          }),
+        ]);
+        const visibleInAnnouncement = announcements.some(
+          (a) =>
+            canUserReadAnnouncement(user.role, a.audience, a.audiences) &&
+            sanitizeStoredAttachments(a.attachments).some((att) => att.key === key),
+        );
+        const visibleInPolicy = policies.some((p) =>
+          sanitizeStoredAttachments(p.attachments).some((att) => att.key === key),
+        );
+        if (!visibleInAnnouncement && !visibleInPolicy) {
+          return reply.status(403).send({ error: 'Access denied: You do not have permission to access this attachment.' });
+        }
+      }
+
       const fileBuffer = await storageService.readFile(key);
       if (!fileBuffer) {
         return reply.status(404).send({ error: 'Attachment file not found in storage.' });
@@ -120,8 +143,11 @@ export async function announcementRoutes(app: FastifyInstance) {
       const fileName = path.basename(key).replace(/^\d{10,}_/, '');
       const mimeType = resolveAllowedAttachmentMime(key) || 'application/octet-stream';
       const disposition = request.query.download === '1' ? 'attachment' : 'inline';
-      reply.header('Content-Type', mimeType);
-      reply.header('Content-Disposition', `${disposition}; filename="${fileName}"`);
+      setFileStreamingHeaders(reply, {
+        mimeType,
+        disposition,
+        fileName,
+      });
       return reply.send(fileBuffer);
     },
   );

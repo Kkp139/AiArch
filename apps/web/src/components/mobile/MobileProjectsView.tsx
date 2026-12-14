@@ -43,6 +43,7 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
   const [page, setPage] = useState(1);
   const [editTarget, setEditTarget] = useState<{ project: ProjectSummary; mode: 'edit' | 'delete' } | null>(null);
   const [openMenuProjectId, setOpenMenuProjectId] = useState<string | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
 
   const isAdmin = userRole === 'ADMIN';
   const viewMode = propViewMode ?? internalViewMode;
@@ -65,16 +66,23 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
     e.stopPropagation();
     if (!authHeaders) return;
     const nextStatus = project.status === 'INACTIVE' ? 'ACTIVE' : 'INACTIVE';
+    setStatusError(null);
     try {
       const res = await fetch(`/api/projects/${project.id}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({ status: nextStatus }),
       });
-      if (res.ok && onRefreshProjects) {
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || `Failed to update project status (${res.status})`);
+      }
+      if (onRefreshProjects) {
         await onRefreshProjects();
       }
-    } catch {}
+    } catch (err: any) {
+      setStatusError(err?.message || 'Failed to update project status. Please try again.');
+    }
   };
 
   const query = searchQuery.trim().toLowerCase();
@@ -338,6 +346,45 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
           ))}
         </div>
       </div>
+
+      {statusError && (
+        <div
+          role="alert"
+          data-testid="mobile-projects-status-error"
+          style={{
+            margin: '0 20px 12px 20px',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            backgroundColor: '#FEF2F2',
+            border: '1px solid #FCA5A5',
+            color: '#991B1B',
+            fontSize: '12.5px',
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '8px',
+          }}
+        >
+          <span>{statusError}</span>
+          <button
+            type="button"
+            onClick={() => setStatusError(null)}
+            aria-label="Dismiss error"
+            style={{
+              background: 'none',
+              border: 'none',
+              color: '#991B1B',
+              fontWeight: 700,
+              cursor: 'pointer',
+              fontSize: '14px',
+              lineHeight: 1,
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       {/* Loading / Empty / Data states */}
       {isLoading && projects.length === 0 ? (

@@ -6,6 +6,7 @@ import { prisma } from '../../lib/prisma';
 import { resolveUserFromRequest, userHasProjectAccess } from '../../lib/auth-guard';
 import { getSocketIO } from '../../gateway/socket.gateway';
 import { notificationQueueService } from '../../lib/queue.service';
+import { setFileStreamingHeaders } from '../../lib/file-headers';
 import { storageService } from '../../services/storage.service';
 
 const MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 * 1024;
@@ -148,12 +149,24 @@ export async function chatRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: body.error.errors[0]?.message || 'Invalid message payload' });
     }
 
+    const attachmentKey = body.data.attachmentKey?.trim() || undefined;
+    if (attachmentKey) {
+      if (
+        !attachmentKey.startsWith(`chat/${project.projectCode}/`) ||
+        attachmentKey.includes('..') ||
+        attachmentKey.includes('\\') ||
+        !getChatAttachmentMime(attachmentKey)
+      ) {
+        return reply.status(400).send({ error: 'Invalid chat attachment key.' });
+      }
+    }
+
     const message = await prisma.chatMessage.create({
       data: {
         projectId: project.id,
         senderId: user.id,
         messageText: body.data.messageText.trim(),
-        attachmentKey: body.data.attachmentKey,
+        attachmentKey,
       },
       include: {
         sender: true,
@@ -368,8 +381,11 @@ export async function chatRoutes(app: FastifyInstance) {
     const mimeType = getChatAttachmentMime(key) || 'application/octet-stream';
     const disposition = request.query.download === '1' ? 'attachment' : 'inline';
 
-    reply.header('Content-Type', mimeType);
-    reply.header('Content-Disposition', `${disposition}; filename="${fileName}"`);
+    setFileStreamingHeaders(reply, {
+      mimeType,
+      disposition,
+      fileName,
+    });
     return reply.send(fileBuffer);
   });
 }

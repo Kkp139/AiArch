@@ -26,12 +26,50 @@ import {
   extractSessionDeviceId,
 } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
+import { createRateLimitHook } from '../../lib/rate-limiter';
 import { normalizeIndianMobile, INDIAN_MOBILE_ERROR } from '../../utils/phone';
 
 const SELF_DELETE_GRACE_DAYS = 15;
 const PENDING_DELETION_PREFIX = 'PENDING_DELETION:';
 const SOFT_DELETED_PREFIX = 'SOFT_DELETED:';
 const consumedChallengeNonces = new Map<string, number>();
+
+function isForbiddenSetupToken(token: string): boolean {
+  return (
+    token.startsWith(PENDING_DELETION_PREFIX) ||
+    token.startsWith(SOFT_DELETED_PREFIX) ||
+    token.startsWith(ENC_CRED_PREFIX)
+  );
+}
+
+const loginRateLimiter = createRateLimitHook({
+  max: 15,
+  windowMs: 60_000,
+  keyFn: (req) => {
+    const body = req.body as { username?: unknown } | undefined;
+    const uname = typeof body?.username === 'string' ? body.username.trim().toLowerCase() : '';
+    return `${req.ip || 'unknown'}:${uname}`;
+  },
+  message: 'Too many login attempts. Please wait a minute before trying again.',
+});
+
+const setupPasswordRateLimiter = createRateLimitHook({
+  max: 10,
+  windowMs: 60_000,
+  message: 'Too many password setup attempts. Please wait a minute before trying again.',
+});
+
+const deviceRequestRateLimiter = createRateLimitHook({
+  max: 10,
+  windowMs: 60_000,
+  message: 'Too many device approval requests. Please wait a minute before trying again.',
+});
+
+const devicePollRateLimiter = createRateLimitHook({
+  max: 40,
+  windowMs: 60_000,
+  message: 'Too many approval status checks. Please slow down.',
+});
 
 function markChallengeNonceConsumed(nonce: string) {
   const now = Date.now();
@@ -81,7 +119,7 @@ async function finalizeExpiredPendingDeletions(): Promise<void> {
 
 export async function authRoutes(app: FastifyInstance) {
   // Step 1: Login endpoint (Universal WhatsApp OTP for ALL roles, including ADMIN)
-  app.post('/api/auth/login', async (request: FastifyRequest, reply: FastifyReply) => {
+  app.post('/api/auth/login', { preHandler: loginRateLimiter }, async (request: FastifyRequest, reply: FastifyReply) => {
     const schema = z.object({
       username: z.string().min(1, 'Username is required'),
       password: z.string().min(1, 'Password is required'),
@@ -635,6 +673,17 @@ export async function authRoutes(app: FastifyInstance) {
     if (!password) {
       return reply.status(404).send({ error: 'No saved password available for this account. Use Change Password to set a new one.' });
     }
+
+    await recordAuditLog({
+      actorId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: 'VIEW_USER_CREDENTIAL',
+      entityType: 'USER',
+      entityId: target.id,
+      newData: { targetUsername: target.username },
+    });
+
     return { success: true, username: target.username, password };
   });
 
@@ -789,7 +838,7 @@ export async function authRoutes(app: FastifyInstance) {
   app.get('/api/auth/setup-password/info', async (request: FastifyRequest, reply: FastifyReply) => {
     const query = request.query as { token?: string };
     const token = query?.token?.trim();
-    if (!token) {
+    if (!token || isForbiddenSetupToken(token)) {
       return reply.status(400).send({ error: 'Valid setup token is required.' });
     }
 
@@ -818,7 +867,7 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   // Password Setup endpoint (User sets password using single-use setup link)
-  app.post('/api/auth/setup-password', async (request: FastifyRequest, reply: FastifyReply) => {
+  app.post('/api/auth/setup-password', { preHandler: setupPasswordRateLimiter }, async (request: FastifyRequest, reply: FastifyReply) => {
     const schema = z.object({
       token: z.string().optional(),
       setupToken: z.string().optional(),
@@ -830,9 +879,9 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: body.error.errors[0]?.message || 'Invalid parameters' });
     }
 
-    const token = body.data.token || body.data.setupToken;
+    const token = (body.data.token || body.data.setupToken)?.trim();
     const { newPassword } = body.data;
-    if (!token) {
+    if (!token || isForbiddenSetupToken(token)) {
       return reply.status(400).send({ error: 'Valid setup token is required' });
     }
 
@@ -1570,7 +1619,7 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   // Pre-login: Submit Device Approval Request (requires valid approvalChallengeToken from /login)
-  app.post('/api/auth/devices/request-approval', async (request: FastifyRequest, reply: FastifyReply) => {
+  app.post('/api/auth/devices/request-approval', { preHandler: deviceRequestRateLimiter }, async (request: FastifyRequest, reply: FastifyReply) => {
     const schema = z.object({
       approvalChallengeToken: z.string().min(10, 'Approval challenge token is required'),
       deviceName: z.string().min(1, 'Device name is required').max(120),
@@ -1669,7 +1718,7 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   // Pre-login: Poll Device Approval Status & exchange for JWT once Admin approves
-  app.post('/api/auth/devices/poll-approval', async (request: FastifyRequest, reply: FastifyReply) => {
+  app.post('/api/auth/devices/poll-approval', { preHandler: devicePollRateLimiter }, async (request: FastifyRequest, reply: FastifyReply) => {
     const schema = z.object({
       approvalChallengeToken: z.string().min(10, 'Approval challenge token is required'),
       fingerprint: z.string().min(4, 'Device fingerprint is required').max(160),

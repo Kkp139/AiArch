@@ -6,6 +6,7 @@ import { vaultService } from './vault.service';
 import { isAllowedFileType, parseFileName } from './naming.service';
 import { resolveUserFromRequest, userHasProjectAccess } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
+import { setFileStreamingHeaders } from '../../lib/file-headers';
 import { storageService } from '../../services/storage.service';
 
 const SITE_PHOTOS_CATEGORY_CODE = '17_SITE_PHOTOS';
@@ -427,6 +428,9 @@ export async function vaultRoutes(app: FastifyInstance) {
     }
 
     const { fileKey, contentBase64, projectCode, documentId } = body.data;
+    if (fileKey.includes('..') || fileKey.includes('\\')) {
+      return reply.status(400).send({ error: 'Invalid fileKey: path traversal characters are not permitted.' });
+    }
     const rawBase64 = contentBase64.includes(',') ? contentBase64.split(',').pop() || '' : contentBase64;
     const buffer = Buffer.from(rawBase64, 'base64');
     if (buffer.length <= 0) {
@@ -463,6 +467,9 @@ export async function vaultRoutes(app: FastifyInstance) {
     }
     if (project.status !== 'ACTIVE' && user.role !== 'ADMIN') {
       return reply.status(403).send({ error: 'Access denied: Uploads are disabled on inactive projects.' });
+    }
+    if (!fileKey.startsWith(`projects/${project.projectCode}/`)) {
+      return reply.status(400).send({ error: 'Invalid fileKey: must be scoped to the target project.' });
     }
 
     const saved = await storageService.saveFile(fileKey, buffer);
@@ -527,8 +534,11 @@ export async function vaultRoutes(app: FastifyInstance) {
 
     const mimeType = getMimeTypeForFile(document.fileName || document.originalKey);
     const disposition = isDownload ? 'attachment' : 'inline';
-    reply.header('Content-Type', mimeType);
-    reply.header('Content-Disposition', `${disposition}; filename="${document.fileName}"`);
+    setFileStreamingHeaders(reply, {
+      mimeType,
+      disposition,
+      fileName: document.fileName,
+    });
     return reply.send(fileBuffer);
   });
 
@@ -546,20 +556,31 @@ export async function vaultRoutes(app: FastifyInstance) {
     }
 
     const key = request.query.key?.trim();
-    if (!key) {
-      return reply.status(400).send({ error: 'Missing file key.' });
+    if (!key || key.includes('..') || key.includes('\\') || !key.startsWith('projects/')) {
+      return reply.status(400).send({ error: 'Invalid or missing file key.' });
     }
     if (request.query.download === '1' && user.role === 'CLIENT_VIEWER') {
       return reply.status(403).send({ error: 'Download permission denied for Client Viewer.' });
     }
 
     const keyParts = key.replace(/^\/+/, '').split('/');
-    const maybeProjectCode = keyParts.length >= 2 ? keyParts[1] : null;
-    if (maybeProjectCode && user.role !== 'ADMIN') {
-      const proj = await prisma.project.findFirst({ where: { projectCode: maybeProjectCode } });
-      if (proj && !userHasProjectAccess(user, proj.id)) {
-        return reply.status(403).send({ error: 'Access denied to this project file.' });
-      }
+    const keyProjectCode = keyParts.length >= 2 ? keyParts[1] : '';
+    if (!keyProjectCode) {
+      return reply.status(400).send({ error: 'Invalid project file key.' });
+    }
+
+    const proj = await prisma.project.findFirst({ where: { projectCode: keyProjectCode } });
+    if (!proj || proj.projectCode !== keyProjectCode) {
+      return reply.status(404).send({ error: 'Project not found for file key.' });
+    }
+    if (!userHasProjectAccess(user, proj.id)) {
+      return reply.status(403).send({ error: 'Access denied to this project file.' });
+    }
+    if (
+      user.role !== 'ADMIN' &&
+      (keyParts.includes(SITE_PHOTOS_CATEGORY_CODE) || key.includes(`/${SITE_PHOTOS_CATEGORY_CODE}/`))
+    ) {
+      return reply.status(403).send({ error: 'Access denied: Site photos are restricted to Studio Admins.' });
     }
 
     const fileBuffer = await storageService.readFile(key);
@@ -570,8 +591,11 @@ export async function vaultRoutes(app: FastifyInstance) {
     const fileName = path.basename(key);
     const mimeType = getMimeTypeForFile(fileName);
     const disposition = request.query.download === '1' ? 'attachment' : 'inline';
-    reply.header('Content-Type', mimeType);
-    reply.header('Content-Disposition', `${disposition}; filename="${fileName}"`);
+    setFileStreamingHeaders(reply, {
+      mimeType,
+      disposition,
+      fileName,
+    });
     return reply.send(fileBuffer);
   });
 

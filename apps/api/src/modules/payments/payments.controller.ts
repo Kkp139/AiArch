@@ -510,6 +510,15 @@ export async function paymentRoutes(app: FastifyInstance) {
     if (!userHasProjectAccess(user, payment.projectId)) {
       return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
     }
+    if (user.role !== 'ADMIN' && payment.project.status !== 'ACTIVE') {
+      return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
+    }
+    if (user.role === 'CLIENT_LEADER' && !payment.project.showPricingClientLeader) {
+      return reply.status(403).send({ error: 'Pricing visibility is disabled for Client Leaders on this project.' });
+    }
+    if (user.role === 'CLIENT_VIEWER' && !payment.project.showPricingClientViewer) {
+      return reply.status(403).send({ error: 'Pricing visibility is disabled for Client Viewers on this project.' });
+    }
 
     const updated = await prisma.payment.update({
       where: { id: request.params.id },

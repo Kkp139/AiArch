@@ -26,8 +26,11 @@ import { auditRoutes } from './modules/audit/audit.controller';
 import { settingsRoutes } from './modules/settings/settings.controller';
 import { reportsRoutes } from './modules/reports/reports.controller';
 import { portfolioRoutes } from './modules/portfolio/portfolio.controller';
+import { backupRoutes } from './modules/backup/backup.controller';
 import { startSlotReminderScheduler } from './modules/attendance/slot-reminder.scheduler';
+import { startBackupScheduler } from './modules/backup/backup.scheduler';
 import { initializeSocketGateway, emitRealtimeUpdate, RealtimeDomain } from './gateway/socket.gateway';
+import { securityHeadersHook, getCorsAllowedOrigins } from './lib/security-headers';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
@@ -47,13 +50,20 @@ export async function buildApp(): Promise<FastifyInstance> {
     }
   });
 
+  app.addHook('onSend', securityHeadersHook);
+
+  const isProd = process.env.NODE_ENV === 'production';
+  const prodOrigins = getCorsAllowedOrigins();
   await app.register(cors, {
-    origin: true,
+    origin: isProd ? (prodOrigins.length > 0 ? prodOrigins : false) : true,
     credentials: true,
   });
 
-  // Register OpenAPI / Swagger specification generator
-  await app.register(fastifySwagger, {
+  const enableSwagger = !isProd || process.env.ENABLE_SWAGGER === 'true';
+
+  if (enableSwagger) {
+    // Register OpenAPI / Swagger specification generator
+    await app.register(fastifySwagger, {
     openapi: {
       info: {
         title: 'ProNex-ArchAI Studio Collaboration API',
@@ -95,16 +105,17 @@ export async function buildApp(): Promise<FastifyInstance> {
     },
   });
 
-  // Register Swagger UI interactive documentation page
-  await app.register(fastifySwaggerUi, {
-    routePrefix: '/docs',
-    uiConfig: {
-      docExpansion: 'list',
-      deepLinking: false,
-    },
-    staticCSP: true,
-    transformStaticCSP: (header) => header,
-  });
+    // Register Swagger UI interactive documentation page
+    await app.register(fastifySwaggerUi, {
+      routePrefix: '/docs',
+      uiConfig: {
+        docExpansion: 'list',
+        deepLinking: false,
+      },
+      staticCSP: true,
+      transformStaticCSP: (header) => header,
+    });
+  }
 
   // Real-time data synchronization broadcast after any successful mutation
   const ROUTE_SYNC_RULES: Array<{
@@ -163,6 +174,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(settingsRoutes);
   await app.register(reportsRoutes);
   await app.register(portfolioRoutes);
+  await app.register(backupRoutes);
 
   // Health check endpoint
   app.get('/api/health', {
@@ -188,16 +200,25 @@ export async function buildApp(): Promise<FastifyInstance> {
     };
   });
 
-  // Convenient redirects for API documentation
-  app.get('/', async (_req, reply) => {
-    return reply.redirect('/docs');
-  });
-  app.get('/api/docs', async (_req, reply) => {
-    return reply.redirect('/docs');
-  });
-  app.get('/swagger', async (_req, reply) => {
-    return reply.redirect('/docs');
-  });
+  // Convenient redirects for API documentation (only when Swagger UI is enabled)
+  if (enableSwagger) {
+    app.get('/', async (_req, reply) => {
+      return reply.redirect('/docs');
+    });
+    app.get('/api/docs', async (_req, reply) => {
+      return reply.redirect('/docs');
+    });
+    app.get('/swagger', async (_req, reply) => {
+      return reply.redirect('/docs');
+    });
+  } else {
+    app.get('/', async () => {
+      return {
+        status: 'ok',
+        service: `${process.env.STUDIO_NAME || 'A&F Design'} Portal API`,
+      };
+    });
+  }
 
   return app;
 }
@@ -212,6 +233,7 @@ if (require.main === module) {
       }
       initializeSocketGateway(app.server);
       startSlotReminderScheduler();
+      startBackupScheduler();
       console.log(`A&F Design API running on port ${port} with real-time Socket.io gateway`);
     });
   });

@@ -405,7 +405,7 @@ describe('Staff Targets & Productivity Management (Master Spec Section 10.2)', (
       });
       expect(uploaderRes.statusCode).toBe(200);
       expect(uploaderRes.headers['content-type']).toBe('application/pdf');
-      expect(uploaderRes.headers['content-disposition']).toBe('attachment; filename="elevation.pdf"');
+      expect(uploaderRes.headers['content-disposition']).toContain('attachment; filename="elevation.pdf"');
 
       // Unassigned staff-2 blocked (IDOR)
       const unassignedRes = await app.inject({

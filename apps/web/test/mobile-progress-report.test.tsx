@@ -29,9 +29,14 @@ it('opens the grouped categories for the current project and returns to the repo
   const fetchReport = vi.fn().mockResolvedValue({
     ok: true,
     json: async () => ({
-      folders: [
-        { categoryCode: 'A', folderName: 'Master Plan', phaseGroup: 'CONCEPT', fileCount: 2 },
-        { categoryCode: 'B', folderName: 'Working Drawings', phaseGroup: 'CONSTRUCTION', fileCount: 0 },
+      projectCode: 'PR-1',
+      projectName: 'Courtyard House',
+      completionPercentage: 6,
+      populatedCategories: 1,
+      totalCategories: 16,
+      categories: [
+        { categoryCode: 'A', folderName: 'Master Plan', phaseGroup: 'CONCEPT', documentCount: 2, isPopulated: true },
+        { categoryCode: 'B', folderName: 'Working Drawings', phaseGroup: 'CONSTRUCTION', documentCount: 0, isPopulated: false },
       ],
     }),
   });
@@ -39,6 +44,7 @@ it('opens the grouped categories for the current project and returns to the repo
   const onBack = vi.fn();
   render(<MobileProgressReportView userRole="ADMIN" projects={[project]} selectedProjectCode="ALL" onBack={onBack} />);
 
+  fireEvent.click(screen.getByRole('button', { name: /Courtyard House/i }));
   const viewCategories = await screen.findByRole('button', { name: 'View all categories' });
   expect(screen.queryByText('Master Plan')).not.toBeInTheDocument();
   fireEvent.click(viewCategories);
@@ -54,7 +60,7 @@ it('opens the grouped categories for the current project and returns to the repo
   expect(screen.getByRole('combobox', { name: 'Project' })).toHaveValue('PR-1');
   expect(screen.queryByText('Master Plan')).not.toBeInTheDocument();
   expect(fetchReport).toHaveBeenCalledTimes(1);
-  expect(fetchReport).toHaveBeenCalledWith('/api/vault/projects/PR-1/documents', expect.anything());
+  expect(fetchReport).toHaveBeenCalledWith('/api/projects/PR-1/progress-report', expect.anything());
   expect(onBack).not.toHaveBeenCalled();
 });
 

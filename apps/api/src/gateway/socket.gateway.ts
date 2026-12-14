@@ -1,10 +1,9 @@
-import crypto from 'crypto';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import { Server as HttpServer } from 'http';
 import { prisma } from '../lib/prisma';
+import { verifySessionTokenPayload } from '../lib/auth-guard';
+import { getCorsAllowedOrigins } from '../lib/security-headers';
 import { canUserAccessProjectChat, chatService, UserRole, validateChatAttachment } from '../modules/chat/chat.service';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'pronex-archai-super-secret-key-2026';
 
 export interface AuthenticatedSocket extends Socket {
   user?: {
@@ -115,48 +114,54 @@ async function resolveSocketUser(token: string, auth: any): Promise<Authenticate
   const cleanToken = token.replace(/^Bearer\s+/i, '').trim();
   if (!cleanToken) return null;
 
-  // 1. Verify HMAC-signed session token (auth_<b64payload>.<sig>)
-  if (cleanToken.startsWith('auth_') && cleanToken.includes('.')) {
-    const withoutPrefix = cleanToken.slice(5);
-    const [b64Payload, sig] = withoutPrefix.split('.');
-    if (b64Payload && sig) {
-      const payload = Buffer.from(b64Payload, 'base64url').toString('utf8');
-      const expectedSig = crypto.createHmac('sha256', JWT_SECRET).update(payload).digest('hex');
-      if (sig.length === expectedSig.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) {
-        const [userId] = payload.split(':');
-        if (userId) {
-          const dbUser = await prisma.user.findUnique({
-            where: { id: userId },
-            include: {
-              assignedProjects: {
-                include: {
-                  project: { select: { id: true, projectCode: true, status: true } },
-                },
-              },
-            },
-          });
-          if (!dbUser || dbUser.status !== 'ACTIVE') return null;
+  // 1. Verify HMAC-signed session token (auth_<b64payload>.<sig>) + role-based TTL + DeviceSession
+  if (cleanToken.startsWith('auth_')) {
+    const verified = verifySessionTokenPayload(cleanToken);
+    if (!verified) return null;
 
-          const projectIds = new Set<string>();
-          for (const ap of dbUser.assignedProjects) {
-            if (dbUser.role !== 'ADMIN' && ap.project?.status !== 'ACTIVE') continue;
-            projectIds.add(ap.projectId);
-            if (ap.project?.projectCode) projectIds.add(ap.project.projectCode);
-          }
+    const dbUser = await prisma.user.findUnique({
+      where: { id: verified.userId },
+      include: {
+        assignedProjects: {
+          include: {
+            project: { select: { id: true, projectCode: true, status: true } },
+          },
+        },
+      },
+    });
+    if (!dbUser || dbUser.status !== 'ACTIVE') return null;
 
-          return {
-            id: dbUser.id,
-            role: dbUser.role as UserRole,
-            name: dbUser.fullName,
-            projectIds: Array.from(projectIds),
-          };
-        }
+    // Verify bound DeviceSession is still TRUSTED for non-ADMIN users
+    if (verified.deviceSessionId && dbUser.role !== 'ADMIN') {
+      const ds = await prisma.deviceSession.findUnique({
+        where: { id: verified.deviceSessionId },
+        select: { userId: true, status: true },
+      });
+      if (!ds || ds.userId !== dbUser.id || ds.status !== 'TRUSTED') {
+        return null;
       }
-      return null;
     }
+
+    const projectIds = new Set<string>();
+    for (const ap of dbUser.assignedProjects) {
+      if (dbUser.role !== 'ADMIN' && ap.project?.status !== 'ACTIVE') continue;
+      projectIds.add(ap.projectId);
+      if (ap.project?.projectCode) projectIds.add(ap.project.projectCode);
+    }
+
+    return {
+      id: dbUser.id,
+      role: dbUser.role as UserRole,
+      name: dbUser.fullName,
+      projectIds: Array.from(projectIds),
+    };
   }
 
-  // 2. Role/test fixture fallback
+  // 2. Role/test fixture fallback is STRICTLY gated behind NODE_ENV === 'test'
+  if (process.env.NODE_ENV !== 'test') {
+    return null;
+  }
+
   const lower = cleanToken.toLowerCase();
   if (lower.includes('admin')) {
     return { id: 'admin-1', role: 'ADMIN', name: 'Admin', projectIds: [] };
@@ -185,10 +190,13 @@ async function resolveSocketUser(token: string, auth: any): Promise<Authenticate
 }
 
 export function initializeSocketGateway(httpServer: HttpServer): SocketIOServer {
+  const isProd = process.env.NODE_ENV === 'production';
+  const prodOrigins = getCorsAllowedOrigins();
   const io = new SocketIOServer(httpServer, {
     cors: {
-      origin: '*',
+      origin: isProd ? (prodOrigins.length > 0 ? prodOrigins : false) : '*',
       methods: ['GET', 'POST'],
+      credentials: true,
     },
     maxHttpBufferSize: 10 * 1024 * 1024, // 10MB
   });

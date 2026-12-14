@@ -3,9 +3,22 @@ import crypto from 'crypto';
 import { prisma } from './prisma';
 import { UserRole } from '@prisma/client';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'pronex-archai-super-secret-key-2026';
-const CREDENTIAL_KEY = crypto.createHash('sha256').update(`${JWT_SECRET}:ab-cred-v1`).digest();
+const RAW_JWT_SECRET = process.env.JWT_SECRET;
+if (process.env.NODE_ENV === 'production' && (!RAW_JWT_SECRET || RAW_JWT_SECRET.trim().length < 32)) {
+  throw new Error('FATAL: JWT_SECRET must be set and at least 32 characters in production.');
+}
+const JWT_SECRET = RAW_JWT_SECRET || 'pronex-archai-super-secret-key-2026';
+
+const CREDENTIAL_SECRET = process.env.CREDENTIAL_ENC_KEY || JWT_SECRET;
+const CREDENTIAL_KEY = crypto.createHash('sha256').update(`${CREDENTIAL_SECRET}:ab-cred-v1`).digest();
+const LEGACY_CREDENTIAL_KEY =
+  process.env.CREDENTIAL_ENC_KEY && process.env.CREDENTIAL_ENC_KEY !== JWT_SECRET
+    ? crypto.createHash('sha256').update(`${JWT_SECRET}:ab-cred-v1`).digest()
+    : null;
 export const ENC_CRED_PREFIX = 'ENC_CRED_V1:';
+
+export const SESSION_TTL_ADMIN_MS = 30 * 86400 * 1000;
+export const SESSION_TTL_USER_MS = 7 * 86400 * 1000;
 
 export function encryptCredential(plain: string): string {
   const iv = crypto.randomBytes(12);
@@ -15,24 +28,37 @@ export function encryptCredential(plain: string): string {
   return `${ENC_CRED_PREFIX}${iv.toString('base64url')}.${tag.toString('base64url')}.${encrypted.toString('base64url')}`;
 }
 
+function decryptWithKey(body: string, key: Buffer): string {
+  const [ivB64, tagB64, dataB64] = body.split('.');
+  if (!ivB64 || !tagB64 || !dataB64) {
+    throw new Error('Malformed encrypted credential');
+  }
+  const decipher = crypto.createDecipheriv(
+    'aes-256-gcm',
+    key,
+    Buffer.from(ivB64, 'base64url')
+  );
+  decipher.setAuthTag(Buffer.from(tagB64, 'base64url'));
+  const decrypted = Buffer.concat([
+    decipher.update(Buffer.from(dataB64, 'base64url')),
+    decipher.final(),
+  ]);
+  return decrypted.toString('utf8');
+}
+
 export function decryptCredential(stored?: string | null): string | null {
   if (!stored || !stored.startsWith(ENC_CRED_PREFIX)) return null;
+  const body = stored.slice(ENC_CRED_PREFIX.length);
   try {
-    const body = stored.slice(ENC_CRED_PREFIX.length);
-    const [ivB64, tagB64, dataB64] = body.split('.');
-    if (!ivB64 || !tagB64 || !dataB64) return null;
-    const decipher = crypto.createDecipheriv(
-      'aes-256-gcm',
-      CREDENTIAL_KEY,
-      Buffer.from(ivB64, 'base64url')
-    );
-    decipher.setAuthTag(Buffer.from(tagB64, 'base64url'));
-    const decrypted = Buffer.concat([
-      decipher.update(Buffer.from(dataB64, 'base64url')),
-      decipher.final(),
-    ]);
-    return decrypted.toString('utf8');
+    return decryptWithKey(body, CREDENTIAL_KEY);
   } catch {
+    if (LEGACY_CREDENTIAL_KEY) {
+      try {
+        return decryptWithKey(body, LEGACY_CREDENTIAL_KEY);
+      } catch {
+        return null;
+      }
+    }
     return null;
   }
 }
@@ -123,6 +149,54 @@ export function extractSessionDeviceId(request: FastifyRequest): string | null {
   }
 }
 
+export interface VerifiedSessionPayload {
+  userId: string;
+  role: string;
+  issuedAt: number;
+  deviceSessionId: string | null;
+}
+
+/**
+ * Verify an HMAC-signed `auth_` session token and enforce role-based TTL
+ * (30 days for ADMIN, 7 days for non-ADMIN).
+ */
+export function verifySessionTokenPayload(token: string): VerifiedSessionPayload | null {
+  if (!token || !token.startsWith('auth_') || !token.includes('.')) return null;
+  try {
+    const withoutPrefix = token.slice(5);
+    const [b64Payload, sig] = withoutPrefix.split('.');
+    if (!b64Payload || !sig) return null;
+
+    const payload = Buffer.from(b64Payload, 'base64url').toString('utf8');
+    const expectedSig = crypto.createHmac('sha256', JWT_SECRET).update(payload).digest('hex');
+    const sigBuf = Buffer.from(sig);
+    const expBuf = Buffer.from(expectedSig);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return null;
+    }
+
+    const [userId, role, tsStr, deviceSessionId] = payload.split(':');
+    const issuedAt = Number(tsStr);
+    if (!userId || !role || !Number.isFinite(issuedAt) || issuedAt <= 0) {
+      return null;
+    }
+
+    const maxAgeMs = role === 'ADMIN' ? SESSION_TTL_ADMIN_MS : SESSION_TTL_USER_MS;
+    if (Date.now() - issuedAt > maxAgeMs) {
+      return null;
+    }
+
+    return {
+      userId,
+      role,
+      issuedAt,
+      deviceSessionId: deviceSessionId || null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 // Resolve user from authorization header
 export async function resolveUserFromRequest(request: FastifyRequest): Promise<AuthenticatedUser | null> {
   const authHeader = request.headers.authorization;
@@ -136,98 +210,92 @@ export async function resolveUserFromRequest(request: FastifyRequest): Promise<A
     let tokenDeviceSessionId: string | null = null;
 
     // 1. Check if token is signed: auth_<b64payload>.<sig>
-    if (token.startsWith('auth_') && token.includes('.')) {
-      const withoutPrefix = token.slice(5);
-      const [b64Payload, sig] = withoutPrefix.split('.');
-      if (b64Payload && sig) {
-        const payload = Buffer.from(b64Payload, 'base64url').toString('utf8');
-        const expectedSig = crypto.createHmac('sha256', JWT_SECRET).update(payload).digest('hex');
-        const sigBuf = Buffer.from(sig);
-        const expBuf = Buffer.from(expectedSig);
-        if (sigBuf.length === expBuf.length && crypto.timingSafeEqual(sigBuf, expBuf)) {
-          const [userId, _role, _ts, deviceSessionId] = payload.split(':');
-          targetUserId = userId;
-          tokenDeviceSessionId = deviceSessionId || null;
+    if (token.startsWith('auth_')) {
+      const verified = verifySessionTokenPayload(token);
+      if (!verified) return null;
+      targetUserId = verified.userId;
+      tokenDeviceSessionId = verified.deviceSessionId;
+    }
+
+    // 2 & 3. Legacy / mock fallbacks are STRICTLY gated behind NODE_ENV === 'test'
+    if (!targetUserId && process.env.NODE_ENV === 'test') {
+      // 2. Legacy / structured token fallback: jwt_session_<role>_<userId>_<ts> or jwt_session_<userId>_<ts>
+      if (token.startsWith('jwt_session_')) {
+        const parts = token.split('_');
+        // Look for a UUID among parts
+        const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        const foundUuid = parts.find(p => uuidRegex.test(p));
+        if (foundUuid) {
+          targetUserId = foundUuid;
         }
       }
-    }
 
-    // 2. Legacy / structured token fallback: jwt_session_<role>_<userId>_<ts> or jwt_session_<userId>_<ts>
-    if (!targetUserId && token.startsWith('jwt_session_')) {
-      const parts = token.split('_');
-      // Look for a UUID among parts
-      const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-      const foundUuid = parts.find(p => uuidRegex.test(p));
-      if (foundUuid) {
-        targetUserId = foundUuid;
-      }
-    }
+      // 3. Dev / testing role token fallback (mock tokens, dev sessions, test tokens)
+      if (!targetUserId) {
+        const lower = token.toLowerCase();
+        if (lower.includes('admin')) {
+          const adminUser = await prisma.user.findFirst({
+            where: { role: 'ADMIN', status: 'ACTIVE' },
+            include: { assignedProjects: { include: { project: true } } },
+          });
+          if (adminUser) return adminUser as AuthenticatedUser;
+          return {
+            id: 'mock-admin-id',
+            username: 'admin',
+            fullName: 'Admin User',
+            role: 'ADMIN',
+            status: 'ACTIVE',
+            assignedProjects: [],
+          } as unknown as AuthenticatedUser;
+        }
 
-    // 3. Dev / testing role token fallback (mock tokens, dev sessions, test tokens)
-    if (!targetUserId) {
-      const lower = token.toLowerCase();
-      if (lower.includes('admin')) {
-        const adminUser = await prisma.user.findFirst({
-          where: { role: 'ADMIN', status: 'ACTIVE' },
-          include: { assignedProjects: { include: { project: true } } },
-        });
-        if (adminUser) return adminUser as AuthenticatedUser;
-        return {
-          id: 'mock-admin-id',
-          username: 'admin',
-          fullName: 'Admin User',
-          role: 'ADMIN',
-          status: 'ACTIVE',
-          assignedProjects: [],
-        } as unknown as AuthenticatedUser;
-      }
+        if (lower.includes('staff')) {
+          const staffUser = await prisma.user.findFirst({
+            where: { role: 'STAFF', status: 'ACTIVE' },
+            include: { assignedProjects: { include: { project: true } } },
+          });
+          if (staffUser) return staffUser as AuthenticatedUser;
+          return {
+            id: 'mock-staff-id',
+            username: 'staff',
+            fullName: 'Staff User',
+            role: 'STAFF',
+            status: 'ACTIVE',
+            assignedProjects: [],
+          } as unknown as AuthenticatedUser;
+        }
 
-      if (lower.includes('staff')) {
-        const staffUser = await prisma.user.findFirst({
-          where: { role: 'STAFF', status: 'ACTIVE' },
-          include: { assignedProjects: { include: { project: true } } },
-        });
-        if (staffUser) return staffUser as AuthenticatedUser;
-        return {
-          id: 'mock-staff-id',
-          username: 'staff',
-          fullName: 'Staff User',
-          role: 'STAFF',
-          status: 'ACTIVE',
-          assignedProjects: [],
-        } as unknown as AuthenticatedUser;
-      }
+        if (lower.includes('viewer')) {
+          const viewerUser = await prisma.user.findFirst({
+            where: { role: 'CLIENT_VIEWER', status: 'ACTIVE' },
+            include: { assignedProjects: { include: { project: true } } },
+          });
+          if (viewerUser) return viewerUser as AuthenticatedUser;
+          return {
+            id: 'mock-viewer-id',
+            username: 'client_viewer',
+            fullName: 'Client Viewer',
+            role: 'CLIENT_VIEWER',
+            status: 'ACTIVE',
+            assignedProjects: [],
+          } as unknown as AuthenticatedUser;
+        }
 
-      if (lower.includes('viewer')) {
-        const viewerUser = await prisma.user.findFirst({
-          where: { role: 'CLIENT_VIEWER', status: 'ACTIVE' },
-          include: { assignedProjects: { include: { project: true } } },
-        });
-        if (viewerUser) return viewerUser as AuthenticatedUser;
-        return {
-          id: 'mock-viewer-id',
-          username: 'client_viewer',
-          fullName: 'Client Viewer',
-          role: 'CLIENT_VIEWER',
-          status: 'ACTIVE',
-          assignedProjects: [],
-        } as unknown as AuthenticatedUser;
-      }
-
-      if (lower.includes('leader')) {
-        const leaderUser = await prisma.user.findFirst({
-          where: { role: 'CLIENT_LEADER', status: 'ACTIVE' },
-          include: { assignedProjects: { include: { project: true } } },
-        });
-        if (leaderUser) return leaderUser as AuthenticatedUser;
-        return {
-          id: 'mock-leader-id',
-          username: 'client_leader',
-          fullName: 'Client Leader',
-          role: 'CLIENT_LEADER',
-          status: 'ACTIVE',
-          assignedProjects: [],
-        } as unknown as AuthenticatedUser;
+        if (lower.includes('leader')) {
+          const leaderUser = await prisma.user.findFirst({
+            where: { role: 'CLIENT_LEADER', status: 'ACTIVE' },
+            include: { assignedProjects: { include: { project: true } } },
+          });
+          if (leaderUser) return leaderUser as AuthenticatedUser;
+          return {
+            id: 'mock-leader-id',
+            username: 'client_leader',
+            fullName: 'Client Leader',
+            role: 'CLIENT_LEADER',
+            status: 'ACTIVE',
+            assignedProjects: [],
+          } as unknown as AuthenticatedUser;
+        }
       }
     }
 

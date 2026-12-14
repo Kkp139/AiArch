@@ -26,6 +26,7 @@ import { StaffReportsPanel } from '../shared/StaffReportsPanel';
 import {
   derivePaymentProgressFromProject,
   PaymentProgressComparison,
+  type PaymentProgressInfo,
 } from '../shared/PaymentProgressComparison';
 
 export interface MobileProgressReportViewProps {
@@ -61,6 +62,7 @@ interface ProgressReportData {
     other: { populated: number; total: number; percentage: number };
   };
   categories: ProgressCategoryItem[];
+  paymentProgress?: PaymentProgressInfo | null;
 }
 
 function formatUpdatedTimestamp(iso: string | null | undefined): string {
@@ -167,6 +169,10 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
             },
           },
           categories,
+          paymentProgress:
+            projMeta && userRole !== 'ADMIN' && derivePaymentProgressFromProject(projMeta, userRole) === null
+              ? null
+              : raw.paymentProgress ?? derivePaymentProgressFromProject(projMeta, userRole),
         });
         return;
       }
@@ -244,6 +250,7 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
             },
           },
           categories,
+          paymentProgress: derivePaymentProgressFromProject(projMeta, userRole),
         });
       } else {
         if (!signal.aborted) {
@@ -766,10 +773,13 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
 
               <PaymentProgressComparison
                 projectPercentage={pct}
-                paymentProgress={derivePaymentProgressFromProject(
-                  projects.find((p) => p.projectCode === activeCode),
-                  userRole,
-                )}
+                paymentProgress={
+                  currentReport.paymentProgress ??
+                  derivePaymentProgressFromProject(
+                    projects.find((p) => p.projectCode === activeCode),
+                    userRole,
+                  )
+                }
                 compact={true}
               />
             </div>

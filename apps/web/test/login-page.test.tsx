@@ -27,7 +27,7 @@ describe('LoginPage Component Tests', () => {
     expect(screen.getByRole('button', { name: /Sign in/i })).toBeInTheDocument();
   });
 
-  it('transitions to Confirm Your Details when non-admin credentials trigger OTP flow', async () => {
+  it('transitions to Device Approval Required when non-admin credentials require device approval', async () => {
     global.fetch = vi.fn().mockImplementation((url: string) => {
       if (url.includes('/api/auth/login')) {
         return Promise.resolve({
@@ -35,9 +35,9 @@ describe('LoginPage Component Tests', () => {
           json: () =>
             Promise.resolve({
               success: true,
-              requireOtp: true,
-              tempToken: 'temp_token_123',
-              user: {
+              requireDeviceApproval: true,
+              approvalChallengeToken: 'approval_token_123',
+              userPreview: {
                 id: 'usr-staff-1',
                 username: 'staff',
                 fullName: 'Raj Patel',
@@ -65,12 +65,12 @@ describe('LoginPage Component Tests', () => {
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: /Confirm Your Details/i })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /Device Approval Required/i })).toBeInTheDocument();
     });
 
+    expect(screen.getByTestId('device-approval-confirm')).toBeInTheDocument();
     expect(screen.getByDisplayValue(/Raj Patel/i)).toBeInTheDocument();
-    expect(screen.getByText('+91')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('9825199887')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Send OTP/i })).toBeInTheDocument();
+    expect(screen.getByDisplayValue('+91 98251 99887')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Send Device Approval Request/i })).toBeInTheDocument();
   });
 });

@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { DesktopMeetingsView, FIXED_DAILY_SLOTS } from '../src/components/desktop/DesktopMeetingsView';
 
 describe('Task 5: Desktop Meetings Scheduler', () => {
@@ -12,18 +12,20 @@ describe('Task 5: Desktop Meetings Scheduler', () => {
     expect(screen.queryByTestId('daily-slots-grid')).not.toBeInTheDocument();
   });
 
-  it('renders weekly calendar and the 3 studio daily slots (12:00, 16:00, 18:00)', () => {
+  it('renders calendar date picker and the 3 studio daily slots (12:00, 16:00, 18:00) after checking availability', () => {
     render(<DesktopMeetingsView userRole="ADMIN" />);
 
     expect(screen.getByTestId('figma-meeting-panel')).toBeInTheDocument();
-    expect(screen.getByTestId('calendar-week-bar')).toBeInTheDocument();
-    expect(screen.getByTestId('daily-slots-grid')).toBeInTheDocument();
+    expect(screen.getByTestId('meeting-date-picker')).toBeInTheDocument();
+    expect(screen.getByTestId('figma-meeting-slots')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Check Available Slots/i }));
 
     // Verify 3 daily slots
     expect(FIXED_DAILY_SLOTS).toHaveLength(3);
-    expect(screen.getByTestId('slot-card-slot-1')).toBeInTheDocument();
-    expect(screen.getByTestId('slot-card-slot-2')).toBeInTheDocument();
-    expect(screen.getByTestId('slot-card-slot-3')).toBeInTheDocument();
+    expect(screen.getByTestId('reserve-slot-slot-1')).toBeInTheDocument();
+    expect(screen.getByTestId('reserve-slot-slot-2')).toBeInTheDocument();
+    expect(screen.getByTestId('reserve-slot-slot-3')).toBeInTheDocument();
   });
 
   it('renders office meetings only without 1-tap Google Meet links', () => {
@@ -86,10 +88,14 @@ describe('Task 5: Desktop Meetings Scheduler', () => {
     );
   });
 
-  it('opens reschedule modal and updates meeting status to RESCHEDULED', () => {
+  it('opens reschedule modal from meeting details and updates meeting status to RESCHEDULED', () => {
     render(<DesktopMeetingsView userRole="ADMIN" />);
 
-    const rescheduleBtn = screen.getByTestId('reschedule-btn-m-101');
+    fireEvent.click(screen.getByTestId('view-details-btn-m-101'));
+    const detailModal = screen.getByTestId('meeting-detail-modal');
+    expect(detailModal).toBeInTheDocument();
+
+    const rescheduleBtn = within(detailModal).getByRole('button', { name: /^Reschedule$/i });
     fireEvent.click(rescheduleBtn);
 
     expect(screen.getByTestId('reschedule-meeting-modal')).toBeInTheDocument();
@@ -97,8 +103,9 @@ describe('Task 5: Desktop Meetings Scheduler', () => {
     const confirmBtn = screen.getByTestId('confirm-reschedule-btn');
     fireEvent.click(confirmBtn);
 
-    // Modal closes and meeting status becomes Rescheduled
+    // Modal closes and meeting status becomes Reschedule Pending
     expect(screen.queryByTestId('reschedule-meeting-modal')).not.toBeInTheDocument();
-    expect(screen.getByText('Rescheduled')).toBeInTheDocument();
+    expect(screen.getByText('Reschedule Pending')).toBeInTheDocument();
+    expect(screen.getByTestId('filter-tab-rescheduled')).toHaveTextContent('Rescheduled (1)');
   });
 });

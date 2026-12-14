@@ -19,6 +19,7 @@ import {
   PanelLeftOpen,
   Headphones,
   ArrowUpRight,
+  Briefcase,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import './desktop.css';
@@ -48,10 +49,10 @@ export interface DesktopSidebarProps {
 
 /**
  * Strict role-based Desktop Navigation matching Master Spec & Figma Sidebar (928:30739 / 928:31582):
- * - ADMIN: Dashboard, Projects, Meetings, Progress Report, Payments, Design Verification, Attendance, Targets, Updates, Announcements, Chats, Reminders, Policies, Settings
+ * - ADMIN: Dashboard, Projects, Meetings, Progress Report, Payments, Design Verification, Attendance, Targets, Updates, Portfolio, Announcements, Chats, Reminders, Policies, Settings
  * - STAFF: Dashboard, Projects, Design Verification, Attendance, Targets, Updates, Announcements, Policies
  * - CLIENT_LEADER: Dashboard, Projects, Meetings (if allowMeetings !== false), Progress Report, Payments (if showPricing), Announcements, Chats, Policies
- * - CLIENT_VIEWER: Dashboard, Projects, Progress Report, Payments (if showPricing), Announcements, Policies
+ * - CLIENT_VIEWER: Dashboard, Projects, Payments (if showPricing), Announcements, Policies
  */
 export function getSidebarNavItems(
   role: UserRole,
@@ -69,6 +70,7 @@ export function getSidebarNavItems(
       { id: 'attendance', label: 'Attendance', icon: Clock, section: 'operations' },
       { id: 'targets', label: 'Targets', icon: Target, section: 'operations' },
       { id: 'updates', label: 'Updates', icon: ClipboardList, section: 'operations' },
+      { id: 'portfolio', label: 'Portfolio', icon: Briefcase, section: 'operations' },
       { id: 'announcements', label: 'Announcements', icon: Megaphone, section: 'communication' },
       { id: 'chats', label: 'Chats', icon: MessageSquare, section: 'communication' },
       { id: 'reminders', label: 'Reminders', icon: CalendarClock, section: 'communication' },
@@ -110,11 +112,10 @@ export function getSidebarNavItems(
     return items;
   }
 
-  // CLIENT_VIEWER: No Meetings, No Chat, No Verification, No Attendance, No Targets, No Reminders
+  // CLIENT_VIEWER: No Meetings, No Chat, No Progress Report, No Verification, No Attendance, No Targets, No Reminders
   const viewerItems: NavItemConfig[] = [
     { id: 'dashboard', label: 'Overview', icon: LayoutGrid, section: 'operations' },
     { id: 'projects', label: 'Projects', icon: Folder, section: 'operations' },
-    { id: 'progress', label: 'Progress Report', icon: TrendingUp, section: 'operations' },
   ];
   if (showPricing) {
     viewerItems.push({ id: 'payments', label: 'Payments', icon: CreditCard, section: 'operations' });

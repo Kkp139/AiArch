@@ -367,13 +367,16 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
       expect(screen.queryByTestId('daily-slots-grid')).not.toBeInTheDocument();
     });
 
-    it('Renders 3 fixed studio daily slots (12:00, 16:00, 18:00) and 1-tap Google Meet button', () => {
+    it('Renders 3 fixed studio daily slots (12:00, 16:00, 18:00) after checking availability without Google Meet button', () => {
       render(<DesktopMeetingsView userRole="ADMIN" />);
 
+      expect(screen.getByTestId('meeting-date-picker')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Check Available Slots/i }));
+
       expect(FIXED_DAILY_SLOTS).toHaveLength(3);
-      expect(screen.getByTestId('slot-card-slot-1')).toBeInTheDocument();
-      expect(screen.getByTestId('slot-card-slot-2')).toBeInTheDocument();
-      expect(screen.getByTestId('slot-card-slot-3')).toBeInTheDocument();
+      expect(screen.getByTestId('reserve-slot-slot-1')).toBeInTheDocument();
+      expect(screen.getByTestId('reserve-slot-slot-2')).toBeInTheDocument();
+      expect(screen.getByTestId('reserve-slot-slot-3')).toBeInTheDocument();
 
       // Office Meetings only (Google Meet button removed per spec)
       expect(screen.queryByTestId('meet-btn-m-101')).not.toBeInTheDocument();

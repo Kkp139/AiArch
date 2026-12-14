@@ -30,6 +30,9 @@ async function getOrCreateStudioSetting() {
       accentColor: '#352618',
       geofenceEnabled: false,
       geofenceRadiusMeters: 100,
+      autoBackupEnabled: true,
+      backupIntervalDays: 7,
+      backupRetentionCount: 10,
     },
   });
 }
@@ -47,6 +50,7 @@ export async function settingsRoutes(app: FastifyInstance) {
       settings: {
         ...settings,
         fixedUpdateSlots: normalizeWorkUpdateSlots(settings.fixedUpdateSlots),
+        lastAutoBackupAt: settings.lastAutoBackupAt ? settings.lastAutoBackupAt.toISOString() : null,
         updatedAt: settings.updatedAt.toISOString(),
       },
     };
@@ -78,6 +82,9 @@ export async function settingsRoutes(app: FastifyInstance) {
       geofenceLat: z.number().min(-90).max(90).nullable().optional(),
       geofenceLng: z.number().min(-180).max(180).nullable().optional(),
       geofenceRadiusMeters: z.number().int().min(10).max(10000).optional(),
+      autoBackupEnabled: z.boolean().optional(),
+      backupIntervalDays: z.number().int().min(1).max(365).optional(),
+      backupRetentionCount: z.number().int().min(1).max(100).optional(),
     });
 
     const parsed = schema.safeParse(request.body);
@@ -115,6 +122,9 @@ export async function settingsRoutes(app: FastifyInstance) {
         geofenceLat: parsed.data.geofenceLat ?? previous.geofenceLat,
         geofenceLng: parsed.data.geofenceLng ?? previous.geofenceLng,
         geofenceRadiusMeters: parsed.data.geofenceRadiusMeters ?? previous.geofenceRadiusMeters,
+        autoBackupEnabled: parsed.data.autoBackupEnabled ?? previous.autoBackupEnabled,
+        backupIntervalDays: parsed.data.backupIntervalDays ?? previous.backupIntervalDays,
+        backupRetentionCount: parsed.data.backupRetentionCount ?? previous.backupRetentionCount,
       },
       update: {
         ...(parsed.data.firmName !== undefined ? { firmName: parsed.data.firmName.trim() } : {}),
@@ -138,6 +148,9 @@ export async function settingsRoutes(app: FastifyInstance) {
         ...(parsed.data.geofenceLat !== undefined ? { geofenceLat: parsed.data.geofenceLat } : {}),
         ...(parsed.data.geofenceLng !== undefined ? { geofenceLng: parsed.data.geofenceLng } : {}),
         ...(parsed.data.geofenceRadiusMeters !== undefined ? { geofenceRadiusMeters: parsed.data.geofenceRadiusMeters } : {}),
+        ...(parsed.data.autoBackupEnabled !== undefined ? { autoBackupEnabled: parsed.data.autoBackupEnabled } : {}),
+        ...(parsed.data.backupIntervalDays !== undefined ? { backupIntervalDays: parsed.data.backupIntervalDays } : {}),
+        ...(parsed.data.backupRetentionCount !== undefined ? { backupRetentionCount: parsed.data.backupRetentionCount } : {}),
       },
     });
 
@@ -154,6 +167,9 @@ export async function settingsRoutes(app: FastifyInstance) {
         updateTriggerMode: previous.updateTriggerMode,
         clientLeaderApprovalRequired: previous.clientLeaderApprovalRequired,
         clientViewerApprovalRequired: previous.clientViewerApprovalRequired,
+        autoBackupEnabled: previous.autoBackupEnabled,
+        backupIntervalDays: previous.backupIntervalDays,
+        backupRetentionCount: previous.backupRetentionCount,
       },
       newData: {
         firmName: updated.firmName,
@@ -161,6 +177,9 @@ export async function settingsRoutes(app: FastifyInstance) {
         updateTriggerMode: updated.updateTriggerMode,
         clientLeaderApprovalRequired: updated.clientLeaderApprovalRequired,
         clientViewerApprovalRequired: updated.clientViewerApprovalRequired,
+        autoBackupEnabled: updated.autoBackupEnabled,
+        backupIntervalDays: updated.backupIntervalDays,
+        backupRetentionCount: updated.backupRetentionCount,
       },
     });
 
@@ -169,6 +188,7 @@ export async function settingsRoutes(app: FastifyInstance) {
       settings: {
         ...updated,
         fixedUpdateSlots: normalizeWorkUpdateSlots(updated.fixedUpdateSlots),
+        lastAutoBackupAt: updated.lastAutoBackupAt ? updated.lastAutoBackupAt.toISOString() : null,
         updatedAt: updated.updatedAt.toISOString(),
       },
     };

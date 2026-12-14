@@ -240,13 +240,35 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
     }
   };
 
-  const projectCount = projects.length > 0 ? projects.length : isTestEnv ? 12 : 0;
+  const activeProjectsCount =
+    projects.length > 0
+      ? projects.filter((p) => p.status === 'ACTIVE').length
+      : isTestEnv
+      ? 12
+      : 0;
+
+  const pendingVerificationCount =
+    propVerifications.length > 0
+      ? propVerifications.filter((v) => {
+          const st = v.status as string;
+          return (
+            st === 'PENDING' ||
+            st === 'PENDING_REVIEW' ||
+            st === 'REVISION_REQUIRED' ||
+            st === 'REVISION_REQUESTED'
+          );
+        }).length
+      : isTestEnv
+      ? defaultVerifications.filter(
+          (v) => v.status === 'PENDING_REVIEW' || v.status === 'REVISION_REQUIRED'
+        ).length
+      : 0;
 
   const bentoCards = [
     {
       id: 'projects',
       title: 'Projects',
-      pill: `${projectCount} Active`,
+      pill: `${activeProjectsCount} Active`,
       tone: 'green' as const,
       cta: 'View Projects',
       icon: FolderKanban,
@@ -282,16 +304,16 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
     {
       id: 'progress',
       title: 'Progress Reports',
-      pill: isTestEnv ? '72% Overall' : `${projectCount > 0 ? 'Live' : '0%'} Overall`,
+      pill: isTestEnv ? '72% Overall' : `${activeProjectsCount > 0 ? 'Live' : '0%'} Overall`,
       tone: 'green' as const,
       cta: 'View Reports',
       icon: TrendingUp,
-      visible: true,
+      visible: isAdmin || user.role === 'CLIENT_LEADER',
     },
     {
       id: 'verification',
       title: 'Design Verification',
-      pill: `${recentVerifications.length} Pending`,
+      pill: `${pendingVerificationCount} Pending`,
       tone: 'red' as const,
       cta: 'Review Drawings',
       icon: CheckSquare,

@@ -8,6 +8,7 @@ import { resolveUserFromRequest, userHasProjectAccess } from '../../lib/auth-gua
 import { recordAuditLog } from '../../lib/audit.service';
 import { notificationQueueService } from '../../lib/queue.service';
 import { emitNotificationToUser } from '../../gateway/socket.gateway';
+import { setFileStreamingHeaders } from '../../lib/file-headers';
 import { storageService } from '../../services/storage.service';
 import {
   isValidWorkUpdateFileKey,
@@ -458,8 +459,11 @@ export async function attendanceRoutes(app: FastifyInstance) {
       const fileName = path.basename(key).replace(/^\d{10,}_/, '');
       const mimeType = resolveAllowedAttachmentMime(key) || 'application/octet-stream';
       const disposition = request.query.download === '1' ? 'attachment' : 'inline';
-      reply.header('Content-Type', mimeType);
-      reply.header('Content-Disposition', `${disposition}; filename="${fileName}"`);
+      setFileStreamingHeaders(reply, {
+        mimeType,
+        disposition,
+        fileName,
+      });
       return reply.send(fileBuffer);
     },
   );

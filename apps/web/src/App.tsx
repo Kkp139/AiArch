@@ -816,7 +816,7 @@ function MainApp() {
 
   // Filtered collections based on global search
   const mobileSelectedProject = projects.find(
-    (project) => project.projectCode === selectedProjectCode && project.status === 'ACTIVE'
+    (project) => project.projectCode === selectedProjectCode
   );
   const filteredProjects = globalSearch
     ? projects.filter((p) => p.name.toLowerCase().includes(globalSearch.toLowerCase()) || p.projectCode.toLowerCase().includes(globalSearch.toLowerCase()))
@@ -1047,11 +1047,15 @@ function MainApp() {
             await fetchPayments();
           }}
           onSubmitDiscrepancy={async (id, note) => {
-            await fetch(`/api/payments/${id}/discrepancy`, {
+            const res = await fetch(`/api/payments/${id}/discrepancy`, {
               method: 'POST',
               headers: getAuthHeaders(),
               body: JSON.stringify({ note }),
             });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              throw new Error(err.error || 'Failed to submit payment discrepancy');
+            }
             await fetchPayments();
           }}
         />
@@ -1243,11 +1247,15 @@ function MainApp() {
                 await fetchPayments();
               }}
               onSubmitDiscrepancy={async (id, note) => {
-                await fetch(`/api/payments/${id}/discrepancy`, {
+                const res = await fetch(`/api/payments/${id}/discrepancy`, {
                   method: 'POST',
                   headers: getAuthHeaders(),
                   body: JSON.stringify({ note }),
                 });
+                if (!res.ok) {
+                  const err = await res.json().catch(() => ({}));
+                  throw new Error(err.error || 'Failed to submit payment discrepancy');
+                }
                 await fetchPayments();
               }}
               onRefresh={fetchPayments}
@@ -1527,6 +1535,19 @@ function MainApp() {
               selectedProjectCode={selectedProjectCode}
               authHeaders={getAuthHeaders()}
               onRefresh={fetchMeetings}
+              onRsvpMeeting={async (id, rsvp) => {
+                const res = await fetch(`/api/meetings/${id}/rsvp`, {
+                  method: 'POST',
+                  headers: getAuthHeaders(),
+                  body: JSON.stringify({ rsvp }),
+                });
+                if (!res.ok) {
+                  const err = await res.json().catch(() => ({}));
+                  throw new Error(err.error || 'Failed to update RSVP.');
+                }
+                await fetchMeetings();
+                await fetchNotifications();
+              }}
               onBack={() => setMobileTab('home')}
             />
           )}

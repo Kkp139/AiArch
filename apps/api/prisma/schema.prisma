@@ -555,7 +555,11 @@ model StudioSetting {
   geofenceLat                  Float?
   geofenceLng                  Float?
   geofenceRadiusMeters         Int      @default(100)
-  updatedAt                    DateTime @updatedAt
+  autoBackupEnabled            Boolean   @default(true)
+  backupIntervalDays           Int       @default(7)
+  backupRetentionCount         Int       @default(10)
+  lastAutoBackupAt             DateTime?
+  updatedAt                    DateTime  @updatedAt
 }
 
 model Holiday {
@@ -602,5 +606,20 @@ model PortfolioItem {
   uploadedBy         User             @relation("UploadedPortfolioItems", fields: [uploadedById], references: [id], onDelete: Cascade)
 
   @@index([portfolioProjectId, createdAt])
+}
+
+model DatabaseBackup {
+  id            String    @id @default(uuid())
+  fileName      String
+  fileKey       String    @unique
+  fileSizeBytes Int       @default(0)
+  triggerType   String    @default("AUTO") // AUTO | MANUAL
+  status        String    @default("RUNNING") // RUNNING | COMPLETED | FAILED
+  errorMessage  String?
+  triggeredById String?
+  createdAt     DateTime  @default(now())
+  completedAt   DateTime?
+
+  @@index([status, createdAt])
 }
 

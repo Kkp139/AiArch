@@ -11,14 +11,24 @@ export function validateAdminDeactivation(activeAdminCount: number): { allowed: 
   return { allowed: true };
 }
 
+export const SETUP_TOKEN_PREFIX = 'SETUP_V1:';
+
 export function createSetupToken(ttlHours: number = 48): { token: string; expiresAt: Date } {
-  const token = crypto.randomBytes(32).toString('hex'); // 64 hex characters
+  const token = `${SETUP_TOKEN_PREFIX}${crypto.randomBytes(32).toString('hex')}`;
   const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000);
   return { token, expiresAt };
 }
 
 export function verifySetupToken(token: string, expiresAt: Date): boolean {
   if (!token || token.length < 32) {
+    return false;
+  }
+  if (
+    token.startsWith('PENDING_DELETION:') ||
+    token.startsWith('SOFT_DELETED:') ||
+    token.startsWith('ENC_CRED_V1:') ||
+    !token.startsWith(SETUP_TOKEN_PREFIX)
+  ) {
     return false;
   }
   return expiresAt.getTime() > Date.now();

@@ -62,7 +62,7 @@ describe('Desktop Shell & Navigation Foundation', () => {
       const adminUser = { fullName: 'Farhaz Patel', role: 'ADMIN' as const };
       const items = getSidebarNavItems(adminUser.role, true);
 
-      expect(items).toHaveLength(14);
+      expect(items).toHaveLength(15);
       expect(items.map((i) => i.id)).toEqual([
         'dashboard',
         'projects',
@@ -73,6 +73,7 @@ describe('Desktop Shell & Navigation Foundation', () => {
         'attendance',
         'targets',
         'updates',
+        'portfolio',
         'announcements',
         'chats',
         'reminders',
@@ -84,7 +85,7 @@ describe('Desktop Shell & Navigation Foundation', () => {
       const navButtons = screen.getAllByRole('button').filter((btn) =>
         btn.classList.contains('desktop-nav-item')
       );
-      expect(navButtons).toHaveLength(14);
+      expect(navButtons).toHaveLength(15);
       expect(screen.getByText('Overview')).toBeInTheDocument();
       expect(screen.getByText('Projects')).toBeInTheDocument();
       expect(screen.getByText('Meetings')).toBeInTheDocument();

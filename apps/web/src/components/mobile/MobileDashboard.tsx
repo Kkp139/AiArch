@@ -94,13 +94,13 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
         cards.push({ id: 'payments', label: 'Payments', icon: CreditCard, count: getMetricCount(metrics?.paymentsCount) });
       }
 
-      cards.push(
-        { id: 'announcements', label: 'Announcements', icon: Megaphone, count: getMetricCount(metrics?.announcementsCount) },
-        { id: 'progress', label: 'Progress Report', icon: TrendingUp }
-      );
+      cards.push({ id: 'announcements', label: 'Announcements', icon: Megaphone, count: getMetricCount(metrics?.announcementsCount) });
 
       if (user.role === 'CLIENT_LEADER') {
-        cards.push({ id: 'chat', label: 'Chat', icon: MessageSquare, count: getMetricCount(metrics?.unreadChatCount) });
+        cards.push(
+          { id: 'progress', label: 'Progress Report', icon: TrendingUp },
+          { id: 'chat', label: 'Chat', icon: MessageSquare, count: getMetricCount(metrics?.unreadChatCount) }
+        );
       }
 
       cards.push({ id: 'policies', label: 'Policies', icon: ShieldCheck });
@@ -110,7 +110,6 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
     // STAFF
     return [
       { id: 'projects', label: 'Projects', icon: FolderKanban, count: getMetricCount(metrics?.projectsCount) },
-      { id: 'progress', label: 'Progress Report', icon: TrendingUp },
       { id: 'attendance', label: 'Attendance', icon: Clock },
       { id: 'updates', label: 'Updates', icon: CalendarCheck },
       { id: 'targets', label: 'Targets', icon: Target, count: getMetricCount(metrics?.targetsCount) },
@@ -322,7 +321,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
             {isStaff && (
               <button
                 type="button"
-                onClick={() => onNavigate('verification')}
+                onClick={() => onNavigate('projects')}
                 data-testid="mobile-quick-action-upload"
                 style={{
                   width: '100%',
@@ -352,7 +351,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
             {isStaff && (
               <button
                 type="button"
-                onClick={() => onNavigate('projects')}
+                onClick={() => onNavigate('verification')}
                 data-testid="mobile-quick-action-approvals"
                 style={{
                   width: '100%',

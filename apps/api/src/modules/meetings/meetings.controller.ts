@@ -903,6 +903,9 @@ export async function meetingRoutes(app: FastifyInstance) {
     if (!meeting) {
       return reply.status(404).send({ error: 'Meeting not found' });
     }
+    if (user.role !== 'ADMIN' && (!meeting.projectId || !userHasProjectAccess(user, meeting.projectId))) {
+      return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
+    }
 
     if (user.role !== 'ADMIN' && meeting.requestedBy !== user.id) {
       return reply.status(403).send({ error: 'Access denied: You can only cancel meetings booked by your account.' });
@@ -961,6 +964,9 @@ export async function meetingRoutes(app: FastifyInstance) {
     const meeting = await prisma.meeting.findUnique({ where: { id: request.params.id } });
     if (!meeting) {
       return reply.status(404).send({ error: 'Meeting not found' });
+    }
+    if (user.role !== 'ADMIN' && (!meeting.projectId || !userHasProjectAccess(user, meeting.projectId))) {
+      return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
     }
 
     let parsedNotes: any = {};

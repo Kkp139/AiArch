@@ -39,7 +39,8 @@ describe('Auth, RBAC & OTP Security Rules', () => {
 
   it('creates single-use time-limited setup token for secure credential onboarding', () => {
     const { token, expiresAt } = createSetupToken();
-    expect(token).toHaveLength(64);
+    expect(token.startsWith('SETUP_V1:')).toBe(true);
+    expect(token).toHaveLength(73);
     expect(expiresAt.getTime()).toBeGreaterThan(Date.now());
 
     const verified = verifySetupToken(token, expiresAt);
