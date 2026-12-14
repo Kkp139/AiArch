@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { ChevronLeft, Search, History, ShieldX, Loader2 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { AuthHeadersInput, formatShortDateTime, resolveAuthHeaders } from './mobileAuth';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 
 export interface AuditLogEntry {
   id: string;
@@ -87,6 +88,14 @@ export const MobileActivityLogView: React.FC<MobileActivityLogViewProps> = ({
   useEffect(() => {
     fetchAuditLogs();
   }, [fetchAuditLogs]);
+
+  useRealtimeSync(
+    ['projects', 'users', 'settings', 'payments', 'verification', 'attendance', 'targets'],
+    () => {
+      void fetchAuditLogs();
+    },
+    userRole === 'ADMIN',
+  );
 
   if (userRole !== 'ADMIN') {
     return (

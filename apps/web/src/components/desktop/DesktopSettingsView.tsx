@@ -4,6 +4,7 @@ import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { ConfirmModal } from '../shared/ConfirmModal';
 import { WorkSlotsEditor } from '../shared/WorkSlotsEditor';
 import { formatDateTimeDDMMYYYY } from '../../utils/dateFormat';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import {
   DEFAULT_WORK_UPDATE_SLOTS,
   WorkUpdateSlot,
@@ -290,6 +291,10 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
   useEffect(() => {
     void loadTabData(activeTab);
   }, [activeTab, loadTabData]);
+
+  useRealtimeSync(['users', 'settings'], () => {
+    void loadTabData(activeTab);
+  });
 
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();

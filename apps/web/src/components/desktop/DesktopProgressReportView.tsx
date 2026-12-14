@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { UserRole } from '../../context/AuthContext';
 import type { ProjectSummary } from '../../App';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import {
   Target,
   CheckCircle2,
@@ -313,6 +314,10 @@ export const DesktopProgressReportView: React.FC<DesktopProgressReportViewProps>
   useEffect(() => {
     fetchProgressReport();
   }, [fetchProgressReport]);
+
+  useRealtimeSync(['documents', 'projects', 'verification', 'payments'], () => {
+    void fetchProgressReport();
+  });
 
   const phaseCounts = useMemo(() => {
     const cats = report?.categories ?? [];

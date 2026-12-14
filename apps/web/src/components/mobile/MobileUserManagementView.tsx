@@ -21,6 +21,7 @@ import {
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { ConfirmModal } from '../shared/ConfirmModal';
 import { IndianPhoneInput } from '../common/IndianPhoneInput';
@@ -125,6 +126,14 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
   useEffect(() => {
     fetchUsersAndProjects();
   }, [fetchUsersAndProjects]);
+
+  useRealtimeSync(
+    ['users'],
+    () => {
+      void fetchUsersAndProjects();
+    },
+    userRole === 'ADMIN',
+  );
 
   if (userRole !== 'ADMIN') {
     return (

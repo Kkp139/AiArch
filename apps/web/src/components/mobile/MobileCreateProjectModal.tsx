@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { RequiredMark } from '../common/RequiredMark';
 import { blockInvalidNumberKeys, PROJECT_CODE_REGEX, sanitizeProjectCodeInput } from '../../utils/validation';
 import {
@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 
 interface ClientUserOption {
   id: string;
@@ -80,26 +81,36 @@ export const MobileCreateProjectModal: React.FC<MobileCreateProjectModalProps> =
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  useEffect(() => {
+  const fetchClients = useCallback(async () => {
     if (isOpen === false) return;
-    let active = true;
-    const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
-    fetch('/api/auth/users', { headers })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!active || !data?.users) return;
-        const clientRows = (data.users as any[]).filter(
-          (u) =>
-            (u.role === 'CLIENT_LEADER' || u.role === 'CLIENT_VIEWER') &&
-            u.status === 'ACTIVE'
-        );
-        setClients(clientRows);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
+    try {
+      const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
+      const r = await fetch('/api/auth/users', { headers });
+      if (!r.ok) return;
+      const data = await r.json();
+      if (!data?.users) return;
+      const clientRows = (data.users as any[]).filter(
+        (u) =>
+          (u.role === 'CLIENT_LEADER' || u.role === 'CLIENT_VIEWER') &&
+          u.status === 'ACTIVE'
+      );
+      setClients(clientRows);
+    } catch {
+      // Ignore network errors silently
+    }
   }, [isOpen, authHeaders, getAuthHeaders]);
+
+  useEffect(() => {
+    void fetchClients();
+  }, [fetchClients]);
+
+  useRealtimeSync(
+    ['users'],
+    () => {
+      void fetchClients();
+    },
+    isOpen !== false,
+  );
 
   const filteredClients = clients.filter((c) => {
     if (selectedClientIds.includes(c.id)) return false;

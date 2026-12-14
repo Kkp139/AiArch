@@ -29,6 +29,7 @@ import { ProjectSummary } from '../../App';
 import { UserRole } from '../../context/AuthContext';
 import { MobileViewToggle } from './MobileViewToggle';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { VaultFolderModal, type VaultFolderTarget } from '../shared/VaultActionModals';
 import { SitePhotosGalleryView, type SitePhotoDocItem } from '../shared/SitePhotosGalleryView';
 
@@ -180,6 +181,10 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
   useEffect(() => {
     fetchVaultCounts();
   }, [fetchVaultCounts]);
+
+  useRealtimeSync(['projects', 'documents', 'verification'], () => {
+    void fetchVaultCounts();
+  });
 
   const getCountForFolder = (folder: FolderDefinition): number => {
     if (folder.categoryCode in folderCounts) {

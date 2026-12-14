@@ -34,7 +34,9 @@ export type RealtimeDomain =
   | 'chat'
   | 'notifications'
   | 'users'
-  | 'settings';
+  | 'settings'
+  | 'portfolio'
+  | 'backups';
 
 export function emitRealtimeUpdate(
   domain: RealtimeDomain,

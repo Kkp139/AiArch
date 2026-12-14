@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { RequiredMark } from '../common/RequiredMark';
 import { blockInvalidNumberKeys, PROJECT_CODE_REGEX, sanitizeProjectCodeInput } from '../../utils/validation';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { Upload, X, Search, CheckCircle2, AlertCircle } from 'lucide-react';
 import './desktop.css';
 
@@ -71,24 +72,29 @@ export const DesktopCreateProjectView: React.FC<DesktopCreateProjectViewProps> =
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    fetch('/api/auth/users', { headers: authHeaders })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!active || !data?.users) return;
-        const clientRows = (data.users as any[]).filter(
-          (u) =>
-            (u.role === 'CLIENT_LEADER' || u.role === 'CLIENT_VIEWER') &&
-            u.status === 'ACTIVE'
-        );
-        setClients(clientRows);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
+  const loadClients = useCallback(async () => {
+    try {
+      const r = await fetch('/api/auth/users', { headers: authHeaders });
+      const data = r.ok ? await r.json() : null;
+      if (!data?.users) return;
+      const clientRows = (data.users as any[]).filter(
+        (u) =>
+          (u.role === 'CLIENT_LEADER' || u.role === 'CLIENT_VIEWER') &&
+          u.status === 'ACTIVE'
+      );
+      setClients(clientRows);
+    } catch {
+      // Ignore transient fetch errors
+    }
   }, [authHeaders]);
+
+  useEffect(() => {
+    void loadClients();
+  }, [loadClients]);
+
+  useRealtimeSync(['users'], () => {
+    void loadClients();
+  });
 
   const handleNameChange = (val: string) => {
     setProjectName(val);

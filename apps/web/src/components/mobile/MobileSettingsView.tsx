@@ -17,6 +17,7 @@ import { purgePwaSessionCache } from '../../pwa/registerServiceWorker';
 import { usePwaInstall } from '../../pwa/usePwaInstall';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
 import { WorkSlotsEditor } from '../shared/WorkSlotsEditor';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import {
   DEFAULT_WORK_UPDATE_SLOTS,
   WorkUpdateSlot,
@@ -93,6 +94,14 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
   useEffect(() => {
     fetchSettings();
   }, [fetchSettings]);
+
+  useRealtimeSync(
+    ['settings'],
+    () => {
+      void fetchSettings();
+    },
+    userRole === 'ADMIN',
+  );
 
   const handleToggleTheme = () => {
     const next = !darkMode;

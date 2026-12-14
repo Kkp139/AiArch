@@ -8,6 +8,7 @@ import { CalendarDatePicker } from '../shared/CalendarDatePicker';
 import { WorkUpdateAttachmentPicker } from '../shared/WorkUpdateAttachmentPicker';
 import { AttachmentGalleryLightbox } from '../shared/AttachmentGalleryLightbox';
 import { addDaysYmd, formatDateDDMMYYYY, getTodayIstYmd } from '../../utils/dateFormat';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import {
   buildTargetFileUrl,
   normalizeTargetAttachments,
@@ -254,6 +255,12 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
       void fetchStaffDirectory();
     }
   }, [isClient, isAdmin, propTargets, getAuthHeaders, fetchTargetsFromApi, fetchStaffDirectory]);
+
+  useRealtimeSync(['users'], () => {
+    if (isAdmin && !isTestEnv && getAuthHeaders) {
+      void fetchStaffDirectory();
+    }
+  });
 
   // Strict RBAC: Client Leader and Client Viewer are restricted from internal staff target board
   if (isClient) {

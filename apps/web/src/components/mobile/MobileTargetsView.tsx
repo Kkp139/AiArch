@@ -21,6 +21,7 @@ import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import { StaffTargetItem } from '../../pages/Targets/StaffTargets';
 import { AuthHeadersInput, formatShortDate, isMobileClientRole, resolveAuthHeaders } from './mobileAuth';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
 import { WorkUpdateAttachmentPicker } from '../shared/WorkUpdateAttachmentPicker';
@@ -142,6 +143,23 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
     }
   }, [propProjects]);
 
+  const fetchStaffOptions = useCallback(async () => {
+    if (userRole !== 'ADMIN') return;
+    try {
+      const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
+      const uRes = await fetch('/api/auth/users', { headers });
+      if (uRes.ok) {
+        const uData = await uRes.json();
+        const list = Array.isArray(uData) ? uData : uData.users || [];
+        setStaffOptions(
+          list.filter((u: any) => u.role === 'STAFF' && (!u.status || u.status === 'ACTIVE'))
+        );
+      }
+    } catch {
+      // Preserve existing staffOptions on silent refresh failure
+    }
+  }, [userRole, authHeaders, getAuthHeaders]);
+
   const fetchTargetsAndUsers = useCallback(async (forceTargets = false) => {
     if (isMobileClientRole(userRole)) return;
     setLoading(true);
@@ -159,14 +177,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
       }
 
       if (userRole === 'ADMIN') {
-        const uRes = await fetch('/api/auth/users', { headers });
-        if (uRes.ok) {
-          const uData = await uRes.json();
-          const list = Array.isArray(uData) ? uData : uData.users || [];
-          setStaffOptions(
-            list.filter((u: any) => u.role === 'STAFF' && (!u.status || u.status === 'ACTIVE'))
-          );
-        }
+        await fetchStaffOptions();
         if (propProjects.length === 0) {
           const pRes = await fetch('/api/projects', { headers });
           if (pRes.ok) {
@@ -180,11 +191,19 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [userRole, authHeaders, getAuthHeaders, propProjects.length, propTargets]);
+  }, [userRole, authHeaders, getAuthHeaders, propProjects.length, propTargets, fetchStaffOptions]);
 
   useEffect(() => {
     fetchTargetsAndUsers();
   }, [fetchTargetsAndUsers]);
+
+  useRealtimeSync(
+    ['users'],
+    () => {
+      void fetchStaffOptions();
+    },
+    userRole === 'ADMIN',
+  );
 
   // Strict RBAC: Clients strictly blocked
   if (isMobileClientRole(userRole)) {

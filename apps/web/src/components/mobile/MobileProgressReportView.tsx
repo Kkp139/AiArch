@@ -21,6 +21,7 @@ import {
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { formatDateDDMMYYYY } from '../../utils/dateFormat';
 import { StaffReportsPanel } from '../shared/StaffReportsPanel';
 import {
@@ -273,6 +274,14 @@ export const MobileProgressReportView: React.FC<MobileProgressReportViewProps> =
     void loadReport(controller.signal);
     return () => controller.abort();
   }, [loadReport, refreshTick]);
+
+  useRealtimeSync(
+    ['documents', 'projects', 'verification', 'payments'],
+    () => {
+      setRefreshTick((t) => t + 1);
+    },
+    userRole === 'ADMIN' || userRole === 'CLIENT_LEADER',
+  );
 
   useEffect(() => {
     setPhaseFilter('ALL');

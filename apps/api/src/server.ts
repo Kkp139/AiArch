@@ -123,7 +123,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     domains: RealtimeDomain[];
     roles?: string[];
   }> = [
-    { prefix: '/api/verification', domains: ['verification', 'documents', 'projects', 'notifications'], roles: ['ADMIN', 'STAFF'] },
+    { prefix: '/api/verification', domains: ['verification', 'documents', 'projects', 'notifications'] },
     { prefix: '/api/vault', domains: ['documents', 'projects', 'notifications'] },
     { prefix: '/api/projects', domains: ['projects', 'notifications'] },
     { prefix: '/api/meetings', domains: ['meetings', 'notifications'], roles: ['ADMIN', 'CLIENT_LEADER'] },
@@ -136,8 +136,12 @@ export async function buildApp(): Promise<FastifyInstance> {
     { prefix: '/api/reminders', domains: ['reminders'], roles: ['ADMIN'] },
     { prefix: '/api/chat', domains: ['chat', 'notifications'], roles: ['ADMIN', 'CLIENT_LEADER'] },
     { prefix: '/api/settings', domains: ['settings'] },
+    { prefix: '/api/portfolio', domains: ['portfolio'], roles: ['ADMIN'] },
+    { prefix: '/api/backups', domains: ['backups'], roles: ['ADMIN'] },
     { prefix: '/api/auth/users', domains: ['users', 'projects'], roles: ['ADMIN'] },
     { prefix: '/api/auth/devices', domains: ['users'], roles: ['ADMIN'] },
+    { prefix: '/api/auth/me', domains: ['users', 'projects'], roles: ['ADMIN'] },
+    { prefix: '/api/auth/setup-password', domains: ['users'], roles: ['ADMIN'] },
     { prefix: '/api/notifications', domains: ['notifications'] },
   ];
 

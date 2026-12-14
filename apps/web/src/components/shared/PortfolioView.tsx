@@ -16,6 +16,7 @@ import {
 import type { UserRole } from '../../context/AuthContext';
 import { RequiredMark } from '../common/RequiredMark';
 import { SitePhotosGalleryView, type SitePhotoDocItem } from './SitePhotosGalleryView';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 
 export interface PortfolioProjectItem {
   id: string;
@@ -107,6 +108,13 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
   useEffect(() => {
     void loadProjects();
   }, [loadProjects]);
+
+  useRealtimeSync(['portfolio'], () => {
+    void loadProjects();
+    if (selectedProject) {
+      void loadProjectDetail(selectedProject.id);
+    }
+  });
 
   if (!isAdmin) {
     return (

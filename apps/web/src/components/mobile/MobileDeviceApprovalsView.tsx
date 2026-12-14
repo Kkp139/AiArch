@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { AuthHeadersInput, formatShortDateTime, resolveAuthHeaders } from './mobileAuth';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 
 export interface DeviceApprovalItem {
   id: string;
@@ -118,6 +119,14 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
   useEffect(() => {
     fetchDevices();
   }, [fetchDevices]);
+
+  useRealtimeSync(
+    ['users'],
+    () => {
+      void fetchDevices();
+    },
+    userRole === 'ADMIN',
+  );
 
   if (userRole !== 'ADMIN') {
     return (

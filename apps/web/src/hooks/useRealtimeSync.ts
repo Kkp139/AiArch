@@ -27,6 +27,7 @@ export function useRealtimeSync(
   domains: string[],
   onSync: (detail: RealtimeSyncDetail) => void,
   enabled: boolean = true,
+  debounceMs: number = 250,
 ): void {
   const callbackRef = useRef(onSync);
   callbackRef.current = onSync;
@@ -36,19 +37,33 @@ export function useRealtimeSync(
   useEffect(() => {
     if (!enabled || typeof window === 'undefined') return;
     const allowed = new Set(domainsKey.split(',').filter(Boolean));
+    let timerId: number | null = null;
 
     const handler = (event: Event) => {
       const custom = event as CustomEvent<RealtimeSyncDetail>;
       const detail = custom.detail;
       if (!detail) return;
       if (detail.domain === '*' || allowed.has('*') || allowed.has(detail.domain)) {
-        callbackRef.current(detail);
+        if (debounceMs <= 0) {
+          callbackRef.current(detail);
+          return;
+        }
+        if (timerId !== null) {
+          window.clearTimeout(timerId);
+        }
+        timerId = window.setTimeout(() => {
+          timerId = null;
+          callbackRef.current(detail);
+        }, debounceMs);
       }
     };
 
     window.addEventListener(REALTIME_SYNC_EVENT, handler);
     return () => {
       window.removeEventListener(REALTIME_SYNC_EVENT, handler);
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+      }
     };
-  }, [domainsKey, enabled]);
+  }, [domainsKey, enabled, debounceMs]);
 }

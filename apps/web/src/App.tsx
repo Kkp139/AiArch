@@ -244,6 +244,7 @@ function MainApp() {
   const [remindersCount, setRemindersCount] = useState(0);
 
   const socketRef = useRef<Socket | null>(null);
+  const socketConnectedRef = useRef(false);
 
   const getAuthHeaders = useCallback((): Record<string, string> => {
     const headers: Record<string, string> = {
@@ -408,11 +409,18 @@ function MainApp() {
     if (!chatIsOpen || !selectedProjectCode || (user?.role !== 'ADMIN' && user?.role !== 'CLIENT_LEADER')) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
-    const refresh = async () => {
-      await fetchChat(controller.signal);
-      if (!controller.signal.aborted) timer = setTimeout(refresh, 10000);
+    const scheduleNext = () => {
+      if (!controller.signal.aborted) {
+        timer = setTimeout(poll, 10000);
+      }
     };
-    void refresh();
+    const poll = async () => {
+      if (!socketConnectedRef.current) {
+        await fetchChat(controller.signal);
+      }
+      scheduleNext();
+    };
+    void fetchChat(controller.signal).then(scheduleNext);
     return () => {
       controller.abort();
       clearTimeout(timer);
@@ -559,11 +567,16 @@ function MainApp() {
       socketRef.current = socket;
 
       socket.on('connect', () => {
+        socketConnectedRef.current = true;
         if (hasConnectedOnce) {
           void syncRef.current.refreshAllData();
           dispatchRealtimeSync({ domain: '*' });
         }
         hasConnectedOnce = true;
+      });
+
+      socket.on('disconnect', () => {
+        socketConnectedRef.current = false;
       });
 
       socket.on('notification:new', (notif: InAppNotificationItem) => {
@@ -655,7 +668,7 @@ function MainApp() {
     window.addEventListener('focus', triggerFallbackSync);
     document.addEventListener('visibilitychange', handleVisibility);
     const intervalId = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && !socketConnectedRef.current) {
         lastSyncAt = Date.now();
         void syncRef.current.refreshAllData();
         dispatchRealtimeSync({ domain: '*' });
@@ -663,6 +676,7 @@ function MainApp() {
     }, 30000);
 
     return () => {
+      socketConnectedRef.current = false;
       socket?.disconnect();
       window.removeEventListener('focus', triggerFallbackSync);
       document.removeEventListener('visibilitychange', handleVisibility);
