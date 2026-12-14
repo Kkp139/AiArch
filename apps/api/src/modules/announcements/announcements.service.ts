@@ -52,17 +52,43 @@ export function normalizeAnnouncementAudiences(
 }
 
 /**
- * Checks if a user's role grants access to an announcement with the specified audience(s).
- * Admin accounts can read all announcements regardless of audience.
+ * Normalizes project IDs for project-scoped announcements.
+ * Returns a deduplicated list of non-empty trimmed project IDs (empty = studio-wide).
  */
-export function canUserReadAnnouncement(userRole: string, audience: string, audiences?: unknown): boolean {
+export function normalizeAnnouncementProjectIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const cleaned = raw
+    .filter((v): v is string => typeof v === 'string')
+    .map((v) => v.trim())
+    .filter((v) => v.length > 0);
+  return Array.from(new Set(cleaned));
+}
+
+/**
+ * Checks if a user's role (and project assignments when scoped) grants access to an announcement.
+ * Admin accounts can read all announcements regardless of audience or project scope.
+ */
+export function canUserReadAnnouncement(
+  userRole: string,
+  primaryAudience: string,
+  audiencesJson?: unknown,
+  projectIdsJson?: unknown,
+  userProjectIds?: string[],
+): boolean {
   if (userRole === UR.ADMIN) return true;
-  const list = Array.isArray(audiences) && audiences.length > 0 ? audiences.map(String) : [audience];
-  if (list.includes(AA.ALL)) return true;
-  if (list.includes(AA.STAFF) && userRole === UR.STAFF) return true;
-  if (list.includes(AA.CLIENT_LEADERS) && userRole === UR.CLIENT_LEADER) return true;
-  if (list.includes(AA.CLIENT_VIEWERS) && userRole === UR.CLIENT_VIEWER) return true;
-  return false;
+  const list = Array.isArray(audiencesJson) && audiencesJson.length > 0 ? audiencesJson.map(String) : [primaryAudience];
+  const roleMatches =
+    list.includes(AA.ALL) ||
+    (list.includes(AA.STAFF) && userRole === UR.STAFF) ||
+    (list.includes(AA.CLIENT_LEADERS) && userRole === UR.CLIENT_LEADER) ||
+    (list.includes(AA.CLIENT_VIEWERS) && userRole === UR.CLIENT_VIEWER);
+  if (!roleMatches) return false;
+
+  const scopedProjectIds = normalizeAnnouncementProjectIds(projectIdsJson);
+  if (scopedProjectIds.length > 0) {
+    return (userProjectIds || []).some((pid) => scopedProjectIds.includes(pid));
+  }
+  return true;
 }
 
 /**

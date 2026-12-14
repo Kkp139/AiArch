@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { UserRole } from '../../context/AuthContext';
 import { ShieldX, CreditCard, AlertCircle, FileText, CheckCircle2, Clock, Plus } from 'lucide-react';
 import { blockInvalidNumberKeys } from '../../utils/validation';
+import { SearchableSelect } from '../../components/shared/SearchableSelect';
 
 export interface PaymentRecord {
   id: string;
@@ -192,31 +193,29 @@ export function PaymentLedger({
           {projects && projects.length > 0 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>Project:</span>
-              <select
-                value={projectFilter}
-                onChange={(e) => setProjectFilter(e.target.value)}
-                style={{
-                  padding: '7px 12px',
-                  backgroundColor: 'var(--bg-tertiary)',
-                  border: '1px solid var(--border-subtle)',
-                  borderRadius: 'var(--radius-md)',
-                  color: 'var(--text-primary)',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  outline: 'none',
-                  cursor: 'pointer',
-                }}
-              >
-                <option value="ALL">All Studio Projects ({payments.length})</option>
-                {projects.map((p) => {
-                  const pCount = payments.filter((pay) => pay.projectCode?.toUpperCase() === p.projectCode.toUpperCase()).length;
-                  return (
-                    <option key={p.projectCode} value={p.projectCode}>
-                      {p.projectCode} • {p.name} ({pCount})
-                    </option>
-                  );
-                })}
-              </select>
+              <div style={{ minWidth: '220px' }}>
+                <SearchableSelect
+                  compact
+                  ariaLabel="Filter by project"
+                  value={projectFilter}
+                  onChange={(nextVal) => setProjectFilter(nextVal)}
+                  placeholder="All Studio Projects"
+                  searchPlaceholder="Search project..."
+                  options={[
+                    { value: 'ALL', label: `All Studio Projects (${payments.length})` },
+                    ...projects.map((p) => {
+                      const pCount = payments.filter(
+                        (pay) => pay.projectCode?.toUpperCase() === p.projectCode.toUpperCase(),
+                      ).length;
+                      return {
+                        value: p.projectCode,
+                        label: `${p.projectCode} • ${p.name} (${pCount})`,
+                        subLabel: p.projectCode,
+                      };
+                    }),
+                  ]}
+                />
+              </div>
             </div>
           )}
 
@@ -547,31 +546,22 @@ export function PaymentLedger({
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
                   Associated Project *
                 </label>
-                <select
+                <SearchableSelect
+                  ariaLabel="Project"
                   value={newProjectCode}
-                  onChange={(e) => setNewProjectCode(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    backgroundColor: 'var(--bg-tertiary)',
-                    border: '1px solid var(--border-subtle)',
-                    borderRadius: 'var(--radius-sm)',
-                    color: 'var(--text-primary)',
-                    fontSize: '13px',
-                    boxSizing: 'border-box',
-                  }}
-                  required
-                >
-                  {projects && projects.length > 0 ? (
-                    projects.map((proj) => (
-                      <option key={proj.projectCode} value={proj.projectCode}>
-                        {proj.projectCode} • {proj.name}
-                      </option>
-                    ))
-                  ) : (
-                    <option value="AF-VILLA">AF-VILLA • Villa Horizon</option>
-                  )}
-                </select>
+                  onChange={(nextVal) => setNewProjectCode(nextVal)}
+                  placeholder="Select project..."
+                  searchPlaceholder="Search project..."
+                  options={
+                    projects && projects.length > 0
+                      ? projects.map((proj) => ({
+                          value: proj.projectCode,
+                          label: `${proj.projectCode} • ${proj.name}`,
+                          subLabel: proj.projectCode,
+                        }))
+                      : [{ value: 'AF-VILLA', label: 'AF-VILLA • Villa Horizon', subLabel: 'AF-VILLA' }]
+                  }
+                />
                 <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>
                   Every transaction is audited and recorded against this specific studio project.
                 </span>

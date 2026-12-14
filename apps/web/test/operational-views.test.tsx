@@ -186,15 +186,16 @@ describe('Operational Views UX Verification', () => {
     expect(screen.getByText('Villa Foundation Completed')).toBeInTheDocument();
     expect(screen.getByText('Tower Soil Testing')).toBeInTheDocument();
 
-    // Filter to AF-TOWER only
-    const select = screen.getByRole('combobox');
-    fireEvent.change(select, { target: { value: 'AF-TOWER' } });
+    // Filter to AF-TOWER only via SearchableSelect
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by project' }));
+    fireEvent.click(screen.getByRole('option', { name: /AF-TOWER/i }));
 
     expect(screen.getByText('Tower Soil Testing')).toBeInTheDocument();
     expect(screen.queryByText('Villa Foundation Completed')).not.toBeInTheDocument();
 
-    // Filter to AMC-METRO (zero payments logged)
-    fireEvent.change(select, { target: { value: 'AMC-METRO' } });
+    // Filter to AMC-METRO (zero payments logged) via SearchableSelect
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by project' }));
+    fireEvent.click(screen.getByRole('option', { name: /AMC-METRO/i }));
     expect(screen.getByText(/No Payment Records Found for AMC-METRO/i)).toBeInTheDocument();
     expect(screen.queryByText('Villa Foundation Completed')).not.toBeInTheDocument();
     expect(screen.queryByText('Tower Soil Testing')).not.toBeInTheDocument();

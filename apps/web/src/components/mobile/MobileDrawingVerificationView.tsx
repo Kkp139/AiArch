@@ -33,6 +33,7 @@ import { AuthenticatedFilePreview } from '../common/AuthenticatedFilePreview';
 import { StarRating } from '../common/StarRating';
 import { RequiredMark } from '../common/RequiredMark';
 import { VerificationDestinationPathBox } from '../shared/VerificationDestinationPathBox';
+import { SearchableSelect } from '../shared/SearchableSelect';
 
 export interface MobileDrawingVerificationViewProps {
   userRole: UserRole;
@@ -556,25 +557,17 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
             <label style={{ fontSize: '12.5px', fontWeight: 600, color: '#1D1D1F', display: 'block', marginBottom: '6px' }}>
               Project <RequiredMark />
             </label>
-            <select
+            <SearchableSelect
               value={submitProjectCode}
-              onChange={(e) => setSubmitProjectCode(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '12px',
-                borderRadius: '12px',
-                border: '1px solid #E5E7EB',
-                fontSize: '14px',
-                background: '#FFFFFF',
-                color: '#1D1D1F',
-              }}
-            >
-              {projects.map((p) => (
-                <option key={p.id} value={p.projectCode}>
-                  {p.projectCode} — {p.name}
-                </option>
-              ))}
-            </select>
+              onChange={setSubmitProjectCode}
+              placeholder="Select project..."
+              searchPlaceholder="Search project..."
+              ariaLabel="Project"
+              options={projects.map((p) => ({
+                value: p.projectCode,
+                label: `${p.projectCode} — ${p.name}`,
+              }))}
+            />
           </div>
 
           <div>
@@ -1929,24 +1922,18 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                 Project *
               </label>
-              <select
+              <SearchableSelect
+                compact
                 value={submitProjectCode}
-                onChange={(e) => setSubmitProjectCode(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '10px',
-                  borderRadius: '10px',
-                  border: '1px solid #E5E7EB',
-                  fontSize: '13px',
-                  background: '#FFFFFF',
-                }}
-              >
-                {projects.map((p) => (
-                  <option key={p.id} value={p.projectCode}>
-                    {p.projectCode} — {p.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setSubmitProjectCode}
+                placeholder="Select project..."
+                searchPlaceholder="Search project..."
+                ariaLabel="Project"
+                options={projects.map((p) => ({
+                  value: p.projectCode,
+                  label: `${p.projectCode} — ${p.name}`,
+                }))}
+              />
             </div>
 
             <div>

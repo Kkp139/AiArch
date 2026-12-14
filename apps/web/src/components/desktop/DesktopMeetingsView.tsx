@@ -3,6 +3,7 @@ import { UserRole } from '../../context/AuthContext';
 import type { ProjectSummary } from '../../App';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
+import { SearchableSelect } from '../shared/SearchableSelect';
 import { addDaysYmd, formatDateDDMMYYYY, getTodayIstYmd, toIstYmd } from '../../utils/dateFormat';
 import {
   Clock,
@@ -715,21 +716,22 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                 <label htmlFor="meeting-project-picker" style={{ fontSize: '13.5px', fontWeight: 600, color: '#1D1D1F' }}>
                   Select Project *
                 </label>
-                <select
+                <SearchableSelect
                   id="meeting-project-picker"
-                  className="desk-form-select"
+                  ariaLabel="Select Project"
                   value={formProjectCode}
-                  onChange={(e) => {
-                    setFormProjectCode(e.target.value);
+                  onChange={(nextVal) => {
+                    setFormProjectCode(nextVal);
                     setHasCheckedSlots(false);
                   }}
-                >
-                  {bookableProjects.map((p) => (
-                    <option key={p.id} value={p.projectCode}>
-                      {p.name} ({p.projectCode})
-                    </option>
-                  ))}
-                </select>
+                  placeholder="Select project..."
+                  searchPlaceholder="Search project..."
+                  options={bookableProjects.map((p) => ({
+                    value: p.projectCode,
+                    label: `${p.name} (${p.projectCode})`,
+                    subLabel: p.projectCode,
+                  }))}
+                />
               </div>
             )}
 
@@ -929,21 +931,25 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
             </h2>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
               {projects.length > 0 && (
-                <select
-                  aria-label="Filter history by project"
-                  data-testid="history-project-filter"
-                  className="desk-form-select"
-                  value={historyProjectFilter}
-                  onChange={(e) => setHistoryProjectFilter(e.target.value)}
-                  style={{ width: 'auto', minWidth: '160px', padding: '7px 10px', fontSize: '12.5px' }}
-                >
-                  <option value="ALL">All Projects</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.projectCode}>
-                      {p.name} ({p.projectCode})
-                    </option>
-                  ))}
-                </select>
+                <div style={{ minWidth: '185px' }}>
+                  <SearchableSelect
+                    compact
+                    ariaLabel="Filter history by project"
+                    testId="history-project-filter"
+                    value={historyProjectFilter}
+                    onChange={(nextVal) => setHistoryProjectFilter(nextVal)}
+                    placeholder="All Projects"
+                    searchPlaceholder="Search project..."
+                    options={[
+                      { value: 'ALL', label: 'All Projects' },
+                      ...projects.map((p) => ({
+                        value: p.projectCode,
+                        label: `${p.name} (${p.projectCode})`,
+                        subLabel: p.projectCode,
+                      })),
+                    ]}
+                  />
+                </div>
               )}
               <div style={{ minWidth: '165px' }}>
                 <CalendarDatePicker
@@ -1169,18 +1175,19 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
               {bookableProjects.length > 0 && (
                 <div className="desk-form-group">
                   <label>Project *</label>
-                  <select
-                    className="desk-form-input"
+                  <SearchableSelect
+                    testId="select-meeting-project"
+                    ariaLabel="Project"
                     value={formProjectCode}
-                    onChange={(e) => setFormProjectCode(e.target.value)}
-                    data-testid="select-meeting-project"
-                  >
-                    {bookableProjects.map((p) => (
-                      <option key={p.id} value={p.projectCode}>
-                        {p.name} ({p.projectCode})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(nextVal) => setFormProjectCode(nextVal)}
+                    placeholder="Select project..."
+                    searchPlaceholder="Search project..."
+                    options={bookableProjects.map((p) => ({
+                      value: p.projectCode,
+                      label: `${p.name} (${p.projectCode})`,
+                      subLabel: p.projectCode,
+                    }))}
+                  />
                 </div>
               )}
 

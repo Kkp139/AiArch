@@ -3,6 +3,7 @@ import { RequiredMark } from '../common/RequiredMark';
 import { blockInvalidNumberKeys } from '../../utils/validation';
 import { formatDateDDMMYYYY, toIstYmd } from '../../utils/dateFormat';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
+import { SearchableSelect } from '../shared/SearchableSelect';
 import {
   IndianRupee,
   Plus,
@@ -883,20 +884,24 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
         </div>
 
         <div className="desk-header-actions" style={{ gap: 8 }}>
-          <select
-            className="desk-form-select"
-            style={{ width: 200 }}
-            aria-label="Filter by project"
-            value={projectFilter}
-            onChange={(e) => handleProjectChange(e.target.value)}
-          >
-            <option value="ALL">All Projects</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.projectCode}>
-                {p.projectCode} · {p.name}
-              </option>
-            ))}
-          </select>
+          <div style={{ width: 210 }}>
+            <SearchableSelect
+              compact
+              ariaLabel="Filter by project"
+              value={projectFilter}
+              onChange={(nextVal) => handleProjectChange(nextVal)}
+              placeholder="All Projects"
+              searchPlaceholder="Search project..."
+              options={[
+                { value: 'ALL', label: 'All Projects' },
+                ...projects.map((p) => ({
+                  value: p.projectCode,
+                  label: `${p.projectCode} · ${p.name}`,
+                  subLabel: p.projectCode,
+                })),
+              ]}
+            />
+          </div>
 
           <div style={{ position: 'relative' }}>
             <Search
@@ -991,18 +996,21 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
             </div>
             <div className="desk-form-group">
               <label>Project</label>
-              <select
-                className="desk-form-select"
+              <SearchableSelect
+                ariaLabel="Filter modal project"
                 value={draftProjectFilter}
-                onChange={(e) => setDraftProjectFilter(e.target.value)}
-              >
-                <option value="ALL">All Projects</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.projectCode}>
-                    {p.projectCode} · {p.name}
-                  </option>
-                ))}
-              </select>
+                onChange={(nextVal) => setDraftProjectFilter(nextVal)}
+                placeholder="All Projects"
+                searchPlaceholder="Search project..."
+                options={[
+                  { value: 'ALL', label: 'All Projects' },
+                  ...projects.map((p) => ({
+                    value: p.projectCode,
+                    label: `${p.projectCode} · ${p.name}`,
+                    subLabel: p.projectCode,
+                  })),
+                ]}
+              />
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
               <div className="desk-form-group" style={{ marginBottom: 0 }}>
@@ -1313,19 +1321,18 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
                 )}
                 <div className="desk-form-group">
                   <label>Project <RequiredMark /></label>
-                  <select
-                    className="desk-form-select"
+                  <SearchableSelect
+                    ariaLabel="Project"
                     value={createProjectCode}
-                    onChange={(e) => setCreateProjectCode(e.target.value)}
-                    required
-                  >
-                    <option value="">Select project...</option>
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.projectCode}>
-                        {p.projectCode} — {p.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(nextVal) => setCreateProjectCode(nextVal)}
+                    placeholder="Select project..."
+                    searchPlaceholder="Search project..."
+                    options={projects.map((p) => ({
+                      value: p.projectCode,
+                      label: `${p.projectCode} — ${p.name}`,
+                      subLabel: p.projectCode,
+                    }))}
+                  />
                 </div>
 
                 {/* Figma 891:14499 Payment Mode Segmented Tabs */}

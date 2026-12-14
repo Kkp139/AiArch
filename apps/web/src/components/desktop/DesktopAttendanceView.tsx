@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { UserRole } from '../../context/AuthContext';
 import { RequiredMark } from '../common/RequiredMark';
+import { SearchableSelect } from '../shared/SearchableSelect';
 import type { ProjectSummary } from '../../App';
 import {
   DEFAULT_WORK_UPDATE_SLOTS,
@@ -1766,22 +1767,22 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
 
                   <div className="desktop-form-group" style={{ marginBottom: 0 }}>
                     <label>Project</label>
-                    <select
-                      aria-label="Project"
-                      className="desktop-form-select"
+                    <SearchableSelect
+                      ariaLabel="Project"
                       value={updateProjectCode}
-                      onChange={(e) => setUpdateProjectCode(e.target.value)}
-                    >
-                      {projects.length > 0 ? (
-                        projects.map((p) => (
-                          <option key={p.id} value={p.projectCode}>
-                            {p.name} ({p.projectCode})
-                          </option>
-                        ))
-                      ) : (
-                        <option value="AF-VILLA">AF-VILLA</option>
-                      )}
-                    </select>
+                      onChange={(nextVal) => setUpdateProjectCode(nextVal)}
+                      placeholder="Select project..."
+                      searchPlaceholder="Search project..."
+                      options={
+                        projects.length > 0
+                          ? projects.map((p) => ({
+                              value: p.projectCode,
+                              label: `${p.name} (${p.projectCode})`,
+                              subLabel: p.projectCode,
+                            }))
+                          : [{ value: 'AF-VILLA', label: 'AF-VILLA' }]
+                      }
+                    />
                   </div>
 
                   <div className="desktop-form-group" style={{ marginBottom: 0 }}>
@@ -3185,21 +3186,22 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             <div className="desktop-modal-body">
               <div className="desktop-form-group">
                 <label>Project</label>
-                <select
-                  className="desktop-form-select"
+                <SearchableSelect
+                  ariaLabel="Project"
                   value={updateProjectCode}
-                  onChange={(e) => setUpdateProjectCode(e.target.value)}
-                >
-                  {projects.length > 0 ? (
-                    projects.map((p) => (
-                      <option key={p.id} value={p.projectCode}>
-                        {p.name} ({p.projectCode})
-                      </option>
-                    ))
-                  ) : (
-                    <option value="AF-VILLA">AF-VILLA</option>
-                  )}
-                </select>
+                  onChange={(nextVal) => setUpdateProjectCode(nextVal)}
+                  placeholder="Select project..."
+                  searchPlaceholder="Search project..."
+                  options={
+                    projects.length > 0
+                      ? projects.map((p) => ({
+                          value: p.projectCode,
+                          label: `${p.name} (${p.projectCode})`,
+                          subLabel: p.projectCode,
+                        }))
+                      : [{ value: 'AF-VILLA', label: 'AF-VILLA' }]
+                  }
+                />
               </div>
               <div className="desktop-form-group">
                 <label>Update Window Slot</label>

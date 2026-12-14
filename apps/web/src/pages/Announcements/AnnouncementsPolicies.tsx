@@ -25,6 +25,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { ConfirmModal } from '../../components/shared/ConfirmModal';
+import { MultiSelectDropdown } from '../../components/shared/MultiSelectDropdown';
+import { SearchableSelect } from '../../components/shared/SearchableSelect';
 import { UserRole } from '../../context/AuthContext';
 import {
   ALLOWED_ATTACHMENT_ACCEPT,
@@ -47,6 +49,8 @@ export interface AnnouncementItem {
   body?: string | null;
   audience: string;
   audiences?: string[];
+  projectIds?: string[];
+  projects?: Array<{ id: string; projectCode?: string; name?: string }>;
   attachments?: any;
   isWithdrawn: boolean;
   publisherName: string;
@@ -70,6 +74,7 @@ export interface AnnouncementsPoliciesProps {
   userRole: UserRole;
   authHeaders: Record<string, string> | (() => Record<string, string>);
   initialSection?: 'announcements' | 'policies';
+  projects?: Array<{ id: string; projectCode: string; name: string; status?: string }>;
 }
 
 type AnnouncementAudienceValue = 'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS';
@@ -125,6 +130,7 @@ export function AnnouncementsPolicies({
   userRole,
   authHeaders,
   initialSection = 'announcements',
+  projects = [],
 }: AnnouncementsPoliciesProps) {
   const isAdmin = userRole === 'ADMIN';
 
@@ -138,6 +144,7 @@ export function AnnouncementsPolicies({
   const [searchQuery, setSearchQuery] = useState('');
   const [announcementStatusTab, setAnnouncementStatusTab] = useState<'ALL' | 'PUBLISHED' | 'WITHDRAWN'>('ALL');
   const [audienceFilter, setAudienceFilter] = useState<string>('ALL_AUDIENCES');
+  const [projectFilter, setProjectFilter] = useState<string>('ALL_PROJECTS');
   const [policyStatusTab, setPolicyStatusTab] = useState<'ALL' | 'PENDING' | 'ACKNOWLEDGED' | 'WITHDRAWN'>('ALL');
   const [policyPage, setPolicyPage] = useState(1);
 
@@ -157,6 +164,7 @@ export function AnnouncementsPolicies({
   const [annTitle, setAnnTitle] = useState('');
   const [annBody, setAnnBody] = useState('');
   const [annAudiences, setAnnAudiences] = useState<AnnouncementAudienceCode[]>(['ALL']);
+  const [annProjectIds, setAnnProjectIds] = useState<string[]>([]);
   const [annAttachments, setAnnAttachments] = useState<StoredAnnouncementAttachment[]>([]);
 
   // Create / Edit Policy Modal
@@ -222,6 +230,33 @@ export function AnnouncementsPolicies({
     void fetchAll();
   });
 
+  const getAnnouncementProjectPills = useCallback(
+    (item: AnnouncementItem): Array<{ id: string; code: string; name?: string }> => {
+      if (Array.isArray(item.projects) && item.projects.length > 0) {
+        return item.projects.map((p) => {
+          const found = projects.find((pr) => pr.id === p.id);
+          return {
+            id: p.id,
+            code: p.projectCode || found?.projectCode || p.id,
+            name: p.name || found?.name,
+          };
+        });
+      }
+      if (Array.isArray(item.projectIds) && item.projectIds.length > 0) {
+        return item.projectIds.map((pid) => {
+          const found = projects.find((pr) => pr.id === pid || pr.projectCode === pid);
+          return {
+            id: pid,
+            code: found?.projectCode || pid,
+            name: found?.name,
+          };
+        });
+      }
+      return [];
+    },
+    [projects],
+  );
+
   const filteredAnnouncements = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return announcements.filter((a) => {
@@ -232,15 +267,29 @@ export function AnnouncementsPolicies({
         const list = Array.isArray(a.audiences) && a.audiences.length > 0 ? a.audiences : [a.audience];
         if (!list.includes(audienceFilter)) return false;
       }
+      const itemProjects = getAnnouncementProjectPills(a);
+      if (projectFilter === 'STUDIO_WIDE' && itemProjects.length > 0) return false;
+      if (projectFilter !== 'ALL_PROJECTS' && projectFilter !== 'STUDIO_WIDE') {
+        const matchesProject = itemProjects.some(
+          (p) => p.id === projectFilter || p.code === projectFilter,
+        );
+        if (!matchesProject) return false;
+      }
       if (q) {
-        const hay = [a.title, a.body || '', a.publisherName, formatAudiencesLabel(a.audience, a.audiences)]
+        const hay = [
+          a.title,
+          a.body || '',
+          a.publisherName,
+          formatAudiencesLabel(a.audience, a.audiences),
+          itemProjects.length === 0 ? 'studio-wide' : itemProjects.map((p) => `${p.code} ${p.name || ''}`).join(' '),
+        ]
           .join(' ')
           .toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [announcements, searchQuery, announcementStatusTab, audienceFilter, isAdmin]);
+  }, [announcements, searchQuery, announcementStatusTab, audienceFilter, projectFilter, isAdmin, getAnnouncementProjectPills]);
 
   const filteredPolicies = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -288,6 +337,7 @@ export function AnnouncementsPolicies({
     setAnnTitle('');
     setAnnBody('');
     setAnnAudiences(['ALL']);
+    setAnnProjectIds([]);
     setAnnAttachments([]);
     setAttachmentError(null);
   };
@@ -302,6 +352,12 @@ export function AnnouncementsPolicies({
       ['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS'].includes(v)
     );
     setAnnAudiences(validList.length > 0 ? validList : ['ALL']);
+    const existingProjectIds = Array.isArray(item.projectIds)
+      ? item.projectIds
+      : Array.isArray(item.projects)
+        ? item.projects.map((p) => p.id)
+        : [];
+    setAnnProjectIds(existingProjectIds);
     setAnnAttachments(normalizeStoredAttachments(item.attachments));
     setAttachmentError(null);
   };
@@ -363,6 +419,7 @@ export function AnnouncementsPolicies({
           body: annBody.trim() || (isEdit ? null : undefined),
           audience: annAudiences[0] || 'ALL',
           audiences: annAudiences,
+          projectIds: annProjectIds,
           attachments: annAttachments,
         }),
       });
@@ -863,19 +920,43 @@ export function AnnouncementsPolicies({
 
         <div className="desk-header-actions">
           {activeSubTab === 'announcements' && (
-            <select
-              aria-label="Filter by audience"
-              className="desk-form-select"
-              style={{ width: 185 }}
-              value={audienceFilter}
-              onChange={(e) => setAudienceFilter(e.target.value)}
-            >
-              <option value="ALL_AUDIENCES">All Audiences</option>
-              <option value="ALL">All Studio &amp; Clients</option>
-              <option value="STAFF">Studio Staff Only</option>
-              <option value="CLIENT_LEADERS">Client Leaders</option>
-              <option value="CLIENT_VIEWERS">Client Viewers</option>
-            </select>
+            <>
+              {projects.length > 0 && (
+                <div style={{ width: 205 }}>
+                  <SearchableSelect
+                    compact
+                    ariaLabel="Filter by project"
+                    testId="ann-project-filter"
+                    value={projectFilter}
+                    onChange={(nextVal) => setProjectFilter(nextVal)}
+                    placeholder="All Projects"
+                    searchPlaceholder="Search project..."
+                    options={[
+                      { value: 'ALL_PROJECTS', label: 'All Projects' },
+                      { value: 'STUDIO_WIDE', label: 'Studio-Wide Only' },
+                      ...projects.map((p) => ({
+                        value: p.id,
+                        label: `${p.projectCode} · ${p.name}`,
+                        subLabel: p.projectCode,
+                      })),
+                    ]}
+                  />
+                </div>
+              )}
+              <select
+                aria-label="Filter by audience"
+                className="desk-form-select"
+                style={{ width: 185 }}
+                value={audienceFilter}
+                onChange={(e) => setAudienceFilter(e.target.value)}
+              >
+                <option value="ALL_AUDIENCES">All Audiences</option>
+                <option value="ALL">All Studio &amp; Clients</option>
+                <option value="STAFF">Studio Staff Only</option>
+                <option value="CLIENT_LEADERS">Client Leaders</option>
+                <option value="CLIENT_VIEWERS">Client Viewers</option>
+              </select>
+            </>
           )}
           <div style={{ position: 'relative' }}>
             <Search
@@ -985,7 +1066,22 @@ export function AnnouncementsPolicies({
                             </p>
                           )}
                         </div>
-                        <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
+                        <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                          {(() => {
+                            const projectPills = getAnnouncementProjectPills(item);
+                            if (projectPills.length === 0) {
+                              return <span className="desk-pill neutral">Studio-Wide</span>;
+                            }
+                            return projectPills.map((proj) => (
+                              <span
+                                key={proj.id}
+                                className="desk-pill gold"
+                                title={proj.name ? `${proj.code} — ${proj.name}` : proj.code}
+                              >
+                                {proj.code}
+                              </span>
+                            ));
+                          })()}
                           <span className={`desk-pill ${getAudiencePillClass(item.audience)}`}>
                             <Users size={11} /> {formatAudiencesLabel(item.audience, item.audiences)}
                           </span>
@@ -1352,6 +1448,21 @@ export function AnnouncementsPolicies({
             </div>
             <div className="desk-modal-body">
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                {(() => {
+                  const projectPills = getAnnouncementProjectPills(viewingAnnouncement);
+                  if (projectPills.length === 0) {
+                    return <span className="desk-pill neutral">Studio-Wide</span>;
+                  }
+                  return projectPills.map((proj) => (
+                    <span
+                      key={proj.id}
+                      className="desk-pill gold"
+                      title={proj.name ? `${proj.code} — ${proj.name}` : proj.code}
+                    >
+                      {proj.code}
+                    </span>
+                  ));
+                })()}
                 <span className={`desk-pill ${getAudiencePillClass(viewingAnnouncement.audience)}`}>
                   <Users size={11} /> {formatAudiencesLabel(viewingAnnouncement.audience, viewingAnnouncement.audiences)}
                 </span>
@@ -1497,6 +1608,22 @@ export function AnnouncementsPolicies({
                 <div className="desk-form-group">
                   <label>Target Audience (Select one or more)</label>
                   <AudienceMultiSelect selected={annAudiences} onChange={setAnnAudiences} />
+                </div>
+                <div className="desk-form-group">
+                  <label>Target Projects (Optional — leave empty for Studio-Wide)</label>
+                  <MultiSelectDropdown
+                    testId="ann-project-multiselect"
+                    placeholder="All Projects (Studio-wide)"
+                    searchPlaceholder="Search projects..."
+                    emptyText="No projects available."
+                    options={projects.map((p) => ({
+                      value: p.id,
+                      label: `${p.projectCode} — ${p.name}`,
+                      subLabel: p.projectCode,
+                    }))}
+                    selectedValues={annProjectIds}
+                    onChange={setAnnProjectIds}
+                  />
                 </div>
                 <div className="desk-form-group">
                   <label>Announcement Details</label>

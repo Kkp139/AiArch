@@ -16,6 +16,7 @@ import { StarRating } from '../common/StarRating';
 import { RequiredMark } from '../common/RequiredMark';
 import { DrawingCategoryPicker } from '../verification/DrawingCategoryPicker';
 import { VerificationDestinationPathBox } from '../shared/VerificationDestinationPathBox';
+import { SearchableSelect } from '../shared/SearchableSelect';
 import {
   ShieldAlert,
   CheckCircle2,
@@ -1772,18 +1773,19 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
               {projects.length > 0 && (
                 <div className="desk-form-group">
                   <label>Project <RequiredMark /></label>
-                  <select
-                    className="desk-form-input"
+                  <SearchableSelect
+                    testId="select-submit-project"
+                    ariaLabel="Project"
                     value={selectedProjectId}
-                    onChange={(e) => setSelectedProjectId(e.target.value)}
-                    data-testid="select-submit-project"
-                  >
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.projectCode} — {p.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(nextVal) => setSelectedProjectId(nextVal)}
+                    placeholder="Select project..."
+                    searchPlaceholder="Search project..."
+                    options={projects.map((p) => ({
+                      value: p.id,
+                      label: `${p.projectCode} — ${p.name}`,
+                      subLabel: p.projectCode,
+                    }))}
+                  />
                 </div>
               )}
 

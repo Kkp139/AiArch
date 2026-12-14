@@ -2,7 +2,7 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import path from 'path';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
-import { AnnouncementAudience, UserRole } from '@prisma/client';
+import { AnnouncementAudience, Prisma, UserRole } from '@prisma/client';
 import { resolveUserFromRequest } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
 import {
@@ -11,6 +11,7 @@ import {
   MAX_ANNOUNCEMENT_ATTACHMENTS,
   MAX_ATTACHMENT_SIZE_BYTES,
   normalizeAnnouncementAudiences,
+  normalizeAnnouncementProjectIds,
   resolveAllowedAttachmentMime,
   sanitizeStoredAttachments,
 } from './announcements.service';
@@ -33,6 +34,11 @@ const attachmentItemSchema = z.object({
 const attachmentsArraySchema = z
   .array(attachmentItemSchema)
   .max(MAX_ANNOUNCEMENT_ATTACHMENTS, `You can attach at most ${MAX_ANNOUNCEMENT_ATTACHMENTS} files.`);
+
+function getUserProjectIds(user: { assignedProjects?: Array<{ projectId: string }>; projectIds?: string[] }): string[] {
+  if (Array.isArray(user.projectIds)) return user.projectIds;
+  return (user.assignedProjects || []).map((ap) => ap.projectId);
+}
 
 export async function announcementRoutes(app: FastifyInstance) {
 
@@ -114,9 +120,10 @@ export async function announcementRoutes(app: FastifyInstance) {
       }
 
       if (user.role !== UserRole.ADMIN) {
+        const userProjectIds = getUserProjectIds(user);
         const [announcements, policies] = await Promise.all([
           prisma.announcement.findMany({
-            select: { audience: true, audiences: true, attachments: true },
+            select: { audience: true, audiences: true, projectIds: true, attachments: true },
           }),
           prisma.studioPolicy.findMany({
             select: { attachments: true },
@@ -124,7 +131,7 @@ export async function announcementRoutes(app: FastifyInstance) {
         ]);
         const visibleInAnnouncement = announcements.some(
           (a) =>
-            canUserReadAnnouncement(user.role, a.audience, a.audiences) &&
+            canUserReadAnnouncement(user.role, a.audience, a.audiences, a.projectIds, userProjectIds) &&
             sanitizeStoredAttachments(a.attachments).some((att) => att.key === key),
         );
         const visibleInPolicy = policies.some((p) =>
@@ -168,9 +175,29 @@ export async function announcementRoutes(app: FastifyInstance) {
       orderBy: { createdAt: 'desc' },
     });
 
-    return announcements
-      .filter((a) => canUserReadAnnouncement(user.role, a.audience, a.audiences))
-      .map((a) => ({
+    const userProjectIds = getUserProjectIds(user);
+    const visibleAnnouncements = announcements.filter((a) =>
+      canUserReadAnnouncement(user.role, a.audience, a.audiences, a.projectIds, userProjectIds),
+    );
+
+    const allProjectIds = Array.from(
+      new Set(visibleAnnouncements.flatMap((a) => normalizeAnnouncementProjectIds(a.projectIds))),
+    );
+
+    const projectMap = new Map<string, { id: string; projectCode: string; name: string }>();
+    if (allProjectIds.length > 0) {
+      const projects = await prisma.project.findMany({
+        where: { id: { in: allProjectIds } },
+        select: { id: true, projectCode: true, name: true },
+      });
+      for (const proj of projects) {
+        projectMap.set(proj.id, proj);
+      }
+    }
+
+    return visibleAnnouncements.map((a) => {
+      const scopedProjectIds = normalizeAnnouncementProjectIds(a.projectIds);
+      return {
         id: a.id,
         title: a.title,
         body: a.body,
@@ -179,13 +206,18 @@ export async function announcementRoutes(app: FastifyInstance) {
           Array.isArray(a.audiences) && a.audiences.length > 0
             ? (a.audiences as string[])
             : [a.audience],
+        projectIds: scopedProjectIds,
+        assignedProjects: scopedProjectIds
+          .map((pid) => projectMap.get(pid))
+          .filter((p): p is { id: string; projectCode: string; name: string } => Boolean(p)),
         attachments: sanitizeStoredAttachments(a.attachments),
         isWithdrawn: a.isWithdrawn,
         publisherName: a.publisherName,
         publisherRole: a.publisherRole,
         createdAt: a.createdAt,
         updatedAt: a.updatedAt,
-      }));
+      };
+    });
   });
 
   // 2. Publish New Announcement (Admin only)
@@ -203,6 +235,7 @@ export async function announcementRoutes(app: FastifyInstance) {
       body: z.string().optional(),
       audience: z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS']).optional().default('ALL'),
       audiences: z.array(z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS'])).min(1).optional(),
+      projectIds: z.array(z.string().min(1)).optional(),
       attachments: attachmentsArraySchema.optional().default([]),
     });
 
@@ -213,6 +246,7 @@ export async function announcementRoutes(app: FastifyInstance) {
 
     const { title, body, audience, audiences, attachments } = parsed.data;
     const normalized = normalizeAnnouncementAudiences(audience, audiences);
+    const scopedProjectIds = normalizeAnnouncementProjectIds(parsed.data.projectIds);
 
     const announcement = await prisma.announcement.create({
       data: {
@@ -220,6 +254,7 @@ export async function announcementRoutes(app: FastifyInstance) {
         body: body || null,
         audience: normalized.primary as AnnouncementAudience,
         audiences: normalized.list,
+        projectIds: scopedProjectIds.length > 0 ? scopedProjectIds : Prisma.DbNull,
         attachments: attachments && attachments.length > 0 ? attachments : undefined,
         publisherId: user.id,
         publisherName: user.fullName,
@@ -240,9 +275,26 @@ export async function announcementRoutes(app: FastifyInstance) {
         if (normalized.list.includes('CLIENT_VIEWERS')) roleSet.add(UserRole.CLIENT_VIEWER);
       }
       const recipientRoles = Array.from(roleSet);
+      const nonAdminRoles = recipientRoles.filter((r) => r !== UserRole.ADMIN);
+
+      const whereClause: Prisma.UserWhereInput =
+        scopedProjectIds.length > 0
+          ? nonAdminRoles.length > 0
+            ? {
+                status: 'ACTIVE',
+                OR: [
+                  { role: UserRole.ADMIN },
+                  {
+                    role: { in: nonAdminRoles },
+                    assignedProjects: { some: { projectId: { in: scopedProjectIds } } },
+                  },
+                ],
+              }
+            : { role: UserRole.ADMIN, status: 'ACTIVE' }
+          : { role: { in: recipientRoles }, status: 'ACTIVE' };
 
       const recipients = await prisma.user.findMany({
-        where: { role: { in: recipientRoles }, status: 'ACTIVE' },
+        where: whereClause,
         select: { id: true },
       });
 
@@ -345,6 +397,7 @@ export async function announcementRoutes(app: FastifyInstance) {
       body: z.string().nullable().optional(),
       audience: z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS']).optional(),
       audiences: z.array(z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS'])).min(1).optional(),
+      projectIds: z.array(z.string().min(1)).optional(),
       attachments: attachmentsArraySchema.optional(),
       isWithdrawn: z.boolean().optional(),
     });
@@ -358,6 +411,8 @@ export async function announcementRoutes(app: FastifyInstance) {
       parsed.data.audience !== undefined || parsed.data.audiences !== undefined
         ? normalizeAnnouncementAudiences(parsed.data.audience, parsed.data.audiences)
         : null;
+    const normalizedProjectIdsUpdate =
+      parsed.data.projectIds !== undefined ? normalizeAnnouncementProjectIds(parsed.data.projectIds) : null;
 
     const updated = await prisma.announcement.update({
       where: { id: existing.id },
@@ -368,6 +423,11 @@ export async function announcementRoutes(app: FastifyInstance) {
           ? {
               audience: normalizedUpdate.primary as AnnouncementAudience,
               audiences: normalizedUpdate.list,
+            }
+          : {}),
+        ...(normalizedProjectIdsUpdate !== null
+          ? {
+              projectIds: normalizedProjectIdsUpdate.length > 0 ? normalizedProjectIdsUpdate : Prisma.DbNull,
             }
           : {}),
         ...(parsed.data.attachments !== undefined ? { attachments: parsed.data.attachments } : {}),

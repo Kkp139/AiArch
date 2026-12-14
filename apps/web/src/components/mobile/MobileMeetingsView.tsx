@@ -20,6 +20,7 @@ import { ScheduledMeeting } from '../../pages/Meetings/MeetingCalendar';
 import { AuthHeadersInput, formatShortDate, resolveAuthHeaders } from './mobileAuth';
 import { getTodayIstYmd } from '../../utils/dateFormat';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
+import { SearchableSelect } from '../shared/SearchableSelect';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
 
 const FIXED_MEETING_SLOTS = ['12:00–13:30', '16:00–17:30', '18:00–19:30'] as const;
@@ -649,30 +650,24 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
               <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '3px' }}>
                 Select Project
               </label>
-              <select
+              <SearchableSelect
+                compact
                 value={projectFilter}
-                onChange={(e) => {
-                  setProjectFilter(e.target.value);
-                  if (e.target.value !== 'ALL') setFormProjectCode(e.target.value);
+                onChange={(nextVal) => {
+                  setProjectFilter(nextVal);
+                  if (nextVal !== 'ALL') setFormProjectCode(nextVal);
                 }}
-                style={{
-                  width: '100%',
-                  padding: '9px 12px',
-                  borderRadius: '10px',
-                  border: '1.5px solid #D5CEC4',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  background: '#FFFFFF',
-                  color: '#0C0C0D',
-                }}
-              >
-                <option value="ALL">All Assigned Projects</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.projectCode}>
-                    {p.projectCode} — {p.name}
-                  </option>
-                ))}
-              </select>
+                placeholder="All Assigned Projects"
+                searchPlaceholder="Search project..."
+                ariaLabel="Select Project"
+                options={[
+                  { value: 'ALL', label: 'All Assigned Projects' },
+                  ...projects.map((p) => ({
+                    value: p.projectCode,
+                    label: `${p.projectCode} — ${p.name}`,
+                  })),
+                ]}
+              />
             </div>
           )}
 
@@ -1334,25 +1329,18 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                   Project
                 </label>
-                <select
+                <SearchableSelect
+                  compact
                   value={formProjectCode}
-                  onChange={(e) => setFormProjectCode(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px',
-                    borderRadius: '10px',
-                    border: '1px solid #E5E7EB',
-                    fontSize: '13px',
-                    background: '#FFFFFF',
-                    boxSizing: 'border-box',
-                  }}
-                >
-                  {bookableProjects.map((p) => (
-                    <option key={p.id} value={p.projectCode}>
-                      {p.projectCode} — {p.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setFormProjectCode}
+                  placeholder="Select project..."
+                  searchPlaceholder="Search project..."
+                  ariaLabel="Project"
+                  options={bookableProjects.map((p) => ({
+                    value: p.projectCode,
+                    label: `${p.projectCode} — ${p.name}`,
+                  }))}
+                />
               </div>
             )}
 

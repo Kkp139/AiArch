@@ -1121,6 +1121,7 @@ function MainApp() {
       {activeDesktopModule === 'announcements' && (
         <AnnouncementsPolicies
           userRole={user.role}
+          projects={projects}
           authHeaders={getAuthHeaders()}
           initialSection="announcements"
         />
@@ -1129,6 +1130,7 @@ function MainApp() {
       {activeDesktopModule === 'policies' && (
         <AnnouncementsPolicies
           userRole={user.role}
+          projects={projects}
           authHeaders={getAuthHeaders()}
           initialSection="policies"
         />
@@ -1310,6 +1312,7 @@ function MainApp() {
           {mobileSubModule === 'announcements' && (
             <MobileAnnouncementsView
               userRole={user.role}
+              projects={projects}
               initialTab="announcements"
               authHeaders={getAuthHeaders()}
               onBack={() => setMobileSubModule(null)}
@@ -1319,6 +1322,7 @@ function MainApp() {
           {mobileSubModule === 'policies' && (
             <MobileAnnouncementsView
               userRole={user.role}
+              projects={projects}
               initialTab="policies"
               authHeaders={getAuthHeaders()}
               onBack={() => setMobileSubModule(null)}

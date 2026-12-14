@@ -22,7 +22,10 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
+import { ProjectSummary } from '../../App';
 import { AnnouncementItem, StudioPolicyItem } from '../../pages/Announcements/AnnouncementsPolicies';
+import { SearchableSelect } from '../shared/SearchableSelect';
+import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { AuthHeadersInput, formatShortDate, resolveAuthHeaders } from './mobileAuth';
 import { ConfirmModal } from '../shared/ConfirmModal';
 import {
@@ -42,6 +45,7 @@ import {
 
 export interface MobileAnnouncementsViewProps {
   userRole: UserRole;
+  projects?: ProjectSummary[];
   initialTab?: 'announcements' | 'policies';
   authHeaders?: Record<string, string>;
   getAuthHeaders?: AuthHeadersInput;
@@ -77,6 +81,7 @@ const DEFAULT_TEST_ANNOUNCEMENTS: AnnouncementItem[] = [
 
 export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = ({
   userRole,
+  projects = [],
   initialTab = 'announcements',
   authHeaders,
   getAuthHeaders,
@@ -89,6 +94,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
   const [policies, setPolicies] = useState<StudioPolicyItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [audienceFilter, setAudienceFilter] = useState<'ALL_AUDIENCES' | 'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS'>('ALL_AUDIENCES');
+  const [projectFilter, setProjectFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [announcementStatusTab, setAnnouncementStatusTab] = useState<'ALL' | 'PUBLISHED' | 'WITHDRAWN'>('ALL');
   const [policyStatusTab, setPolicyStatusTab] = useState<'ALL' | 'PENDING' | 'ACKNOWLEDGED' | 'WITHDRAWN'>('ALL');
@@ -104,6 +110,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
   const [uploadingAttachments, setUploadingAttachments] = useState(false);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [audiencesInput, setAudiencesInput] = useState<AnnouncementAudienceCode[]>(['ALL']);
+  const [projectIdsInput, setProjectIdsInput] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [confirmState, setConfirmState] = useState<{
     type: 'delete-ann' | 'withdraw-ann' | 'withdraw-pol';
@@ -199,6 +206,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
             body: bodyInput.trim(),
             audience: audiencesInput[0] || 'ALL',
             audiences: audiencesInput,
+            projectIds: projectIdsInput,
             attachments: attachmentsInput,
           }
         : {
@@ -220,6 +228,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
         setTitleInput('');
         setBodyInput('');
         setAudiencesInput(['ALL']);
+        setProjectIdsInput([]);
         setAttachmentsInput([]);
         setAttachmentError(null);
         setBanner({
@@ -493,12 +502,22 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
         const itemAudiences = ann.audiences && ann.audiences.length > 0 ? ann.audiences : [ann.audience];
         if (!itemAudiences.includes(audienceFilter)) return false;
       }
+      const annProjectIds: string[] = Array.isArray((ann as any).projectIds) ? (ann as any).projectIds : [];
+      if (projectFilter === 'STUDIO_WIDE' && annProjectIds.length > 0) return false;
+      if (projectFilter !== 'ALL' && projectFilter !== 'STUDIO_WIDE' && !annProjectIds.includes(projectFilter)) {
+        return false;
+      }
       if (q) {
+        const assignedProjects: Array<{ projectCode?: string; name?: string }> = Array.isArray((ann as any).assignedProjects)
+          ? (ann as any).assignedProjects
+          : [];
+        const projectHay = assignedProjects.map((p) => `${p.projectCode || ''} ${p.name || ''}`).join(' ');
         const hay = [
           ann.title,
           ann.body || '',
           ann.publisherName,
           formatAudiencesLabel(ann.audience, ann.audiences),
+          annProjectIds.length === 0 ? 'studio-wide' : projectHay,
         ]
           .join(' ')
           .toLowerCase();
@@ -506,7 +525,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
       }
       return true;
     });
-  }, [announcements, searchQuery, announcementStatusTab, audienceFilter, isAdmin]);
+  }, [announcements, searchQuery, announcementStatusTab, audienceFilter, projectFilter, isAdmin]);
 
   return (
     <div style={{ flex: 1, paddingBottom: '120px' }}>
@@ -576,6 +595,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                   setTitleInput('');
                   setBodyInput('');
                   setAudiencesInput(['ALL']);
+                  setProjectIdsInput([]);
                   setAttachmentsInput([]);
                   setAttachmentError(null);
                   setShowCreateModal(true);
@@ -716,6 +736,27 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
               </div>
             )}
 
+            {projects.length > 0 && (
+              <div>
+                <SearchableSelect
+                  compact
+                  ariaLabel="Filter announcements by project"
+                  value={projectFilter}
+                  onChange={setProjectFilter}
+                  placeholder="All Projects"
+                  searchPlaceholder="Search project..."
+                  options={[
+                    { value: 'ALL', label: 'All Projects' },
+                    { value: 'STUDIO_WIDE', label: 'Studio-Wide Only' },
+                    ...projects.map((p) => ({
+                      value: p.id,
+                      label: `${p.projectCode} — ${p.name}`,
+                    })),
+                  ]}
+                />
+              </div>
+            )}
+
             {filteredAnnouncements.length === 0 ? (
               <div
                 style={{
@@ -747,18 +788,67 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', marginBottom: '6px' }}>
-                    <span
-                      style={{
-                        fontSize: '10px',
-                        fontWeight: 700,
-                        padding: '2px 8px',
-                        borderRadius: '6px',
-                        background: '#F4EFEA',
-                        color: '#352618',
-                      }}
-                    >
-                      {formatAudiencesLabel(ann.audience, ann.audiences)}
-                    </span>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center' }}>
+                      <span
+                        style={{
+                          fontSize: '10px',
+                          fontWeight: 700,
+                          padding: '2px 8px',
+                          borderRadius: '6px',
+                          background: '#F4EFEA',
+                          color: '#352618',
+                        }}
+                      >
+                        {formatAudiencesLabel(ann.audience, ann.audiences)}
+                      </span>
+                      {(() => {
+                        const annProjectIds: string[] = Array.isArray((ann as any).projectIds)
+                          ? (ann as any).projectIds
+                          : [];
+                        if (annProjectIds.length === 0) {
+                          return (
+                            <span
+                              style={{
+                                fontSize: '10px',
+                                fontWeight: 700,
+                                padding: '2px 8px',
+                                borderRadius: '6px',
+                                background: '#EEF2FF',
+                                color: '#3730A3',
+                              }}
+                            >
+                              Studio-Wide
+                            </span>
+                          );
+                        }
+                        const assignedProjects: Array<{ id?: string; projectCode?: string }> = Array.isArray(
+                          (ann as any).assignedProjects
+                        )
+                          ? (ann as any).assignedProjects
+                          : [];
+                        return annProjectIds.map((pid) => {
+                          const matched =
+                            assignedProjects.find((p) => p.id === pid) ||
+                            projects.find((p) => p.id === pid);
+                          const code = matched?.projectCode || pid;
+                          return (
+                            <span
+                              key={pid}
+                              style={{
+                                fontSize: '10px',
+                                fontWeight: 700,
+                                padding: '2px 8px',
+                                borderRadius: '6px',
+                                background: '#FEF3C7',
+                                color: '#92400E',
+                              }}
+                            >
+                              {code}
+                            </span>
+                          );
+                        });
+                      })()}
+                    </div>
                     {ann.isWithdrawn && (
                       <span style={{ fontSize: '10px', fontWeight: 700, color: '#B42318' }}>
                         Withdrawn
@@ -792,6 +882,9 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                               (ann.audiences && ann.audiences.length > 0
                                 ? ann.audiences
                                 : [ann.audience || 'ALL']) as AnnouncementAudienceCode[]
+                            );
+                            setProjectIdsInput(
+                              Array.isArray((ann as any).projectIds) ? (ann as any).projectIds : []
                             );
                             setAttachmentsInput(normalizeStoredAttachments((ann as any).attachments));
                             setAttachmentError(null);
@@ -1279,15 +1372,36 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
             </div>
 
             {activeTab === 'announcements' && (
-              <div>
-                <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '6px' }}>
-                  Target Audience (Multiple Select)
-                </label>
-                <AudienceMultiSelect
-                  selected={audiencesInput}
-                  onChange={setAudiencesInput}
-                />
-              </div>
+              <>
+                <div>
+                  <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '6px' }}>
+                    Target Audience (Multiple Select)
+                  </label>
+                  <AudienceMultiSelect
+                    selected={audiencesInput}
+                    onChange={setAudiencesInput}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '6px' }}>
+                    Target Projects (Optional — Default: All Projects / Studio-Wide)
+                  </label>
+                  <MultiSelectDropdown
+                    compact
+                    options={projects.map((p) => ({
+                      value: p.id,
+                      label: p.name,
+                      subLabel: p.projectCode,
+                    }))}
+                    selectedValues={projectIdsInput}
+                    onChange={setProjectIdsInput}
+                    placeholder="All Projects (Studio-wide)"
+                    searchPlaceholder="Search projects..."
+                    emptyText="No projects available."
+                  />
+                </div>
+              </>
             )}
 
             <div>

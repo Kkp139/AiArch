@@ -373,6 +373,7 @@ model Announcement {
   body          String?
   audience      AnnouncementAudience @default(ALL)
   audiences     Json?
+  projectIds    Json?
   attachments   Json?
   publisherId   String
   publisherName String

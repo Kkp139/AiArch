@@ -9,6 +9,7 @@ import {
   toIstYmd,
 } from '../../utils/dateFormat';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
+import { SearchableSelect } from '../shared/SearchableSelect';
 import {
   BellRing,
   CheckCircle2,
@@ -474,20 +475,24 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
             <option value="MEDIUM">Medium Priority</option>
             <option value="NORMAL">Normal Priority</option>
           </select>
-          <select
-            aria-label="Filter by project"
-            className="desk-form-select"
-            style={{ width: 190 }}
-            value={projectFilter}
-            onChange={(e) => setProjectFilter(e.target.value)}
-          >
-            <option value="ALL">All Projects</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.projectCode}>
-                {p.projectCode} · {p.name}
-              </option>
-            ))}
-          </select>
+          <div style={{ width: 200 }}>
+            <SearchableSelect
+              compact
+              ariaLabel="Filter by project"
+              value={projectFilter}
+              onChange={(nextVal) => setProjectFilter(nextVal)}
+              placeholder="All Projects"
+              searchPlaceholder="Search project..."
+              options={[
+                { value: 'ALL', label: 'All Projects' },
+                ...projects.map((p) => ({
+                  value: p.projectCode,
+                  label: `${p.projectCode} · ${p.name}`,
+                  subLabel: p.projectCode,
+                })),
+              ]}
+            />
+          </div>
           <div style={{ position: 'relative' }}>
             <Search
               size={14}
@@ -778,18 +783,21 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
                 </div>
                 <div className="desk-form-group">
                   <label>Linked Project</label>
-                  <select
-                    className="desk-form-select"
+                  <SearchableSelect
+                    ariaLabel="Linked Project"
                     value={formProjectId}
-                    onChange={(e) => setFormProjectId(e.target.value)}
-                  >
-                    <option value="">General Studio Reminder</option>
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.projectCode} — {p.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(nextVal) => setFormProjectId(nextVal)}
+                    placeholder="General Studio Reminder"
+                    searchPlaceholder="Search project..."
+                    options={[
+                      { value: '', label: 'General Studio Reminder' },
+                      ...projects.map((p) => ({
+                        value: p.id,
+                        label: `${p.projectCode} — ${p.name}`,
+                        subLabel: p.projectCode,
+                      })),
+                    ]}
+                  />
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
                   <div className="desk-form-group">

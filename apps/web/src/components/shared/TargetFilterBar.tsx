@@ -1,6 +1,7 @@
 import React from 'react';
 import { Calendar, Filter, RotateCcw } from 'lucide-react';
 import { CalendarDatePicker } from './CalendarDatePicker';
+import { SearchableSelect } from './SearchableSelect';
 import {
   DEFAULT_TARGET_FILTERS,
   isTargetFilterActive,
@@ -175,29 +176,20 @@ export const TargetFilterBar: React.FC<TargetFilterBarProps> = ({
         )}
 
         {projectOptions.length > 0 && (
-          <select
-            aria-label="Filter targets by project"
-            value={filters.projectId}
-            onChange={(e) => onChange({ ...filters, projectId: e.target.value })}
-            style={{
-              padding: compact ? '6px 9px' : '7px 10px',
-              borderRadius: '9px',
-              border: '1px solid #DFDBD4',
-              background: '#FFFFFF',
-              fontSize: compact ? '12px' : '12.5px',
-              fontWeight: 600,
-              color: '#2B241D',
-              cursor: 'pointer',
-              maxWidth: compact ? '160px' : '210px',
-            }}
-          >
-            <option value="ALL">All Projects</option>
-            {projectOptions.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+          <div style={{ minWidth: compact ? '160px' : '195px', maxWidth: compact ? '185px' : '230px' }}>
+            <SearchableSelect
+              compact
+              ariaLabel="Filter targets by project"
+              value={filters.projectId}
+              onChange={(nextVal) => onChange({ ...filters, projectId: nextVal })}
+              placeholder="All Projects"
+              searchPlaceholder="Search project..."
+              options={[
+                { value: 'ALL', label: 'All Projects' },
+                ...projectOptions.map((p) => ({ value: p.id, label: p.label })),
+              ]}
+            />
+          </div>
         )}
 
         <select

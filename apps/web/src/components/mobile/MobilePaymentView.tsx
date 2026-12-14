@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { RequiredMark } from '../common/RequiredMark';
+import { SearchableSelect } from '../shared/SearchableSelect';
 import { blockInvalidNumberKeys } from '../../utils/validation';
 import {
   ChevronLeft,
@@ -584,31 +585,24 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
         </div>
 
         {visibleProjects.length > 0 && (
-          <select
+          <SearchableSelect
+            compact
             value={activeProjectCode}
-            onChange={(e) => {
-              setActiveProjectCode(e.target.value);
-              onSelectProjectCode?.(e.target.value);
+            onChange={(nextVal) => {
+              setActiveProjectCode(nextVal);
+              onSelectProjectCode?.(nextVal);
             }}
-            style={{
-              width: '100%',
-              padding: '10px 12px',
-              borderRadius: '10px',
-              border: '1px solid #E5E7EB',
-              fontSize: '13px',
-              fontWeight: 600,
-              background: '#F9F9FB',
-              color: '#0C0C0D',
-              boxSizing: 'border-box',
-            }}
-          >
-            <option value="ALL">All Assigned Projects ({visibleProjects.length})</option>
-            {visibleProjects.map((p) => (
-              <option key={p.id} value={p.projectCode}>
-                {p.projectCode} — {p.name}
-              </option>
-            ))}
-          </select>
+            placeholder={`All Assigned Projects (${visibleProjects.length})`}
+            searchPlaceholder="Search project..."
+            ariaLabel="Filter by project"
+            options={[
+              { value: 'ALL', label: `All Assigned Projects (${visibleProjects.length})` },
+              ...visibleProjects.map((p) => ({
+                value: p.projectCode,
+                label: `${p.projectCode} — ${p.name}`,
+              })),
+            ]}
+          />
         )}
 
         {/* Search Input (Figma 385:6078) */}
@@ -1318,26 +1312,18 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                   Project *
                 </label>
-                <select
+                <SearchableSelect
+                  compact
                   value={formProjectCode}
-                  required
-                  onChange={(e) => setFormProjectCode(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px',
-                    borderRadius: '10px',
-                    border: '1px solid #E5E7EB',
-                    fontSize: '13px',
-                    background: '#FFFFFF',
-                  }}
-                >
-                  <option value="">Select project...</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.projectCode}>
-                      {p.projectCode} — {p.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setFormProjectCode}
+                  placeholder="Select project..."
+                  searchPlaceholder="Search project..."
+                  ariaLabel="Project"
+                  options={projects.map((p) => ({
+                    value: p.projectCode,
+                    label: `${p.projectCode} — ${p.name}`,
+                  }))}
+                />
               </div>
             )}
 

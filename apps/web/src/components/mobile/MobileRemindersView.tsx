@@ -20,6 +20,7 @@ import { ProjectSummary } from '../../App';
 import { AuthHeadersInput, formatShortDateTime, resolveAuthHeaders } from './mobileAuth';
 import { ConfirmModal } from '../shared/ConfirmModal';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
+import { SearchableSelect } from '../shared/SearchableSelect';
 import { addDaysYmd, formatTimeHHMM, getTodayIstYmd, toIstYmd } from '../../utils/dateFormat';
 
 const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
@@ -504,28 +505,21 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
             <option value="NORMAL">Normal</option>
           </select>
 
-          <select
-            aria-label="Filter by project"
+          <SearchableSelect
+            compact
+            ariaLabel="Filter by project"
             value={projectFilter}
-            onChange={(e) => setProjectFilter(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '7px 8px',
-              borderRadius: '10px',
-              border: '1px solid #E1E1E4',
-              background: '#FFFFFF',
-              fontSize: '12px',
-              color: '#352618',
-              boxSizing: 'border-box',
-            }}
-          >
-            <option value="ALL">All Projects</option>
-            {projectOptions.map((p) => (
-              <option key={p.id} value={p.projectCode}>
-                {p.projectCode} · {p.name}
-              </option>
-            ))}
-          </select>
+            onChange={setProjectFilter}
+            placeholder="All Projects"
+            searchPlaceholder="Search project..."
+            options={[
+              { value: 'ALL', label: 'All Projects' },
+              ...projectOptions.map((p) => ({
+                value: p.projectCode,
+                label: `${p.projectCode} · ${p.name}`,
+              })),
+            ]}
+          />
 
           <button
             type="button"
@@ -1002,26 +996,21 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                   Project
                 </label>
-                <select
+                <SearchableSelect
+                  compact
+                  ariaLabel="Project"
                   value={newProjectId}
-                  onChange={(e) => setNewProjectId(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px',
-                    borderRadius: '10px',
-                    border: '1px solid #E5E7EB',
-                    fontSize: '13px',
-                    background: '#FFFFFF',
-                    boxSizing: 'border-box',
-                  }}
-                >
-                  <option value="">General / No Project</option>
-                  {projectOptions.map((proj) => (
-                    <option key={proj.id} value={proj.id}>
-                      {proj.projectCode} — {proj.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setNewProjectId}
+                  placeholder="General / No Project"
+                  searchPlaceholder="Search project..."
+                  options={[
+                    { value: '', label: 'General / No Project' },
+                    ...projectOptions.map((proj) => ({
+                      value: proj.id,
+                      label: `${proj.projectCode} — ${proj.name}`,
+                    })),
+                  ]}
+                />
               </div>
             </div>
 

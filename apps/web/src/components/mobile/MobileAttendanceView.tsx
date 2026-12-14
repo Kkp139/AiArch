@@ -24,6 +24,7 @@ import {
   ClipboardCheck,
 } from 'lucide-react';
 import { GeofenceSettingsModal } from '../shared/GeofenceSettingsModal';
+import { SearchableSelect } from '../shared/SearchableSelect';
 import { CreateHolidayModal } from '../shared/CreateHolidayModal';
 import { StaffAttendanceDetailModal, type StaffSummaryTarget } from '../shared/StaffAttendanceDetailModal';
 import { RequiredMark } from '../common/RequiredMark';
@@ -1664,29 +1665,19 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                     <label style={{ fontSize: '11px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '4px' }}>
                       Project
                     </label>
-                    <select
+                    <SearchableSelect
+                      compact
                       value={updateProjectCode}
-                      onChange={(e) => setUpdateProjectCode(e.target.value)}
-                      style={{
-                        width: '100%',
-                        padding: '9px',
-                        borderRadius: '10px',
-                        border: '1px solid #E5E7EB',
-                        fontSize: '12px',
-                        background: '#FFFFFF',
-                        boxSizing: 'border-box',
-                      }}
-                    >
-                      {projectOptions.length === 0 ? (
-                        <option value="">Default Project</option>
-                      ) : (
-                        projectOptions.map((p) => (
-                          <option key={p.id} value={p.projectCode}>
-                            {p.name} ({p.projectCode})
-                          </option>
-                        ))
-                      )}
-                    </select>
+                      onChange={setUpdateProjectCode}
+                      placeholder="Default Project"
+                      searchPlaceholder="Search project..."
+                      ariaLabel="Project"
+                      options={projectOptions.map((p) => ({
+                        value: p.projectCode,
+                        label: p.name,
+                        subLabel: p.projectCode,
+                      }))}
+                    />
                   </div>
                 </div>
 
