@@ -9,6 +9,7 @@ import { CalendarDatePicker } from '../shared/CalendarDatePicker';
 import { WorkUpdateAttachmentPicker } from '../shared/WorkUpdateAttachmentPicker';
 import { AttachmentGalleryLightbox } from '../shared/AttachmentGalleryLightbox';
 import { TargetFilterBar, type TargetFilterOption } from '../shared/TargetFilterBar';
+import { ToastBanner } from '../shared/ToastBanner';
 import { addDaysYmd, formatDateDDMMYYYY, getTodayIstYmd } from '../../utils/dateFormat';
 import {
   DEFAULT_TARGET_FILTERS,
@@ -173,6 +174,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null,
   );
+  const dismissFeedback = useCallback(() => setFeedback(null), []);
 
   // Create Modal state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -660,32 +662,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
         </div>
       </div>
 
-      {feedback && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '10px 14px',
-            borderRadius: '10px',
-            marginBottom: '16px',
-            fontSize: '13px',
-            fontWeight: 500,
-            background: feedback.type === 'error' ? '#FEF3F2' : '#ECFDF3',
-            color: feedback.type === 'error' ? '#B42318' : '#027A48',
-            border: `1px solid ${feedback.type === 'error' ? '#FECDCA' : '#ABEFC6'}`,
-          }}
-        >
-          <span>{feedback.text}</span>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}
-          >
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <ToastBanner message={feedback?.text} type={feedback?.type} onDismiss={dismissFeedback} />
 
       {/* Metrics Row */}
       <div className="desktop-metrics-grid">

@@ -4,6 +4,7 @@ import { blockInvalidNumberKeys } from '../../utils/validation';
 import { formatDateDDMMYYYY, toIstYmd } from '../../utils/dateFormat';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
 import { SearchableSelect } from '../shared/SearchableSelect';
+import { ToastBanner } from '../shared/ToastBanner';
 import {
   IndianRupee,
   Plus,
@@ -199,6 +200,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
   const [banner, setBanner] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(
     null,
   );
+  const dismissBanner = useCallback(() => setBanner(null), []);
   const [modalError, setModalError] = useState<string | null>(null);
 
   // Filters & view state
@@ -695,14 +697,7 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
         </div>
       </div>
 
-      {banner && (
-        <div className={`desk-banner ${banner.type}`}>
-          <span>{banner.text}</span>
-          <button type="button" className="desk-btn-close" onClick={() => setBanner(null)}>
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <ToastBanner message={banner?.text} type={banner?.type} onDismiss={dismissBanner} />
 
       {/* Figma Payment Summary Banner (890:13258) */}
       <div

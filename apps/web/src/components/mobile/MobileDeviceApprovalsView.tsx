@@ -14,6 +14,7 @@ import { UserRole } from '../../context/AuthContext';
 import { formatUserRoleLabel, isClientViewerLikeRole } from '../../utils/roleLabels';
 import { AuthHeadersInput, formatShortDateTime, resolveAuthHeaders } from './mobileAuth';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
+import { ToastBanner } from '../shared/ToastBanner';
 
 export interface DeviceApprovalItem {
   id: string;
@@ -92,6 +93,7 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
   const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState<'PENDING' | 'APPROVED' | 'REVOKED'>('PENDING');
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const dismissBanner = useCallback(() => setBanner(null), []);
 
   const fetchDevices = useCallback(async () => {
     if (userRole !== 'ADMIN') return;
@@ -254,31 +256,7 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
         </div>
       </div>
 
-      {banner && (
-        <div
-          style={{
-            margin: '12px 16px 0 16px',
-            padding: '10px 14px',
-            borderRadius: '12px',
-            fontSize: '12px',
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: banner.type === 'success' ? '#ECFDF3' : '#FEF3F2',
-            color: banner.type === 'success' ? '#027A48' : '#B42318',
-          }}
-        >
-          <span>{banner.message}</span>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}
-          >
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <ToastBanner message={banner?.message} type={banner?.type} onDismiss={dismissBanner} />
 
       <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
         {loading && devices.length === 0 ? (

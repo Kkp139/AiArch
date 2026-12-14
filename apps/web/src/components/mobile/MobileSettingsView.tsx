@@ -17,6 +17,7 @@ import { purgePwaSessionCache } from '../../pwa/registerServiceWorker';
 import { usePwaInstall } from '../../pwa/usePwaInstall';
 import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
 import { WorkSlotsEditor } from '../shared/WorkSlotsEditor';
+import { ToastBanner } from '../shared/ToastBanner';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import {
   DEFAULT_WORK_UPDATE_SLOTS,
@@ -66,6 +67,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const dismissBanner = useCallback(() => setBanner(null), []);
 
   const fetchSettings = useCallback(async () => {
     if (userRole !== 'ADMIN') return;
@@ -176,31 +178,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
         </div>
       </div>
 
-      {banner && (
-        <div
-          style={{
-            margin: '12px 16px 0 16px',
-            padding: '10px 14px',
-            borderRadius: '12px',
-            fontSize: '12px',
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: banner.type === 'success' ? '#ECFDF3' : '#FEF3F2',
-            color: banner.type === 'success' ? '#027A48' : '#B42318',
-          }}
-        >
-          <span>{banner.message}</span>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}
-          >
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <ToastBanner message={banner?.message} type={banner?.type} onDismiss={dismissBanner} />
 
       <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {/* Display Theme Preference */}

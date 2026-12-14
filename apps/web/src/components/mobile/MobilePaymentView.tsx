@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { RequiredMark } from '../common/RequiredMark';
 import { SearchableSelect } from '../shared/SearchableSelect';
+import { ToastBanner } from '../shared/ToastBanner';
 import { blockInvalidNumberKeys } from '../../utils/validation';
 import {
   ChevronLeft,
@@ -99,6 +100,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
   const [localPayments, setLocalPayments] = useState<PaymentRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const dismissBanner = useCallback(() => setBanner(null), []);
   const [modalError, setModalError] = useState<string | null>(null);
 
   // Modals
@@ -701,32 +703,7 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
         )}
       </div>
 
-      {banner && (
-        <div
-          style={{
-            margin: '12px 16px 0 16px',
-            padding: '10px 14px',
-            borderRadius: '12px',
-            fontSize: '12px',
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: banner.type === 'success' ? '#ECFDF3' : '#FEF3F2',
-            color: banner.type === 'success' ? '#027A48' : '#B42318',
-            border: `1px solid ${banner.type === 'success' ? '#ABEFC6' : '#FECDCA'}`,
-          }}
-        >
-          <span>{banner.message}</span>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}
-          >
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <ToastBanner message={banner?.message} type={banner?.type} onDismiss={dismissBanner} />
 
       {/* Project Fee Summary Card (Figma 378:3581) */}
       <div style={{ padding: '12px 16px 6px 16px' }}>

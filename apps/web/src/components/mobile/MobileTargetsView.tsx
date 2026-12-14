@@ -27,6 +27,7 @@ import { CalendarDatePicker } from '../shared/CalendarDatePicker';
 import { WorkUpdateAttachmentPicker } from '../shared/WorkUpdateAttachmentPicker';
 import { AttachmentGalleryLightbox } from '../shared/AttachmentGalleryLightbox';
 import { TargetFilterBar } from '../shared/TargetFilterBar';
+import { ToastBanner } from '../shared/ToastBanner';
 import { addDaysYmd, getTodayIstYmd } from '../../utils/dateFormat';
 import {
   DEFAULT_TARGET_FILTERS,
@@ -119,6 +120,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
   const [filters, setFilters] = useState<TargetFilterState>(DEFAULT_TARGET_FILTERS);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const dismissBanner = useCallback(() => setBanner(null), []);
 
   // Admin Create Modal
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -649,31 +651,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
         </div>
       </div>
 
-      {banner && (
-        <div
-          style={{
-            margin: '12px 16px 0 16px',
-            padding: '10px 14px',
-            borderRadius: '12px',
-            fontSize: '12px',
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: banner.type === 'success' ? '#ECFDF3' : '#FEF3F2',
-            color: banner.type === 'success' ? '#027A48' : '#B42318',
-          }}
-        >
-          <span>{banner.message}</span>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}
-          >
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <ToastBanner message={banner?.message} type={banner?.type} onDismiss={dismissBanner} />
 
       <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
         {loading && targets.length === 0 ? (

@@ -21,6 +21,7 @@ import { AuthHeadersInput, formatShortDateTime, resolveAuthHeaders } from './mob
 import { ConfirmModal } from '../shared/ConfirmModal';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
 import { SearchableSelect } from '../shared/SearchableSelect';
+import { ToastBanner } from '../shared/ToastBanner';
 import { addDaysYmd, formatTimeHHMM, getTodayIstYmd, toIstYmd } from '../../utils/dateFormat';
 
 const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
@@ -114,6 +115,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
   const [page, setPage] = useState<number>(1);
   const [searchQuery, setSearchQuery] = useState('');
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const dismissBanner = useCallback(() => setBanner(null), []);
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
 
@@ -609,31 +611,7 @@ export const MobileRemindersView: React.FC<MobileRemindersViewProps> = ({
         </div>
       </div>
 
-      {banner && (
-        <div
-          style={{
-            margin: '12px 16px 0 16px',
-            padding: '10px 14px',
-            borderRadius: '12px',
-            fontSize: '12px',
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: banner.type === 'success' ? '#ECFDF3' : '#FEF3F2',
-            color: banner.type === 'success' ? '#027A48' : '#B42318',
-          }}
-        >
-          <span>{banner.message}</span>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}
-          >
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <ToastBanner message={banner?.message} type={banner?.type} onDismiss={dismissBanner} />
 
       <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
         {loading && reminders.length === 0 ? (

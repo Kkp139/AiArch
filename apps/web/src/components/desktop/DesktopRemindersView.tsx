@@ -10,6 +10,7 @@ import {
 } from '../../utils/dateFormat';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
 import { SearchableSelect } from '../shared/SearchableSelect';
+import { ToastBanner } from '../shared/ToastBanner';
 import {
   BellRing,
   CheckCircle2,
@@ -124,6 +125,7 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
   const [banner, setBanner] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(
     null,
   );
+  const dismissBanner = useCallback(() => setBanner(null), []);
 
   // Filters & sorting
   const [tab, setTab] = useState<'ALL' | 'PENDING' | 'COMPLETED'>('ALL');
@@ -386,14 +388,7 @@ export const DesktopRemindersView: React.FC<DesktopRemindersViewProps> = ({
         </div>
       </div>
 
-      {banner && (
-        <div className={`desk-banner ${banner.type}`}>
-          <span>{banner.text}</span>
-          <button type="button" className="desk-btn-close" onClick={() => setBanner(null)}>
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <ToastBanner message={banner?.text} type={banner?.type} onDismiss={dismissBanner} />
 
       {/* 4 Summary Tiles matching Figma 934:48132 */}
       <div className="desk-metrics-row">

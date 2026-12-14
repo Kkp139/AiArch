@@ -25,6 +25,7 @@ import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { ConfirmModal } from '../shared/ConfirmModal';
+import { ToastBanner } from '../shared/ToastBanner';
 import { IndianPhoneInput } from '../common/IndianPhoneInput';
 import { InvitationSharePanel } from '../common/InvitationSharePanel';
 import { extractIndianTenDigits, formatIndianE164, INDIAN_MOBILE_ERROR, isValidIndianTenDigits } from '../../utils/phone';
@@ -65,6 +66,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PENDING' | 'DEACTIVATED'>('ALL');
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const dismissBanner = useCallback(() => setBanner(null), []);
   const [modalError, setModalError] = useState<string | null>(null);
 
   // Create Modal
@@ -519,31 +521,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
         </div>
       </div>
 
-      {banner && (
-        <div
-          style={{
-            margin: '12px 16px 0 16px',
-            padding: '10px 14px',
-            borderRadius: '12px',
-            fontSize: '12px',
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: banner.type === 'success' ? '#ECFDF3' : '#FEF3F2',
-            color: banner.type === 'success' ? '#027A48' : '#B42318',
-          }}
-        >
-          <span>{banner.message}</span>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}
-          >
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <ToastBanner message={banner?.message} type={banner?.type} onDismiss={dismissBanner} />
 
       <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
         {loading && users.length === 0 ? (

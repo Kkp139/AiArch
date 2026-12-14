@@ -16,6 +16,7 @@ import {
 import type { UserRole } from '../../context/AuthContext';
 import { RequiredMark } from '../common/RequiredMark';
 import { SitePhotosGalleryView, type SitePhotoDocItem } from './SitePhotosGalleryView';
+import { ToastBanner } from './ToastBanner';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 
 export interface PortfolioProjectItem {
@@ -51,6 +52,7 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
   const [selectedProject, setSelectedProject] = useState<PortfolioProjectItem | null>(null);
   const [selectedItems, setSelectedItems] = useState<SitePhotoDocItem[]>([]);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const dismissBanner = useCallback(() => setBanner(null), []);
 
   const [projectModal, setProjectModal] = useState<{
     mode: 'create' | 'edit';
@@ -437,31 +439,7 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
         </div>
       </div>
 
-      {banner && (
-        <div
-          style={{
-            padding: '10px 14px',
-            borderRadius: '12px',
-            fontSize: '13px',
-            fontWeight: 600,
-            background: banner.type === 'success' ? '#ECFDF3' : '#FEF3F2',
-            color: banner.type === 'success' ? '#027A48' : '#B42318',
-            border: `1px solid ${banner.type === 'success' ? '#ABEFC6' : '#FECDCA'}`,
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}
-        >
-          <span>{banner.text}</span>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'inherit' }}
-          >
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <ToastBanner message={banner?.text} type={banner?.type} onDismiss={dismissBanner} />
 
       {loading ? (
         <div style={{ textAlign: 'center', padding: '48px 16px', color: '#686869' }}>

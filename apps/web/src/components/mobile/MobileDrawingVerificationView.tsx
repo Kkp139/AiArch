@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { buildRoutedDrawingFilename } from '../../utils/drawingNaming';
 import { DrawingCategoryPicker } from '../verification/DrawingCategoryPicker';
+import { ToastBanner } from '../shared/ToastBanner';
 import {
   ChevronLeft,
   ShieldCheck,
@@ -93,6 +94,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
   const [activeTab, setActiveTab] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REVISION'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const dismissBanner = useCallback(() => setBanner(null), []);
 
   // Revision modal state
   const [revisionItem, setRevisionItem] = useState<VerificationItem | null>(null);
@@ -528,21 +530,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
           </h2>
         </div>
 
-        {banner && (
-          <div
-            style={{
-              margin: '12px 16px 0',
-              padding: '10px 14px',
-              borderRadius: '10px',
-              fontSize: '12.5px',
-              fontWeight: 600,
-              background: banner.type === 'success' ? '#ECFDF3' : '#FEF3F2',
-              color: banner.type === 'success' ? '#027A48' : '#B42318',
-            }}
-          >
-            {banner.message}
-          </div>
-        )}
+        <ToastBanner message={banner?.message} type={banner?.type} onDismiss={dismissBanner} />
 
         <form
           onSubmit={handleStaffSubmit}
@@ -1527,32 +1515,7 @@ export const MobileDrawingVerificationView: React.FC<MobileDrawingVerificationVi
         </div>
       </div>
 
-      {banner && (
-        <div
-          style={{
-            margin: '12px 16px 0 16px',
-            padding: '10px 14px',
-            borderRadius: '12px',
-            fontSize: '12px',
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: banner.type === 'success' ? '#ECFDF3' : '#FEF3F2',
-            color: banner.type === 'success' ? '#027A48' : '#B42318',
-            border: `1px solid ${banner.type === 'success' ? '#ABEFC6' : '#FECDCA'}`,
-          }}
-        >
-          <span>{banner.message}</span>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}
-          >
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <ToastBanner message={banner?.message} type={banner?.type} onDismiss={dismissBanner} />
 
       <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
         {loading && allItems.length === 0 ? (

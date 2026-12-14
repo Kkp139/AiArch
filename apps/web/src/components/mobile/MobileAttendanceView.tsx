@@ -27,6 +27,7 @@ import { GeofenceSettingsModal } from '../shared/GeofenceSettingsModal';
 import { SearchableSelect } from '../shared/SearchableSelect';
 import { CreateHolidayModal } from '../shared/CreateHolidayModal';
 import { StaffAttendanceDetailModal, type StaffSummaryTarget } from '../shared/StaffAttendanceDetailModal';
+import { ToastBanner } from '../shared/ToastBanner';
 import { RequiredMark } from '../common/RequiredMark';
 import { RegularizationFilterBar, type StaffFilterOption } from '../shared/RegularizationFilterBar';
 import {
@@ -197,6 +198,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
 
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const dismissBanner = useCallback(() => setBanner(null), []);
   const [showGeofenceModal, setShowGeofenceModal] = useState(false);
   const [showHolidayModal, setShowHolidayModal] = useState(false);
   const [holidayToday, setHolidayToday] = useState<{
@@ -945,32 +947,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         })()}
       </div>
 
-      {banner && (
-        <div
-          style={{
-            margin: '12px 16px 0 16px',
-            padding: '10px 14px',
-            borderRadius: '12px',
-            fontSize: '12px',
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: banner.type === 'success' ? '#ECFDF3' : '#FEF3F2',
-            color: banner.type === 'success' ? '#027A48' : '#B42318',
-            border: `1px solid ${banner.type === 'success' ? '#ABEFC6' : '#FECDCA'}`,
-          }}
-        >
-          <span>{banner.message}</span>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}
-          >
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <ToastBanner message={banner?.message} type={banner?.type} onDismiss={dismissBanner} />
 
       <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
         {loading && activeTab === 'roster' && rosterRecords.length === 0 ? (

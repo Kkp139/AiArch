@@ -26,6 +26,8 @@ import { ProjectSummary } from '../../App';
 import { AnnouncementItem, StudioPolicyItem } from '../../pages/Announcements/AnnouncementsPolicies';
 import { SearchableSelect } from '../shared/SearchableSelect';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
+import { CalendarDatePicker } from '../shared/CalendarDatePicker';
+import { ToastBanner } from '../shared/ToastBanner';
 import { AuthHeadersInput, formatShortDate, resolveAuthHeaders } from './mobileAuth';
 import { ConfirmModal } from '../shared/ConfirmModal';
 import {
@@ -67,6 +69,12 @@ function getAudienceLabel(audience: string): string {
   return AUDIENCE_LABELS[audience] || audience.replace(/_/g, ' ');
 }
 
+function getIstDateKey(value: string | Date): string {
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
+}
+
 const DEFAULT_TEST_ANNOUNCEMENTS: AnnouncementItem[] = [
   {
     id: 'ann-1',
@@ -97,6 +105,8 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
   const [audienceFilter, setAudienceFilter] = useState<'ALL_AUDIENCES' | 'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS' | 'AGENCIES'>('ALL_AUDIENCES');
   const [projectFilter, setProjectFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [todayOnly, setTodayOnly] = useState(false);
+  const [selectedDate, setSelectedDate] = useState('');
   const [announcementStatusTab, setAnnouncementStatusTab] = useState<'ALL' | 'PUBLISHED' | 'WITHDRAWN'>('ALL');
   const [policyStatusTab, setPolicyStatusTab] = useState<'ALL' | 'PENDING' | 'ACKNOWLEDGED' | 'WITHDRAWN'>('ALL');
   const [policyPage, setPolicyPage] = useState(1);
@@ -143,7 +153,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
 
   useEffect(() => {
     setPolicyPage(1);
-  }, [searchQuery, policyStatusTab]);
+  }, [searchQuery, policyStatusTab, todayOnly, selectedDate]);
 
   const fetchContent = useCallback(async () => {
     setLoading(true);
@@ -473,18 +483,20 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
 
   const filteredPolicies = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const activeDateKey = todayOnly ? getIstDateKey(new Date()) : selectedDate;
     return policies.filter((p) => {
       if (!isAdmin && p.isWithdrawn) return false;
       if (policyStatusTab === 'PENDING' && (p.isWithdrawn || p.isAcknowledged)) return false;
       if (policyStatusTab === 'ACKNOWLEDGED' && (p.isWithdrawn || !p.isAcknowledged)) return false;
       if (policyStatusTab === 'WITHDRAWN' && !p.isWithdrawn) return false;
+      if (activeDateKey && getIstDateKey(p.createdAt) !== activeDateKey) return false;
       if (q) {
         const hay = [p.title, p.content || '', p.publisherName].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [policies, searchQuery, policyStatusTab, isAdmin]);
+  }, [policies, searchQuery, policyStatusTab, todayOnly, selectedDate, isAdmin]);
 
   const policyTotalPages = Math.max(1, Math.ceil(filteredPolicies.length / PAGE_SIZE));
   const safePolicyPage = Math.min(policyPage, policyTotalPages);
@@ -495,6 +507,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
 
   const filteredAnnouncements = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const activeDateKey = todayOnly ? getIstDateKey(new Date()) : selectedDate;
     return announcements.filter((ann) => {
       if (!isAdmin && ann.isWithdrawn) return false;
       if (announcementStatusTab === 'PUBLISHED' && ann.isWithdrawn) return false;
@@ -504,10 +517,10 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
         if (!itemAudiences.includes(audienceFilter)) return false;
       }
       const annProjectIds: string[] = Array.isArray((ann as any).projectIds) ? (ann as any).projectIds : [];
-      if (projectFilter === 'STUDIO_WIDE' && annProjectIds.length > 0) return false;
-      if (projectFilter !== 'ALL' && projectFilter !== 'STUDIO_WIDE' && !annProjectIds.includes(projectFilter)) {
+      if (projectFilter !== 'ALL' && !annProjectIds.includes(projectFilter)) {
         return false;
       }
+      if (activeDateKey && getIstDateKey(ann.createdAt) !== activeDateKey) return false;
       if (q) {
         const assignedProjects: Array<{ projectCode?: string; name?: string }> = Array.isArray((ann as any).assignedProjects)
           ? (ann as any).assignedProjects
@@ -526,7 +539,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
       }
       return true;
     });
-  }, [announcements, searchQuery, announcementStatusTab, audienceFilter, projectFilter, isAdmin]);
+  }, [announcements, searchQuery, announcementStatusTab, audienceFilter, projectFilter, todayOnly, selectedDate, isAdmin]);
 
   return (
     <div style={{ flex: 1, paddingBottom: '120px' }}>
@@ -637,31 +650,11 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
         </div>
       </div>
 
-      {banner && (
-        <div
-          style={{
-            margin: '12px 16px 0 16px',
-            padding: '10px 14px',
-            borderRadius: '12px',
-            fontSize: '12px',
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: banner.type === 'success' ? '#ECFDF3' : '#FEF3F2',
-            color: banner.type === 'success' ? '#027A48' : '#B42318',
-          }}
-        >
-          <span>{banner.message}</span>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}
-          >
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <ToastBanner
+        message={banner?.message}
+        type={banner?.type}
+        onDismiss={() => setBanner(null)}
+      />
 
       <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
         {loading && announcements.length === 0 && policies.length === 0 ? (
@@ -669,15 +662,78 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
             <Loader2 size={26} color="#352618" className="animate-spin" style={{ margin: '0 auto 8px' }} />
             <div style={{ fontSize: '13px' }}>Loading official notices...</div>
           </div>
-        ) : activeTab === 'announcements' ? (
+        ) : (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setTodayOnly((prev) => {
+                    const next = !prev;
+                    if (next) setSelectedDate('');
+                    return next;
+                  });
+                }}
+                aria-pressed={todayOnly}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: '999px',
+                  border: todayOnly ? 'none' : '1px solid #E5E7EB',
+                  background: todayOnly ? '#352618' : '#FFFFFF',
+                  color: todayOnly ? '#FFFFFF' : '#4A4A4C',
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                Today
+              </button>
+              <div style={{ flex: 1, minWidth: '140px' }}>
+                <CalendarDatePicker
+                  compact
+                  value={selectedDate}
+                  onChange={(nextVal) => {
+                    setSelectedDate(nextVal);
+                    if (nextVal) setTodayOnly(false);
+                  }}
+                  placeholder="Custom Date"
+                  ariaLabel="Custom Date"
+                />
+              </div>
+              {(todayOnly || selectedDate) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTodayOnly(false);
+                    setSelectedDate('');
+                  }}
+                  style={{
+                    padding: '6px 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #E5E7EB',
+                    background: '#FFFFFF',
+                    color: '#686869',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                  }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+
+            {activeTab === 'announcements' ? (
           <>
             <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', scrollbarWidth: 'none' }}>
               {[
-                { id: 'ALL', label: 'All notices' },
                 { id: 'PUBLISHED', label: 'Published' },
                 ...(isAdmin
                   ? [{ id: 'WITHDRAWN', label: `Withdrawn (${metrics.withdrawnAnnouncements})` }]
                   : []),
+                { id: 'ALL', label: 'All notices' },
               ].map((tab) => {
                 const active = announcementStatusTab === tab.id;
                 return (
@@ -749,7 +805,6 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                   searchPlaceholder="Search project..."
                   options={[
                     { value: 'ALL', label: 'All Projects' },
-                    { value: 'STUDIO_WIDE', label: 'Studio-Wide Only' },
                     ...projects.map((p) => ({
                       value: p.id,
                       label: `${p.projectCode} — ${p.name}`,
@@ -1289,6 +1344,8 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                 </div>
               </>
             )}
+          </>
+        )}
           </>
         )}
       </div>

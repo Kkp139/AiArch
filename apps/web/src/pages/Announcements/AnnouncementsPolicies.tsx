@@ -27,6 +27,8 @@ import {
 import { ConfirmModal } from '../../components/shared/ConfirmModal';
 import { MultiSelectDropdown } from '../../components/shared/MultiSelectDropdown';
 import { SearchableSelect } from '../../components/shared/SearchableSelect';
+import { CalendarDatePicker } from '../../components/shared/CalendarDatePicker';
+import { ToastBanner } from '../../components/shared/ToastBanner';
 import { UserRole } from '../../context/AuthContext';
 import {
   ALLOWED_ATTACHMENT_ACCEPT,
@@ -128,6 +130,17 @@ function formatDisplayDateTime(iso: string): string {
   return formatDateTimeDDMMYYYY(iso, iso);
 }
 
+function toIstDateKey(iso: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
+}
+
+function getTodayIstKey(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+}
+
 export function AnnouncementsPolicies({
   userRole,
   authHeaders,
@@ -147,6 +160,8 @@ export function AnnouncementsPolicies({
   const [announcementStatusTab, setAnnouncementStatusTab] = useState<'ALL' | 'PUBLISHED' | 'WITHDRAWN'>('ALL');
   const [audienceFilter, setAudienceFilter] = useState<string>('ALL_AUDIENCES');
   const [projectFilter, setProjectFilter] = useState<string>('ALL_PROJECTS');
+  const [todayOnly, setTodayOnly] = useState(false);
+  const [selectedDate, setSelectedDate] = useState('');
   const [policyStatusTab, setPolicyStatusTab] = useState<'ALL' | 'PENDING' | 'ACKNOWLEDGED' | 'WITHDRAWN'>('ALL');
   const [policyPage, setPolicyPage] = useState(1);
 
@@ -192,7 +207,7 @@ export function AnnouncementsPolicies({
 
   useEffect(() => {
     setPolicyPage(1);
-  }, [searchQuery, policyStatusTab]);
+  }, [searchQuery, policyStatusTab, todayOnly, selectedDate]);
 
   const fetchAll = useCallback(async () => {
     setIsLoading(true);
@@ -261,17 +276,22 @@ export function AnnouncementsPolicies({
 
   const filteredAnnouncements = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const todayKey = todayOnly ? getTodayIstKey() : '';
     return announcements.filter((a) => {
       if (!isAdmin && a.isWithdrawn) return false;
       if (announcementStatusTab === 'PUBLISHED' && a.isWithdrawn) return false;
       if (announcementStatusTab === 'WITHDRAWN' && !a.isWithdrawn) return false;
+      if (todayOnly) {
+        if (toIstDateKey(a.createdAt) !== todayKey) return false;
+      } else if (selectedDate) {
+        if (toIstDateKey(a.createdAt) !== selectedDate) return false;
+      }
       if (audienceFilter !== 'ALL_AUDIENCES') {
         const list = Array.isArray(a.audiences) && a.audiences.length > 0 ? a.audiences : [a.audience];
         if (!list.includes(audienceFilter)) return false;
       }
       const itemProjects = getAnnouncementProjectPills(a);
-      if (projectFilter === 'STUDIO_WIDE' && itemProjects.length > 0) return false;
-      if (projectFilter !== 'ALL_PROJECTS' && projectFilter !== 'STUDIO_WIDE') {
+      if (projectFilter !== 'ALL_PROJECTS') {
         const matchesProject = itemProjects.some(
           (p) => p.id === projectFilter || p.code === projectFilter,
         );
@@ -291,22 +311,28 @@ export function AnnouncementsPolicies({
       }
       return true;
     });
-  }, [announcements, searchQuery, announcementStatusTab, audienceFilter, projectFilter, isAdmin, getAnnouncementProjectPills]);
+  }, [announcements, searchQuery, announcementStatusTab, audienceFilter, projectFilter, todayOnly, selectedDate, isAdmin, getAnnouncementProjectPills]);
 
   const filteredPolicies = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const todayKey = todayOnly ? getTodayIstKey() : '';
     return policies.filter((p) => {
       if (!isAdmin && p.isWithdrawn) return false;
       if (policyStatusTab === 'PENDING' && (p.isWithdrawn || p.isAcknowledged)) return false;
       if (policyStatusTab === 'ACKNOWLEDGED' && (p.isWithdrawn || !p.isAcknowledged)) return false;
       if (policyStatusTab === 'WITHDRAWN' && !p.isWithdrawn) return false;
+      if (todayOnly) {
+        if (toIstDateKey(p.createdAt) !== todayKey) return false;
+      } else if (selectedDate) {
+        if (toIstDateKey(p.createdAt) !== selectedDate) return false;
+      }
       if (q) {
         const hay = [p.title, p.content || '', p.publisherName].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [policies, searchQuery, policyStatusTab, isAdmin]);
+  }, [policies, searchQuery, policyStatusTab, todayOnly, selectedDate, isAdmin]);
 
   const policyTotalPages = Math.max(1, Math.ceil(filteredPolicies.length / PAGE_SIZE));
   const safePolicyPage = Math.min(policyPage, policyTotalPages);
@@ -788,14 +814,7 @@ export function AnnouncementsPolicies({
         </div>
       </div>
 
-      {banner && (
-        <div className={`desk-banner ${banner.type}`}>
-          <span>{banner.text}</span>
-          <button type="button" className="desk-btn-close" onClick={() => setBanner(null)}>
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <ToastBanner message={banner?.text} type={banner?.type} onDismiss={() => setBanner(null)} />
 
       {/* Policies Summary Cards (matching Figma 934:50068 - 3 cards) */}
       {activeSubTab === 'policies' && (
@@ -855,16 +874,98 @@ export function AnnouncementsPolicies({
           marginBottom: 20,
         }}
       >
+        <div className="desk-header-actions" style={{ flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`desk-pill-tab ${todayOnly ? 'active' : ''}`}
+            aria-pressed={todayOnly}
+            onClick={() => {
+              setTodayOnly((prev) => !prev);
+              setSelectedDate('');
+            }}
+          >
+            Today
+          </button>
+          {activeSubTab === 'announcements' && projects.length > 0 && (
+            <div style={{ width: 205 }}>
+              <SearchableSelect
+                compact
+                ariaLabel="Filter by project"
+                testId="ann-project-filter"
+                value={projectFilter}
+                onChange={(nextVal) => setProjectFilter(nextVal)}
+                placeholder="All Projects"
+                searchPlaceholder="Search project..."
+                options={[
+                  { value: 'ALL_PROJECTS', label: 'All Projects' },
+                  ...projects.map((p) => ({
+                    value: p.id,
+                    label: `${p.projectCode} · ${p.name}`,
+                    subLabel: p.projectCode,
+                  })),
+                ]}
+              />
+            </div>
+          )}
+          <div style={{ width: 158 }}>
+            <CalendarDatePicker
+              compact
+              allowClear
+              ariaLabel="Filter by custom date"
+              testId="ann-pol-custom-date-filter"
+              placeholder="Custom Date"
+              value={selectedDate}
+              onChange={(val) => {
+                setSelectedDate(val);
+                if (val) setTodayOnly(false);
+              }}
+            />
+          </div>
+          {activeSubTab === 'announcements' && (
+            <select
+              aria-label="Filter by audience"
+              className="desk-form-select"
+              style={{ width: 185 }}
+              value={audienceFilter}
+              onChange={(e) => setAudienceFilter(e.target.value)}
+            >
+              <option value="ALL_AUDIENCES">All Audiences</option>
+              <option value="ALL">All Studio &amp; Clients</option>
+              <option value="STAFF">Studio Staff Only</option>
+              <option value="CLIENT_LEADERS">Client Leaders</option>
+              <option value="CLIENT_VIEWERS">Client Viewers</option>
+              <option value="AGENCIES">Agencies</option>
+            </select>
+          )}
+          <div style={{ position: 'relative' }}>
+            <Search
+              size={14}
+              style={{
+                position: 'absolute',
+                left: 12,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: 'var(--desk-text-muted)',
+              }}
+            />
+            <input
+              type="text"
+              className="desk-inline-search"
+              style={{ paddingLeft: 32 }}
+              placeholder={
+                activeSubTab === 'announcements'
+                  ? 'Search announcements...'
+                  : 'Search policies...'
+              }
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+        </div>
+
         <div className="desk-tabs-group" style={{ flexWrap: 'wrap' }}>
           {activeSubTab === 'announcements' && (
             <div className="desk-pill-tabs">
-              <button
-                type="button"
-                className={`desk-pill-tab ${announcementStatusTab === 'ALL' ? 'active' : ''}`}
-                onClick={() => setAnnouncementStatusTab('ALL')}
-              >
-                All notices
-              </button>
               <button
                 type="button"
                 className={`desk-pill-tab ${announcementStatusTab === 'PUBLISHED' ? 'active' : ''}`}
@@ -881,18 +982,18 @@ export function AnnouncementsPolicies({
                   Withdrawn ({metrics.withdrawnAnnouncements})
                 </button>
               )}
+              <button
+                type="button"
+                className={`desk-pill-tab ${announcementStatusTab === 'ALL' ? 'active' : ''}`}
+                onClick={() => setAnnouncementStatusTab('ALL')}
+              >
+                All notices
+              </button>
             </div>
           )}
 
           {activeSubTab === 'policies' && (
             <div className="desk-pill-tabs">
-              <button
-                type="button"
-                className={`desk-pill-tab ${policyStatusTab === 'ALL' ? 'active' : ''}`}
-                onClick={() => setPolicyStatusTab('ALL')}
-              >
-                All
-              </button>
               <button
                 type="button"
                 className={`desk-pill-tab ${policyStatusTab === 'PENDING' ? 'active' : ''}`}
@@ -916,75 +1017,15 @@ export function AnnouncementsPolicies({
                   Withdrawn ({metrics.withdrawnPolicies})
                 </button>
               )}
+              <button
+                type="button"
+                className={`desk-pill-tab ${policyStatusTab === 'ALL' ? 'active' : ''}`}
+                onClick={() => setPolicyStatusTab('ALL')}
+              >
+                All
+              </button>
             </div>
           )}
-        </div>
-
-        <div className="desk-header-actions">
-          {activeSubTab === 'announcements' && (
-            <>
-              {projects.length > 0 && (
-                <div style={{ width: 205 }}>
-                  <SearchableSelect
-                    compact
-                    ariaLabel="Filter by project"
-                    testId="ann-project-filter"
-                    value={projectFilter}
-                    onChange={(nextVal) => setProjectFilter(nextVal)}
-                    placeholder="All Projects"
-                    searchPlaceholder="Search project..."
-                    options={[
-                      { value: 'ALL_PROJECTS', label: 'All Projects' },
-                      { value: 'STUDIO_WIDE', label: 'Studio-Wide Only' },
-                      ...projects.map((p) => ({
-                        value: p.id,
-                        label: `${p.projectCode} · ${p.name}`,
-                        subLabel: p.projectCode,
-                      })),
-                    ]}
-                  />
-                </div>
-              )}
-              <select
-                aria-label="Filter by audience"
-                className="desk-form-select"
-                style={{ width: 185 }}
-                value={audienceFilter}
-                onChange={(e) => setAudienceFilter(e.target.value)}
-              >
-                <option value="ALL_AUDIENCES">All Audiences</option>
-                <option value="ALL">All Studio &amp; Clients</option>
-                <option value="STAFF">Studio Staff Only</option>
-                <option value="CLIENT_LEADERS">Client Leaders</option>
-                <option value="CLIENT_VIEWERS">Client Viewers</option>
-                <option value="AGENCIES">Agencies</option>
-              </select>
-            </>
-          )}
-          <div style={{ position: 'relative' }}>
-            <Search
-              size={14}
-              style={{
-                position: 'absolute',
-                left: 12,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                color: 'var(--desk-text-muted)',
-              }}
-            />
-            <input
-              type="text"
-              className="desk-inline-search"
-              style={{ paddingLeft: 32 }}
-              placeholder={
-                activeSubTab === 'announcements'
-                  ? 'Search announcements...'
-                  : 'Search Policies...'
-              }
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
         </div>
       </div>
 

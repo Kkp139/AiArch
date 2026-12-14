@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronLeft,
@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { AuthenticatedFilePreview } from '../common/AuthenticatedFilePreview';
 import { downloadAuthenticatedFile } from '../../utils/fileDownload';
+import { ToastBanner } from './ToastBanner';
 
 export interface SitePhotoDocItem {
   id: string;
@@ -167,6 +168,7 @@ export const SitePhotosGalleryView: React.FC<SitePhotosGalleryViewProps> = ({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const dismissBanner = useCallback(() => setBanner(null), []);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -477,28 +479,7 @@ export const SitePhotosGalleryView: React.FC<SitePhotosGalleryViewProps> = ({
         </div>
       </div>
 
-      {banner && (
-        <div
-          role="alert"
-          style={{
-            padding: '10px 14px',
-            borderRadius: '12px',
-            fontSize: '12.5px',
-            fontWeight: 600,
-            background: banner.type === 'success' ? '#ECFDF3' : '#FEF3F2',
-            color: banner.type === 'success' ? '#027A48' : '#B42318',
-            border: `1px solid ${banner.type === 'success' ? '#ABEFC6' : '#FECDCA'}`,
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}
-        >
-          <span>{banner.text}</span>
-          <button type="button" onClick={() => setBanner(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}>
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <ToastBanner message={banner?.text} type={banner?.type} onDismiss={dismissBanner} />
 
       {documents.length === 0 ? (
         <div

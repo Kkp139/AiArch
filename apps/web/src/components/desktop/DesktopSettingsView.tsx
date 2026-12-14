@@ -3,6 +3,7 @@ import { RequiredMark } from '../common/RequiredMark';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { ConfirmModal } from '../shared/ConfirmModal';
 import { WorkSlotsEditor } from '../shared/WorkSlotsEditor';
+import { ToastBanner } from '../shared/ToastBanner';
 import { formatDateTimeDDMMYYYY } from '../../utils/dateFormat';
 import { formatUserRoleLabel, isClientViewerLikeRole } from '../../utils/roleLabels';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
@@ -128,6 +129,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
   const [banner, setBanner] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(
     null,
   );
+  const dismissBanner = useCallback(() => setBanner(null), []);
   const [modalError, setModalError] = useState<string | null>(null);
 
   // Tab 1: Users
@@ -339,21 +341,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
             Manage your A&amp;F Design Portal app installation and offline storage cache.
           </p>
 
-          {banner && (
-            <div
-              style={{
-                padding: '10px 14px',
-                borderRadius: '10px',
-                marginBottom: '14px',
-                fontSize: '13px',
-                fontWeight: 600,
-                backgroundColor: banner.type === 'success' ? '#ECFDF3' : '#FEF3F2',
-                color: banner.type === 'success' ? '#027A48' : '#B42318',
-              }}
-            >
-              {banner.text}
-            </div>
-          )}
+          <ToastBanner message={banner?.text} type={banner?.type} onDismiss={dismissBanner} />
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {canShowInstallButton && (
@@ -852,14 +840,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
         </div>
       </div>
 
-      {banner && (
-        <div className={`desk-banner ${banner.type}`}>
-          <span>{banner.text}</span>
-          <button type="button" className="desk-btn-close" onClick={() => setBanner(null)}>
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <ToastBanner message={banner?.text} type={banner?.type} onDismiss={dismissBanner} />
 
       {/* Governance Sub-Tabs */}
       <div className="desk-tabs-bar">

@@ -20,6 +20,7 @@ import {
   type ChatAttachmentPreviewTarget,
 } from '../shared/ChatAttachmentPreviewModal';
 import { AuthenticatedChatImage } from '../shared/AuthenticatedChatImage';
+import { ToastBanner } from '../shared/ToastBanner';
 import { uploadChatAttachmentOriginal, validateChatAttachmentFile } from '../../utils/chatAttachmentUpload';
 import { formatTimeHHMM } from '../../utils/dateFormat';
 
@@ -99,6 +100,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
   } | null>(null);
   const [sending, setSending] = useState<boolean>(false);
   const [banner, setBanner] = useState<{ type: 'error' | 'info'; text: string } | null>(null);
+  const dismissBanner = useCallback(() => setBanner(null), []);
   const [previewAttachment, setPreviewAttachment] = useState<ChatAttachmentPreviewTarget | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -303,14 +305,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
   return (
     <div>
       {loadError && <div className="desk-banner error" role="alert">{loadError}</div>}
-      {banner && (
-        <div className={`desk-banner ${banner.type}`}>
-          <span>{banner.text}</span>
-          <button type="button" className="desk-btn-close" onClick={() => setBanner(null)}>
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <ToastBanner message={banner?.text} type={banner?.type} onDismiss={dismissBanner} />
 
       {derivedThreads.length === 0 ? (
         <div className="desk-empty-card">
