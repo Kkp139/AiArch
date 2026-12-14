@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   ChevronLeft,
   Target,
@@ -26,7 +26,13 @@ import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
 import { WorkUpdateAttachmentPicker } from '../shared/WorkUpdateAttachmentPicker';
 import { AttachmentGalleryLightbox } from '../shared/AttachmentGalleryLightbox';
-import { getTodayIstYmd } from '../../utils/validation';
+import { TargetFilterBar } from '../shared/TargetFilterBar';
+import { addDaysYmd, getTodayIstYmd } from '../../utils/dateFormat';
+import {
+  DEFAULT_TARGET_FILTERS,
+  filterAndGroupTargets,
+  type TargetFilterState,
+} from '../../utils/targetFilters';
 import {
   uploadTargetAttachment,
   buildTargetFileUrl,
@@ -110,6 +116,8 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
   const [loading, setLoading] = useState(false);
   const [filterTab, setFilterTab] = useState<'ALL' | 'IN_PROGRESS' | 'SUBMITTED' | 'COMPLETED'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [filters, setFilters] = useState<TargetFilterState>(DEFAULT_TARGET_FILTERS);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Admin Create Modal
@@ -117,7 +125,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
   const [newTitle, setNewTitle] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [newStartDate, setNewStartDate] = useState('');
-  const [newDueDate, setNewDueDate] = useState(getTodayIstYmd);
+  const [newDueDate, setNewDueDate] = useState(() => addDaysYmd(getTodayIstYmd(), 7));
   const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -235,7 +243,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
     setNewTitle('');
     setNewDescription('');
     setNewStartDate('');
-    setNewDueDate(getTodayIstYmd());
+    setNewDueDate(addDaysYmd(getTodayIstYmd(), 7));
     setSelectedStaffIds([]);
     setSelectedProjectIds([]);
     setModalError(null);
@@ -369,6 +377,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
         headers,
       });
       if (res.ok) {
+        setDeleteConfirmId(null);
         setDetailTarget(null);
         setBanner({ type: 'success', message: 'Target deleted.' });
         if (onRefresh) {
@@ -391,26 +400,51 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
   const submittedCount = targets.filter((t) => t.status === 'SUBMITTED').length;
   const completedCount = targets.filter((t) => t.status === 'COMPLETED').length;
 
-  const filteredTargets = targets.filter((t) => {
-    const matchesFilter =
-      filterTab === 'ALL'
-        ? true
-        : filterTab === 'IN_PROGRESS'
-          ? t.status === 'IN_PROGRESS' || t.status === 'PENDING' || t.status === 'OVERDUE'
-          : t.status === filterTab;
-    if (!matchesFilter) return false;
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      t.title.toLowerCase().includes(q) ||
-      (t.description || '').toLowerCase().includes(q) ||
-      (t.submissionNotes || '').toLowerCase().includes(q) ||
-      (t.assignedStaff || []).some((s) => s.fullName.toLowerCase().includes(q)) ||
-      (t.assignedProjects || []).some(
-        (p) => p.projectCode.toLowerCase().includes(q) || (p.name || '').toLowerCase().includes(q)
-      )
-    );
+  const staffFilterOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of staffOptions) {
+      if (s.id) map.set(s.id, s.fullName || s.username || 'Staff');
+    }
+    for (const t of targets) {
+      for (const s of t.assignedStaff || []) {
+        if (s.id && !map.has(s.id)) {
+          map.set(s.id, s.fullName || s.username || 'Staff');
+        }
+      }
+    }
+    return Array.from(map.entries()).map(([id, label]) => ({ id, label }));
+  }, [staffOptions, targets]);
+
+  const projectFilterOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of projectOptions) {
+      if (p.id) {
+        map.set(p.id, p.name ? `${p.projectCode} — ${p.name}` : p.projectCode);
+      }
+    }
+    for (const t of targets) {
+      for (const p of t.assignedProjects || []) {
+        if (p.id && !map.has(p.id)) {
+          map.set(p.id, p.name ? `${p.projectCode} — ${p.name}` : p.projectCode);
+        }
+      }
+    }
+    return Array.from(map.entries()).map(([id, label]) => ({ id, label }));
+  }, [projectOptions, targets]);
+
+  const tabFiltered = targets.filter((t) => {
+    if (filterTab === 'ALL') return true;
+    if (filterTab === 'IN_PROGRESS') {
+      return t.status === 'IN_PROGRESS' || t.status === 'PENDING' || t.status === 'OVERDUE';
+    }
+    return t.status === filterTab;
   });
+
+  const {
+    filtered: filteredTargets,
+    sections,
+    rangeError,
+  } = filterAndGroupTargets(tabFiltered, filters, searchQuery);
 
   return (
     <div style={{ flex: 1, paddingBottom: '120px' }}>
@@ -546,6 +580,19 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
             );
           })}
         </div>
+
+        <div style={{ marginTop: '10px' }}>
+          <TargetFilterBar
+            compact
+            filters={filters}
+            onChange={setFilters}
+            staffOptions={staffFilterOptions}
+            projectOptions={projectFilterOptions}
+            showStaffFilter={userRole === 'ADMIN'}
+            totalCount={filteredTargets.length}
+            rangeError={rangeError}
+          />
+        </div>
       </div>
 
       {/* 3 Summary Metric Cards */}
@@ -654,7 +701,48 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
             </p>
           </div>
         ) : (
-          filteredTargets.map((target) => {
+          sections.map((section) => (
+            <div
+              key={section.key}
+              data-testid={`target-section-${section.key}`}
+              style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
+            >
+              <div
+                data-testid={`target-section-header-${section.key}`}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '4px 2px 4px 2px',
+                  borderBottom: `1.5px solid ${section.badgeBg}`,
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: '12px',
+                    fontWeight: 800,
+                    letterSpacing: '0.02em',
+                    textTransform: 'uppercase',
+                    color: section.accentColor,
+                  }}
+                >
+                  {section.label}
+                </span>
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    padding: '2px 8px',
+                    borderRadius: '999px',
+                    background: section.badgeBg,
+                    color: section.badgeText,
+                  }}
+                >
+                  {section.items.length}
+                </span>
+              </div>
+
+              {section.items.map((target) => {
             const badge = getTargetBadge(target.status);
             const attachmentCount = normalizeTargetAttachments(target.attachments).length;
             return (
@@ -868,27 +956,75 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
                   </button>
 
                   {userRole === 'ADMIN' && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteTarget(target.id)}
-                      style={{
-                        padding: '8px 10px',
-                        borderRadius: '9px',
-                        border: 'none',
-                        background: '#FEF3F2',
-                        color: '#B42318',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <Trash2 size={13} />
-                    </button>
+                    deleteConfirmId === target.id ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteConfirmId(null);
+                            void handleDeleteTarget(target.id);
+                          }}
+                          style={{
+                            padding: '8px 10px',
+                            borderRadius: '9px',
+                            border: 'none',
+                            background: '#D92D20',
+                            color: '#FFFFFF',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          Confirm Delete?
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Cancel delete"
+                          onClick={() => setDeleteConfirmId(null)}
+                          style={{
+                            padding: '8px',
+                            borderRadius: '9px',
+                            border: '1px solid #E1E1E4',
+                            background: '#FFFFFF',
+                            color: '#686869',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label="Delete target"
+                        onClick={() => setDeleteConfirmId(target.id)}
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: '9px',
+                          border: 'none',
+                          background: '#FEF3F2',
+                          color: '#B42318',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )
                   )}
                 </div>
               </div>
             );
-          })
+          })}
+            </div>
+          ))
         )}
       </div>
 
@@ -1206,7 +1342,10 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
               <button
                 type="button"
                 aria-label="Close detail"
-                onClick={() => setDetailTarget(null)}
+                onClick={() => {
+                  setDeleteConfirmId(null);
+                  setDetailTarget(null);
+                }}
                 style={{ background: '#F5F5F7', border: 'none', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
               >
                 <X size={16} />
@@ -1292,26 +1431,71 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', paddingTop: '8px', borderTop: '1px solid #F0F0F2' }}>
               {userRole === 'ADMIN' && (
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => void handleDeleteTarget(detailTarget.id)}
-                  style={{
-                    padding: '10px 12px',
-                    borderRadius: '10px',
-                    border: 'none',
-                    background: '#FEF3F2',
-                    color: '#D92D20',
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                  }}
-                >
-                  <Trash2 size={14} /> Delete
-                </button>
+                deleteConfirmId === detailTarget.id ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => {
+                        setDeleteConfirmId(null);
+                        void handleDeleteTarget(detailTarget.id);
+                      }}
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: '10px',
+                        border: 'none',
+                        background: '#D92D20',
+                        color: '#FFFFFF',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                      }}
+                    >
+                      <Trash2 size={14} /> Confirm Delete?
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => setDeleteConfirmId(null)}
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: '10px',
+                        border: '1px solid #E1E1E4',
+                        background: '#FFFFFF',
+                        color: '#4A4A4C',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => setDeleteConfirmId(detailTarget.id)}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      border: 'none',
+                      background: '#FEF3F2',
+                      color: '#D92D20',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                    }}
+                  >
+                    <Trash2 size={14} /> Delete
+                  </button>
+                )
               )}
               {userRole === 'ADMIN' && detailTarget.status === 'SUBMITTED' && (
                 <button

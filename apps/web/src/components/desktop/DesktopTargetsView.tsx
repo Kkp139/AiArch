@@ -7,7 +7,13 @@ import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
 import { WorkUpdateAttachmentPicker } from '../shared/WorkUpdateAttachmentPicker';
 import { AttachmentGalleryLightbox } from '../shared/AttachmentGalleryLightbox';
+import { TargetFilterBar, type TargetFilterOption } from '../shared/TargetFilterBar';
 import { addDaysYmd, formatDateDDMMYYYY, getTodayIstYmd } from '../../utils/dateFormat';
+import {
+  DEFAULT_TARGET_FILTERS,
+  filterAndGroupTargets,
+  type TargetFilterState,
+} from '../../utils/targetFilters';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import {
   buildTargetFileUrl,
@@ -158,6 +164,8 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
     'ALL' | 'IN_PROGRESS' | 'SUBMITTED' | 'COMPLETED'
   >('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [filters, setFilters] = useState<TargetFilterState>(DEFAULT_TARGET_FILTERS);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
@@ -261,6 +269,57 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
       void fetchStaffDirectory();
     }
   });
+
+  const staffOptions = useMemo<TargetFilterOption[]>(() => {
+    const map = new Map<string, string>();
+    for (const s of staffDirectory) {
+      if (s.id) map.set(s.id, s.fullName || s.username || 'Staff Member');
+    }
+    for (const tgt of targetList) {
+      for (const s of tgt.assignedStaff || []) {
+        if (s.id && !map.has(s.id)) {
+          map.set(s.id, s.fullName || s.username || 'Staff Member');
+        }
+      }
+    }
+    return Array.from(map.entries())
+      .map(([id, label]) => ({ id, label }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [staffDirectory, targetList]);
+
+  const projectOptions = useMemo<TargetFilterOption[]>(() => {
+    const map = new Map<string, string>();
+    for (const p of projects) {
+      if (p.id) {
+        map.set(p.id, p.projectCode ? `${p.projectCode} — ${p.name}` : p.name);
+      }
+    }
+    for (const tgt of targetList) {
+      for (const p of tgt.assignedProjects || []) {
+        if (p.id && !map.has(p.id)) {
+          map.set(p.id, p.projectCode ? `${p.projectCode} — ${p.name}` : p.name);
+        }
+      }
+    }
+    return Array.from(map.entries())
+      .map(([id, label]) => ({ id, label }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [projects, targetList]);
+
+  const {
+    filtered: filteredTargets,
+    sections,
+    rangeError,
+  } = useMemo(() => {
+    const tabFiltered = targetList.filter((t) => {
+      if (activeFilter === 'ALL') return true;
+      if (activeFilter === 'IN_PROGRESS') {
+        return t.status === 'IN_PROGRESS' || t.status === 'PENDING' || t.status === 'OVERDUE';
+      }
+      return t.status === activeFilter;
+    });
+    return filterAndGroupTargets(tabFiltered, filters, searchQuery);
+  }, [targetList, activeFilter, filters, searchQuery]);
 
   // Strict RBAC: Client Leader and Client Viewer are restricted from internal staff target board
   if (isClient) {
@@ -475,6 +534,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
           throw new Error(err.error || 'Failed to delete target');
         }
         setDetailTarget(null);
+        setDeleteConfirmId(null);
         setFeedback({ type: 'success', text: 'Target deleted.' });
         if (onRefresh) {
           await onRefresh();
@@ -489,6 +549,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
     } else {
       setTargetList((prev) => prev.filter((t) => t.id !== targetId));
       setDetailTarget(null);
+      setDeleteConfirmId(null);
     }
   };
 
@@ -526,28 +587,6 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
     setSubmitAttachments([]);
     setModalError(null);
   };
-
-  const filteredTargets = targetList.filter((t) => {
-    const matchesFilter =
-      activeFilter === 'ALL'
-        ? true
-        : activeFilter === 'IN_PROGRESS'
-          ? t.status === 'IN_PROGRESS' || t.status === 'PENDING' || t.status === 'OVERDUE'
-          : t.status === activeFilter;
-
-    const q = searchQuery.trim().toLowerCase();
-    const matchesSearch =
-      !q ||
-      t.title.toLowerCase().includes(q) ||
-      (t.description || '').toLowerCase().includes(q) ||
-      (t.submissionNotes || '').toLowerCase().includes(q) ||
-      t.assignedProjects.some(
-        (p) => p.projectCode.toLowerCase().includes(q) || p.name.toLowerCase().includes(q),
-      ) ||
-      t.assignedStaff.some((s) => s.fullName.toLowerCase().includes(q));
-
-    return matchesFilter && matchesSearch;
-  });
 
   const renderStatusBadge = (status: StaffTargetItem['status']) => {
     switch (status) {
@@ -730,6 +769,18 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
           <span className="desktop-table-count">{filteredTargets.length} Deliverables</span>
         </div>
 
+        <div style={{ padding: '12px 20px', borderBottom: '1px solid #F1F1F3', background: '#FAF9F6' }}>
+          <TargetFilterBar
+            filters={filters}
+            onChange={setFilters}
+            staffOptions={staffOptions}
+            projectOptions={projectOptions}
+            showStaffFilter={isAdmin}
+            totalCount={filteredTargets.length}
+            rangeError={rangeError}
+          />
+        </div>
+
         {isLoading && filteredTargets.length === 0 ? (
           <div style={{ padding: '40px 24px', textAlign: 'center', color: '#686869', fontSize: '14px' }}>
             Loading studio targets...
@@ -759,121 +810,184 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
               </tr>
             </thead>
             <tbody>
-              {filteredTargets.map((tgt) => (
-                <tr key={tgt.id}>
-                  <td style={{ maxWidth: '340px' }}>
-                    <button
-                      type="button"
-                      onClick={() => setDetailTarget(tgt)}
+              {sections.map((section) => (
+                <React.Fragment key={section.key}>
+                  <tr data-testid={`target-section-header-${section.key}`}>
+                    <td
+                      colSpan={6}
                       style={{
-                        background: 'none',
-                        border: 'none',
-                        padding: 0,
-                        textAlign: 'left',
-                        cursor: 'pointer',
+                        background: '#FAF8F5',
+                        padding: '10px 16px',
+                        borderTop: '1px solid #EAE6DF',
+                        borderBottom: '1px solid #EAE6DF',
                       }}
                     >
-                      <div className="desktop-cell-primary">{tgt.title}</div>
-                    </button>
-                    {tgt.description && (
-                      <div className="desktop-cell-sub">{tgt.description}</div>
-                    )}
-                    {tgt.submissionNotes && (
-                      <div style={{ fontSize: '11px', color: '#175CD3', marginTop: '4px' }}>
-                        <strong>Staff Note:</strong> {tgt.submissionNotes}
-                      </div>
-                    )}
-                    {(() => {
-                      const attCount = normalizeTargetAttachments(tgt.attachments).length;
-                      return attCount > 0 ? (
-                        <div style={{ marginTop: '4px' }}>
-                          <span
-                            className="desktop-tag-pill"
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                          >
-                            <Paperclip size={11} />
-                            {attCount} {attCount === 1 ? 'file' : 'files'}
-                          </span>
-                        </div>
-                      ) : null;
-                    })()}
-                  </td>
-                  <td>
-                    {tgt.assignedProjects && tgt.assignedProjects.length > 0 ? (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-                        {tgt.assignedProjects.map((p) => (
-                          <span key={p.id || p.projectCode} className="desktop-tag-pill">
-                            {p.projectCode || p.name}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="desktop-cell-secondary">Studio</span>
-                    )}
-                  </td>
-                  <td>
-                    <div className="desktop-time-cell">
-                      <Calendar size={13} color="#86868B" />
-                      <span>{formatDateLabel(tgt.dueDate)}</span>
-                    </div>
-                  </td>
-                  <td>
-                    <span className="desktop-cell-secondary">
-                      {tgt.assignedStaff && tgt.assignedStaff.length > 0
-                        ? tgt.assignedStaff.map((s) => s.fullName).join(', ')
-                        : 'Unassigned'}
-                    </span>
-                  </td>
-                  <td>{renderStatusBadge(tgt.status)}</td>
-                  <td>
-                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                      {isStaff && tgt.status === 'PENDING' && (
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          onClick={() => void handleStatusTransition(tgt.id, 'IN_PROGRESS')}
-                          className="desktop-btn desktop-btn-sm desktop-btn-secondary"
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span
+                          style={{
+                            width: '8px',
+                            height: '8px',
+                            borderRadius: '999px',
+                            background: section.accentColor,
+                            display: 'inline-block',
+                          }}
+                        />
+                        <span
+                          style={{
+                            fontSize: '12.5px',
+                            fontWeight: 700,
+                            color: section.accentColor,
+                            letterSpacing: '0.02em',
+                          }}
                         >
-                          <Play size={13} />
-                          <span>Start</span>
-                        </button>
-                      )}
-                      {isStaff &&
-                        (tgt.status === 'IN_PROGRESS' ||
-                          tgt.status === 'PENDING' ||
-                          tgt.status === 'OVERDUE') && (
+                          {section.label}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            padding: '2px 8px',
+                            borderRadius: '999px',
+                            background: section.badgeBg,
+                            color: section.badgeText,
+                          }}
+                        >
+                          {section.items.length}
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                  {section.items.map((tgt) => {
+                    const createdAt = (tgt as { createdAt?: string | null }).createdAt;
+                    return (
+                      <tr key={tgt.id}>
+                        <td style={{ maxWidth: '340px' }}>
                           <button
                             type="button"
-                            data-testid={`target-submit-btn-${tgt.id}`}
-                            disabled={submitting}
-                            onClick={() => handleOpenSubmit(tgt.id)}
-                            className="desktop-btn desktop-btn-sm desktop-btn-gold"
+                            onClick={() => {
+                              setDeleteConfirmId(null);
+                              setDetailTarget(tgt);
+                            }}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              padding: 0,
+                              textAlign: 'left',
+                              cursor: 'pointer',
+                            }}
                           >
-                            Submit Update
+                            <div className="desktop-cell-primary">{tgt.title}</div>
                           </button>
-                        )}
-                      {isAdmin && tgt.status !== 'COMPLETED' && (
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          onClick={() => void handleStatusTransition(tgt.id, 'COMPLETED')}
-                          className="desktop-btn desktop-btn-sm desktop-btn-gold"
-                        >
-                          <Check size={13} />
-                          <span>Approve</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setDetailTarget(tgt)}
-                        className="desktop-btn desktop-btn-sm desktop-btn-secondary"
-                        title="View Detail"
-                      >
-                        <Eye size={13} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
+                          {tgt.description && (
+                            <div className="desktop-cell-sub">{tgt.description}</div>
+                          )}
+                          {tgt.submissionNotes && (
+                            <div style={{ fontSize: '11px', color: '#175CD3', marginTop: '4px' }}>
+                              <strong>Staff Note:</strong> {tgt.submissionNotes}
+                            </div>
+                          )}
+                          {(() => {
+                            const attCount = normalizeTargetAttachments(tgt.attachments).length;
+                            return attCount > 0 ? (
+                              <div style={{ marginTop: '4px' }}>
+                                <span
+                                  className="desktop-tag-pill"
+                                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                                >
+                                  <Paperclip size={11} />
+                                  {attCount} {attCount === 1 ? 'file' : 'files'}
+                                </span>
+                              </div>
+                            ) : null;
+                          })()}
+                        </td>
+                        <td>
+                          {tgt.assignedProjects && tgt.assignedProjects.length > 0 ? (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                              {tgt.assignedProjects.map((p) => (
+                                <span key={p.id || p.projectCode} className="desktop-tag-pill">
+                                  {p.projectCode || p.name}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="desktop-cell-secondary">Studio</span>
+                          )}
+                        </td>
+                        <td>
+                          <div className="desktop-time-cell">
+                            <Calendar size={13} color="#86868B" />
+                            <span>Due: {formatDateLabel(tgt.dueDate)}</span>
+                          </div>
+                          {createdAt && (
+                            <div className="desktop-cell-sub" style={{ marginTop: '2px' }}>
+                              Created: {formatDateLabel(createdAt)}
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          <span className="desktop-cell-secondary">
+                            {tgt.assignedStaff && tgt.assignedStaff.length > 0
+                              ? tgt.assignedStaff.map((s) => s.fullName).join(', ')
+                              : 'Unassigned'}
+                          </span>
+                        </td>
+                        <td>{renderStatusBadge(tgt.status)}</td>
+                        <td>
+                          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                            {isStaff && tgt.status === 'PENDING' && (
+                              <button
+                                type="button"
+                                disabled={submitting}
+                                onClick={() => void handleStatusTransition(tgt.id, 'IN_PROGRESS')}
+                                className="desktop-btn desktop-btn-sm desktop-btn-secondary"
+                              >
+                                <Play size={13} />
+                                <span>Start</span>
+                              </button>
+                            )}
+                            {isStaff &&
+                              (tgt.status === 'IN_PROGRESS' ||
+                                tgt.status === 'PENDING' ||
+                                tgt.status === 'OVERDUE') && (
+                                <button
+                                  type="button"
+                                  data-testid={`target-submit-btn-${tgt.id}`}
+                                  disabled={submitting}
+                                  onClick={() => handleOpenSubmit(tgt.id)}
+                                  className="desktop-btn desktop-btn-sm desktop-btn-gold"
+                                >
+                                  Submit Update
+                                </button>
+                              )}
+                            {isAdmin && tgt.status !== 'COMPLETED' && (
+                              <button
+                                type="button"
+                                disabled={submitting}
+                                onClick={() => void handleStatusTransition(tgt.id, 'COMPLETED')}
+                                className="desktop-btn desktop-btn-sm desktop-btn-gold"
+                              >
+                                <Check size={13} />
+                                <span>Approve</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteConfirmId(null);
+                                setDetailTarget(tgt);
+                              }}
+                              className="desktop-btn desktop-btn-sm desktop-btn-secondary"
+                              title="View Detail"
+                            >
+                              <Eye size={13} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </React.Fragment>
               ))}
             </tbody>
           </table>
@@ -1077,7 +1191,10 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                 type="button"
                 aria-label="Close target detail modal"
                 className="desktop-modal-close"
-                onClick={() => setDetailTarget(null)}
+                onClick={() => {
+                  setDetailTarget(null);
+                  setDeleteConfirmId(null);
+                }}
               >
                 <X size={18} />
               </button>
@@ -1190,18 +1307,47 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
 
             <div className="desktop-modal-footer" style={{ justifyContent: 'space-between' }}>
               <div>
-                {isAdmin && (
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => void handleDeleteTarget(detailTarget.id)}
-                    className="desktop-btn desktop-btn-secondary"
-                    style={{ color: '#D92D20' }}
-                  >
-                    <Trash2 size={14} />
-                    <span>Delete</span>
-                  </button>
-                )}
+                {isAdmin &&
+                  (deleteConfirmId === detailTarget.id ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <button
+                        type="button"
+                        data-testid="target-delete-confirm-btn"
+                        disabled={submitting}
+                        onClick={() => void handleDeleteTarget(detailTarget.id)}
+                        className="desktop-btn desktop-btn-sm"
+                        style={{
+                          background: '#D92D20',
+                          color: '#FFFFFF',
+                          border: '1px solid #D92D20',
+                        }}
+                      >
+                        <Trash2 size={13} />
+                        <span>{submitting ? 'Deleting...' : 'Confirm Delete'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="target-delete-cancel-btn"
+                        disabled={submitting}
+                        onClick={() => setDeleteConfirmId(null)}
+                        className="desktop-btn desktop-btn-sm desktop-btn-secondary"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="target-delete-btn"
+                      disabled={submitting}
+                      onClick={() => setDeleteConfirmId(detailTarget.id)}
+                      className="desktop-btn desktop-btn-secondary"
+                      style={{ color: '#D92D20' }}
+                    >
+                      <Trash2 size={14} />
+                      <span>Delete Target</span>
+                    </button>
+                  ))}
               </div>
               <div style={{ display: 'flex', gap: '8px' }}>
                 {isAdmin && detailTarget.status === 'SUBMITTED' && (

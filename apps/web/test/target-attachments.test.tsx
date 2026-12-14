@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DesktopTargetsView } from '../src/components/desktop/DesktopTargetsView';
 import { MobileTargetsView } from '../src/components/mobile/MobileTargetsView';
@@ -168,8 +168,8 @@ describe('Target Attachments & Google Drive Review Parity (Desktop + Mobile)', (
 
     // Admin direct Approve on PENDING target without attachments
     fireEvent.click(screen.getByLabelText('Close target detail modal'));
-    const approveButtons = screen.getAllByRole('button', { name: /^Approve$/i });
-    fireEvent.click(approveButtons[approveButtons.length - 1]);
+    const tgt2Row = screen.getByText('Direct Admin Target').closest('tr')!;
+    fireEvent.click(within(tgt2Row).getByRole('button', { name: /^Approve$/i }));
     await waitFor(() => {
       const patchCall = fetchMock.mock.calls.find(
         ([u, init]) => String(u).includes('/api/targets/tgt-2/status') && init?.method === 'PATCH'
