@@ -48,3 +48,7 @@ For **every** feature, design/UI change, or bugfix, follow this multi-agent para
    - Once Developer finishes, **Manual QA + Automation QA Agents** execute automated tests (API + Web Desktop & Mobile), inspect `git diff` and `App.tsx` props, and run `tsc --noEmit` + `npm run build:all`.
    - If QA reports **any** `BLOCKER` or bug, the **Developer Agent MUST fix every issue** and **re-run QA validation** until QA issues an explicit **`PASS`** verdict.
    - **No requirement is ever considered complete without a verified QA `PASS`.**
+
+## 7. Mandatory Database Sync on Main Branch Push
+- Whenever any change includes Prisma schema (`apps/api/prisma/schema.prisma`) or database updates and is pushed to `main`, **syncing the server database (`prisma db push` / migrations + safe backfill) is mandatory and pre-authorized** — NEVER leave DB updates pending or ask separate permission after `git push`.
+- Keep `docker-compose.coolify.yml` (`command: ... db push --schema=apps/api/prisma/schema.prisma --skip-generate && node apps/api/dist/server.js`) intact, and verify live route/DB health immediately after deployment.
