@@ -22,7 +22,10 @@ export async function verificationRoutes(app: FastifyInstance) {
     }
 
     const items = await prisma.designVerification.findMany({
-      where: user.role === 'STAFF' ? { projectId: { in: user.assignedProjects.map((assignment) => assignment.projectId) } } : undefined,
+      where:
+        user.role === 'STAFF' && user.assignedProjects.length > 0
+          ? { projectId: { in: user.assignedProjects.map((assignment) => assignment.projectId) } }
+          : undefined,
       include: {
         project: {
           select: { id: true, projectCode: true, name: true },
@@ -364,7 +367,7 @@ export async function verificationRoutes(app: FastifyInstance) {
         select: { status: true, name: true },
       });
 
-      const [activeAdmins, assignedClients] = await Promise.all([
+      const [activeAdmins, assignedClients, eligibleStaff] = await Promise.all([
         prisma.user.findMany({
           where: { role: UserRole.ADMIN, status: 'ACTIVE' },
           select: { id: true },
@@ -381,11 +384,23 @@ export async function verificationRoutes(app: FastifyInstance) {
               select: { userId: true },
             })
           : Promise.resolve([]),
+        prisma.user.findMany({
+          where: {
+            role: UserRole.STAFF,
+            status: 'ACTIVE',
+            OR: [
+              { assignedProjects: { none: {} } },
+              { assignedProjects: { some: { projectId: updated.projectId } } },
+            ],
+          },
+          select: { id: true },
+        }),
       ]);
 
       for (const recipientId of [
         ...activeAdmins.map((a) => a.id),
         ...assignedClients.map((c) => c.userId),
+        ...eligibleStaff.map((s) => s.id),
       ]) {
         if (recipientId !== user.id && !notifTargets.has(recipientId)) {
           notifTargets.set(recipientId, {
@@ -480,16 +495,46 @@ export async function verificationRoutes(app: FastifyInstance) {
     const updated = await prisma.designVerification.findUniqueOrThrow({ where: { id: current.id } });
 
     try {
+      const revisionTargets = new Map<string, { title: string; message: string }>();
       if (updated.submittedBy && updated.submittedBy !== user.id) {
-        await prisma.notification.create({
-          data: {
-            recipientId: updated.submittedBy,
-            projectId: updated.projectId,
-            category: 'VERIFICATION',
+        revisionTargets.set(updated.submittedBy, {
+          title: `Revision Requested: ${updated.drawingTitle}`,
+          message: `${user.fullName} requested changes on ${updated.drawingTitle}: ${updated.feedbackNote}`,
+        });
+      }
+
+      const eligibleStaff = await prisma.user.findMany({
+        where: {
+          role: UserRole.STAFF,
+          status: 'ACTIVE',
+          id: { not: user.id },
+          OR: [
+            { assignedProjects: { none: {} } },
+            { assignedProjects: { some: { projectId: updated.projectId } } },
+          ],
+        },
+        select: { id: true },
+      });
+
+      for (const staff of eligibleStaff) {
+        if (!revisionTargets.has(staff.id)) {
+          revisionTargets.set(staff.id, {
             title: `Revision Requested: ${updated.drawingTitle}`,
             message: `${user.fullName} requested changes on ${updated.drawingTitle}: ${updated.feedbackNote}`,
+          });
+        }
+      }
+
+      if (revisionTargets.size > 0) {
+        await prisma.notification.createMany({
+          data: Array.from(revisionTargets.entries()).map(([recipientId, n]) => ({
+            recipientId,
+            projectId: updated.projectId,
+            category: 'VERIFICATION',
+            title: n.title,
+            message: n.message,
             deepLink: '/verification',
-          },
+          })),
         });
       }
     } catch (err) {

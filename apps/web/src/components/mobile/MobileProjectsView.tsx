@@ -39,7 +39,7 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
 }) => {
   const [internalViewMode, setInternalViewMode] = useState<'grid' | 'list'>('grid');
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE' | 'COMPLETED'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ONGOING' | 'COMPLETED'>('ONGOING');
   const [page, setPage] = useState(1);
   const [editTarget, setEditTarget] = useState<{ project: ProjectSummary; mode: 'edit' | 'delete' } | null>(null);
   const [openMenuProjectId, setOpenMenuProjectId] = useState<string | null>(null);
@@ -87,15 +87,8 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
 
   const query = searchQuery.trim().toLowerCase();
   const filtered = projects.filter((project) => {
-    const statusOk = isAdmin
-      ? statusFilter === 'ALL'
-        ? true
-        : statusFilter === 'ACTIVE'
-        ? project.status === 'ACTIVE'
-        : statusFilter === 'INACTIVE'
-        ? project.status === 'INACTIVE'
-        : (project.completionPercentage || 0) >= 100
-      : project.status === 'ACTIVE' && (statusFilter === 'ALL' || (project.completionPercentage || 0) >= 100);
+    const isCompleted = project.status === 'INACTIVE' || (project.completionPercentage || 0) >= 100;
+    const statusOk = statusFilter === 'ONGOING' ? !isCompleted : isCompleted;
     const textOk = [project.name, project.projectCode, project.siteLocation, project.category]
       .some((value) => value?.toLowerCase().includes(query));
     return statusOk && textOk;
@@ -185,7 +178,7 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
             </button>
             <button
               type="button"
-              aria-label={project.status === 'INACTIVE' ? `Activate ${project.name}` : `Deactivate ${project.name}`}
+              aria-label={project.status === 'INACTIVE' ? `Reopen Ongoing ${project.name}` : `Mark Completed ${project.name}`}
               onClick={(e) => {
                 setOpenMenuProjectId(null);
                 void handleToggleStatus(e, project);
@@ -205,7 +198,7 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
                 textAlign: 'left',
               }}
             >
-              <Power size={13} /> {project.status === 'INACTIVE' ? 'Activate' : 'Deactivate'}
+              <Power size={13} /> {project.status === 'INACTIVE' ? 'Reopen Ongoing' : 'Mark Completed'}
             </button>
             <button
               type="button"
@@ -319,10 +312,7 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
         </div>
 
         <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
-          {(isAdmin
-            ? (['ALL', 'ACTIVE', 'INACTIVE', 'COMPLETED'] as const)
-            : (['ALL', 'COMPLETED'] as const)
-          ).map((tab) => (
+          {(['ONGOING', 'COMPLETED'] as const).map((tab) => (
             <button
               key={tab}
               type="button"
@@ -341,7 +331,7 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
                 cursor: 'pointer',
               }}
             >
-              {tab === 'ALL' ? 'All' : tab === 'ACTIVE' ? 'Active' : tab === 'INACTIVE' ? 'Inactive' : 'Completed'}
+              {tab === 'ONGOING' ? 'Ongoing' : 'Completed'}
             </button>
           ))}
         </div>
@@ -468,9 +458,9 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{project.siteLocation}</span>
                     </span>
                   )}
-                  {project.status === 'INACTIVE' && (
-                    <span style={{ fontSize: '10px', fontWeight: 700, color: '#B42318', marginBottom: '4px' }}>
-                      Inactive
+                  {(project.status === 'INACTIVE' || percent >= 100) && (
+                    <span style={{ fontSize: '10px', fontWeight: 700, color: '#027A48', marginBottom: '4px' }}>
+                      Completed
                     </span>
                   )}
                   <span className="mobile-project-list-progress" style={{ marginTop: 'auto', fontSize: '11px' }}>
@@ -509,9 +499,9 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
                   <span style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
                     <span className="mobile-project-list-icon" style={{ flexShrink: 0 }}><img src="/assets/projects/figma-project-list.svg" alt="" width={24} height={24} /></span>
                     <span className="mobile-project-list-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{project.name}</span>
-                    {project.status === 'INACTIVE' && (
-                      <span style={{ fontSize: '10px', fontWeight: 700, padding: '2px 6px', borderRadius: '999px', background: '#FEF3F2', color: '#B42318', flexShrink: 0 }}>
-                        Inactive
+                    {(project.status === 'INACTIVE' || percent >= 100) && (
+                      <span style={{ fontSize: '10px', fontWeight: 700, padding: '2px 6px', borderRadius: '999px', background: '#ECFDF3', color: '#027A48', flexShrink: 0 }}>
+                        Completed
                       </span>
                     )}
                   </span>

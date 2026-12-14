@@ -15,21 +15,25 @@ export function validateProjectStatusTransition(
 export function canRoleAccessProject(
   role: 'ADMIN' | 'STAFF' | 'CLIENT_LEADER' | 'CLIENT_VIEWER' | 'AGENCY',
   projectStatus: ProjectLifecycleStatus,
-  isAssigned: boolean = true
+  isAssigned: boolean = true,
+  assignedProjectCount?: number
 ): { canView: boolean; canEdit: boolean } {
   // Admin retains full access to all projects (active + inactive)
   if (role === 'ADMIN') {
     return { canView: true, canEdit: true };
   }
 
-  // Inactive project rules: ONLY Admin can access INACTIVE projects
+  // STAFF with 0 assigned projects has access to All Projects
+  const effectiveAssigned = role === 'STAFF' && assignedProjectCount === 0 ? true : isAssigned;
+
+  // Inactive (Completed) project rules: read-only view for assigned users (and unassigned STAFF)
   if (projectStatus === 'INACTIVE') {
-    return { canView: false, canEdit: false };
+    return { canView: effectiveAssigned, canEdit: false };
   }
 
   // Active project rules:
   if (role === 'STAFF') {
-    return { canView: isAssigned, canEdit: isAssigned };
+    return { canView: effectiveAssigned, canEdit: effectiveAssigned };
   }
 
   // Clients must be explicitly assigned to the active project

@@ -104,7 +104,7 @@ export interface DesktopProjectsViewProps {
 }
 
 type ProjectStage = 'directory' | 'phases' | 'folders';
-type DirectoryStatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE' | 'COMPLETED';
+type DirectoryStatusFilter = 'ONGOING' | 'COMPLETED';
 
 export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   userRole = 'ADMIN',
@@ -135,7 +135,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   );
 
   // Directory filters
-  const [dirStatusFilter, setDirStatusFilter] = useState<DirectoryStatusFilter>('ALL');
+  const [dirStatusFilter, setDirStatusFilter] = useState<DirectoryStatusFilter>('ONGOING');
   const [dirSearch, setDirSearch] = useState('');
   const [dirViewMode, setDirViewMode] = useState<'grid' | 'table'>('grid');
   const [dirPage, setDirPage] = useState(1);
@@ -207,7 +207,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   const activeCode = focusedCode || selectedProjectCode || propProjectCode || projects[0]?.projectCode || (isTestEnv ? 'AF-VILLA' : '');
   const activeProject = projects.find((p) => p.projectCode === activeCode);
   const activeName = propProjectName || activeProject?.name || (isTestEnv ? 'Courtyard Villa Luxury Residence' : 'Select a Project');
-  const canInspectProject = activeProject?.status === 'ACTIVE' || Boolean(propProjectCode && !activeProject) || isTestEnv;
+  const canInspectProject = Boolean(activeProject) || Boolean(propProjectCode && !activeProject) || isTestEnv;
   const canManageVault = (userRole === 'ADMIN' || userRole === 'STAFF') && activeProject?.status !== 'INACTIVE';
   const effectiveAllowClientDownloads = allowClientDownloads || activeProject?.allowClientDownloads || 'VIEW_AND_DOWNLOAD';
   const isClientRole = userRole === 'CLIENT_LEADER' || isClientViewerLikeRole(userRole);
@@ -221,7 +221,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   }, [authHeaders]);
 
   const loadProjectDetails = useCallback(async () => {
-    if (isTestEnv || !activeCode || !canInspectProject || activeProject?.status === 'INACTIVE' || stage === 'directory') return;
+    if (isTestEnv || !activeCode || !canInspectProject || stage === 'directory') return;
     try {
       const res = await fetch(`/api/projects/${encodeURIComponent(activeCode)}`, {
         headers: resolveHeaders(),
@@ -544,15 +544,8 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
 
   // Filtered directory projects
   const filteredDirectoryProjects = projects.filter((p) => {
-    const statusMatch = isAdmin
-      ? dirStatusFilter === 'ALL'
-        ? true
-        : dirStatusFilter === 'ACTIVE'
-        ? p.status === 'ACTIVE'
-        : dirStatusFilter === 'INACTIVE'
-        ? p.status === 'INACTIVE'
-        : (p.completionPercentage || 0) >= 100
-      : p.status === 'ACTIVE' && (dirStatusFilter === 'ALL' || (p.completionPercentage || 0) >= 100);
+    const isCompleted = p.status === 'INACTIVE' || (p.completionPercentage || 0) >= 100;
+    const statusMatch = dirStatusFilter === 'ONGOING' ? !isCompleted : isCompleted;
     const q = dirSearch.trim().toLowerCase();
     const textMatch =
       !q ||
@@ -697,7 +690,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   // ===========================================================================
   // STAGE 1: PROJECTS DIRECTORY (Figma 283:6289 & 283:8235)
   // ===========================================================================
-  if (stage === 'directory' || !canInspectProject || (!isAdmin && activeProject?.status === 'INACTIVE')) {
+  if (stage === 'directory' || !canInspectProject) {
     return (
       <div className="desk-projects-view" data-testid="desktop-projects-directory">
         <div className="desk-projects-header" style={{ justifyContent: 'flex-end' }}>
@@ -719,18 +712,10 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
         {/* Filter Tabs, Search & Grid/Table Toggle */}
         <div className="desk-vault-controls">
           <div className="desk-phase-tabs">
-            {(isAdmin
-              ? ([
-                  { id: 'ALL', label: 'All Projects' },
-                  { id: 'ACTIVE', label: 'Active' },
-                  { id: 'INACTIVE', label: 'Inactive' },
-                  { id: 'COMPLETED', label: 'Completed' },
-                ] as const)
-              : ([
-                  { id: 'ALL', label: 'All Projects' },
-                  { id: 'COMPLETED', label: 'Completed' },
-                ] as const)
-            ).map((tab) => (
+            {([
+              { id: 'ONGOING', label: 'Ongoing' },
+              { id: 'COMPLETED', label: 'Completed' },
+            ] as const).map((tab) => (
               <button
                 key={tab.id}
                 type="button"
@@ -823,19 +808,33 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                       <FolderKanban size={20} />
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      {p.status === 'INACTIVE' && (
+                      {p.status === 'INACTIVE' || pct >= 100 ? (
                         <span
                           style={{
                             fontSize: '11px',
                             fontWeight: 700,
                             padding: '2px 8px',
                             borderRadius: '999px',
-                            backgroundColor: '#FEF3F2',
-                            color: '#B42318',
-                            border: '1px solid #FECDCA',
+                            backgroundColor: '#ECFDF3',
+                            color: '#027A48',
+                            border: '1px solid #ABEFC6',
                           }}
                         >
-                          Inactive
+                          Completed
+                        </span>
+                      ) : (
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            padding: '2px 8px',
+                            borderRadius: '999px',
+                            backgroundColor: '#FFFAEB',
+                            color: '#B54708',
+                            border: '1px solid #FEDF89',
+                          }}
+                        >
+                          Ongoing
                         </span>
                       )}
                       {isAdmin && (
@@ -866,8 +865,8 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                           </button>
                           <button
                             type="button"
-                            title={p.status === 'INACTIVE' ? 'Activate Project' : 'Deactivate Project'}
-                            aria-label={p.status === 'INACTIVE' ? `Activate ${p.name}` : `Deactivate ${p.name}`}
+                            title={p.status === 'INACTIVE' ? 'Reopen Ongoing' : 'Mark Completed'}
+                            aria-label={p.status === 'INACTIVE' ? `Reopen Ongoing ${p.name}` : `Mark Completed ${p.name}`}
                             data-testid={`toggle-project-status-btn-${p.projectCode}`}
                             onClick={(e) => handleToggleProjectStatus(e, p)}
                             style={{
@@ -1020,7 +1019,8 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                               </button>
                               <button
                                 type="button"
-                                title={p.status === 'INACTIVE' ? 'Activate' : 'Deactivate'}
+                                title={p.status === 'INACTIVE' ? 'Reopen Ongoing' : 'Mark Completed'}
+                                aria-label={p.status === 'INACTIVE' ? `Reopen Ongoing ${p.name}` : `Mark Completed ${p.name}`}
                                 onClick={(e) => handleToggleProjectStatus(e, p)}
                                 style={{
                                   padding: '5px 8px',

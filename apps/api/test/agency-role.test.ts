@@ -19,7 +19,8 @@ describe('AGENCY Role Backend Permissions & Announcements Isolation', () => {
     // Projects: assigned active projects only, read-only (canEdit: false)
     expect(canRoleAccessProject('AGENCY', 'ACTIVE', true)).toEqual({ canView: true, canEdit: false });
     expect(canRoleAccessProject('AGENCY', 'ACTIVE', false)).toEqual({ canView: false, canEdit: false });
-    expect(canRoleAccessProject('AGENCY', 'INACTIVE', true)).toEqual({ canView: false, canEdit: false });
+    expect(canRoleAccessProject('AGENCY', 'INACTIVE', true)).toEqual({ canView: true, canEdit: false });
+    expect(canRoleAccessProject('AGENCY', 'INACTIVE', false)).toEqual({ canView: false, canEdit: false });
 
     // Payments: requires projectPricingVisible=true (same as CLIENT_VIEWER)
     expect(canRoleViewPayments('AGENCY', false)).toBe(false);

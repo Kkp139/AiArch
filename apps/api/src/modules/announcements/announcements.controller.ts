@@ -279,20 +279,26 @@ export async function announcementRoutes(app: FastifyInstance) {
       const recipientRoles = Array.from(roleSet);
       const nonAdminRoles = recipientRoles.filter((r) => r !== UserRole.ADMIN);
 
+      const scopedOrConditions: Prisma.UserWhereInput[] = [{ role: UserRole.ADMIN }];
+      if (nonAdminRoles.length > 0) {
+        scopedOrConditions.push({
+          role: { in: nonAdminRoles },
+          assignedProjects: { some: { projectId: { in: scopedProjectIds } } },
+        });
+      }
+      if (nonAdminRoles.includes(UserRole.STAFF)) {
+        scopedOrConditions.push({
+          role: UserRole.STAFF,
+          assignedProjects: { none: {} },
+        });
+      }
+
       const whereClause: Prisma.UserWhereInput =
         scopedProjectIds.length > 0
-          ? nonAdminRoles.length > 0
-            ? {
-                status: 'ACTIVE',
-                OR: [
-                  { role: UserRole.ADMIN },
-                  {
-                    role: { in: nonAdminRoles },
-                    assignedProjects: { some: { projectId: { in: scopedProjectIds } } },
-                  },
-                ],
-              }
-            : { role: UserRole.ADMIN, status: 'ACTIVE' }
+          ? {
+              status: 'ACTIVE',
+              OR: scopedOrConditions,
+            }
           : { role: { in: recipientRoles }, status: 'ACTIVE' };
 
       const recipients = await prisma.user.findMany({

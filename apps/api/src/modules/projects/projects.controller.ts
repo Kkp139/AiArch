@@ -50,26 +50,18 @@ export async function projectRoutes(app: FastifyInstance) {
     }
 
     const requestedStatus = request.query?.status?.toUpperCase();
-    const isClient = user.role === 'CLIENT_LEADER' || isClientViewerLikeRole(user.role);
-
-    // Clients have zero access to Inactive projects
-    if (isClient && requestedStatus === 'INACTIVE') {
-      return [];
-    }
 
     const where: any = {};
     if (user.role !== 'ADMIN') {
-      const assignedIds = user.assignedProjects.map(ap => ap.projectId);
-      where.id = { in: assignedIds };
+      const isUnassignedStaff = user.role === 'STAFF' && user.assignedProjects.length === 0;
+      if (!isUnassignedStaff) {
+        const assignedIds = user.assignedProjects.map(ap => ap.projectId);
+        where.id = { in: assignedIds };
+      }
     }
 
-    if (user.role !== 'ADMIN') {
-      where.status = 'ACTIVE';
-    } else {
-      // ADMIN: filter when explicitly requested; otherwise return all projects for lifecycle management
-      if (requestedStatus === 'ACTIVE' || requestedStatus === 'INACTIVE') {
-        where.status = requestedStatus;
-      }
+    if (requestedStatus === 'ACTIVE' || requestedStatus === 'INACTIVE') {
+      where.status = requestedStatus;
     }
 
     const projects = await prisma.project.findMany({
@@ -177,10 +169,6 @@ export async function projectRoutes(app: FastifyInstance) {
 
     if (!project) {
       return reply.status(404).send({ error: 'Project not found' });
-    }
-
-    if ((user.role === 'CLIENT_LEADER' || isClientViewerLikeRole(user.role)) && project.status === 'INACTIVE') {
-      return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
     }
 
     // Auto-provision Site Photos folder for existing projects when Admin opens them
@@ -322,6 +310,35 @@ export async function projectRoutes(app: FastifyInstance) {
       newData: { projectCode: project.projectCode, name: project.name },
     });
 
+    try {
+      const staffRecipients = await prisma.user.findMany({
+        where: {
+          role: UserRole.STAFF,
+          status: 'ACTIVE',
+          id: { not: user.id },
+          OR: [
+            { assignedProjects: { none: {} } },
+            { assignedProjects: { some: { projectId: project.id } } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (staffRecipients.length > 0) {
+        await prisma.notification.createMany({
+          data: staffRecipients.map((s) => ({
+            recipientId: s.id,
+            projectId: project.id,
+            category: 'PROJECT_UPDATE',
+            title: `New Project Created: ${project.name}`,
+            message: `${user.fullName} created ${project.name} (${project.projectCode}).`,
+            deepLink: `/projects/${project.projectCode}`,
+          })),
+        });
+      }
+    } catch (notifErr) {
+      console.error('[Projects] Failed to notify staff on project creation:', notifErr);
+    }
+
     return {
       success: true,
       project: {
@@ -391,10 +408,6 @@ export async function projectRoutes(app: FastifyInstance) {
 
     if (!userHasProjectAccess(user, project.id)) {
       return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
-    }
-
-    if (project.status === 'INACTIVE' && user.role !== 'ADMIN') {
-      return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
     }
 
     const countedFolders = project.folders.filter(
@@ -503,10 +516,6 @@ export async function projectRoutes(app: FastifyInstance) {
 
     if (!userHasProjectAccess(user, project.id)) {
       return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
-    }
-
-    if ((user.role === 'CLIENT_LEADER' || isClientViewerLikeRole(user.role)) && project.status === 'INACTIVE') {
-      return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
     }
 
     return {
@@ -671,19 +680,33 @@ export async function projectRoutes(app: FastifyInstance) {
       newData: { status: updated.status },
     });
 
-    if (updated.status === 'ACTIVE' && currentProject.status !== 'ACTIVE' && updated.assignments.length > 0) {
-      await prisma.notification.createMany({
-        data: updated.assignments
-          .filter((a) => a.userId !== user.id)
-          .map((a) => ({
-            recipientId: a.userId,
+    if (updated.status === 'ACTIVE' && currentProject.status !== 'ACTIVE') {
+      const unassignedStaff = await prisma.user.findMany({
+        where: {
+          role: UserRole.STAFF,
+          status: 'ACTIVE',
+          assignedProjects: { none: {} },
+        },
+        select: { id: true },
+      });
+      const recipientIds = Array.from(
+        new Set([
+          ...updated.assignments.map((a) => a.userId),
+          ...unassignedStaff.map((s) => s.id),
+        ])
+      ).filter((id) => id !== user.id);
+      if (recipientIds.length > 0) {
+        await prisma.notification.createMany({
+          data: recipientIds.map((recipientId) => ({
+            recipientId,
             projectId: updated.id,
             category: 'PROJECT_UPDATE',
             title: `Project Reactivated: ${updated.name}`,
             message: `${updated.name} (${updated.projectCode}) is now active again.`,
             deepLink: `/projects/${updated.projectCode}`,
           })),
-      });
+        });
+      }
     }
 
     return {
@@ -786,10 +809,20 @@ export async function projectRoutes(app: FastifyInstance) {
       },
     });
 
-    // Notify assigned users if project is ACTIVE
+    // Notify assigned users & unassigned all-project STAFF if project is ACTIVE
     const finalAssignedIds = assignedUserIds ?? currentProject.assignments.map((a) => a.userId);
-    if (updated.status === 'ACTIVE' && finalAssignedIds.length > 0) {
-      const recipients = Array.from(new Set(finalAssignedIds)).filter((id) => id !== user.id);
+    if (updated.status === 'ACTIVE') {
+      const unassignedStaff = await prisma.user.findMany({
+        where: {
+          role: UserRole.STAFF,
+          status: 'ACTIVE',
+          assignedProjects: { none: {} },
+        },
+        select: { id: true },
+      });
+      const recipients = Array.from(
+        new Set([...finalAssignedIds, ...unassignedStaff.map((s) => s.id)])
+      ).filter((id) => id !== user.id);
       if (recipients.length > 0) {
         await prisma.notification.createMany({
           data: recipients.map((recipientId) => ({

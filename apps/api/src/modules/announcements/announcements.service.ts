@@ -92,6 +92,9 @@ export function canUserReadAnnouncement(
 
   const scopedProjectIds = normalizeAnnouncementProjectIds(projectIdsJson);
   if (scopedProjectIds.length > 0) {
+    if (userRole === UR.STAFF && (!userProjectIds || userProjectIds.length === 0)) {
+      return true;
+    }
     return (userProjectIds || []).some((pid) => scopedProjectIds.includes(pid));
   }
   return true;

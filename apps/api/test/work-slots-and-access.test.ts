@@ -157,12 +157,23 @@ describe('Dynamic Work Slots, Reminders & Access Rules (Positive / Negative / Ed
   });
 
   describe('Role & Lifecycle Access Boundaries', () => {
-    it('Negative: INACTIVE projects are strictly blocked for STAFF, CLIENT_LEADER, CLIENT_VIEWER; only ADMIN allowed', () => {
+    it('Completed (INACTIVE) projects are read-only for STAFF/Clients and Staff with All Projects accesses any project', () => {
       expect(canRoleAccessProject('ADMIN', 'INACTIVE', false)).toEqual({ canView: true, canEdit: true });
-      expect(canRoleAccessProject('STAFF', 'INACTIVE', true)).toEqual({ canView: false, canEdit: false });
-      expect(canRoleAccessProject('CLIENT_LEADER', 'INACTIVE', true)).toEqual({ canView: false, canEdit: false });
-      expect(canRoleAccessProject('CLIENT_VIEWER', 'INACTIVE', true)).toEqual({ canView: false, canEdit: false });
+      expect(canRoleAccessProject('STAFF', 'INACTIVE', true)).toEqual({ canView: true, canEdit: false });
+      expect(canRoleAccessProject('STAFF', 'INACTIVE', false, 0)).toEqual({ canView: true, canEdit: false });
+      expect(canRoleAccessProject('CLIENT_LEADER', 'INACTIVE', true)).toEqual({ canView: true, canEdit: false });
+      expect(canRoleAccessProject('CLIENT_VIEWER', 'INACTIVE', true)).toEqual({ canView: true, canEdit: false });
+      expect(canRoleAccessProject('CLIENT_VIEWER', 'INACTIVE', false)).toEqual({ canView: false, canEdit: false });
 
+      // Staff with empty assignedProjects ("All Projects") can access any project
+      const staffAllProjects = {
+        id: 'staff-all',
+        role: 'STAFF',
+        assignedProjects: [],
+      } as any;
+      expect(userHasProjectAccess(staffAllProjects, 'any-project-id')).toBe(true);
+
+      // Staff with explicit assignments can read both ACTIVE and INACTIVE (Completed) assigned projects
       const staffUser = {
         id: 'staff-1',
         role: 'STAFF',
@@ -171,10 +182,11 @@ describe('Dynamic Work Slots, Reminders & Access Rules (Positive / Negative / Ed
           { projectId: 'p-active', project: { id: 'p-active', projectCode: 'AF-NEW', status: 'ACTIVE' } },
         ],
       } as any;
-      expect(userHasProjectAccess(staffUser, 'p-inactive')).toBe(false);
-      expect(userHasProjectAccess(staffUser, 'AF-OLD')).toBe(false);
+      expect(userHasProjectAccess(staffUser, 'p-inactive')).toBe(true);
+      expect(userHasProjectAccess(staffUser, 'AF-OLD')).toBe(true);
       expect(userHasProjectAccess(staffUser, 'p-active')).toBe(true);
       expect(userHasProjectAccess(staffUser, 'AF-NEW')).toBe(true);
+      expect(userHasProjectAccess(staffUser, 'unassigned-proj')).toBe(false);
     });
 
     it('Negative: CLIENT_VIEWER is 100% blocked from project chat', () => {

@@ -448,7 +448,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
       return;
     }
     const formattedMobile = formatIndianE164(inviteMobile);
-    const isClientInviteRole = inviteRole === 'CLIENT_LEADER' || isClientViewerLikeRole(inviteRole);
+    const canAssignInviteProjects = inviteRole === 'STAFF' || inviteRole === 'CLIENT_LEADER' || isClientViewerLikeRole(inviteRole);
     setSubmitting(true);
     setBanner(null);
     try {
@@ -461,7 +461,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
           password: invitePassword || undefined,
           mobile: formattedMobile,
           role: inviteRole,
-          assignedProjectIds: isClientInviteRole ? inviteProjects : [],
+          assignedProjectIds: canAssignInviteProjects ? inviteProjects : [],
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -714,7 +714,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
         const err = await roleRes.json().catch(() => ({}));
         throw new Error(err.error || 'Failed to update role');
       }
-      if (editUserRole === 'CLIENT_LEADER' || isClientViewerLikeRole(editUserRole)) {
+      if (editUserRole === 'STAFF' || editUserRole === 'CLIENT_LEADER' || isClientViewerLikeRole(editUserRole)) {
         const projRes = await fetch(`/api/auth/users/${editUserTarget.id}/assignments`, {
           method: 'PUT',
           headers: authHeaders(),
@@ -963,7 +963,13 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                             <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{u.email}</div>
                           )}
                         </td>
-                        <td>{u.assignedProjectIds.length} projects</td>
+                        <td>
+                          {u.assignedProjectIds.length === 0 && u.role === 'STAFF'
+                            ? 'All Projects (Default)'
+                            : u.assignedProjectIds.length === 0 && u.role === 'ADMIN'
+                              ? 'All Projects'
+                              : `${u.assignedProjectIds.length} projects`}
+                        </td>
                         <td>
                           {(() => {
                             const isPending = u.status !== 'DEACTIVATED' && (Boolean(u.approvalPending) || Boolean(u.setupToken));
@@ -1434,7 +1440,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                         onChange={(e) => {
                           const nextRole = e.target.value as UserRole;
                           setInviteRole(nextRole);
-                          if (nextRole !== 'CLIENT_LEADER' && !isClientViewerLikeRole(nextRole)) {
+                          if (nextRole !== 'STAFF' && nextRole !== 'CLIENT_LEADER' && !isClientViewerLikeRole(nextRole)) {
                             setInviteProjects([]);
                           }
                         }}
@@ -1446,11 +1452,11 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                         <option value="ADMIN">Studio Admin</option>
                       </select>
                     </div>
-                    {(inviteRole === 'CLIENT_LEADER' || isClientViewerLikeRole(inviteRole)) && (
+                    {(inviteRole === 'STAFF' || inviteRole === 'CLIENT_LEADER' || isClientViewerLikeRole(inviteRole)) && (
                       <div className="desk-form-group">
                         <label>Assign Projects</label>
                         <MultiSelectDropdown
-                          placeholder="Select projects..."
+                          placeholder={inviteRole === 'STAFF' ? 'All Projects (Default)' : 'Select projects...'}
                           emptyText="No projects created yet."
                           options={projects.map((p) => ({
                             value: p.id,
@@ -1605,11 +1611,11 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                     <option value="AGENCY">Agency</option>
                   </select>
                 </div>
-                {(editUserRole === 'CLIENT_LEADER' || isClientViewerLikeRole(editUserRole)) && (
+                {(editUserRole === 'STAFF' || editUserRole === 'CLIENT_LEADER' || isClientViewerLikeRole(editUserRole)) && (
                   <div className="desk-form-group">
                     <label>Assigned Projects</label>
                     <MultiSelectDropdown
-                      placeholder="Select projects..."
+                      placeholder={editUserRole === 'STAFF' ? 'All Projects (Default)' : 'Select projects...'}
                       emptyText="No projects created yet."
                       options={projects.map((p) => ({
                         value: p.id,

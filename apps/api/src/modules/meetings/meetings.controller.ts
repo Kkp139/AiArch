@@ -573,7 +573,7 @@ export async function meetingRoutes(app: FastifyInstance) {
               ],
             },
           });
-          if (attendeeUser && !notifiedIds.has(attendeeUser.id)) {
+          if (attendeeUser && attendeeUser.role !== 'STAFF' && !notifiedIds.has(attendeeUser.id)) {
             notifiedIds.add(attendeeUser.id);
             await notifyAndPushUser({
               recipientId: attendeeUser.id,

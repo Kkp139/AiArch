@@ -181,7 +181,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
       return;
     }
     const formattedMobile = formatIndianE164(mobile);
-    const isClientCreateRole = role === 'CLIENT_LEADER' || isClientViewerLikeRole(role);
+    const canAssignProjectsOnCreate = role === 'STAFF' || role === 'CLIENT_LEADER' || isClientViewerLikeRole(role);
     setSubmitting(true);
     setBanner(null);
     try {
@@ -195,7 +195,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
           username: cleanUsername || undefined,
           password: password || undefined,
           role,
-          assignedProjectIds: isClientCreateRole ? selectedProjIds : [],
+          assignedProjectIds: canAssignProjectsOnCreate ? selectedProjIds : [],
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -297,7 +297,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
         }
       }
 
-      if (editRole === 'CLIENT_LEADER' || isClientViewerLikeRole(editRole)) {
+      if (editRole === 'STAFF' || editRole === 'CLIENT_LEADER' || isClientViewerLikeRole(editRole)) {
         const projRes = await fetch(`/api/auth/users/${encodeURIComponent(selectedUser.id)}/assignments`, {
           method: 'PUT',
           headers,
@@ -715,7 +715,7 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
                     onChange={(e) => {
                       const nextRole = e.target.value as AppUserRole;
                       setRole(nextRole);
-                      if (nextRole !== 'CLIENT_LEADER' && !isClientViewerLikeRole(nextRole)) {
+                      if (nextRole !== 'STAFF' && nextRole !== 'CLIENT_LEADER' && !isClientViewerLikeRole(nextRole)) {
                         setSelectedProjIds([]);
                       }
                     }}
@@ -729,13 +729,13 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
                   </select>
                 </div>
 
-                {(role === 'CLIENT_LEADER' || isClientViewerLikeRole(role)) && (
+                {(role === 'STAFF' || role === 'CLIENT_LEADER' || isClientViewerLikeRole(role)) && (
                   <div>
                     <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'block', marginBottom: '6px' }}>
                       Assign Projects
                     </label>
                     <MultiSelectDropdown
-                      placeholder="Select projects..."
+                      placeholder={role === 'STAFF' ? 'All Projects (Default for Staff)' : 'Select projects...'}
                       emptyText="No projects created yet."
                       options={projectList.map((p) => ({
                         value: p.id,
@@ -923,13 +923,13 @@ export const MobileUserManagementView: React.FC<MobileUserManagementViewProps> =
               </select>
             </div>
 
-            {(editRole === 'CLIENT_LEADER' || isClientViewerLikeRole(editRole)) && (
+            {(editRole === 'STAFF' || editRole === 'CLIENT_LEADER' || isClientViewerLikeRole(editRole)) && (
               <div>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#4A4A4C', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '6px' }}>
                   <FolderKanban size={13} /> Project Access
                 </label>
                 <MultiSelectDropdown
-                  placeholder="Select projects..."
+                  placeholder={editRole === 'STAFF' ? 'All Projects (Default for Staff)' : 'Select projects...'}
                   options={projectList.map((p) => ({
                     value: p.id,
                     label: `${p.projectCode} — ${p.name}`,

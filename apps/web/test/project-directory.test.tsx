@@ -49,26 +49,31 @@ it('keeps desktop directory and details free of project code and status labels f
   expect(screen.queryByText('Active')).not.toBeInTheDocument();
 
   rerender(<DesktopProjectsView userRole="STAFF" initialView="list" projects={[{ ...activeProject, status: 'INACTIVE' }]} />);
-  expect(screen.getByTestId('desktop-projects-directory')).toBeInTheDocument();
-  expect(screen.queryByText(activeProject.name)).not.toBeInTheDocument();
+  expect(screen.getByTestId('desktop-project-phases')).toBeInTheDocument();
+  expect(screen.queryByTestId('new-phase-btn')).not.toBeInTheDocument();
 });
 
-it('allows Admin to filter Inactive projects, edit details, and confirm delete with project code', () => {
+it('allows Admin to filter Ongoing (default) vs Completed projects, edit details, and confirm delete with project code', () => {
   render(<DesktopProjectsView userRole="ADMIN" initialView="list" projects={projects} />);
 
-  // Admin sees Active & Inactive tabs and both projects under All Projects
-  expect(screen.getByRole('button', { name: 'Active' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Inactive' })).toBeInTheDocument();
-  expect(screen.getByText(activeProject.name)).toBeInTheDocument();
-  expect(screen.getByText(inactiveProject.name)).toBeInTheDocument();
+  // Only Ongoing (default) and Completed buttons exist
+  expect(screen.getByRole('button', { name: 'Ongoing' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Completed' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'All Projects' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Active' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Inactive' })).not.toBeInTheDocument();
 
-  // Filter to Inactive only
-  fireEvent.click(screen.getByRole('button', { name: 'Inactive' }));
+  // Default Ongoing shows activeProject and hides completed/inactiveProject
+  expect(screen.getByText(activeProject.name)).toBeInTheDocument();
+  expect(screen.queryByText(inactiveProject.name)).not.toBeInTheDocument();
+
+  // Filter to Completed only
+  fireEvent.click(screen.getByRole('button', { name: 'Completed' }));
   expect(screen.queryByText(activeProject.name)).not.toBeInTheDocument();
   expect(screen.getByText(inactiveProject.name)).toBeInTheDocument();
 
-  // Switch back to All and open Edit Modal
-  fireEvent.click(screen.getByRole('button', { name: 'All Projects' }));
+  // Switch back to Ongoing and open Edit Modal
+  fireEvent.click(screen.getByRole('button', { name: 'Ongoing' }));
   fireEvent.click(screen.getByTestId(`edit-project-btn-${activeProject.projectCode}`));
   expect(screen.getByText(`Edit ${activeProject.name}`)).toBeInTheDocument();
 
@@ -87,13 +92,20 @@ it('allows Admin to filter Inactive projects, edit details, and confirm delete w
   expect(screen.getByText(/Please type "ANDF01" to confirm deletion/i)).toBeInTheDocument();
 });
 
-it.each(['grid', 'list'] as const)('shows only active mobile projects in %s mode', (viewMode) => {
+it.each(['grid', 'list'] as const)('shows Ongoing (default) and Completed tabs in mobile %s mode', (viewMode) => {
   const onOpen = vi.fn();
   render(<MobileProjectsView projects={projects} viewMode={viewMode} onOpenProjectDetail={onOpen} />);
 
+  expect(screen.getByRole('button', { name: 'Ongoing' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Completed' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Active' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Inactive' })).not.toBeInTheDocument();
+
   expect(screen.queryByText(inactiveProject.name)).not.toBeInTheDocument();
   expect(screen.queryByText(activeProject.projectCode)).not.toBeInTheDocument();
-  expect(screen.queryByText('Active')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /Courtyard House/ }));
   expect(onOpen).toHaveBeenCalledWith(activeProject.projectCode);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Completed' }));
+  expect(screen.getByText(inactiveProject.name)).toBeInTheDocument();
 });

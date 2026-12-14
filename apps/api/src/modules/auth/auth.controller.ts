@@ -212,18 +212,15 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Your account access is pending administrator approval.' });
     }
 
-    if (user.role !== 'ADMIN') {
-      const activeProjects = user.assignedProjects.filter((ap) => ap.project.status === 'ACTIVE');
-      if (activeProjects.length === 0) {
+    if (user.role !== 'ADMIN' && user.role !== 'STAFF') {
+      if (user.assignedProjects.length === 0) {
         return reply.status(403).send({
-          error: 'No active projects are assigned to your account. Please contact your studio administrator.',
+          error: 'No projects are assigned to your account. Please contact your studio administrator.',
         });
       }
     }
 
-    const visibleProjects = user.role === 'ADMIN'
-      ? user.assignedProjects
-      : user.assignedProjects.filter((p) => p.project.status === 'ACTIVE');
+    const visibleProjects = user.assignedProjects;
 
     // Non-Admin users (STAFF, CLIENT_LEADER, CLIENT_VIEWER, AGENCY) require Admin Device Approval on EVERY login
     if (user.role !== 'ADMIN') {
@@ -1795,12 +1792,10 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Account is inactive. Please contact your studio administrator.' });
     }
 
-    const visibleProjects = user.role === 'ADMIN'
-      ? user.assignedProjects
-      : user.assignedProjects.filter((p) => p.project.status === 'ACTIVE');
+    const visibleProjects = user.assignedProjects;
 
-    if (user.role !== 'ADMIN' && visibleProjects.length === 0) {
-      return reply.status(403).send({ error: 'No active projects are assigned to your account.' });
+    if (user.role !== 'ADMIN' && user.role !== 'STAFF' && visibleProjects.length === 0) {
+      return reply.status(403).send({ error: 'No projects are assigned to your account.' });
     }
 
     // Single-use exchange: consume challenge nonce so it cannot be replayed

@@ -145,7 +145,7 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
           fullName: fullName.trim(),
           role,
           mobile: formatIndianE164(mobile),
-          assignedProjectIds: role === 'CLIENT_LEADER' || isClientViewerLikeRole(role) ? selectedProjects : [],
+          assignedProjectIds: role === 'STAFF' || role === 'CLIENT_LEADER' || isClientViewerLikeRole(role) ? selectedProjects : [],
         }),
       });
 
@@ -369,7 +369,7 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
                 onChange={(e: any) => {
                   const nextRole = e.target.value;
                   setRole(nextRole);
-                  if (nextRole !== 'CLIENT_LEADER' && !isClientViewerLikeRole(nextRole)) {
+                  if (nextRole !== 'STAFF' && nextRole !== 'CLIENT_LEADER' && !isClientViewerLikeRole(nextRole)) {
                     setSelectedProjects([]);
                   }
                 }}
@@ -392,11 +392,13 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
               </select>
             </div>
 
-            {/* Multi-Project Assignment Section (Client roles only) */}
-            {(role === 'CLIENT_LEADER' || isClientViewerLikeRole(role)) && (
+            {/* Multi-Project Assignment Section (Staff & Client roles) */}
+            {(role === 'STAFF' || role === 'CLIENT_LEADER' || isClientViewerLikeRole(role)) && (
               <div>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                  Multi-Project Assignment (Select one or more active studio projects)
+                  {role === 'STAFF'
+                    ? 'Project Assignment (All Projects by default, or select specific projects)'
+                    : 'Multi-Project Assignment (Select one or more active studio projects)'}
                 </label>
                 <div
                   style={{
@@ -409,6 +411,28 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
                     borderRadius: 'var(--radius-md)',
                   }}
                 >
+                  {role === 'STAFF' && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedProjects([])}
+                      style={{
+                        padding: '6px 14px',
+                        borderRadius: '20px',
+                        border: selectedProjects.length === 0 ? '1px solid var(--accent-gold)' : '1px solid var(--border-subtle)',
+                        backgroundColor: selectedProjects.length === 0 ? 'rgba(217, 119, 6, 0.15)' : 'var(--bg-tertiary)',
+                        color: selectedProjects.length === 0 ? 'var(--accent-gold)' : 'var(--text-secondary)',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                      }}
+                    >
+                      <span>{selectedProjects.length === 0 ? '✓' : '○'}</span>
+                      <span>All Projects (Default)</span>
+                    </button>
+                  )}
                   {projects.length === 0 ? (
                     <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
                       No active studio projects created yet.
@@ -582,7 +606,7 @@ export const AdminUserManagementModal: React.FC<AdminUserManagementModalProps> =
                       <td style={{ padding: '10px 12px', color: 'var(--text-secondary)' }}>
                         {u.assignedProjects && u.assignedProjects.length > 0
                           ? u.assignedProjects.map(p => p.projectCode).join(', ')
-                          : u.role === 'ADMIN' ? 'All Projects' : 'None'}
+                          : u.role === 'ADMIN' ? 'All Projects' : u.role === 'STAFF' ? 'All Projects (Default)' : 'None'}
                       </td>
                       <td style={{ padding: '10px 12px' }}>
                         <span style={{ color: 'var(--accent-emerald)', fontWeight: 600, fontSize: '11px' }}>

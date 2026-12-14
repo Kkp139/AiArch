@@ -386,8 +386,8 @@ export const ProjectEditModal: React.FC<ProjectEditModalProps> = ({
                       boxSizing: 'border-box',
                     }}
                   >
-                    <option value="ACTIVE">Active (Visible to Staff &amp; Clients)</option>
-                    <option value="INACTIVE">Inactive (Paused / Hidden)</option>
+                    <option value="ACTIVE">Ongoing (Visible to Staff &amp; Clients)</option>
+                    <option value="INACTIVE">Completed (Archived / Hidden)</option>
                   </select>
                 </div>
               </div>

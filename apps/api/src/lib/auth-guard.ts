@@ -396,12 +396,12 @@ export function requireRoles(...allowedRoles: UserRole[]) {
   };
 }
 
-// Helper: Check if user is assigned to active project or is ADMIN
+// Helper: Check if user has access to project (ADMIN, unassigned STAFF = All Projects, or assigned projects including INACTIVE for read-only Completed view)
 export function userHasProjectAccess(user: AuthenticatedUser, projectIdOrCode: string): boolean {
   if (user.role === 'ADMIN') return true;
+  if (user.role === 'STAFF' && user.assignedProjects.length === 0) return true;
   return user.assignedProjects.some(
     ap =>
-      ap.project.status === 'ACTIVE' &&
-      (ap.projectId === projectIdOrCode || ap.project.id === projectIdOrCode || ap.project.projectCode === projectIdOrCode)
+      ap.projectId === projectIdOrCode || ap.project.id === projectIdOrCode || ap.project.projectCode === projectIdOrCode
   );
 }

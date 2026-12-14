@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import path from 'path';
 import { z } from 'zod';
+import { UserRole } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { vaultService } from './vault.service';
 import { isAllowedFileType, parseFileName } from './naming.service';
@@ -102,11 +103,6 @@ export async function vaultRoutes(app: FastifyInstance) {
 
     if (!userHasProjectAccess(user, project.id)) {
       return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
-    }
-
-    const isClient = user.role === 'CLIENT_LEADER' || isClientViewerLikeRole(user.role);
-    if (isClient && project.status === 'INACTIVE') {
-      return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
     }
 
     // Auto-provision Site Photos folder for existing projects when Admin opens them
@@ -339,6 +335,50 @@ export async function vaultRoutes(app: FastifyInstance) {
       },
     });
 
+    if (targetFolder.categoryCode !== SITE_PHOTOS_CATEGORY_CODE) {
+      try {
+        const recipients = await prisma.user.findMany({
+          where: {
+            status: 'ACTIVE',
+            id: { not: user.id },
+            OR: [
+              { role: UserRole.ADMIN },
+              {
+                role: UserRole.STAFF,
+                OR: [
+                  { assignedProjects: { none: {} } },
+                  { assignedProjects: { some: { projectId: project.id } } },
+                ],
+              },
+              ...(project.status === 'ACTIVE'
+                ? [
+                    {
+                      role: { in: [UserRole.CLIENT_LEADER, UserRole.CLIENT_VIEWER, UserRole.AGENCY] },
+                      assignedProjects: { some: { projectId: project.id } },
+                    },
+                  ]
+                : []),
+            ],
+          },
+          select: { id: true },
+        });
+        if (recipients.length > 0) {
+          await prisma.notification.createMany({
+            data: recipients.map((r) => ({
+              recipientId: r.id,
+              projectId: project.id,
+              category: 'PROJECT_UPDATE',
+              title: `New Drawing Uploaded: ${document.fileName}`,
+              message: `${user.fullName} uploaded ${document.fileName} to ${targetFolder.folderName} in ${project.name}.`,
+              deepLink: `/projects/${project.projectCode}`,
+            })),
+          });
+        }
+      } catch (notifErr) {
+        console.error('[Vault] Failed to notify on drawing upload:', notifErr);
+      }
+    }
+
     return {
       success: true,
       documentId: document.id,
@@ -376,15 +416,6 @@ export async function vaultRoutes(app: FastifyInstance) {
     if (!userHasProjectAccess(user, document.projectId)) {
       return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
     }
-    if (document.folder.categoryCode === SITE_PHOTOS_CATEGORY_CODE && user.role !== 'ADMIN') {
-      return reply.status(403).send({ error: 'Access denied: Site Photos is restricted to Studio Admins.' });
-    }
-
-    const isClient = user.role === 'CLIENT_LEADER' || isClientViewerLikeRole(user.role);
-    if (isClient && document.project.status === 'INACTIVE') {
-      return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
-    }
-
     if (document.folder.categoryCode === SITE_PHOTOS_CATEGORY_CODE && user.role !== 'ADMIN') {
       return reply.status(403).send({ error: 'Access denied: Site Photos is restricted to Studio Admins.' });
     }
@@ -520,10 +551,6 @@ export async function vaultRoutes(app: FastifyInstance) {
     }
     if (document.folder.categoryCode === SITE_PHOTOS_CATEGORY_CODE && user.role !== 'ADMIN') {
       return reply.status(403).send({ error: 'Access denied: Site Photos is restricted to Studio Admins.' });
-    }
-    const isClient = user.role === 'CLIENT_LEADER' || isClientViewerLikeRole(user.role);
-    if (isClient && document.project.status === 'INACTIVE') {
-      return reply.status(403).send({ error: 'Access denied: Inactive projects are not accessible to client accounts.' });
     }
 
     const isDownload = request.query.download === '1';
