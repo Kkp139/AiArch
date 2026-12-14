@@ -141,6 +141,7 @@ export const VaultDocumentActionModal: React.FC<VaultDocumentActionModalProps> =
         style={{
           width: '100%',
           maxWidth: '460px',
+          maxHeight: 'min(90vh, calc(100dvh - 32px))',
           background: '#FFFFFF',
           borderRadius: '18px',
           boxShadow: '0 24px 64px rgba(0,0,0,0.22)',
@@ -156,6 +157,7 @@ export const VaultDocumentActionModal: React.FC<VaultDocumentActionModalProps> =
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexShrink: 0,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -172,7 +174,7 @@ export const VaultDocumentActionModal: React.FC<VaultDocumentActionModalProps> =
           </button>
         </div>
 
-        <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '12px', flex: 1, minHeight: 0, overflowY: 'auto' }}>
           <div style={{ fontSize: '12.5px', color: '#686869', background: '#FAF8F5', padding: '8px 11px', borderRadius: '10px', border: '1px solid #EAE5DD' }}>
             File: <strong style={{ color: '#1D1D1F' }}>{documentName}</strong>
           </div>
@@ -286,6 +288,7 @@ export const VaultDocumentActionModal: React.FC<VaultDocumentActionModalProps> =
             display: 'flex',
             justifyContent: 'flex-end',
             gap: '8px',
+            flexShrink: 0,
           }}
         >
           <button
@@ -415,10 +418,13 @@ export const VaultFolderModal: React.FC<VaultFolderModalProps> = ({
         style={{
           width: '100%',
           maxWidth: '430px',
+          maxHeight: 'min(90vh, calc(100dvh - 32px))',
           background: '#FFFFFF',
           borderRadius: '18px',
           boxShadow: '0 24px 64px rgba(0,0,0,0.22)',
           overflow: 'hidden',
+          display: 'flex',
+          flexDirection: 'column',
         }}
       >
         <div
@@ -428,6 +434,7 @@ export const VaultFolderModal: React.FC<VaultFolderModalProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexShrink: 0,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -450,7 +457,7 @@ export const VaultFolderModal: React.FC<VaultFolderModalProps> = ({
           </button>
         </div>
 
-        <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '12px', flex: 1, minHeight: 0, overflowY: 'auto' }}>
           {displayError && (
             <div
               role="alert"
@@ -536,6 +543,7 @@ export const VaultFolderModal: React.FC<VaultFolderModalProps> = ({
             display: 'flex',
             justifyContent: 'flex-end',
             gap: '8px',
+            flexShrink: 0,
           }}
         >
           <button

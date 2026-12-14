@@ -106,6 +106,9 @@ export const MobileChangePasswordModal: React.FC<MobileChangePasswordModalProps>
         style={{
           width: '100%',
           maxWidth: '480px',
+          maxHeight: 'min(90vh, calc(100dvh - 32px))',
+          overflowY: 'auto',
+          boxSizing: 'border-box',
           backgroundColor: '#FFFFFF',
           borderTopLeftRadius: '26px',
           borderTopRightRadius: '26px',

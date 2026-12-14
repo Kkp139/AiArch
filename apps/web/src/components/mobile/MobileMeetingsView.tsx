@@ -1285,7 +1285,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
             style={{
               width: '100%',
               maxWidth: '480px',
-              maxHeight: '90vh',
+              maxHeight: 'min(90vh, calc(100dvh - 32px))',
               overflowY: 'auto',
               boxSizing: 'border-box',
               background: '#FFFFFF',
@@ -1514,7 +1514,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
             style={{
               width: '100%',
               maxWidth: '480px',
-              maxHeight: '90vh',
+              maxHeight: 'min(90vh, calc(100dvh - 32px))',
               overflowY: 'auto',
               boxSizing: 'border-box',
               background: '#FFFFFF',
@@ -1651,6 +1651,9 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
             style={{
               width: '100%',
               maxWidth: '500px',
+              maxHeight: 'min(90vh, calc(100dvh - 32px))',
+              overflowY: 'auto',
+              boxSizing: 'border-box',
               background: '#FFFFFF',
               borderTopLeftRadius: '24px',
               borderTopRightRadius: '24px',

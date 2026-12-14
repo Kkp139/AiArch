@@ -57,6 +57,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
         style={{
           width: '100%',
           maxWidth: '420px',
+          maxHeight: 'min(90vh, calc(100dvh - 32px))',
+          overflowY: 'auto',
           background: '#FFFFFF',
           borderRadius: '18px',
           border: '1px solid #EAE6E1',

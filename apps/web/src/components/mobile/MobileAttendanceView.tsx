@@ -2470,6 +2470,9 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
             style={{
               width: '100%',
               maxWidth: '480px',
+              maxHeight: 'min(90vh, calc(100dvh - 32px))',
+              overflowY: 'auto',
+              boxSizing: 'border-box',
               background: '#FFFFFF',
               borderTopLeftRadius: '24px',
               borderTopRightRadius: '24px',

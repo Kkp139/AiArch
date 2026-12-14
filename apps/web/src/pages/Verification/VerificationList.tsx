@@ -1860,6 +1860,9 @@ export function VerificationList({
               borderRadius: 'var(--radius-lg)',
               width: '100%',
               maxWidth: '480px',
+              maxHeight: 'min(90vh, calc(100dvh - 32px))',
+              overflowY: 'auto',
+              boxSizing: 'border-box',
               border: '1px solid var(--border-strong)',
               boxShadow: 'var(--shadow-lg)',
             }}

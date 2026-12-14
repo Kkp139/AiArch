@@ -381,6 +381,7 @@ export function PaymentLedger({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
+            padding: '16px',
             zIndex: 1000,
           }}
         >
@@ -389,7 +390,11 @@ export function PaymentLedger({
               backgroundColor: 'var(--bg-secondary)',
               padding: '24px',
               borderRadius: 'var(--radius-lg)',
-              width: '460px',
+              width: '100%',
+              maxWidth: '460px',
+              maxHeight: 'min(90vh, calc(100dvh - 32px))',
+              overflowY: 'auto',
+              boxSizing: 'border-box',
               border: '1px solid var(--border-subtle)',
             }}
           >
@@ -471,6 +476,9 @@ export function PaymentLedger({
               borderRadius: 'var(--radius-lg)',
               width: '100%',
               maxWidth: '500px',
+              maxHeight: 'min(90vh, calc(100dvh - 32px))',
+              overflowY: 'auto',
+              boxSizing: 'border-box',
               border: '1px solid var(--border-subtle)',
             }}
           >

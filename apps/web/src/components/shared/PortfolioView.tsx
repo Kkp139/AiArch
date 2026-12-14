@@ -657,6 +657,9 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
             style={{
               width: '100%',
               maxWidth: '440px',
+              maxHeight: 'min(90vh, calc(100dvh - 32px))',
+              overflowY: 'auto',
+              boxSizing: 'border-box',
               background: '#FFFFFF',
               borderRadius: '18px',
               padding: '20px',
@@ -838,6 +841,9 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
             style={{
               width: '100%',
               maxWidth: '400px',
+              maxHeight: 'min(90vh, calc(100dvh - 32px))',
+              overflowY: 'auto',
+              boxSizing: 'border-box',
               background: '#FFFFFF',
               borderRadius: '18px',
               padding: '20px',

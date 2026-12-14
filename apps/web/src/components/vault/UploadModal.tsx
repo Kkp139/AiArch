@@ -83,6 +83,7 @@ export function UploadModal({ projectCode, isOpen, onClose, onUpload }: UploadMo
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
+        padding: '16px',
         zIndex: 1000,
         backdropFilter: 'blur(4px)',
       }}
@@ -91,6 +92,9 @@ export function UploadModal({ projectCode, isOpen, onClose, onUpload }: UploadMo
         style={{
           width: '540px',
           maxWidth: '90vw',
+          maxHeight: 'min(90vh, calc(100dvh - 32px))',
+          overflowY: 'auto',
+          boxSizing: 'border-box',
           backgroundColor: 'var(--bg-secondary)',
           borderRadius: 'var(--radius-lg)',
           border: '1px solid var(--border-subtle)',
