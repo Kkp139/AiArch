@@ -14,14 +14,14 @@ describe('ToastBanner & Announcements Date/Layout Parity (Desktop + Mobile)', ()
     vi.restoreAllMocks();
   });
 
-  it('ToastBanner renders as fixed overlay and auto-dismisses after durationMs', () => {
+  it('ToastBanner renders as fixed overlay and auto-dismisses after durationMs even across parent re-renders', () => {
     vi.useFakeTimers();
     const onDismiss = vi.fn();
-    render(
+    const { rerender } = render(
       <ToastBanner
         message="Studio announcement published."
         type="success"
-        onDismiss={onDismiss}
+        onDismiss={() => onDismiss()}
         durationMs={4000}
       />
     );
@@ -31,7 +31,19 @@ describe('ToastBanner & Announcements Date/Layout Parity (Desktop + Mobile)', ()
     expect(toast).toHaveStyle({ position: 'fixed' });
 
     act(() => {
-      vi.advanceTimersByTime(4000);
+      vi.advanceTimersByTime(2500);
+    });
+    // Re-render with a fresh inline callback reference at 2.5s — timer must NOT reset!
+    rerender(
+      <ToastBanner
+        message="Studio announcement published."
+        type="success"
+        onDismiss={() => onDismiss()}
+        durationMs={4000}
+      />
+    );
+    act(() => {
+      vi.advanceTimersByTime(1500);
     });
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });

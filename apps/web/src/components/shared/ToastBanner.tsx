@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 
 export type ToastType = 'success' | 'error' | 'info';
@@ -22,14 +22,16 @@ export function ToastBanner({
   durationMs,
 }: ToastBannerProps) {
   const effectiveDelay = durationMs ?? (type === 'error' ? 6000 : 4000);
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
 
   useEffect(() => {
     if (!message || effectiveDelay <= 0) return;
     const timer = window.setTimeout(() => {
-      onDismiss();
+      onDismissRef.current();
     }, effectiveDelay);
     return () => window.clearTimeout(timer);
-  }, [message, type, effectiveDelay, onDismiss]);
+  }, [message, type, effectiveDelay]);
 
   if (!message) return null;
 
