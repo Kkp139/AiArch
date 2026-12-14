@@ -78,4 +78,49 @@ describe('Meetings Per-Admin Multi-Approval UI Parity (Desktop + Mobile)', () =>
     );
     expect(screen.getByRole('button', { name: /^Approve$/i })).toBeInTheDocument();
   });
+
+  it('MobileMeetingsView: shows 0/2 Approved badge, resolves Record hostAdminNames, and survives async projects allowClientMeetings flip without hook crash', () => {
+    const zeroApprovedMeeting = {
+      ...PARTIAL_MEETING,
+      id: 'm-zero-1',
+      adminApprovals: { 'adm-1': 'PENDING', 'adm-2': 'PENDING' },
+      approvalProgress: {
+        approvedCount: 0,
+        totalCount: 2,
+        pendingAdminIds: ['adm-1', 'adm-2'],
+        approvedAdminIds: [],
+      },
+      canCurrentAdminApprove: true,
+    };
+
+    render(
+      <MobileMeetingsView
+        userRole="ADMIN"
+        currentUserId="adm-1"
+        meetings={[zeroApprovedMeeting]}
+      />
+    );
+    expect(screen.getByText('0/2 Approved')).toBeInTheDocument();
+    expect(screen.getByText(/Faraz Bhai/)).toBeInTheDocument();
+    expect(screen.getByText(/Admin Two/)).toBeInTheDocument();
+
+    // Verify no React hook order crash when projects load asynchronously for CLIENT_LEADER
+    const { rerender: rerenderClient } = render(
+      <MobileMeetingsView
+        userRole="CLIENT_LEADER"
+        currentUserId="cli-1"
+        projects={[]}
+        meetings={[]}
+      />
+    );
+    rerenderClient(
+      <MobileMeetingsView
+        userRole="CLIENT_LEADER"
+        currentUserId="cli-1"
+        projects={[{ id: 'p1', projectCode: 'AF-01', name: 'Antilla', allowClientMeetings: false }]}
+        meetings={[]}
+      />
+    );
+    expect(screen.getByText(/Meetings Disabled by Studio/i)).toBeInTheDocument();
+  });
 });

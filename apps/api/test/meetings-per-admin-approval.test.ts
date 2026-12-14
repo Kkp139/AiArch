@@ -647,4 +647,177 @@ describe('Per-Admin Meeting Visibility, Multi-Admin Approval & Busy Slots', () =
     expect(cancelB.json().status).toBe('CANCELLED');
     expect(meetingsStore.find((m) => m.id === 'm-shared')?.status).toBe('CANCELLED');
   });
+
+  it('guards duplicate /approve (idempotent at 1/2, 409 on CONFIRMED) and handles /reject RBAC + co-host notification', async () => {
+    const app = await createTestApp();
+    const date1 = futureDateStr(5);
+
+    meetingsStore.push({
+      id: 'm-dup',
+      projectId: 'proj-1',
+      bookingDate: new Date(date1),
+      slot: 'SLOT_10_00_11_30',
+      type: 'OFFICE_MEETING',
+      status: 'REQUESTED',
+      notes: JSON.stringify({ hostAdminIds: ['admin-a', 'admin-b'] }),
+      requestedBy: 'client-1',
+      approvedBy: null,
+      hostAdminId: 'admin-a',
+      replacesMeetingId: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    // Admin A approves once -> 1/2
+    currentUser = users[0];
+    const app1 = await app.inject({ method: 'POST', url: '/api/meetings/m-dup/approve' });
+    expect(app1.statusCode).toBe(200);
+    expect(app1.json().allApproved).toBe(false);
+    const notifCountAfterFirst = notificationsStore.length;
+
+    // Admin A retries approve -> idempotent 200 without duplicate notifications
+    const app1Retry = await app.inject({ method: 'POST', url: '/api/meetings/m-dup/approve' });
+    expect(app1Retry.statusCode).toBe(200);
+    expect(app1Retry.json().alreadyApproved).toBe(true);
+    expect(notificationsStore.length).toBe(notifCountAfterFirst);
+
+    // Admin B approves -> CONFIRMED
+    currentUser = users[1];
+    const app2 = await app.inject({ method: 'POST', url: '/api/meetings/m-dup/approve' });
+    expect(app2.statusCode).toBe(200);
+    expect(app2.json().allApproved).toBe(true);
+
+    // Approving an already CONFIRMED meeting -> 409
+    const appAfterConfirm = await app.inject({ method: 'POST', url: '/api/meetings/m-dup/approve' });
+    expect(appAfterConfirm.statusCode).toBe(409);
+
+    // Rejecting a CONFIRMED meeting -> 400
+    const rejectConfirmed = await app.inject({
+      method: 'POST',
+      url: '/api/meetings/m-dup/reject',
+      payload: { reason: 'Too late' },
+    });
+    expect(rejectConfirmed.statusCode).toBe(400);
+
+    // New 2-admin REQUESTED meeting for reject tests
+    meetingsStore.push({
+      id: 'm-rej',
+      projectId: 'proj-1',
+      bookingDate: new Date(futureDateStr(6)),
+      slot: 'SLOT_12_00_13_30',
+      type: 'OFFICE_MEETING',
+      status: 'REQUESTED',
+      notes: JSON.stringify({ hostAdminIds: ['admin-a', 'admin-b'] }),
+      requestedBy: 'client-1',
+      approvedBy: null,
+      hostAdminId: 'admin-a',
+      replacesMeetingId: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    // Unselected Admin C cannot reject -> 403
+    currentUser = users[2];
+    const rejC = await app.inject({ method: 'POST', url: '/api/meetings/m-rej/reject' });
+    expect(rejC.statusCode).toBe(403);
+
+    // Host Admin B rejects -> 200 and notifies client-1 + co-host admin-a
+    notificationsStore.length = 0;
+    currentUser = users[1];
+    const rejB = await app.inject({
+      method: 'POST',
+      url: '/api/meetings/m-rej/reject',
+      payload: { reason: 'Slot unavailable' },
+    });
+    expect(rejB.statusCode).toBe(200);
+    expect(rejB.json().status).toBe('REJECTED');
+    expect(notificationsStore.map((n) => n.recipientId).sort()).toEqual(['admin-a', 'client-1']);
+
+    // Already REJECTED -> 400
+    const rejAgain = await app.inject({ method: 'POST', url: '/api/meetings/m-rej/reject' });
+    expect(rejAgain.statusCode).toBe(400);
+  });
+
+  it('enforces per-Admin booking conflict isolation and RESCHEDULE_PENDING quorum before cancelling original', async () => {
+    const app = await createTestApp();
+    const date1 = futureDateStr(3);
+    const date2 = futureDateStr(4);
+
+    // Admin A is CONFIRMED on date1 SLOT_12_00_13_30
+    meetingsStore.push({
+      id: 'm-orig',
+      projectId: 'proj-1',
+      bookingDate: new Date(date1),
+      slot: 'SLOT_12_00_13_30',
+      type: 'OFFICE_MEETING',
+      status: 'CONFIRMED',
+      notes: JSON.stringify({ hostAdminIds: ['admin-a'] }),
+      requestedBy: 'client-1',
+      approvedBy: 'admin-a',
+      hostAdminId: 'admin-a',
+      replacesMeetingId: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    // Client Leader requests same slot with Admin A -> 409 conflict
+    currentUser = users[3];
+    const conflictReq = await app.inject({
+      method: 'POST',
+      url: '/api/meetings/request',
+      payload: {
+        projectCode: 'PRJ-001',
+        bookingDate: date1,
+        slot: '12:00–13:30',
+        type: 'OFFICE_MEETING',
+        agenda: 'Should conflict for Admin A',
+        hostAdminIds: ['admin-a'],
+      },
+    });
+    expect(conflictReq.statusCode).toBe(409);
+
+    // Client Leader requests SAME slot with Admin B -> 200 OK (isolated per-Admin slots!)
+    const okReq = await app.inject({
+      method: 'POST',
+      url: '/api/meetings/request',
+      payload: {
+        projectCode: 'PRJ-001',
+        bookingDate: date1,
+        slot: '12:00–13:30',
+        type: 'OFFICE_MEETING',
+        agenda: 'Free for Admin B',
+        hostAdminIds: ['admin-b'],
+      },
+    });
+    expect(okReq.statusCode).toBe(200);
+
+    // RESCHEDULE_PENDING 2-admin quorum: original stays CONFIRMED at 1/2, CANCELLED only at 2/2
+    meetingsStore.push({
+      id: 'm-resch-2',
+      projectId: 'proj-1',
+      bookingDate: new Date(date2),
+      slot: 'SLOT_16_00_17_30',
+      type: 'OFFICE_MEETING',
+      status: 'RESCHEDULE_PENDING',
+      notes: JSON.stringify({ hostAdminIds: ['admin-a', 'admin-b'] }),
+      requestedBy: 'client-1',
+      approvedBy: null,
+      hostAdminId: 'admin-a',
+      replacesMeetingId: 'm-orig',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    currentUser = users[0];
+    const r1 = await app.inject({ method: 'POST', url: '/api/meetings/m-resch-2/approve' });
+    expect(r1.statusCode).toBe(200);
+    expect(r1.json().allApproved).toBe(false);
+    expect(meetingsStore.find((m) => m.id === 'm-orig')?.status).toBe('CONFIRMED');
+
+    currentUser = users[1];
+    const r2 = await app.inject({ method: 'POST', url: '/api/meetings/m-resch-2/approve' });
+    expect(r2.statusCode).toBe(200);
+    expect(r2.json().allApproved).toBe(true);
+    expect(meetingsStore.find((m) => m.id === 'm-orig')?.status).toBe('CANCELLED');
+  });
 });

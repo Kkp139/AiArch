@@ -73,14 +73,18 @@ export function mapRawMeeting(raw: any): MobileMeeting {
 
   const hostAdminNames: string[] = Array.isArray(raw?.hostAdminNames)
     ? raw.hostAdminNames.filter((n: unknown): n is string => typeof n === 'string' && n.trim().length > 0)
-    : raw?.hostAdminName
-      ? String(raw.hostAdminName)
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : raw?.approvedBy
-        ? [String(raw.approvedBy)]
-        : [];
+    : raw?.hostAdminNames && typeof raw.hostAdminNames === 'object'
+      ? hostAdminIds
+          .map((id) => raw.hostAdminNames[id])
+          .filter((n: unknown): n is string => typeof n === 'string' && n.trim().length > 0)
+      : raw?.hostAdminName
+        ? String(raw.hostAdminName)
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : raw?.approvedBy
+          ? [String(raw.approvedBy)]
+          : [];
 
   return {
     ...(raw || {}),
@@ -412,7 +416,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
     async (dateStr: string) => {
       if (
         isTestEnv ||
-        !authHeaders ||
+        (!authHeaders && !getAuthHeaders) ||
         !dateStr ||
         dateStr === 'ALL' ||
         userRole === 'STAFF' ||
@@ -478,6 +482,15 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
     };
   }, [userRole, authHeaders, getAuthHeaders]);
 
+  const allMeetings: MobileMeeting[] = useMemo(
+    () => (propMeetings ?? localMeetings).map(mapRawMeeting),
+    [propMeetings, localMeetings]
+  );
+  const busySlots = useMemo(
+    () => (selectedDate !== 'ALL' ? busySlotsByDate[selectedDate] || {} : {}),
+    [busySlotsByDate, selectedDate]
+  );
+
   // Strict RBAC isolation (Staff blocked; Client Viewer has read-only access)
   if (userRole === 'STAFF' || userRole === 'CLIENT_VIEWER') {
     return (
@@ -535,15 +548,6 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
       </div>
     );
   }
-
-  const allMeetings: MobileMeeting[] = useMemo(
-    () => (propMeetings ?? localMeetings).map(mapRawMeeting),
-    [propMeetings, localMeetings]
-  );
-  const busySlots = useMemo(
-    () => (selectedDate !== 'ALL' ? busySlotsByDate[selectedDate] || {} : {}),
-    [busySlotsByDate, selectedDate]
-  );
 
   const getSlotAvailability = (slot: string, dateStr: string, targetHostIds: string[]) => {
     const meetingInSlot = allMeetings.find((m) => {
@@ -624,7 +628,10 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
           <span style={{ fontSize: '11px', fontWeight: 700, color: '#4A4A4C' }}>
             Host Admins
           </span>
-          {progress && progress.total > 1 && progress.approved > 0 && progress.approved < progress.total && (
+          {progress &&
+            progress.total > 1 &&
+            progress.approved < progress.total &&
+            (mtg.status === 'REQUESTED' || mtg.status === 'RESCHEDULE_PENDING') && (
             <span
               style={{
                 fontSize: '10.5px',
@@ -798,6 +805,8 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
   };
 
   const handleRsvp = async (meetingId: string, rsvp: 'IN' | 'OUT') => {
+    if (submitting) return;
+    setSubmitting(true);
     setBanner(null);
     try {
       if (onRsvpMeeting) {
@@ -822,12 +831,17 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
       await refreshData();
     } catch {
       setBanner({ type: 'error', message: 'Network error updating RSVP.' });
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleApprove = async (meetingId: string) => {
+    if (submitting) return;
+    setSubmitting(true);
     setBanner(null);
     try {
+      let approvalMessage = 'Meeting confirmed.';
       if (onApproveMeeting) {
         await onApproveMeeting(meetingId);
       } else {
@@ -837,20 +851,29 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
           headers,
           body: JSON.stringify({}),
         });
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          setBanner({ type: 'error', message: err.error || 'Unable to approve meeting.' });
+          setBanner({ type: 'error', message: data.error || 'Unable to approve meeting.' });
           return;
         }
+        if (data.allApproved === false && data.approvalProgress) {
+          const approvedCount = data.approvalProgress.approvedCount ?? data.approvalProgress.approved ?? 1;
+          const totalCount = data.approvalProgress.totalCount ?? data.approvalProgress.total ?? 2;
+          approvalMessage = `Your approval recorded (${approvedCount}/${totalCount}). Awaiting co-host approval.`;
+        }
       }
-      setBanner({ type: 'success', message: 'Meeting confirmed.' });
+      setBanner({ type: 'success', message: approvalMessage });
       await refreshData();
     } catch {
       setBanner({ type: 'error', message: 'Error approving meeting.' });
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleDeclineOrCancel = async (meetingId: string, action: 'reject' | 'cancel', reason?: string) => {
+    if (submitting) return;
+    setSubmitting(true);
     setBanner(null);
     try {
       if (action === 'reject' && onRejectMeeting) {
@@ -890,6 +913,8 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
       await refreshData();
     } catch {
       setBanner({ type: 'error', message: 'Network error updating meeting.' });
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -1423,6 +1448,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                   >
                     <button
                       type="button"
+                      disabled={submitting}
                       onClick={() => handleRsvp(mtg.id, 'IN')}
                       style={{
                         flex: 1,
@@ -1446,6 +1472,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
 
                     <button
                       type="button"
+                      disabled={submitting}
                       onClick={() => handleRsvp(mtg.id, 'OUT')}
                       style={{
                         flex: 1,
@@ -1503,6 +1530,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                           {mtg.canCurrentAdminApprove !== false ? (
                             <button
                               type="button"
+                              disabled={submitting}
                               onClick={() => handleApprove(mtg.id)}
                               style={{
                                 padding: '8px 10px',
@@ -1542,6 +1570,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                           )}
                           <button
                             type="button"
+                            disabled={submitting}
                             onClick={() => {
                               setRejectTargetId(mtg.id);
                               setRejectReason('');
@@ -1611,6 +1640,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                           </button>
                           <button
                             type="button"
+                            disabled={submitting}
                             onClick={() => handleDeclineOrCancel(mtg.id, 'reject', rejectReason)}
                             style={{
                               padding: '6px 10px',
@@ -1639,6 +1669,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                         (mtg.status as string) === 'RESCHEDULED') && (
                       <button
                         type="button"
+                        disabled={submitting}
                         onClick={() => handleDeclineOrCancel(mtg.id, 'cancel')}
                         style={{
                           padding: '8px 10px',
@@ -1811,8 +1842,15 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                   }}
                 >
                   {FIXED_MEETING_SLOTS.map((slot) => {
-                    const { isBusy } = formDate
-                      ? getSlotAvailability(slot, formDate, formHostAdminIds)
+                    const targetHostIds =
+                      Array.isArray(rescheduleTarget?.hostAdminIds) &&
+                      rescheduleTarget.hostAdminIds.length > 0
+                        ? rescheduleTarget.hostAdminIds
+                        : rescheduleTarget?.hostAdminId
+                          ? [rescheduleTarget.hostAdminId]
+                          : [];
+                    const { isBusy } = rescheduleDate
+                      ? getSlotAvailability(slot, rescheduleDate, targetHostIds)
                       : { isBusy: false };
                     return (
                       <option key={slot} value={slot}>
@@ -1976,8 +2014,15 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                   }}
                 >
                   {FIXED_MEETING_SLOTS.map((slot) => {
-                    const { isBusy } = formDate
-                      ? getSlotAvailability(slot, formDate, formHostAdminIds)
+                    const targetHostIds =
+                      Array.isArray(rescheduleTarget?.hostAdminIds) &&
+                      rescheduleTarget.hostAdminIds.length > 0
+                        ? rescheduleTarget.hostAdminIds
+                        : rescheduleTarget?.hostAdminId
+                          ? [rescheduleTarget.hostAdminId]
+                          : [];
+                    const { isBusy } = rescheduleDate
+                      ? getSlotAvailability(slot, rescheduleDate, targetHostIds)
                       : { isBusy: false };
                     return (
                       <option key={slot} value={slot}>

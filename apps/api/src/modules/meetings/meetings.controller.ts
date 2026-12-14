@@ -710,6 +710,9 @@ export async function meetingRoutes(app: FastifyInstance) {
     if (existing.status === 'CANCELLED' || existing.status === 'REJECTED') {
       return reply.status(400).send({ error: `Cannot approve a meeting that is ${existing.status.toLowerCase()}.` });
     }
+    if (existing.status === 'CONFIRMED') {
+      return reply.status(409).send({ error: 'Meeting is already confirmed.' });
+    }
 
     // Per-host Admin authorization check
     const targetHostIds = extractMeetingHostIds(existing);
@@ -721,6 +724,25 @@ export async function meetingRoutes(app: FastifyInstance) {
 
     const parsedNotes = parseMeetingNotes(existing.notes) || {};
     const adminApprovals = buildAdminApprovalsMap(targetHostIds, existing.status, parsedNotes);
+    if (adminApprovals[user.id] === 'APPROVED') {
+      const progress = buildApprovalProgress(targetHostIds, adminApprovals);
+      return {
+        success: true,
+        alreadyApproved: true,
+        allApproved: false,
+        adminApprovals,
+        approvalProgress: progress,
+        meeting: {
+          id: existing.id,
+          bookingDate: existing.bookingDate.toISOString().split('T')[0],
+          slotTime: REVERSE_SLOT_MAP[existing.slot],
+          status: existing.status,
+          replacesMeetingId: existing.replacesMeetingId,
+          adminApprovals,
+          approvalProgress: progress,
+        },
+      };
+    }
     adminApprovals[user.id] = 'APPROVED';
     const allApproved =
       targetHostIds.length === 0 || targetHostIds.every((hid) => adminApprovals[hid] === 'APPROVED');
@@ -963,6 +985,16 @@ export async function meetingRoutes(app: FastifyInstance) {
       return reply.status(404).send({ error: 'Meeting not found.' });
     }
 
+    if (
+      existing.status === 'CANCELLED' ||
+      existing.status === 'REJECTED' ||
+      existing.status === 'CONFIRMED'
+    ) {
+      return reply.status(400).send({
+        error: `Cannot decline a meeting that is ${existing.status.toLowerCase()}.`,
+      });
+    }
+
     const rejectHostIds = extractMeetingHostIds(existing);
     if (rejectHostIds.length > 0 && !rejectHostIds.includes(user.id)) {
       return reply.status(403).send({
@@ -978,12 +1010,35 @@ export async function meetingRoutes(app: FastifyInstance) {
       },
     });
 
+    const dateStr = updated.bookingDate.toISOString().split('T')[0];
+    const slotStr = REVERSE_SLOT_MAP[updated.slot];
+
     try {
-      await notifyAndPushUser({
-        recipientId: updated.requestedBy,
-        projectId: updated.projectId,
-        title: 'Meeting Request Declined',
-        message: `Your consultation request for ${updated.bookingDate.toISOString().split('T')[0]} (${REVERSE_SLOT_MAP[updated.slot]}) was declined.${reason ? ` Reason: ${reason}` : ''}`,
+      const notifiedIds = new Set<string>([user.id]);
+      if (!notifiedIds.has(updated.requestedBy)) {
+        notifiedIds.add(updated.requestedBy);
+        await notifyAndPushUser({
+          recipientId: updated.requestedBy,
+          projectId: updated.projectId,
+          title: 'Meeting Request Declined',
+          message: `Your consultation request for ${dateStr} (${slotStr}) was declined.${reason ? ` Reason: ${reason}` : ''}`,
+        });
+      }
+      for (const coHostId of rejectHostIds) {
+        if (!notifiedIds.has(coHostId)) {
+          notifiedIds.add(coHostId);
+          await notifyAndPushUser({
+            recipientId: coHostId,
+            projectId: updated.projectId,
+            title: 'Co-Host Meeting Request Declined',
+            message: `${user.fullName} declined the consultation request for ${dateStr} (${slotStr}).${reason ? ` Reason: ${reason}` : ''}`,
+          });
+        }
+      }
+      emitRealtimeUpdate('meetings', {
+        projectId: updated.projectId ?? undefined,
+        userIds: Array.from(notifiedIds),
+        action: 'REJECTED',
       });
     } catch (err) {
       console.error('[Meetings] Reject notification failed:', err);
