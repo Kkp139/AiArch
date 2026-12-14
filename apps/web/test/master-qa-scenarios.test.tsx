@@ -478,9 +478,29 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
       expect(screen.getByTestId('targets-create-modal')).toBeInTheDocument();
     });
 
-    it('Staff can submit target completion notes for Admin review', () => {
+    it('Staff can submit target completion notes and attachment for Admin review', async () => {
       const staffUser = { fullName: 'Rajesh Patel', role: 'STAFF' as const };
       const onSubmitReview = vi.fn();
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) => {
+          if (String(input).includes('/api/targets/upload')) {
+            return new Response(
+              JSON.stringify({
+                success: true,
+                attachment: {
+                  key: 'targets/u1/1700000000000_drawing.pdf',
+                  name: 'drawing.pdf',
+                  mimeType: 'application/pdf',
+                  sizeBytes: 2048,
+                },
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          return new Response(JSON.stringify([]), { status: 200 });
+        })
+      );
 
       render(<DesktopTargetsView user={staffUser} onSubmitReview={onSubmitReview} />);
 
@@ -490,8 +510,15 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
       const notesInput = screen.getByTestId('target-submit-notes');
       fireEvent.change(notesInput, { target: { value: 'Working drawing set complete.' } });
 
+      const fileInput = screen.getByTestId('work-update-file-input');
+      fireEvent.change(fileInput, {
+        target: { files: [new File(['%PDF-1.4'], 'drawing.pdf', { type: 'application/pdf' })] },
+      });
+      await screen.findByText('drawing.pdf');
+
       fireEvent.click(screen.getByTestId('target-submit-confirm'));
       expect(onSubmitReview).toHaveBeenCalledWith('tgt-1', 'Working drawing set complete.');
+      vi.unstubAllGlobals();
     });
   });
 

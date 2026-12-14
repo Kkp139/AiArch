@@ -2,6 +2,64 @@
 // Parameter types use `string` so this module works regardless of which
 // @prisma/client version (or mock) supplies the enum values to callers.
 
+import {
+  MAX_ATTACHMENT_SIZE_BYTES,
+  resolveAllowedAttachmentMime,
+  type StoredAttachment,
+} from '../announcements/announcements.service';
+
+export const MAX_TARGET_ATTACHMENTS = 5;
+export const MAX_TARGET_ATTACHMENT_SIZE_BYTES = MAX_ATTACHMENT_SIZE_BYTES; // 10 MB
+
+export type TargetAttachment = StoredAttachment;
+
+/**
+ * Validates an uploaded storage key for staff target attachments to ensure it
+ * belongs to the targets namespace and contains no path traversal or external URLs.
+ */
+export function isValidTargetFileKey(key: unknown): key is string {
+  if (typeof key !== 'string') return false;
+  const trimmed = key.trim();
+  if (!trimmed.startsWith('targets/')) return false;
+  if (trimmed.includes('..') || trimmed.includes('\\')) return false;
+  if (/^https?:\/\//i.test(trimmed) || /^data:/i.test(trimmed)) return false;
+  const baseName = trimmed.split('/').pop() || '';
+  if (!baseName || baseName.startsWith('.')) return false;
+  return resolveAllowedAttachmentMime(trimmed) !== null;
+}
+
+/**
+ * Normalizes and validates target attachments (PDF/PNG/JPG/JPEG, > 0 and <= 10 MB, max 5).
+ * When `ownerUserId` is provided, also enforces that each key starts with `targets/${ownerUserId}/`.
+ */
+export function sanitizeTargetAttachments(raw: unknown, ownerUserId?: string): TargetAttachment[] {
+  if (!Array.isArray(raw)) return [];
+  const result: TargetAttachment[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    if (!isValidTargetFileKey(obj.key)) continue;
+    const trimmedKey = obj.key.trim();
+    if (ownerUserId && !trimmedKey.startsWith(`targets/${ownerUserId}/`)) continue;
+
+    const providedMime = typeof obj.mimeType === 'string' ? obj.mimeType : undefined;
+    const mimeType = resolveAllowedAttachmentMime(trimmedKey, providedMime);
+    if (!mimeType) continue;
+
+    const sizeBytes = typeof obj.sizeBytes === 'number' && Number.isFinite(obj.sizeBytes) ? obj.sizeBytes : 0;
+    if (sizeBytes <= 0 || sizeBytes > MAX_TARGET_ATTACHMENT_SIZE_BYTES) continue;
+
+    const name =
+      typeof obj.name === 'string' && obj.name.trim()
+        ? obj.name.trim()
+        : trimmedKey.split('/').pop() || 'Attachment';
+
+    result.push({ key: trimmedKey, name, mimeType, sizeBytes });
+    if (result.length >= MAX_TARGET_ATTACHMENTS) break;
+  }
+  return result;
+}
+
 const TS = {
   PENDING: 'PENDING',
   IN_PROGRESS: 'IN_PROGRESS',

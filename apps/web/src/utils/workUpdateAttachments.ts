@@ -1,10 +1,11 @@
 import { formatAttachmentSize } from './announcementAttachments';
+import { resolveAuthHeaders, type AuthHeadersInput } from '../components/mobile/mobileAuth';
 
 export const MAX_WORK_UPDATE_ATTACHMENTS = 5;
 export const MAX_WORK_UPDATE_ATTACHMENT_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 export const ALLOWED_WORK_UPDATE_ACCEPT = '.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg';
 
-export { formatAttachmentSize };
+export { formatAttachmentSize, formatAttachmentSize as formatAttachmentBytes };
 
 export interface WorkUpdateAttachment {
   key: string;
@@ -13,13 +14,16 @@ export interface WorkUpdateAttachment {
   sizeBytes: number;
 }
 
-export function normalizeWorkUpdateAttachments(raw: unknown): WorkUpdateAttachment[] {
+export function normalizeScopedAttachments(
+  raw: unknown,
+  allowedPrefix: string
+): WorkUpdateAttachment[] {
   if (!Array.isArray(raw)) return [];
   const result: WorkUpdateAttachment[] = [];
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
     const obj = item as Record<string, unknown>;
-    if (typeof obj.key !== 'string' || !obj.key.startsWith('daily-updates/')) continue;
+    if (typeof obj.key !== 'string' || !obj.key.startsWith(allowedPrefix)) continue;
     const lowerKey = obj.key.toLowerCase();
     const mimeType: WorkUpdateAttachment['mimeType'] =
       obj.mimeType === 'application/pdf' || obj.mimeType === 'image/png' || obj.mimeType === 'image/jpeg'
@@ -35,6 +39,14 @@ export function normalizeWorkUpdateAttachments(raw: unknown): WorkUpdateAttachme
     if (result.length >= MAX_WORK_UPDATE_ATTACHMENTS) break;
   }
   return result;
+}
+
+export function normalizeWorkUpdateAttachments(raw: unknown): WorkUpdateAttachment[] {
+  return normalizeScopedAttachments(raw, 'daily-updates/');
+}
+
+export function normalizeTargetAttachments(raw: unknown): WorkUpdateAttachment[] {
+  return normalizeScopedAttachments(raw, 'targets/');
 }
 
 export function validateWorkUpdateAttachmentFile(file: File): string | null {
@@ -62,9 +74,10 @@ function readFileAsBase64(file: File): Promise<string> {
   });
 }
 
-export async function uploadWorkUpdateAttachment(
+async function uploadImageOrPdfToEndpoint(
+  endpoint: string,
   file: File,
-  headers: Record<string, string>,
+  headers?: AuthHeadersInput,
 ): Promise<WorkUpdateAttachment> {
   const validationError = validateWorkUpdateAttachmentFile(file);
   if (validationError) {
@@ -72,9 +85,9 @@ export async function uploadWorkUpdateAttachment(
   }
 
   const contentBase64 = await readFileAsBase64(file);
-  const res = await fetch('/api/attendance/daily-update/upload', {
+  const res = await fetch(endpoint, {
     method: 'POST',
-    headers: { ...headers, 'Content-Type': 'application/json' },
+    headers: resolveAuthHeaders(headers, true),
     body: JSON.stringify({
       filename: file.name,
       mimeType: file.type || undefined,
@@ -88,8 +101,30 @@ export async function uploadWorkUpdateAttachment(
   return data.attachment as WorkUpdateAttachment;
 }
 
-export function buildWorkUpdateFileUrl(key: string, download = false): string {
+function buildScopedAttachmentUrl(endpoint: string, key: string, download = false): string {
   const params = new URLSearchParams({ key });
   if (download) params.set('download', '1');
-  return `/api/attendance/daily-update/file?${params.toString()}`;
+  return `${endpoint}?${params.toString()}`;
+}
+
+export async function uploadWorkUpdateAttachment(
+  file: File,
+  headers?: AuthHeadersInput,
+): Promise<WorkUpdateAttachment> {
+  return uploadImageOrPdfToEndpoint('/api/attendance/daily-update/upload', file, headers);
+}
+
+export function buildWorkUpdateFileUrl(key: string, download = false): string {
+  return buildScopedAttachmentUrl('/api/attendance/daily-update/file', key, download);
+}
+
+export async function uploadTargetAttachment(
+  file: File,
+  headers?: AuthHeadersInput,
+): Promise<WorkUpdateAttachment> {
+  return uploadImageOrPdfToEndpoint('/api/targets/upload', file, headers);
+}
+
+export function buildTargetFileUrl(key: string, download = false): string {
+  return buildScopedAttachmentUrl('/api/targets/file', key, download);
 }

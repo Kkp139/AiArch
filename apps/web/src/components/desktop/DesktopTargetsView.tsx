@@ -5,7 +5,15 @@ import { StaffTargetItem } from '../../pages/Targets/StaffTargets';
 import type { ProjectSummary } from '../../App';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
+import { WorkUpdateAttachmentPicker } from '../shared/WorkUpdateAttachmentPicker';
+import { AttachmentGalleryLightbox } from '../shared/AttachmentGalleryLightbox';
 import { addDaysYmd, formatDateDDMMYYYY, getTodayIstYmd } from '../../utils/dateFormat';
+import {
+  buildTargetFileUrl,
+  normalizeTargetAttachments,
+  uploadTargetAttachment,
+  type WorkUpdateAttachment,
+} from '../../utils/workUpdateAttachments';
 import {
   Target,
   Plus,
@@ -22,6 +30,7 @@ import {
   Eye,
   AlertTriangle,
   RefreshCw,
+  Paperclip,
 } from 'lucide-react';
 import './desktop.css';
 
@@ -132,7 +141,12 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
   const isStaff = effectiveUser.role === 'STAFF';
 
   const initialTargets = useMemo(() => {
-    if (propTargets && propTargets.length > 0) return propTargets;
+    if (propTargets && propTargets.length > 0) {
+      return propTargets.map((t) => ({
+        ...t,
+        attachments: normalizeTargetAttachments(t.attachments),
+      }));
+    }
     if (propTargets) return propTargets;
     return isTestEnv ? DEFAULT_TARGETS : [];
   }, [propTargets]);
@@ -162,13 +176,19 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
   // Submit Update Modal state
   const [submitTargetId, setSubmitTargetId] = useState<string | null>(null);
   const [submitNotes, setSubmitNotes] = useState('');
+  const [submitAttachments, setSubmitAttachments] = useState<WorkUpdateAttachment[]>([]);
 
   // Detail Modal state
   const [detailTarget, setDetailTarget] = useState<StaffTargetItem | null>(null);
 
   useEffect(() => {
     if (propTargets !== undefined) {
-      setTargetList(propTargets);
+      setTargetList(
+        propTargets.map((t) => ({
+          ...t,
+          attachments: normalizeTargetAttachments(t.attachments),
+        })),
+      );
     }
   }, [propTargets]);
 
@@ -191,7 +211,12 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
       }
       const data = await res.json();
       const rows = Array.isArray(data) ? data : data.targets || data.items || [];
-      setTargetList(rows);
+      setTargetList(
+        rows.map((raw: any) => ({
+          ...raw,
+          attachments: normalizeTargetAttachments(raw?.attachments),
+        })),
+      );
     } catch (err: any) {
       setFeedback({ type: 'error', text: err?.message || 'Unable to load targets.' });
     } finally {
@@ -365,6 +390,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
     targetId: string,
     nextStatus: 'IN_PROGRESS' | 'SUBMITTED' | 'COMPLETED',
     notes?: string,
+    attachments?: WorkUpdateAttachment[],
   ) => {
     if (getAuthHeaders) {
       setSubmitting(true);
@@ -376,6 +402,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
           body: JSON.stringify({
             status: nextStatus,
             submissionNotes: notes,
+            ...(attachments !== undefined ? { attachments } : {}),
           }),
         });
         if (!res.ok) {
@@ -410,6 +437,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                 ...t,
                 status: nextStatus,
                 ...(notes !== undefined ? { submissionNotes: notes } : {}),
+                ...(attachments !== undefined ? { attachments } : {}),
                 ...(nextStatus === 'COMPLETED' ? { completedAt: new Date().toISOString() } : {}),
               }
             : t,
@@ -462,6 +490,14 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
     setModalError(null);
     setSubmitTargetId(targetId);
     setSubmitNotes(existing?.submissionNotes || '');
+    setSubmitAttachments([]);
+  };
+
+  const handleCloseSubmit = () => {
+    setSubmitTargetId(null);
+    setSubmitNotes('');
+    setSubmitAttachments([]);
+    setModalError(null);
   };
 
   const handleConfirmSubmit = async () => {
@@ -470,11 +506,18 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
       setModalError('Please enter completion notes before submitting.');
       return;
     }
+    if (submitAttachments.length < 1) {
+      setModalError('Please attach at least 1 photo or PDF before submitting.');
+      return;
+    }
     const notes = submitNotes.trim();
+    const attachments = [...submitAttachments];
     const id = submitTargetId;
-    await handleStatusTransition(id, 'SUBMITTED', notes);
+    await handleStatusTransition(id, 'SUBMITTED', notes, attachments);
     setSubmitTargetId(null);
     setSubmitNotes('');
+    setSubmitAttachments([]);
+    setModalError(null);
   };
 
   const filteredTargets = targetList.filter((t) => {
@@ -733,6 +776,20 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                         <strong>Staff Note:</strong> {tgt.submissionNotes}
                       </div>
                     )}
+                    {(() => {
+                      const attCount = normalizeTargetAttachments(tgt.attachments).length;
+                      return attCount > 0 ? (
+                        <div style={{ marginTop: '4px' }}>
+                          <span
+                            className="desktop-tag-pill"
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          >
+                            <Paperclip size={11} />
+                            {attCount} {attCount === 1 ? 'file' : 'files'}
+                          </span>
+                        </div>
+                      ) : null;
+                    })()}
                   </td>
                   <td>
                     {tgt.assignedProjects && tgt.assignedProjects.length > 0 ? (
@@ -940,13 +997,13 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
       {/* Modal: Submit Update (Staff) */}
       {submitTargetId && (
         <div className="desktop-modal-backdrop" data-testid="target-submit-modal">
-          <div className="desktop-modal-box">
+          <div className="desktop-modal-box" style={{ maxWidth: '540px' }}>
             <div className="desktop-modal-header">
               <h3 className="desktop-modal-title">Submit Deliverable Update</h3>
               <button
                 type="button"
                 className="desktop-modal-close"
-                onClick={() => setSubmitTargetId(null)}
+                onClick={handleCloseSubmit}
               >
                 <X size={18} />
               </button>
@@ -970,19 +1027,29 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                   maxLength={1000}
                 />
               </div>
+              <div className="desktop-form-group" style={{ marginBottom: 0 }}>
+                <WorkUpdateAttachmentPicker
+                  attachments={submitAttachments}
+                  onChange={setSubmitAttachments}
+                  headers={getAuthHeaders}
+                  disabled={submitting}
+                  uploadFile={uploadTargetAttachment}
+                  requiredHint="At least 1 photo or PDF is required to submit this target."
+                />
+              </div>
             </div>
             <div className="desktop-modal-footer">
               <button
                 type="button"
                 className="desktop-btn desktop-btn-secondary"
-                onClick={() => setSubmitTargetId(null)}
+                onClick={handleCloseSubmit}
               >
                 Cancel
               </button>
               <button
                 type="button"
                 data-testid="target-submit-confirm"
-                disabled={!submitNotes.trim() || submitting}
+                disabled={!submitNotes.trim() || submitAttachments.length < 1 || submitting}
                 onClick={() => void handleConfirmSubmit()}
                 className="desktop-btn desktop-btn-gold"
               >
@@ -1001,6 +1068,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
               <h3 className="desktop-modal-title">Target Detail</h3>
               <button
                 type="button"
+                aria-label="Close target detail modal"
                 className="desktop-modal-close"
                 onClick={() => setDetailTarget(null)}
               >
@@ -1101,6 +1169,16 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                   </div>
                 </div>
               )}
+
+              <div className="desktop-form-group" style={{ marginBottom: 0 }}>
+                <AttachmentGalleryLightbox
+                  attachments={normalizeTargetAttachments(detailTarget.attachments)}
+                  headers={getAuthHeaders}
+                  buildFileUrl={buildTargetFileUrl}
+                  title="Attached Deliverables"
+                  emptyText="No attachments submitted yet."
+                />
+              </div>
             </div>
 
             <div className="desktop-modal-footer" style={{ justifyContent: 'space-between' }}>

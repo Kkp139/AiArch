@@ -420,6 +420,7 @@ model StaffTarget {
   createdById     String
   approvedById    String?
   submissionNotes String?
+  attachments     Json?
   submittedAt     DateTime?
   completedAt     DateTime?
   createdAt       DateTime                  @default(now())

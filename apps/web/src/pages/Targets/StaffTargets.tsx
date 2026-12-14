@@ -12,15 +12,24 @@ import {
   RefreshCw,
   Trash2,
   X,
+  Paperclip,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { CalendarDatePicker } from '../../components/shared/CalendarDatePicker';
+import { WorkUpdateAttachmentPicker } from '../../components/shared/WorkUpdateAttachmentPicker';
+import { AttachmentGalleryLightbox } from '../../components/shared/AttachmentGalleryLightbox';
 import {
   addDaysYmd,
   formatDateDDMMYYYY,
   getTodayIstYmd,
   toIstYmd,
 } from '../../utils/dateFormat';
+import {
+  buildTargetFileUrl,
+  normalizeTargetAttachments,
+  uploadTargetAttachment,
+  type WorkUpdateAttachment,
+} from '../../utils/workUpdateAttachments';
 
 export interface StaffTargetItem {
   id: string;
@@ -29,6 +38,7 @@ export interface StaffTargetItem {
   dueDate: string;
   status: 'PENDING' | 'IN_PROGRESS' | 'SUBMITTED' | 'COMPLETED' | 'OVERDUE';
   submissionNotes?: string | null;
+  attachments?: WorkUpdateAttachment[];
   submittedAt?: string | null;
   completedAt?: string | null;
   createdBy: string;
@@ -78,6 +88,7 @@ function normalizeTargetItem(raw: any): StaffTargetItem {
     dueDate: toIstYmd(raw?.dueDate) || getTodayIstYmd(),
     status: raw?.status || 'PENDING',
     submissionNotes: raw?.submissionNotes ?? null,
+    attachments: normalizeTargetAttachments(raw?.attachments),
     submittedAt: raw?.submittedAt ?? null,
     completedAt: raw?.completedAt ?? null,
     createdBy: raw?.createdBy?.fullName || raw?.createdBy || 'Studio Admin',
@@ -123,6 +134,8 @@ export function StaffTargets({ userRole, authHeaders, projects = [] }: StaffTarg
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
   const [activeTargetId, setActiveTargetId] = useState<string | null>(null);
   const [submissionNotes, setSubmissionNotes] = useState('');
+  const [submitAttachments, setSubmitAttachments] = useState<WorkUpdateAttachment[]>([]);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   // Admin Delete Confirmation Modal
   const [deleteTarget, setDeleteTarget] = useState<StaffTargetItem | null>(null);
@@ -232,14 +245,20 @@ export function StaffTargets({ userRole, authHeaders, projects = [] }: StaffTarg
     targetId: string,
     status: 'IN_PROGRESS' | 'SUBMITTED' | 'COMPLETED',
     notes?: string,
+    attachments?: WorkUpdateAttachment[],
   ) => {
     setSubmitting(true);
     setBanner(null);
+    setSubmitError(null);
     try {
       const res = await fetch(`/api/targets/${targetId}/status`, {
         method: 'PATCH',
         headers: resolveHeaders(authHeaders),
-        body: JSON.stringify({ status, submissionNotes: notes }),
+        body: JSON.stringify({
+          status,
+          submissionNotes: notes,
+          ...(attachments !== undefined ? { attachments } : {}),
+        }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -248,10 +267,16 @@ export function StaffTargets({ userRole, authHeaders, projects = [] }: StaffTarg
       setIsSubmitModalOpen(false);
       setActiveTargetId(null);
       setSubmissionNotes('');
+      setSubmitAttachments([]);
+      setSubmitError(null);
       setBanner({ type: 'success', text: `Target updated to ${status.replace(/_/g, ' ')}.` });
       await fetchTargets();
     } catch (err: any) {
-      setBanner({ type: 'error', text: err?.message || 'Unable to update target status.' });
+      const message = err?.message || 'Unable to update target status.';
+      setBanner({ type: 'error', text: message });
+      if (status === 'SUBMITTED') {
+        setSubmitError(message);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -449,6 +474,18 @@ export function StaffTargets({ userRole, authHeaders, projects = [] }: StaffTarg
                   </div>
                 )}
 
+                {item.attachments && item.attachments.length > 0 && (
+                  <div style={{ marginTop: 12 }}>
+                    <AttachmentGalleryLightbox
+                      attachments={item.attachments}
+                      headers={authHeaders}
+                      buildFileUrl={buildTargetFileUrl}
+                      title="Attached Deliverables"
+                      compact
+                    />
+                  </div>
+                )}
+
                 <div
                   style={{
                     display: 'flex',
@@ -480,6 +517,15 @@ export function StaffTargets({ userRole, authHeaders, projects = [] }: StaffTarg
                         ? item.assignedStaff.map((s) => s.fullName).join(', ')
                         : 'Studio Team'}
                     </span>
+                    {item.attachments && item.attachments.length > 0 && (
+                      <span
+                        className="desk-pill gold"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      >
+                        <Paperclip size={11} />
+                        {item.attachments.length}
+                      </span>
+                    )}
                   </div>
 
                   <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
@@ -503,6 +549,8 @@ export function StaffTargets({ userRole, authHeaders, projects = [] }: StaffTarg
                           onClick={() => {
                             setActiveTargetId(item.id);
                             setSubmissionNotes(item.submissionNotes || '');
+                            setSubmitAttachments([]);
+                            setSubmitError(null);
                             setIsSubmitModalOpen(true);
                           }}
                         >
@@ -655,20 +703,31 @@ export function StaffTargets({ userRole, authHeaders, projects = [] }: StaffTarg
       {/* Submit Notes Modal */}
       {isSubmitModalOpen && activeTargetId && (
         <div className="desk-modal-overlay">
-          <div className="desk-modal-dialog" style={{ maxWidth: 440 }}>
+          <div className="desk-modal-dialog" style={{ maxWidth: 520 }}>
             <div className="desk-modal-header">
               <h3 className="desk-modal-title">Submit Target Deliverable</h3>
               <button
                 type="button"
                 className="desk-btn-close"
-                onClick={() => setIsSubmitModalOpen(false)}
+                onClick={() => {
+                  setIsSubmitModalOpen(false);
+                  setSubmitAttachments([]);
+                  setSubmitError(null);
+                }}
               >
                 <X size={16} />
               </button>
             </div>
             <div className="desk-modal-body">
+              {submitError && (
+                <div className="desk-banner error" style={{ marginBottom: 12 }}>
+                  <span>{submitError}</span>
+                </div>
+              )}
               <div className="desk-form-group">
-                <label>Submission Notes</label>
+                <label>
+                  Submission Notes <span style={{ color: '#D92D20' }}>*</span>
+                </label>
                 <textarea
                   className="desk-form-textarea"
                   rows={3}
@@ -677,26 +736,49 @@ export function StaffTargets({ userRole, authHeaders, projects = [] }: StaffTarg
                   placeholder="Reference CAD/PDF uploads or review remarks..."
                 />
               </div>
+              <div className="desk-form-group" style={{ marginBottom: 0 }}>
+                <WorkUpdateAttachmentPicker
+                  attachments={submitAttachments}
+                  onChange={setSubmitAttachments}
+                  headers={authHeaders}
+                  disabled={submitting}
+                  uploadFile={uploadTargetAttachment}
+                  requiredHint="At least 1 photo or PDF is required to submit this target."
+                />
+              </div>
             </div>
             <div className="desk-modal-footer">
               <button
                 type="button"
                 className="desk-btn desk-btn-secondary"
-                onClick={() => setIsSubmitModalOpen(false)}
+                onClick={() => {
+                  setIsSubmitModalOpen(false);
+                  setSubmitAttachments([]);
+                  setSubmitError(null);
+                }}
               >
                 Cancel
               </button>
               <button
                 type="button"
                 className="desk-btn desk-btn-primary"
-                disabled={submitting}
-                onClick={() =>
+                disabled={submitting || !submissionNotes.trim() || submitAttachments.length < 1}
+                onClick={() => {
+                  if (!submissionNotes.trim()) {
+                    setSubmitError('Please enter submission notes before submitting.');
+                    return;
+                  }
+                  if (submitAttachments.length < 1) {
+                    setSubmitError('Please attach at least 1 photo or PDF before submitting.');
+                    return;
+                  }
                   void handleTransition(
                     activeTargetId,
                     'SUBMITTED',
-                    submissionNotes.trim() || undefined,
-                  )
-                }
+                    submissionNotes.trim(),
+                    submitAttachments,
+                  );
+                }}
               >
                 {submitting ? 'Submitting...' : 'Submit Deliverable'}
               </button>

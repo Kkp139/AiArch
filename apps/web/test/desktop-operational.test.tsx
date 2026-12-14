@@ -92,9 +92,29 @@ describe('Task 9: Desktop Attendance & Targets Operational Views', () => {
       expect(screen.getByTestId('targets-create-modal')).toBeInTheDocument();
     });
 
-    it('allows STAFF to submit target for review with completion notes', () => {
+    it('allows STAFF to submit target for review with completion notes and attachment', async () => {
       const staffUser = { fullName: 'Rajesh Patel', role: 'STAFF' as const };
       const onSubmitReview = vi.fn();
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) => {
+          if (String(input).includes('/api/targets/upload')) {
+            return new Response(
+              JSON.stringify({
+                success: true,
+                attachment: {
+                  key: 'targets/u1/1700000000000_layout.pdf',
+                  name: 'layout.pdf',
+                  mimeType: 'application/pdf',
+                  sizeBytes: 1024,
+                },
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          return new Response(JSON.stringify([]), { status: 200 });
+        })
+      );
 
       render(
         <DesktopTargetsView
@@ -110,10 +130,17 @@ describe('Task 9: Desktop Attendance & Targets Operational Views', () => {
       const notesInput = screen.getByTestId('target-submit-notes');
       fireEvent.change(notesInput, { target: { value: 'All DWG layouts finalized.' } });
 
+      const fileInput = screen.getByTestId('work-update-file-input');
+      fireEvent.change(fileInput, {
+        target: { files: [new File(['%PDF-1.4'], 'layout.pdf', { type: 'application/pdf' })] },
+      });
+      await screen.findByText('layout.pdf');
+
       const confirmBtn = screen.getByTestId('target-submit-confirm');
       fireEvent.click(confirmBtn);
 
       expect(onSubmitReview).toHaveBeenCalledWith('tgt-1', 'All DWG layouts finalized.');
+      vi.unstubAllGlobals();
     });
 
     it('restricts CLIENT_LEADER from staff targets board', () => {

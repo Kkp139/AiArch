@@ -1,10 +1,20 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import path from 'path';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { TargetStatus, UserRole } from '@prisma/client';
 import { resolveUserFromRequest } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
-import { computeEffectiveTargetStatus, validateTargetStatusTransition } from './targets.service';
+import { storageService } from '../../services/storage.service';
+import { resolveAllowedAttachmentMime } from '../announcements/announcements.service';
+import {
+  computeEffectiveTargetStatus,
+  isValidTargetFileKey,
+  MAX_TARGET_ATTACHMENTS,
+  MAX_TARGET_ATTACHMENT_SIZE_BYTES,
+  sanitizeTargetAttachments,
+  validateTargetStatusTransition,
+} from './targets.service';
 
 const START_DATE_TAG_REGEX = /\[\[START_DATE:(\d{4}-\d{2}-\d{2})\]\]\n?/;
 
@@ -73,6 +83,7 @@ export async function targetRoutes(app: FastifyInstance) {
         status: effectiveStatus,
         rawStatus: t.status,
         submissionNotes: t.submissionNotes,
+        attachments: sanitizeTargetAttachments(t.attachments),
         submittedAt: t.submittedAt,
         completedAt: t.completedAt,
         createdBy: t.creator.fullName,
@@ -91,6 +102,119 @@ export async function targetRoutes(app: FastifyInstance) {
       };
     });
   });
+
+  // 1b. Upload Target Attachment (Admin or Staff: PDF, PNG, JPG, JPEG; max 10 MB; non-empty)
+  app.post(
+    '/api/targets/upload',
+    { bodyLimit: 15 * 1024 * 1024 },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const user = await resolveUserFromRequest(request);
+      if (!user) {
+        return reply.status(401).send({ error: 'Authentication required.' });
+      }
+      if (user.role !== UserRole.STAFF && user.role !== UserRole.ADMIN) {
+        return reply.status(403).send({ error: 'Access denied: Only staff and admins can upload target attachments.' });
+      }
+
+      const uploadSchema = z.object({
+        filename: z.string().min(1, 'Filename is required').max(255),
+        mimeType: z.string().optional(),
+        contentBase64: z.string().min(1, 'File content is required'),
+      });
+
+      const parsed = uploadSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid upload payload.' });
+      }
+
+      const { filename, mimeType, contentBase64 } = parsed.data;
+      const resolvedMime = resolveAllowedAttachmentMime(filename, mimeType);
+      if (!resolvedMime) {
+        return reply.status(400).send({
+          error: 'Unsupported file type. Only PDF, PNG, JPG, and JPEG files are allowed.',
+        });
+      }
+
+      const rawBase64 = contentBase64.includes(',') ? contentBase64.split(',').pop() || '' : contentBase64;
+      const buffer = Buffer.from(rawBase64, 'base64');
+      if (buffer.length <= 0) {
+        return reply.status(400).send({ error: 'Empty (0 KB) files cannot be uploaded.' });
+      }
+      if (buffer.length > MAX_TARGET_ATTACHMENT_SIZE_BYTES) {
+        return reply.status(400).send({ error: 'File size exceeds the maximum 10 MB limit.' });
+      }
+
+      const safeBaseName = path.basename(filename).replace(/[^a-zA-Z0-9._-]/g, '_');
+      const fileKey = `targets/${user.id}/${Date.now()}_${safeBaseName}`;
+      const saved = await storageService.saveFile(fileKey, buffer);
+
+      return {
+        success: true,
+        attachment: {
+          key: fileKey,
+          name: path.basename(filename),
+          mimeType: resolvedMime,
+          sizeBytes: saved.sizeBytes,
+        },
+      };
+    },
+  );
+
+  // 1c. Stream / Download Target Attachment (Admin, Uploader, or Assigned Staff only)
+  app.get(
+    '/api/targets/file',
+    async (
+      request: FastifyRequest<{ Querystring: { key?: string; download?: string; token?: string } }>,
+      reply: FastifyReply,
+    ) => {
+      if (!request.headers.authorization && request.query.token) {
+        request.headers.authorization = `Bearer ${request.query.token}`;
+      }
+      const user = await resolveUserFromRequest(request);
+      if (!user) {
+        return reply.status(401).send({ error: 'Authentication required.' });
+      }
+      if (user.role !== UserRole.STAFF && user.role !== UserRole.ADMIN) {
+        return reply.status(403).send({ error: 'Access denied: Client accounts cannot access target attachments.' });
+      }
+
+      const key = request.query.key?.trim();
+      if (!key || !isValidTargetFileKey(key)) {
+        return reply.status(400).send({ error: 'Invalid or missing attachment key.' });
+      }
+
+      if (user.role !== UserRole.ADMIN) {
+        const isUploader = key.startsWith(`targets/${user.id}/`);
+        let isAssignedToTargetWithKey = false;
+        if (!isUploader) {
+          const assignedTargets = await prisma.staffTarget.findMany({
+            where: {
+              assignedStaff: { some: { staffId: user.id } },
+            },
+            select: { attachments: true },
+          });
+          isAssignedToTargetWithKey = assignedTargets.some((t) =>
+            sanitizeTargetAttachments(t.attachments).some((att) => att.key === key)
+          );
+        }
+        if (!isUploader && !isAssignedToTargetWithKey) {
+          return reply.status(403).send({ error: 'Access denied: You cannot access this attachment.' });
+        }
+      }
+
+      const fileBuffer = await storageService.readFile(key);
+      if (!fileBuffer) {
+        return reply.status(404).send({ error: 'Attachment file not found in storage.' });
+      }
+
+      const fileName = path.basename(key).replace(/^\d{10,}_/, '');
+      const mimeType = resolveAllowedAttachmentMime(key) || 'application/octet-stream';
+      const disposition = request.query.download === '1' ? 'attachment' : 'inline';
+      reply.header('Content-Type', mimeType);
+      reply.header('Content-Disposition', `${disposition}; filename="${fileName}"`);
+      return reply.send(fileBuffer);
+    },
+  );
 
   // 2. Create Target (Admin Only)
   app.post('/api/targets', async (request: FastifyRequest, reply: FastifyReply) => {
@@ -204,6 +328,7 @@ export async function targetRoutes(app: FastifyInstance) {
     const schema = z.object({
       status: z.enum(['PENDING', 'IN_PROGRESS', 'SUBMITTED', 'COMPLETED']),
       submissionNotes: z.string().optional(),
+      attachments: z.array(z.any()).optional(),
     });
 
     const parsed = schema.safeParse(request.body);
@@ -243,15 +368,38 @@ export async function targetRoutes(app: FastifyInstance) {
       status: parsed.data.status as TargetStatus,
     };
 
-    if (parsed.data.submissionNotes) {
-      updateData.submissionNotes = parsed.data.submissionNotes;
-    }
-
     if (parsed.data.status === TargetStatus.SUBMITTED) {
+      const trimmedNotes = parsed.data.submissionNotes?.trim() || '';
+      if (!trimmedNotes) {
+        return reply.status(400).send({ error: 'Submission notes are required when submitting a target for review.' });
+      }
+
+      const rawAttachments = parsed.data.attachments;
+      if (!Array.isArray(rawAttachments) || rawAttachments.length === 0) {
+        return reply.status(400).send({ error: 'At least 1 attachment (PDF, PNG, JPG, or JPEG) is required when submitting a target.' });
+      }
+      if (rawAttachments.length > MAX_TARGET_ATTACHMENTS) {
+        return reply.status(400).send({ error: `Maximum ${MAX_TARGET_ATTACHMENTS} attachments allowed per target submission.` });
+      }
+
+      const sanitizedAttachments = sanitizeTargetAttachments(rawAttachments, user.id);
+      if (sanitizedAttachments.length !== rawAttachments.length) {
+        return reply.status(400).send({
+          error: 'One or more attachments are invalid, exceed 10 MB, or do not belong to you.',
+        });
+      }
+
+      updateData.submissionNotes = trimmedNotes;
+      updateData.attachments = sanitizedAttachments;
       updateData.submittedAt = new Date();
-    } else if (parsed.data.status === TargetStatus.COMPLETED) {
-      updateData.completedAt = new Date();
-      updateData.approvedById = user.id;
+    } else {
+      if (parsed.data.submissionNotes?.trim()) {
+        updateData.submissionNotes = parsed.data.submissionNotes.trim();
+      }
+      if (parsed.data.status === TargetStatus.COMPLETED) {
+        updateData.completedAt = new Date();
+        updateData.approvedById = user.id;
+      }
     }
 
     const updated = await prisma.staffTarget.update({

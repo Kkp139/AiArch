@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { FileText, Image as ImageIcon, Loader2, Paperclip, Trash2, UploadCloud } from 'lucide-react';
+import type { AuthHeadersInput } from '../mobile/mobileAuth';
 import {
   ALLOWED_WORK_UPDATE_ACCEPT,
   formatAttachmentSize,
@@ -12,10 +13,12 @@ import {
 interface WorkUpdateAttachmentPickerProps {
   attachments: WorkUpdateAttachment[];
   onChange: (next: WorkUpdateAttachment[]) => void;
-  headers: Record<string, string>;
+  headers?: AuthHeadersInput;
   disabled?: boolean;
   onError?: (msg: string | null) => void;
   compact?: boolean;
+  uploadFile?: (file: File, headers?: AuthHeadersInput) => Promise<WorkUpdateAttachment>;
+  requiredHint?: string;
 }
 
 export const WorkUpdateAttachmentPicker: React.FC<WorkUpdateAttachmentPickerProps> = ({
@@ -25,6 +28,8 @@ export const WorkUpdateAttachmentPicker: React.FC<WorkUpdateAttachmentPickerProp
   disabled = false,
   onError,
   compact = false,
+  uploadFile = uploadWorkUpdateAttachment,
+  requiredHint = 'At least 1 photo or PDF is required to log this work update.',
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -64,7 +69,7 @@ export const WorkUpdateAttachmentPicker: React.FC<WorkUpdateAttachmentPickerProp
     try {
       const uploaded: WorkUpdateAttachment[] = [];
       for (const file of filesToUpload) {
-        const item = await uploadWorkUpdateAttachment(file, headers);
+        const item = await uploadFile(file, headers);
         uploaded.push(item);
       }
       onChange([...attachments, ...uploaded]);
@@ -209,10 +214,10 @@ export const WorkUpdateAttachmentPicker: React.FC<WorkUpdateAttachmentPickerProp
         </div>
       )}
 
-      {attachments.length === 0 && !localError && (
+      {attachments.length === 0 && !localError && requiredHint && (
         <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11.5px', color: '#686869' }}>
           <Paperclip size={12} />
-          <span>At least 1 photo or PDF is required to log this work update.</span>
+          <span>{requiredHint}</span>
         </div>
       )}
     </div>

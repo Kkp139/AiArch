@@ -15,6 +15,7 @@ import {
   Eye,
   AlertTriangle,
   Check,
+  Paperclip,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
@@ -22,7 +23,15 @@ import { StaffTargetItem } from '../../pages/Targets/StaffTargets';
 import { AuthHeadersInput, formatShortDate, isMobileClientRole, resolveAuthHeaders } from './mobileAuth';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
+import { WorkUpdateAttachmentPicker } from '../shared/WorkUpdateAttachmentPicker';
+import { AttachmentGalleryLightbox } from '../shared/AttachmentGalleryLightbox';
 import { getTodayIstYmd } from '../../utils/validation';
+import {
+  uploadTargetAttachment,
+  buildTargetFileUrl,
+  normalizeTargetAttachments,
+  type WorkUpdateAttachment,
+} from '../../utils/workUpdateAttachments';
 
 export interface MobileTargetsViewProps {
   userRole: UserRole;
@@ -57,6 +66,13 @@ function getTargetBadge(status: string) {
   }
 }
 
+function normalizeTargetItem(raw: any): StaffTargetItem {
+  return {
+    ...raw,
+    attachments: normalizeTargetAttachments(raw?.attachments),
+  };
+}
+
 const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
 const DEFAULT_TEST_TARGETS: StaffTargetItem[] = [
@@ -82,7 +98,11 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
   onBack,
 }) => {
   const [targets, setTargets] = useState<StaffTargetItem[]>(
-    propTargets !== undefined ? propTargets : isTestEnv ? DEFAULT_TEST_TARGETS : []
+    propTargets !== undefined
+      ? propTargets.map(normalizeTargetItem)
+      : isTestEnv
+        ? DEFAULT_TEST_TARGETS
+        : []
   );
   const [staffOptions, setStaffOptions] = useState<StaffOption[]>([]);
   const [projectOptions, setProjectOptions] = useState<ProjectSummary[]>(propProjects);
@@ -105,13 +125,14 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
   // Staff Submission Modal
   const [submitModalTarget, setSubmitModalTarget] = useState<StaffTargetItem | null>(null);
   const [submissionNotes, setSubmissionNotes] = useState('');
+  const [submitAttachments, setSubmitAttachments] = useState<WorkUpdateAttachment[]>([]);
 
   // Detail Modal
   const [detailTarget, setDetailTarget] = useState<StaffTargetItem | null>(null);
 
   useEffect(() => {
     if (propTargets !== undefined) {
-      setTargets(propTargets);
+      setTargets(propTargets.map(normalizeTargetItem));
     }
   }, [propTargets]);
 
@@ -130,7 +151,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
         const tRes = await fetch('/api/targets', { headers });
         if (tRes.ok) {
           const data = await tRes.json();
-          const rows = Array.isArray(data) ? data : data.targets || [];
+          const rows = (Array.isArray(data) ? data : data.targets || []).map(normalizeTargetItem);
           setTargets(rows.length > 0 ? rows : (isTestEnv ? DEFAULT_TEST_TARGETS : []));
         } else {
           setTargets(isTestEnv ? DEFAULT_TEST_TARGETS : []);
@@ -247,11 +268,18 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
   const handleUpdateStatus = async (
     targetId: string,
     nextStatus: 'IN_PROGRESS' | 'SUBMITTED' | 'COMPLETED',
-    notes?: string
+    notes?: string,
+    attachments?: WorkUpdateAttachment[]
   ) => {
-    if (nextStatus === 'SUBMITTED' && !notes?.trim()) {
-      setModalError('Please enter completion notes before submitting.');
-      return;
+    if (nextStatus === 'SUBMITTED') {
+      if (!notes?.trim()) {
+        setModalError('Please enter completion notes before submitting.');
+        return;
+      }
+      if (!attachments || attachments.length < 1) {
+        setModalError('Please attach at least 1 photo or PDF before submitting.');
+        return;
+      }
     }
     setSubmitting(true);
     setBanner(null);
@@ -264,6 +292,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
         body: JSON.stringify({
           status: nextStatus,
           submissionNotes: notes,
+          ...(nextStatus === 'SUBMITTED' ? { attachments } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -272,6 +301,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
         setDetailTarget(null);
         setModalError(null);
         setSubmissionNotes('');
+        setSubmitAttachments([]);
         setBanner({
           type: 'success',
           message:
@@ -599,6 +629,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
         ) : (
           filteredTargets.map((target) => {
             const badge = getTargetBadge(target.status);
+            const attachmentCount = normalizeTargetAttachments(target.attachments).length;
             return (
                 <div
                   key={target.id}
@@ -648,9 +679,28 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
                 )}
 
                 <div style={{ fontSize: '11px', color: '#686869', display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '10px' }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                    <Clock size={12} /> Due: {formatShortDate(target.dueDate)}
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                      <Clock size={12} /> Due: {formatShortDate(target.dueDate)}
+                    </span>
+                    {attachmentCount > 0 && (
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          color: '#352618',
+                          background: '#F4EFEA',
+                          padding: '2px 8px',
+                          borderRadius: '999px',
+                        }}
+                      >
+                        <Paperclip size={11} /> {attachmentCount}
+                      </span>
+                    )}
+                  </div>
                   {target.assignedStaff.length > 0 && (
                     <span>
                       Staff: {target.assignedStaff.map((s) => s.fullName).join(', ')}
@@ -686,7 +736,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
                     borderTop: '1px solid #F0F0F2',
                   }}
                 >
-                  {userRole === 'STAFF' && (target.status === 'PENDING' || target.status === 'OVERDUE') && (
+                  {userRole === 'STAFF' && target.status === 'PENDING' && (
                     <button
                       type="button"
                       disabled={submitting}
@@ -722,6 +772,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
                         setModalError(null);
                         setSubmitModalTarget(target);
                         setSubmissionNotes(target.submissionNotes || '');
+                        setSubmitAttachments([]);
                       }}
                       style={{
                         flex: 1,
@@ -830,11 +881,18 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              handleUpdateStatus(submitModalTarget.id, 'SUBMITTED', submissionNotes.trim());
+              handleUpdateStatus(
+                submitModalTarget.id,
+                'SUBMITTED',
+                submissionNotes.trim(),
+                submitAttachments
+              );
             }}
             style={{
               width: '100%',
               maxWidth: '480px',
+              maxHeight: '88vh',
+              overflowY: 'auto',
               background: '#FFFFFF',
               borderTopLeftRadius: '24px',
               borderTopRightRadius: '24px',
@@ -850,6 +908,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
                 type="button"
                 onClick={() => {
                   setSubmitModalTarget(null);
+                  setSubmitAttachments([]);
                   setModalError(null);
                 }}
                 style={{ background: '#F5F5F7', border: 'none', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer' }}
@@ -880,9 +939,19 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
                 fontFamily: 'inherit',
               }}
             />
+            <WorkUpdateAttachmentPicker
+              compact
+              attachments={submitAttachments}
+              onChange={setSubmitAttachments}
+              headers={authHeaders ?? getAuthHeaders}
+              disabled={submitting}
+              uploadFile={uploadTargetAttachment}
+              onError={setModalError}
+              requiredHint="At least 1 photo or PDF is required to submit this target."
+            />
             <button
               type="submit"
-              disabled={submitting || !submissionNotes.trim()}
+              disabled={submitting || !submissionNotes.trim() || submitAttachments.length < 1}
               style={{
                 background: '#352618',
                 color: '#FFFFFF',
@@ -892,7 +961,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
                 fontSize: '14px',
                 fontWeight: 700,
                 cursor: 'pointer',
-                opacity: submitting || !submissionNotes.trim() ? 0.6 : 1,
+                opacity: submitting || !submissionNotes.trim() || submitAttachments.length < 1 ? 0.6 : 1,
               }}
             >
               {submitting ? 'Submitting...' : 'Submit to Admin'}
@@ -1185,6 +1254,15 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
               </div>
             )}
 
+            <AttachmentGalleryLightbox
+              compact
+              attachments={normalizeTargetAttachments(detailTarget.attachments)}
+              headers={authHeaders ?? getAuthHeaders}
+              buildFileUrl={buildTargetFileUrl}
+              title="Attached Deliverables"
+              emptyText="No attachments submitted yet."
+            />
+
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', paddingTop: '8px', borderTop: '1px solid #F0F0F2' }}>
               {userRole === 'ADMIN' && (
                 <button
@@ -1268,6 +1346,7 @@ export const MobileTargetsView: React.FC<MobileTargetsViewProps> = ({
                       setModalError(null);
                       setSubmitModalTarget(t);
                       setSubmissionNotes(t.submissionNotes || '');
+                      setSubmitAttachments([]);
                     }}
                     style={{
                       flex: 1,
