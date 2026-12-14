@@ -67,13 +67,35 @@ async function applyApprovedRegularizationToAttendance(
   params: {
     attendanceId: string | null;
     userId: string;
+    targetDate?: Date;
     requestedClockIn: Date | null;
     requestedClockOut: Date | null;
   }
 ) {
-  if (params.attendanceId) {
+  let targetAttendanceId = params.attendanceId;
+
+  if (!targetAttendanceId && params.requestedClockOut) {
+    const targetYmd = params.targetDate
+      ? params.targetDate.toISOString().slice(0, 10)
+      : toIstDateString(params.requestedClockOut);
+    const { start, end } = toIstDayBounds(targetYmd);
+    const openSession = await tx.attendance.findFirst({
+      where: {
+        userId: params.userId,
+        clockOutAt: null,
+        clockInAt: { gte: start, lte: end },
+      },
+      orderBy: { clockInAt: 'desc' },
+      select: { id: true },
+    });
+    if (openSession) {
+      targetAttendanceId = openSession.id;
+    }
+  }
+
+  if (targetAttendanceId) {
     await tx.attendance.update({
-      where: { id: params.attendanceId },
+      where: { id: targetAttendanceId },
       data: {
         isRegularized: true,
         ...(params.requestedClockIn ? { clockInAt: params.requestedClockIn } : {}),
@@ -123,7 +145,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
 
     const targetStaffId = user.role === 'STAFF' ? user.id : (await prisma.user.findFirst({ where: { role: 'STAFF' } }))?.id;
     if (!targetStaffId) {
-      return { isClockedIn: false, pendingUpdates: [], holidayToday };
+      return { isClockedIn: false, pendingUpdates: [], holidayToday, pendingPreviousSession: null };
     }
 
     // Find today's IST active attendance session (clockOutAt is null) and today's approved leave
@@ -131,7 +153,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
     const { start: startOfToday, end: endOfToday } = toUtcDayBounds(todayIstYmd);
     const { start: startOfTodayIst, end: endOfTodayIst } = toIstDayBounds(todayIstYmd);
 
-    const [activeSession, approvedLeaveToday] = await Promise.all([
+    const [activeSession, approvedLeaveToday, pendingPreviousSession] = await Promise.all([
       prisma.attendance.findFirst({
         where: {
           userId: targetStaffId,
@@ -156,7 +178,24 @@ export async function attendanceRoutes(app: FastifyInstance) {
           targetDate: true,
         },
       }),
+      prisma.attendance.findFirst({
+        where: {
+          userId: targetStaffId,
+          clockOutAt: null,
+          clockInAt: { lt: startOfTodayIst },
+        },
+        orderBy: { clockInAt: 'desc' },
+        select: { id: true, clockInAt: true },
+      }),
     ]);
+
+    const pendingPreviousSessionPayload = pendingPreviousSession
+      ? {
+          id: pendingPreviousSession.id,
+          clockInAt: pendingPreviousSession.clockInAt,
+          date: toIstDateString(pendingPreviousSession.clockInAt),
+        }
+      : null;
 
     const leavePayload = approvedLeaveToday
       ? {
@@ -177,6 +216,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
         scheduledSlots: configuredSlots,
         approvedLeaveToday: leavePayload,
         holidayToday,
+        pendingPreviousSession: pendingPreviousSessionPayload,
       };
     }
 
@@ -200,6 +240,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
       scheduledSlots: configuredSlots,
       approvedLeaveToday: leavePayload,
       holidayToday,
+      pendingPreviousSession: pendingPreviousSessionPayload,
       submittedUpdates: activeSession.dailyUpdates.map(u => ({
         id: u.id,
         slot: u.scheduledSlot,
@@ -267,7 +308,28 @@ export async function attendanceRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: geofenceCheck.error });
     }
 
-    // 2. Enforce only one Clock-In per IST day (prior-day missing clock-outs do NOT block today's clock-in)
+    // 2. Block Clock-In if a prior IST day has an unclosed session (missing Clock-Out)
+    const pendingPreviousSession = await prisma.attendance.findFirst({
+      where: {
+        userId: staffId,
+        clockOutAt: null,
+        clockInAt: { lt: startOfTodayIst },
+      },
+      orderBy: { clockInAt: 'desc' },
+      select: { id: true, clockInAt: true },
+    });
+    if (pendingPreviousSession) {
+      return reply.status(403).send({
+        error: `Clock-In blocked: Your previous session on ${toIstDateString(pendingPreviousSession.clockInAt)} is missing Clock-Out. Please submit a Regularization request or ask your Admin to Force Clock-Out.`,
+        pendingPreviousSession: {
+          id: pendingPreviousSession.id,
+          clockInAt: pendingPreviousSession.clockInAt,
+          date: toIstDateString(pendingPreviousSession.clockInAt),
+        },
+      });
+    }
+
+    // 3. Enforce only one Clock-In per IST day
     const existingSessionToday = await prisma.attendance.findFirst({
       where: {
         userId: staffId,
@@ -1550,6 +1612,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
         await applyApprovedRegularizationToAttendance(tx, {
           attendanceId: reg.attendanceId,
           userId: reg.userId,
+          targetDate: reg.targetDate,
           requestedClockIn: reg.requestedClockIn,
           requestedClockOut: reg.requestedClockOut,
         });
@@ -1677,6 +1740,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
         await applyApprovedRegularizationToAttendance(tx, {
           attendanceId: existing.attendanceId,
           userId: existing.userId,
+          targetDate: existing.targetDate,
           requestedClockIn: existing.requestedClockIn,
           requestedClockOut: existing.requestedClockOut,
         });

@@ -851,7 +851,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
       setRegModalError('Leave cannot be requested for a past date.');
       return;
     }
-    if (regType === 'REGULARIZATION' && regDate > todayYmd) {
+    if (regType !== 'LEAVE' && regDate > todayYmd) {
       setRegModalError('Regularization cannot be submitted for a future date.');
       return;
     }
@@ -867,7 +867,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
           ? new Date(`${regDate}T${regClockInTime}:00+05:30`).toISOString()
           : null;
       const requestedClockOut =
-        regType === 'REGULARIZATION' && regClockOutTime
+        regType !== 'LEAVE' && regClockOutTime
           ? new Date(`${regDate}T${regClockOutTime}:00+05:30`).toISOString()
           : null;
 
@@ -2185,6 +2185,8 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
     isStaff ? liveStatus?.approvedLeaveToday || null : null;
   const holidayToday: { id: string; title: string; startDate: string; endDate: string; reason?: string | null } | null =
     liveStatus?.holidayToday || null;
+  const pendingPreviousSession: { id: string; clockInAt: string; date: string } | null =
+    isStaff ? liveStatus?.pendingPreviousSession || null : null;
 
   return (
     <div className="desktop-view-container" data-testid="desktop-attendance-container">
@@ -2882,7 +2884,53 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
               </div>
             )}
 
-            {!internalClockedIn && !approvedLeaveToday && !holidayToday && (
+            {!internalClockedIn && pendingPreviousSession && !approvedLeaveToday && !holidayToday && (
+              <div
+                data-testid="prev-clockout-blocker"
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px',
+                  padding: '14px 16px',
+                  borderRadius: '12px',
+                  background: '#FEF2F2',
+                  border: '1px solid #FECACA',
+                  fontSize: '13px',
+                  color: '#991B1B',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+                  <AlertTriangle size={18} color="#DC2626" style={{ flexShrink: 0, marginTop: '2px' }} />
+                  <div>
+                    <div style={{ fontWeight: 700, marginBottom: '4px' }}>
+                      Clock-In Blocked — Missing Clock-Out ({pendingPreviousSession.date})
+                    </div>
+                    <div>
+                      Please submit a Regularization request or ask your Admin to Force Clock-Out to unlock today&apos;s Clock-In.
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <button
+                    type="button"
+                    data-testid="prev-clockout-regularize-btn"
+                    onClick={() => {
+                      setRegType('REGULARIZATION');
+                      setRegDate(pendingPreviousSession.date);
+                      setRegReason('Forgot to Clock Out');
+                      setRegModalError(null);
+                      setActiveTab('REGULARIZATION');
+                      setIsRegModalOpen(true);
+                    }}
+                    className="desktop-btn desktop-btn-gold desktop-btn-sm"
+                  >
+                    Request Regularization
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {!internalClockedIn && !approvedLeaveToday && !holidayToday && !pendingPreviousSession && (
               <div style={{ fontSize: '13px', color: '#686869' }}>
                 GPS location is required to clock in for your studio shift.
               </div>
@@ -2891,14 +2939,16 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
             <button
               type="button"
               data-testid="attendance-clock-in-btn"
-              disabled={actionBusy || Boolean(approvedLeaveToday) || Boolean(holidayToday)}
+              disabled={actionBusy || Boolean(approvedLeaveToday) || Boolean(holidayToday) || (!internalClockedIn && Boolean(pendingPreviousSession))}
               onClick={handleClockToggle}
               title={
                 holidayToday
                   ? `Studio Holiday: ${holidayToday.title}`
                   : approvedLeaveToday
                     ? 'You are on approved leave today. Ask Admin to cancel your leave first.'
-                    : undefined
+                    : !internalClockedIn && pendingPreviousSession
+                      ? `Missing Clock-Out on ${pendingPreviousSession.date}. Submit a Regularization request or ask Admin to Force Clock-Out.`
+                      : undefined
               }
               style={{
                 width: '100%',
@@ -2909,7 +2959,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                 padding: '14px 22px',
                 borderRadius: '12px',
                 border: 'none',
-                background: approvedLeaveToday || holidayToday
+                background: approvedLeaveToday || holidayToday || (!internalClockedIn && pendingPreviousSession)
                   ? '#6B7280'
                   : internalClockedIn
                     ? '#DC2626'
@@ -2917,8 +2967,8 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                 color: '#FFFFFF',
                 fontSize: '14.5px',
                 fontWeight: 700,
-                cursor: actionBusy || approvedLeaveToday || holidayToday ? 'not-allowed' : 'pointer',
-                opacity: actionBusy || approvedLeaveToday || holidayToday ? 0.65 : 1,
+                cursor: actionBusy || approvedLeaveToday || holidayToday || (!internalClockedIn && pendingPreviousSession) ? 'not-allowed' : 'pointer',
+                opacity: actionBusy || approvedLeaveToday || holidayToday || (!internalClockedIn && pendingPreviousSession) ? 0.65 : 1,
               }}
             >
               {internalClockedIn ? (
@@ -3084,7 +3134,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
                   className="desktop-form-select"
                   value={regDate}
                   min={regType === 'LEAVE' ? todayYmd : undefined}
-                  max={regType === 'REGULARIZATION' ? todayYmd : undefined}
+                  max={regType !== 'LEAVE' ? todayYmd : undefined}
                   onChange={(e) => setRegDate(e.target.value)}
                 />
               </div>

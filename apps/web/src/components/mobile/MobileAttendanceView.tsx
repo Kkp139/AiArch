@@ -245,6 +245,11 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     targetDate: string;
   } | null>(null);
   const [leaveCancelRequested, setLeaveCancelRequested] = useState(false);
+  const [pendingPreviousSession, setPendingPreviousSession] = useState<{
+    id: string;
+    clockInAt: string;
+    date: string;
+  } | null>(null);
 
   // Daily Update Form
   const [configuredSlots, setConfiguredSlots] = useState<WorkUpdateSlot[]>(DEFAULT_WORK_UPDATE_SLOTS);
@@ -304,6 +309,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         setSubmittedUpdates(sData.submittedUpdates || []);
         setApprovedLeaveToday(sData.approvedLeaveToday || null);
         setHolidayToday(sData.holidayToday || null);
+        setPendingPreviousSession(sData.pendingPreviousSession || null);
         if (Array.isArray(sData.pendingUpdates) && sData.pendingUpdates.length > 0) {
           setUpdateSlot(sData.pendingUpdates[0]);
         } else if (nextSlots.length > 0) {
@@ -631,7 +637,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       setBanner({ type: 'error', message: 'Leave cannot be requested for a past date.' });
       return;
     }
-    if (regType === 'REGULARIZATION' && regDate > todayYmd) {
+    if (regType !== 'LEAVE' && regDate > todayYmd) {
       setBanner({ type: 'error', message: 'Regularization cannot be submitted for a future date.' });
       return;
     }
@@ -1129,20 +1135,75 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
               </div>
             )}
 
+            {!isClockedIn && pendingPreviousSession && !approvedLeaveToday && !holidayToday && (
+              <div
+                data-testid="mobile-prev-clockout-blocker"
+                style={{
+                  background: '#FEF2F2',
+                  border: '1px solid #FECACA',
+                  borderRadius: '12px',
+                  padding: '12px 14px',
+                  fontSize: '12.5px',
+                  color: '#991B1B',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+                  <AlertTriangle size={16} color="#DC2626" style={{ flexShrink: 0, marginTop: '2px' }} />
+                  <div>
+                    <div style={{ fontWeight: 700, marginBottom: '3px' }}>
+                      Clock-In Blocked — Missing Clock-Out ({pendingPreviousSession.date})
+                    </div>
+                    <div>
+                      Please submit a Regularization request or ask your Admin to Force Clock-Out to unlock today&apos;s Clock-In.
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  data-testid="mobile-prev-clockout-regularize-btn"
+                  onClick={() => {
+                    setRegType('REGULARIZATION');
+                    setRegDate(pendingPreviousSession.date);
+                    setRegReason('Forgot to Clock Out');
+                    setBanner(null);
+                    setActiveTab('regularizations');
+                    setShowRegModal(true);
+                  }}
+                  style={{
+                    background: '#BF935A',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    borderRadius: '10px',
+                    padding: '10px 12px',
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    alignSelf: 'flex-start',
+                  }}
+                >
+                  Request Regularization
+                </button>
+              </div>
+            )}
+
             {!isClockedIn ? (
               <button
                 type="button"
-                disabled={clockBusy || Boolean(approvedLeaveToday) || Boolean(holidayToday)}
+                data-testid="mobile-clock-in-btn"
+                disabled={clockBusy || Boolean(approvedLeaveToday) || Boolean(holidayToday) || Boolean(pendingPreviousSession)}
                 onClick={handleClockIn}
                 style={{
-                  background: approvedLeaveToday || holidayToday ? '#9CA3AF' : '#16A34A',
+                  background: approvedLeaveToday || holidayToday || pendingPreviousSession ? '#9CA3AF' : '#16A34A',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '14px',
                   padding: '15px',
                   fontSize: '15px',
                   fontWeight: 700,
-                  cursor: approvedLeaveToday || holidayToday ? 'not-allowed' : 'pointer',
+                  cursor: approvedLeaveToday || holidayToday || pendingPreviousSession ? 'not-allowed' : 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -2518,7 +2579,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                 required
                 value={regDate}
                 min={regType === 'LEAVE' ? todayYmd : undefined}
-                max={regType === 'REGULARIZATION' ? todayYmd : undefined}
+                max={regType !== 'LEAVE' ? todayYmd : undefined}
                 onChange={(e) => setRegDate(e.target.value)}
                 style={{
                   width: '100%',
