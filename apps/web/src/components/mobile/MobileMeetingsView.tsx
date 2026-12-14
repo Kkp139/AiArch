@@ -18,6 +18,7 @@ import { UserRole } from '../../context/AuthContext';
 import { ProjectSummary } from '../../App';
 import { ScheduledMeeting } from '../../pages/Meetings/MeetingCalendar';
 import { AuthHeadersInput, formatShortDate, resolveAuthHeaders } from './mobileAuth';
+import { getTodayIstYmd } from '../../utils/dateFormat';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
 
@@ -125,7 +126,7 @@ const DEFAULT_TEST_MEETINGS: ScheduledMeeting[] = [
     projectCode: 'AF-VILLA',
     clientName: 'Dr. Sameer Mehta',
     agenda: 'Design Development Review & Material Selection',
-    bookingDate: new Date().toISOString().split('T')[0],
+    bookingDate: getTodayIstYmd(),
     slot: '12:00 – 13:30',
     type: 'OFFICE_MEETING',
     status: 'CONFIRMED',

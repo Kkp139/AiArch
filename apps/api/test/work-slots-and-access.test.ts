@@ -19,9 +19,9 @@ describe('Dynamic Work Slots, Reminders & Access Rules (Positive / Negative / Ed
     it('Positive: provides the 3 studio default slots with exact 30m and 10m IST reminder windows', () => {
       expect(DEFAULT_WORK_UPDATE_SLOTS).toHaveLength(3);
       expect(DEFAULT_WORK_UPDATE_SLOTS.map((s) => s.label)).toEqual([
-        '10:30 AM - 1:30 PM',
-        '2:30 PM - 5:00 PM',
-        '5:00 PM - 7:30 PM',
+        '10:30 - 13:30',
+        '14:30 - 17:00',
+        '17:00 - 19:30',
       ]);
 
       expect(getSlotReminderWindows(DEFAULT_WORK_UPDATE_SLOTS[0]).map((w) => w.triggerTime)).toEqual([
@@ -97,12 +97,12 @@ describe('Dynamic Work Slots, Reminders & Access Rules (Positive / Negative / Ed
       expect(validateWorkUpdateSlotsInput(eleven).valid).toBe(false);
     });
 
-    it('Positive: matches submitted slot labels case-insensitively', () => {
+    it('Positive: matches submitted slot labels (24h and legacy 12h case-insensitively)', () => {
       const pending = getPendingSlotLabels(DEFAULT_WORK_UPDATE_SLOTS, [
         '10:30 am - 1:30 pm',
       ]);
-      expect(pending).toEqual(['2:30 PM - 5:00 PM', '5:00 PM - 7:30 PM']);
-      expect(buildSlotLabel('10:30', '13:30')).toBe('10:30 AM - 1:30 PM');
+      expect(pending).toEqual(['14:30 - 17:00', '17:00 - 19:30']);
+      expect(buildSlotLabel('10:30', '13:30')).toBe('10:30 - 13:30');
     });
 
     it('Positive & Edge: Late Clock-In (2:00 PM IST) marks Slot 1 as Not Applicable', () => {
@@ -115,8 +115,8 @@ describe('Dynamic Work Slots, Reminders & Access Rules (Positive / Negative / Ed
         submittedSlots: [],
         forClockOut: false,
       });
-      expect(result.notApplicableSlots.map((n) => n.label)).toEqual(['10:30 AM - 1:30 PM']);
-      expect(result.pendingSlots).toEqual(['2:30 PM - 5:00 PM', '5:00 PM - 7:30 PM']);
+      expect(result.notApplicableSlots.map((n) => n.label)).toEqual(['10:30 - 13:30']);
+      expect(result.pendingSlots).toEqual(['14:30 - 17:00', '17:00 - 19:30']);
     });
 
     it('Positive & Edge: Early Clock-Out (4:00 PM IST) requires Slots 1 & 2, marks Slot 3 as Not Applicable', () => {
@@ -126,20 +126,20 @@ describe('Dynamic Work Slots, Reminders & Access Rules (Positive / Negative / Ed
       const missingSlot2 = getSessionSlotBreakdown(DEFAULT_WORK_UPDATE_SLOTS, {
         clockInAt: morningClockIn,
         referenceTime: earlyClockOut,
-        submittedSlots: ['10:30 AM - 1:30 PM'],
+        submittedSlots: ['10:30 - 13:30'],
         forClockOut: true,
       });
-      expect(missingSlot2.pendingSlots).toEqual(['2:30 PM - 5:00 PM']);
-      expect(missingSlot2.notApplicableSlots.map((n) => n.label)).toEqual(['5:00 PM - 7:30 PM']);
+      expect(missingSlot2.pendingSlots).toEqual(['14:30 - 17:00']);
+      expect(missingSlot2.notApplicableSlots.map((n) => n.label)).toEqual(['17:00 - 19:30']);
 
       const readyToLeave = getSessionSlotBreakdown(DEFAULT_WORK_UPDATE_SLOTS, {
         clockInAt: morningClockIn,
         referenceTime: earlyClockOut,
-        submittedSlots: ['10:30 AM - 1:30 PM', '2:30 PM - 5:00 PM'],
+        submittedSlots: ['10:30 - 13:30', '14:30 - 17:00'],
         forClockOut: true,
       });
       expect(readyToLeave.pendingSlots).toEqual([]);
-      expect(readyToLeave.notApplicableSlots.map((n) => n.label)).toEqual(['5:00 PM - 7:30 PM']);
+      expect(readyToLeave.notApplicableSlots.map((n) => n.label)).toEqual(['17:00 - 19:30']);
     });
 
     it('Negative Edge: Forgotten next-day Clock-Out still requires all applicable slots from Clock-In day', () => {
@@ -148,10 +148,10 @@ describe('Dynamic Work Slots, Reminders & Access Rules (Positive / Negative / Ed
       const result = getSessionSlotBreakdown(DEFAULT_WORK_UPDATE_SLOTS, {
         clockInAt: dec10Morning,
         referenceTime: dec11Morning,
-        submittedSlots: ['10:30 AM - 1:30 PM'],
+        submittedSlots: ['10:30 - 13:30'],
         forClockOut: true,
       });
-      expect(result.pendingSlots).toEqual(['2:30 PM - 5:00 PM', '5:00 PM - 7:30 PM']);
+      expect(result.pendingSlots).toEqual(['14:30 - 17:00', '17:00 - 19:30']);
       expect(result.notApplicableSlots).toEqual([]);
     });
   });

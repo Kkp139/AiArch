@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatDateDDMMYYYY } from '../../utils/dateFormat';
 import { UserRole } from '../../context/AuthContext';
 import { ZoomIn, ZoomOut, RotateCcw, Download, ShieldAlert } from 'lucide-react';
 import { downloadAuthenticatedFile } from '../../utils/fileDownload';
@@ -198,7 +199,7 @@ export function DwgViewer({
               {clientName} • PROJ: {projectCode}
             </div>
             <div style={{ fontSize: '16px', fontWeight: 700, color: '#000000' }}>
-              {userEmail} • {new Date().toISOString().split('T')[0]}
+              {userEmail} • {formatDateDDMMYYYY(new Date())}
             </div>
             <div style={{ fontSize: '20px', fontWeight: 800, color: '#000000' }}>
               CONFIDENTIAL • A&F DESIGN

@@ -9,12 +9,13 @@ export interface WorkUpdateSlot {
 }
 
 export const DEFAULT_WORK_UPDATE_SLOTS: WorkUpdateSlot[] = [
-  { id: 'slot-1', label: '10:30 AM - 1:30 PM', startTime: '10:30', endTime: '13:30' },
-  { id: 'slot-2', label: '2:30 PM - 5:00 PM', startTime: '14:30', endTime: '17:00' },
-  { id: 'slot-3', label: '5:00 PM - 7:30 PM', startTime: '17:00', endTime: '19:30' },
+  { id: 'slot-1', label: '10:30 - 13:30', startTime: '10:30', endTime: '13:30' },
+  { id: 'slot-2', label: '14:30 - 17:00', startTime: '14:30', endTime: '17:00' },
+  { id: 'slot-3', label: '17:00 - 19:30', startTime: '17:00', endTime: '19:30' },
 ];
 
 const HHMM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const LEGACY_12H_LABEL_REGEX = /^\d{1,2}:\d{2}\s*(AM|PM)\s*-\s*\d{1,2}:\d{2}\s*(AM|PM)$/i;
 
 export function parseTimeToMinutes(hhmm: string): number | null {
   const match = HHMM_REGEX.exec((hhmm || '').trim());
@@ -40,7 +41,15 @@ export function formatTime12h(hhmm: string): string {
 }
 
 export function buildSlotLabel(startTime: string, endTime: string): string {
-  return `${formatTime12h(startTime)} - ${formatTime12h(endTime)}`;
+  return `${startTime} - ${endTime}`;
+}
+
+function isSlotSubmitted(slot: WorkUpdateSlot, submittedNormalized: Set<string>): boolean {
+  if (submittedNormalized.has(slot.label.trim().toLowerCase())) return true;
+  const legacyLabel = `${formatTime12h(slot.startTime)} - ${formatTime12h(slot.endTime)}`.toLowerCase();
+  if (submittedNormalized.has(legacyLabel)) return true;
+  const canonical24h = `${slot.startTime} - ${slot.endTime}`.toLowerCase();
+  return submittedNormalized.has(canonical24h);
 }
 
 export function getIstMinutesOfDay(date: Date = new Date()): number {
@@ -87,7 +96,10 @@ export function normalizeWorkUpdateSlots(raw: unknown): WorkUpdateSlot[] {
       const endTime = typeof obj.endTime === 'string' ? obj.endTime.trim() : '';
       if (!HHMM_REGEX.test(startTime) || !HHMM_REGEX.test(endTime)) return;
       const customLabel = typeof obj.label === 'string' ? obj.label.trim() : '';
-      const label = customLabel || buildSlotLabel(startTime, endTime);
+      const label =
+        customLabel && !LEGACY_12H_LABEL_REGEX.test(customLabel)
+          ? customLabel
+          : buildSlotLabel(startTime, endTime);
       const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : `slot-${idx + 1}`;
       normalized.push({ id, label, startTime, endTime });
     }
@@ -178,8 +190,8 @@ export function getPendingSlotLabels(
 ): string[] {
   const submittedNormalized = new Set(submittedSlots.map((s) => s.trim().toLowerCase()));
   return configuredSlots
-    .map((s) => s.label)
-    .filter((label) => !submittedNormalized.has(label.trim().toLowerCase()));
+    .filter((s) => !isSlotSubmitted(s, submittedNormalized))
+    .map((s) => s.label);
 }
 
 export interface SessionSlotBreakdownItem {
@@ -218,8 +230,7 @@ export function getSessionSlotBreakdown(
   const breakdown: SessionSlotBreakdownItem[] = [];
 
   for (const slot of configuredSlots) {
-    const key = slot.label.trim().toLowerCase();
-    if (submittedNormalized.has(key)) {
+    if (isSlotSubmitted(slot, submittedNormalized)) {
       breakdown.push({ slot, status: 'SUBMITTED' });
       continue;
     }
