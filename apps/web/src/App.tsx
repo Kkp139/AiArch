@@ -60,6 +60,12 @@ import { computeUnreadByModule } from './utils/notificationModules';
 import { initNotificationSoundUnlock, playNotificationChime } from './utils/notificationSound';
 import { initGlobalNetworkLoading } from './utils/networkLoading';
 import { GlobalLoadingOverlay } from './components/shared/GlobalLoadingOverlay';
+import { ToastBanner } from './components/shared/ToastBanner';
+import {
+  parseVaultDeepLinkUrl,
+  validateVaultDeepLinkAccess,
+  type VaultDeepLinkTarget,
+} from './utils/deepLink';
 import { subscribeUserToPush } from './pwa/registerServiceWorker';
 import { io, Socket } from 'socket.io-client';
 
@@ -139,6 +145,8 @@ function MainApp() {
   const [activeFolderName, setActiveFolderName] = useState<string>(
     savedNav.activeFolderName || '01 Site Drawings & Topographic Layout'
   );
+  const [activeFolderCategoryCode, setActiveFolderCategoryCode] = useState<string>('');
+  const [activePhaseCode, setActivePhaseCode] = useState<string>('CONCEPT');
   const [activeDrawing, setActiveDrawing] = useState<DrawingItem | null>(null);
 
   // Global UI State
@@ -149,6 +157,31 @@ function MainApp() {
   const [isProfileSlidebarOpen, setIsProfileSlidebarOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
   const [desktopFolderTarget, setDesktopFolderTarget] = useState<{ projectCode: string; categoryCode: string } | null>(null);
+  const [desktopDeepLinkTarget, setDesktopDeepLinkTarget] = useState<VaultDeepLinkTarget | null>(null);
+  const [mobileDeepLinkPhase, setMobileDeepLinkPhase] = useState<string | null>(null);
+  const [mobileDeepLinkSitePhotos, setMobileDeepLinkSitePhotos] = useState(false);
+  const [mobileDeepLinkDocId, setMobileDeepLinkDocId] = useState<string | null>(null);
+  const [mobileDeepLinkIsOpen, setMobileDeepLinkIsOpen] = useState(false);
+  const [mobileDeepLinkNonce, setMobileDeepLinkNonce] = useState(0);
+  const [deepLinkToast, setDeepLinkToast] = useState<{ type: 'error' | 'info' | 'success'; message: string } | null>(null);
+  const [pendingUrlDeepLink, setPendingUrlDeepLink] = useState<VaultDeepLinkTarget | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const fromUrl = parseVaultDeepLinkUrl(window.location.href);
+    if (fromUrl) {
+      try {
+        window.sessionStorage.setItem('af_pending_deep_link', JSON.stringify(fromUrl));
+      } catch {
+        // Ignore storage errors
+      }
+      return fromUrl;
+    }
+    try {
+      const saved = window.sessionStorage.getItem('af_pending_deep_link');
+      return saved ? (JSON.parse(saved) as VaultDeepLinkTarget) : null;
+    } catch {
+      return null;
+    }
+  });
 
   useAppHistory({
     activeDesktopModule,
@@ -182,12 +215,15 @@ function MainApp() {
 
   // Live Database Collections
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [selectedProjectCode, setSelectedProjectCode] = useState<string>(savedNav.selectedProjectCode || '');
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
       if (!token) {
+        setProjects([]);
+        setProjectsLoaded(false);
         window.sessionStorage.removeItem(NAV_STORAGE_KEY);
         return;
       }
@@ -265,6 +301,7 @@ function MainApp() {
         const data = await res.json();
         if (Array.isArray(data)) {
           setProjects(data);
+          setProjectsLoaded(true);
           if (data.length > 0 && !data.some((p: ProjectSummary) => p.projectCode === selectedProjectCode)) {
             setMobileProjectStep('list');
             setSelectedProjectCode(data[0].projectCode);
@@ -276,6 +313,8 @@ function MainApp() {
       }
     } catch (err) {
       console.error('Failed to load projects', err);
+    } finally {
+      setProjectsLoaded(true);
     }
   }, [getAuthHeaders, selectedProjectCode]);
 
@@ -807,6 +846,157 @@ function MainApp() {
     setToastQueue((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const handleOpenVaultDeepLink = useCallback(
+    (target: VaultDeepLinkTarget) => {
+      if (!user) return;
+      const access = validateVaultDeepLinkAccess(target, {
+        userRole: user.role,
+        projects,
+        projectsLoaded,
+      });
+      if (!access.allowed) {
+        if (access.reason === 'PENDING') {
+          setPendingUrlDeepLink(target);
+        } else {
+          setDeepLinkToast({ type: 'error', message: access.message });
+        }
+        return;
+      }
+
+      const matchedProject = access.project;
+      const targetPhaseUpper = (target.phase || '').toUpperCase();
+      const targetFolderUpper = (target.folder || '').toUpperCase();
+
+      setDeepLinkToast(null);
+      setGlobalSearch('');
+      setSelectedProjectCode(matchedProject.projectCode);
+
+      // Desktop navigation
+      setDesktopDeepLinkTarget(target);
+      setIsCreateProjectOpen(false);
+      setActiveDesktopModule('projects');
+
+      // Mobile navigation
+      setActiveDrawing(null);
+      setMobileSubModule(null);
+      setMobileTab('projects');
+
+      if (targetPhaseUpper === 'SITE_PHOTOS' || targetFolderUpper === '17_SITE_PHOTOS') {
+        setMobileDeepLinkSitePhotos(true);
+        setMobileDeepLinkPhase(null);
+        setMobileDeepLinkDocId(null);
+        setMobileDeepLinkIsOpen(false);
+        setMobileDeepLinkNonce((n) => n + 1);
+        setMobileProjectStep('detail');
+      } else if (target.folder) {
+        const mappedPhase: 'concept' | 'construction' | 'other' =
+          targetPhaseUpper === 'CONSTRUCTION'
+            ? 'construction'
+            : targetPhaseUpper === 'CONCEPT'
+              ? 'concept'
+              : 'other';
+        setActivePhase(mappedPhase);
+        setActivePhaseCode(targetPhaseUpper || mappedPhase.toUpperCase());
+        setActiveFolderName(target.folder);
+        setActiveFolderCategoryCode(target.folder);
+        setMobileDeepLinkDocId(target.docId || null);
+        setMobileDeepLinkIsOpen(true);
+        setMobileDeepLinkSitePhotos(false);
+        setMobileDeepLinkPhase(null);
+        setMobileProjectStep('folder');
+      } else if (target.docId) {
+        // Resolve document's folder on Mobile when link only carries project + docId
+        setMobileDeepLinkSitePhotos(false);
+        setMobileDeepLinkPhase(null);
+        setMobileDeepLinkDocId(null);
+        setMobileDeepLinkIsOpen(false);
+        setMobileDeepLinkNonce((n) => n + 1);
+        setMobileProjectStep('detail');
+        void (async () => {
+          try {
+            const res = await fetch(
+              `/api/vault/projects/${encodeURIComponent(matchedProject.projectCode)}/documents`,
+              { headers: getAuthHeaders() },
+            );
+            if (!res.ok) return;
+            const data = await res.json();
+            const foldersList: any[] = Array.isArray(data.folders) ? data.folders : [];
+            const foundFolder = foldersList.find(
+              (f) =>
+                Array.isArray(f.documents) &&
+                f.documents.some((d: any) => d.id === target.docId),
+            );
+            if (!foundFolder) {
+              setDeepLinkToast({
+                type: 'error',
+                message: 'Requested drawing is no longer available.',
+              });
+              return;
+            }
+            const fPhaseUpper = String(foundFolder.phaseGroup || 'OTHER').toUpperCase();
+            if (foundFolder.categoryCode === '17_SITE_PHOTOS') {
+              if (user.role !== 'ADMIN') {
+                setDeepLinkToast({
+                  type: 'error',
+                  message: 'You do not have access to this project or resource.',
+                });
+                return;
+              }
+              setMobileDeepLinkSitePhotos(true);
+              setMobileProjectStep('detail');
+              return;
+            }
+            setActivePhase(
+              fPhaseUpper === 'CONSTRUCTION'
+                ? 'construction'
+                : fPhaseUpper === 'CONCEPT'
+                  ? 'concept'
+                  : 'other',
+            );
+            setActivePhaseCode(fPhaseUpper);
+            setActiveFolderName(foundFolder.folderName || foundFolder.categoryCode);
+            setActiveFolderCategoryCode(foundFolder.categoryCode || '');
+            setMobileDeepLinkDocId(target.docId || null);
+            setMobileDeepLinkIsOpen(true);
+            setMobileProjectStep('folder');
+          } catch {
+            // Keep project detail visible on transient failure
+          }
+        })();
+      } else if (target.phase) {
+        setMobileDeepLinkSitePhotos(false);
+        setMobileDeepLinkPhase(target.phase);
+        setMobileDeepLinkDocId(null);
+        setMobileDeepLinkIsOpen(false);
+        setMobileDeepLinkNonce((n) => n + 1);
+        setMobileProjectStep('detail');
+      } else {
+        setMobileDeepLinkSitePhotos(false);
+        setMobileDeepLinkPhase(null);
+        setMobileDeepLinkDocId(null);
+        setMobileDeepLinkIsOpen(false);
+        setMobileDeepLinkNonce((n) => n + 1);
+        setMobileProjectStep('detail');
+      }
+    },
+    [user, projectsLoaded, projects, getAuthHeaders],
+  );
+
+  useEffect(() => {
+    if (!user || !projectsLoaded || !pendingUrlDeepLink) return;
+    const toOpen = pendingUrlDeepLink;
+    setPendingUrlDeepLink(null);
+    try {
+      window.sessionStorage.removeItem('af_pending_deep_link');
+      if (window.location.search.includes('nav=vault')) {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+    } catch {
+      // Ignore history errors
+    }
+    handleOpenVaultDeepLink(toOpen);
+  }, [user, projectsLoaded, pendingUrlDeepLink, handleOpenVaultDeepLink]);
+
   if (!user) {
     return <LoginPage />;
   }
@@ -909,6 +1099,8 @@ function MainApp() {
           onNavigateProgress={() => setActiveDesktopModule('progress')}
           initialFolderTarget={desktopFolderTarget}
           onConsumeInitialFolderTarget={() => setDesktopFolderTarget(null)}
+          initialDeepLinkTarget={desktopDeepLinkTarget}
+          onConsumeInitialDeepLinkTarget={() => setDesktopDeepLinkTarget(null)}
           authHeaders={getAuthHeaders()}
         />
       )}
@@ -1114,6 +1306,7 @@ function MainApp() {
           projects={projects}
           authHeaders={getAuthHeaders()}
           initialSection="announcements"
+          onOpenDeepLink={handleOpenVaultDeepLink}
         />
       )}
 
@@ -1123,6 +1316,7 @@ function MainApp() {
           projects={projects}
           authHeaders={getAuthHeaders()}
           initialSection="policies"
+          onOpenDeepLink={handleOpenVaultDeepLink}
         />
       )}
 
@@ -1136,6 +1330,7 @@ function MainApp() {
           onSelectThread={(code) => setSelectedProjectCode(code)}
           onSendMessage={handleSendChatMessage}
           getAuthHeaders={getAuthHeaders}
+          onOpenDeepLink={handleOpenVaultDeepLink}
         />
       )}
 
@@ -1295,6 +1490,7 @@ function MainApp() {
               authHeaders={getAuthHeaders()}
               onSelectProject={setSelectedProjectCode}
               onSendMessage={handleSendChatMessage}
+              onOpenDeepLink={handleOpenVaultDeepLink}
               onBack={() => setMobileSubModule(null)}
             />
           )}
@@ -1305,6 +1501,7 @@ function MainApp() {
               projects={projects}
               initialTab="announcements"
               authHeaders={getAuthHeaders()}
+              onOpenDeepLink={handleOpenVaultDeepLink}
               onBack={() => setMobileSubModule(null)}
             />
           )}
@@ -1315,6 +1512,7 @@ function MainApp() {
               projects={projects}
               initialTab="policies"
               authHeaders={getAuthHeaders()}
+              onOpenDeepLink={handleOpenVaultDeepLink}
               onBack={() => setMobileSubModule(null)}
             />
           )}
@@ -1496,15 +1694,25 @@ function MainApp() {
                   project={mobileSelectedProject}
                   userRole={user.role}
                   authHeaders={getAuthHeaders()}
+                  initialSelectedPhase={mobileDeepLinkPhase}
+                  initialShowSitePhotos={mobileDeepLinkSitePhotos}
+                  deepLinkNonce={mobileDeepLinkNonce}
+                  onConsumeDeepLink={() => {
+                    setMobileDeepLinkPhase(null);
+                    setMobileDeepLinkSitePhotos(false);
+                  }}
                   onBack={() => setMobileProjectStep('list')}
                   onOpenProgressReport={() => {
                     setSelectedProjectCode(mobileSelectedProject.projectCode);
                     setMobileTab('home');
                     setMobileSubModule('progress');
                   }}
-                  onSelectCategory={(phase, folderName) => {
+                  onSelectCategory={(phase, folderName, categoryCode, phaseGroup) => {
                     setActivePhase(phase);
+                    setActivePhaseCode(phaseGroup || phase.toUpperCase());
                     setActiveFolderName(folderName);
+                    setActiveFolderCategoryCode(categoryCode || '');
+                    setMobileDeepLinkIsOpen(false);
                     setMobileProjectStep('folder');
                   }}
                   viewMode={mobileProjectViewMode}
@@ -1517,7 +1725,15 @@ function MainApp() {
                   projectName={mobileSelectedProject.name}
                   projectCode={mobileSelectedProject.projectCode}
                   phaseName={activePhase === 'concept' ? 'Concept Design' : activePhase === 'construction' ? 'Construction Drawings' : 'Other Reference'}
+                  phaseCode={activePhaseCode}
                   folderName={activeFolderName}
+                  folderCategoryCode={activeFolderCategoryCode || undefined}
+                  initialDocId={mobileDeepLinkDocId}
+                  isDeepLinkOpen={mobileDeepLinkIsOpen}
+                  onConsumeInitialDocId={() => {
+                    setMobileDeepLinkDocId(null);
+                    setMobileDeepLinkIsOpen(false);
+                  }}
                   onBack={() => setMobileProjectStep('detail')}
                   onNavigateProjects={() => setMobileProjectStep('list')}
                   onNavigateDetail={() => setMobileProjectStep('detail')}
@@ -1690,6 +1906,9 @@ function MainApp() {
         drawing={activeDrawing}
         onClose={() => setActiveDrawing(null)}
         projectName={selectedProject.name}
+        projectCode={selectedProject.projectCode}
+        phaseCode={activePhaseCode}
+        folderCode={activeFolderCategoryCode || activeFolderName}
         phaseName={
           activePhase === 'concept'
             ? 'Concept Design'
@@ -1702,6 +1921,27 @@ function MainApp() {
         allowClientDownloads={selectedProject.allowClientDownloads}
         authHeaders={getAuthHeaders()}
       />
+
+      {deepLinkToast && (
+        <div
+          data-testid="deeplink-access-toast"
+          style={{
+            position: 'fixed',
+            bottom: isDesktop ? '24px' : '88px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 5000,
+            maxWidth: '92vw',
+            width: '440px',
+          }}
+        >
+          <ToastBanner
+            type={deepLinkToast.type}
+            message={deepLinkToast.message}
+            onDismiss={() => setDeepLinkToast(null)}
+          />
+        </div>
+      )}
 
       <AdminUserManagementModal
         isOpen={isOnboardingOpen}

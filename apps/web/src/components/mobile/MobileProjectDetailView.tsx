@@ -32,14 +32,24 @@ import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { VaultFolderModal, type VaultFolderTarget } from '../shared/VaultActionModals';
 import { SitePhotosGalleryView, type SitePhotoDocItem } from '../shared/SitePhotosGalleryView';
+import { CopyLinkButton } from '../shared/CopyLinkButton';
 
 export interface MobileProjectDetailViewProps {
   project: ProjectSummary;
   userRole?: UserRole;
   authHeaders?: Record<string, string>;
   getAuthHeaders?: AuthHeadersInput;
+  initialSelectedPhase?: string | null;
+  initialShowSitePhotos?: boolean;
+  deepLinkNonce?: number;
+  onConsumeDeepLink?: () => void;
   onBack: () => void;
-  onSelectCategory: (phase: 'concept' | 'construction' | 'other', folderName: string) => void;
+  onSelectCategory: (
+    phase: 'concept' | 'construction' | 'other',
+    folderName: string,
+    categoryCode?: string,
+    phaseGroup?: string,
+  ) => void;
   onOpenProgressReport?: () => void;
   viewMode?: 'grid' | 'list';
   onViewModeChange?: (mode: 'grid' | 'list') => void;
@@ -84,6 +94,10 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
   userRole,
   authHeaders,
   getAuthHeaders,
+  initialSelectedPhase,
+  initialShowSitePhotos,
+  deepLinkNonce = 0,
+  onConsumeDeepLink,
   onBack,
   onSelectCategory,
   onOpenProgressReport,
@@ -93,7 +107,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
   const isAdmin = userRole === 'ADMIN';
   const [internalViewMode, setInternalViewMode] = useState<'grid' | 'list'>('grid');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedPhase, setSelectedPhase] = useState<string | null>(null);
+  const [selectedPhase, setSelectedPhase] = useState<string | null>(initialSelectedPhase || null);
   const [conceptExpanded, setConceptExpanded] = useState(true);
   const [constructionExpanded, setConstructionExpanded] = useState(true);
   const [expandedListPhases, setExpandedListPhases] = useState<Record<string, boolean>>({
@@ -101,7 +115,24 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
     construction: false,
     other: false,
   });
-  const [showSitePhotos, setShowSitePhotos] = useState(false);
+  const [showSitePhotos, setShowSitePhotos] = useState(Boolean(initialShowSitePhotos && isAdmin));
+
+  useEffect(() => {
+    setSelectedPhase(null);
+    setShowSitePhotos(false);
+  }, [project.projectCode]);
+
+  useEffect(() => {
+    if (!deepLinkNonce && !initialShowSitePhotos && initialSelectedPhase === undefined) return;
+    if (initialShowSitePhotos && isAdmin) {
+      setShowSitePhotos(true);
+      onConsumeDeepLink?.();
+    } else if (deepLinkNonce > 0 || (initialSelectedPhase !== undefined && initialSelectedPhase !== null)) {
+      setShowSitePhotos(false);
+      setSelectedPhase(initialSelectedPhase || null);
+      onConsumeDeepLink?.();
+    }
+  }, [deepLinkNonce, initialSelectedPhase, initialShowSitePhotos, isAdmin, onConsumeDeepLink]);
   const [sitePhotosDocs, setSitePhotosDocs] = useState<SitePhotoDocItem[]>([]);
   const [folderCounts, setFolderCounts] = useState<Record<string, number>>({});
   const [liveFolders, setLiveFolders] = useState<VaultFolderTarget[]>([]);
@@ -203,7 +234,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
   );
   const otherFiltered = OTHER_FOLDERS.filter(
     (f) =>
-      !selectedPhaseUpper &&
+      (!selectedPhaseUpper || selectedPhaseUpper === 'OTHER') &&
       (f.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         'other miscellaneous'.includes(searchQuery.toLowerCase())),
   );
@@ -310,6 +341,16 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                   : selectedCustomPhaseName || project.name}
             </h2>
           </div>
+          <CopyLinkButton
+            target={
+              selectedPhaseUpper
+                ? { projectCode: project.projectCode, phase: selectedPhaseUpper }
+                : { projectCode: project.projectCode }
+            }
+            compact
+            title={selectedPhaseUpper ? 'Copy link to this phase' : `Copy link to ${project.name}`}
+            testId={selectedPhaseUpper ? `mobile-copy-link-phase-header-${selectedPhaseUpper}` : 'mobile-copy-link-project-header'}
+          />
           {onOpenProgressReport && userRole !== 'STAFF' && (
             <button
               type="button"
@@ -445,46 +486,95 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
       ) : showPhaseCards ? (
         <div className="mobile-project-phase-cards">
           {isAdmin && (
+            <div style={{ position: 'relative' }}>
+              <button
+                type="button"
+                data-testid="mobile-site-photos-card"
+                onClick={() => setShowSitePhotos(true)}
+                style={{ width: '100%' }}
+              >
+                <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: '#F4EFEA', color: '#352618', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <FolderKanban size={22} aria-hidden="true" />
+                </div>
+                <strong>Site Photos</strong>
+                <span>{sitePhotosDocs.length} Items</span>
+              </button>
+              <div style={{ position: 'absolute', top: '10px', right: '10px' }}>
+                <CopyLinkButton
+                  target={{ projectCode: project.projectCode, phase: 'SITE_PHOTOS', folder: '17_SITE_PHOTOS' }}
+                  compact
+                  title="Copy link to Site Photos"
+                  testId="mobile-copy-link-phase-SITE_PHOTOS"
+                />
+              </div>
+            </div>
+          )}
+          <div style={{ position: 'relative' }}>
             <button
               type="button"
-              data-testid="mobile-site-photos-card"
-              onClick={() => setShowSitePhotos(true)}
+              onClick={() => {
+                setConceptExpanded(true);
+                setSelectedPhase('concept');
+              }}
+              style={{ width: '100%' }}
             >
               <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: '#F4EFEA', color: '#352618', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <FolderKanban size={22} aria-hidden="true" />
+                <Compass size={22} aria-hidden="true" />
               </div>
-              <strong>Site Photos</strong>
-              <span>{sitePhotosDocs.length} Items</span>
+              <strong>Concept Design</strong>
+              <span>{totalConceptDrawings} Drawings</span>
             </button>
-          )}
-          <button type="button" onClick={() => {
-            setConceptExpanded(true);
-            setSelectedPhase('concept');
-          }}>
-            <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: '#F4EFEA', color: '#352618', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Compass size={22} aria-hidden="true" />
+            <div style={{ position: 'absolute', top: '10px', right: '10px' }}>
+              <CopyLinkButton
+                target={{ projectCode: project.projectCode, phase: 'CONCEPT' }}
+                compact
+                title="Copy link to Concept Design"
+                testId="mobile-copy-link-phase-CONCEPT"
+              />
             </div>
-            <strong>Concept Design</strong>
-            <span>{totalConceptDrawings} Drawings</span>
-          </button>
-          <button type="button" onClick={() => {
-            setConstructionExpanded(true);
-            setSelectedPhase('construction');
-          }}>
-            <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: '#F4EFEA', color: '#352618', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <HardHat size={22} aria-hidden="true" />
-            </div>
-            <strong>Construction Design</strong>
-            <span>{totalConstructionDrawings} Drawings</span>
-          </button>
-          {OTHER_FOLDERS.map((folder) => (
-            <button type="button" key={folder.categoryCode} onClick={() => onSelectCategory('other', folder.name)}>
+          </div>
+          <div style={{ position: 'relative' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setConstructionExpanded(true);
+                setSelectedPhase('construction');
+              }}
+              style={{ width: '100%' }}
+            >
               <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: '#F4EFEA', color: '#352618', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <FolderKanban size={22} aria-hidden="true" />
+                <HardHat size={22} aria-hidden="true" />
               </div>
-              <strong>{folder.name}</strong>
-              <span>{getCountForFolder(folder)} Drawings</span>
+              <strong>Construction Design</strong>
+              <span>{totalConstructionDrawings} Drawings</span>
             </button>
+            <div style={{ position: 'absolute', top: '10px', right: '10px' }}>
+              <CopyLinkButton
+                target={{ projectCode: project.projectCode, phase: 'CONSTRUCTION' }}
+                compact
+                title="Copy link to Construction Design"
+                testId="mobile-copy-link-phase-CONSTRUCTION"
+              />
+            </div>
+          </div>
+          {OTHER_FOLDERS.map((folder) => (
+            <div key={folder.categoryCode} style={{ position: 'relative' }}>
+              <button type="button" onClick={() => onSelectCategory('other', folder.name, folder.categoryCode, 'OTHER')} style={{ width: '100%' }}>
+                <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: '#F4EFEA', color: '#352618', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <FolderKanban size={22} aria-hidden="true" />
+                </div>
+                <strong>{folder.name}</strong>
+                <span>{getCountForFolder(folder)} Drawings</span>
+              </button>
+              <div style={{ position: 'absolute', top: '10px', right: '10px' }}>
+                <CopyLinkButton
+                  target={{ projectCode: project.projectCode, phase: 'OTHER', folder: folder.categoryCode }}
+                  compact
+                  title={`Copy link to ${folder.name}`}
+                  testId={`mobile-copy-link-phase-${folder.categoryCode}`}
+                />
+              </div>
+            </div>
           ))}
           {liveFolders
             .filter(
@@ -522,6 +612,17 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                   <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#F4EFEA', color: '#352618', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <FolderKanban size={20} aria-hidden="true" />
                   </div>
+                  <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+                    <CopyLinkButton
+                      target={
+                        cf.isPhaseRoot
+                          ? { projectCode: project.projectCode, phase: cf.phaseGroup }
+                          : { projectCode: project.projectCode, phase: cf.phaseGroup, folder: cf.categoryCode }
+                      }
+                      compact
+                      title={`Copy link to ${cf.folderName}`}
+                      testId={`mobile-copy-link-custom-${cf.categoryCode}`}
+                    />
                   {isAdmin && (
                     <div style={{ display: 'flex', gap: '4px' }}>
                       <button
@@ -553,6 +654,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                       </button>
                     </div>
                   )}
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -560,7 +662,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                     if (cf.isPhaseRoot) {
                       setSelectedPhase(cf.phaseGroup);
                     } else {
-                      onSelectCategory('other', cf.folderName);
+                      onSelectCategory('other', cf.folderName, cf.categoryCode, cf.phaseGroup);
                     }
                   }}
                   style={{ border: 'none', background: 'transparent', padding: 0, textAlign: 'left', cursor: 'pointer' }}
@@ -645,45 +747,60 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
             const Icon = folder.icon;
             const count = getCountForFolder(folder);
             return (
-              <button
-                key={folder.categoryCode}
-                type="button"
-                onClick={() => onSelectCategory(phase, folder.name)}
-                style={{
-                  background: '#FFFFFF',
-                  borderRadius: '18px',
-                  padding: '16px 14px',
-                  border: '1px solid rgba(0, 0, 0, 0.06)',
-                  boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'flex-start',
-                  gap: '10px',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                }}
-              >
-                <div
+              <div key={folder.categoryCode} style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  onClick={() => onSelectCategory(phase, folder.name, folder.categoryCode, phase.toUpperCase())}
                   style={{
-                    width: '42px',
-                    height: '42px',
-                    borderRadius: '12px',
-                    background: '#352618',
-                    color: '#FFFFFF',
+                    width: '100%',
+                    height: '100%',
+                    background: '#FFFFFF',
+                    borderRadius: '18px',
+                    padding: '16px 14px',
+                    border: '1px solid rgba(0, 0, 0, 0.06)',
+                    boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
                     display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
+                    flexDirection: 'column',
+                    alignItems: 'flex-start',
+                    gap: '10px',
+                    cursor: 'pointer',
+                    textAlign: 'left',
                   }}
                 >
-                  <Icon size={20} />
+                  <div
+                    style={{
+                      width: '42px',
+                      height: '42px',
+                      borderRadius: '12px',
+                      background: '#352618',
+                      color: '#FFFFFF',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Icon size={20} />
+                  </div>
+                  <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0C0C0D', lineHeight: 1.3, wordBreak: 'break-word' }}>
+                    {folder.name}
+                  </div>
+                  <div style={{ fontSize: '11.5px', fontWeight: 600, color: '#686869', marginTop: 'auto' }}>
+                    {count} {count === 1 ? 'file' : 'files'}
+                  </div>
+                </button>
+                <div style={{ position: 'absolute', top: '12px', right: '12px' }}>
+                  <CopyLinkButton
+                    target={{
+                      projectCode: project.projectCode,
+                      phase: phase.toUpperCase(),
+                      folder: folder.categoryCode,
+                    }}
+                    compact
+                    title={`Copy link to ${folder.name}`}
+                    testId={`mobile-copy-link-folder-${folder.categoryCode}`}
+                  />
                 </div>
-                <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0C0C0D', lineHeight: 1.3, wordBreak: 'break-word' }}>
-                  {folder.name}
-                </div>
-                <div style={{ fontSize: '11.5px', fontWeight: 600, color: '#686869', marginTop: 'auto' }}>
-                  {count} {count === 1 ? 'file' : 'files'}
-                </div>
-              </button>
+              </div>
             );
           })}
           {customFoldersFiltered.map((cf) => {
@@ -723,6 +840,17 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                   >
                     <FolderKanban size={20} />
                   </div>
+                  <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+                    <CopyLinkButton
+                      target={{
+                        projectCode: project.projectCode,
+                        phase: cf.phaseGroup,
+                        folder: cf.categoryCode,
+                      }}
+                      compact
+                      title={`Copy link to ${cf.folderName}`}
+                      testId={`mobile-copy-link-folder-${cf.categoryCode}`}
+                    />
                   {isAdmin && (
                     <div style={{ display: 'flex', gap: '4px' }}>
                       <button
@@ -754,6 +882,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                       </button>
                     </div>
                   )}
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -761,7 +890,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                     if (cf.isPhaseRoot) {
                       setSelectedPhase(cf.phaseGroup);
                     } else {
-                      onSelectCategory(phaseArg, cf.folderName);
+                      onSelectCategory(phaseArg, cf.folderName, cf.categoryCode, cf.phaseGroup);
                     }
                   }}
                   style={{ border: 'none', background: 'transparent', padding: 0, textAlign: 'left', cursor: 'pointer' }}
@@ -802,8 +931,8 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
       ) : (
         <div className="figma-project-list-container" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {sitePhotosMatches && (
-            <button
-              type="button"
+            <div
+              className="figma-project-list-row"
               data-testid="mobile-site-photos-card-list"
               onClick={() => setShowSitePhotos(true)}
               style={{
@@ -818,6 +947,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                 gap: '12px',
                 cursor: 'pointer',
                 textAlign: 'left',
+                boxSizing: 'border-box',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
@@ -843,8 +973,16 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                   </div>
                 </div>
               </div>
-              <ChevronRight size={18} color="#979798" style={{ flexShrink: 0 }} />
-            </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                <CopyLinkButton
+                  target={{ projectCode: project.projectCode, phase: 'SITE_PHOTOS', folder: '17_SITE_PHOTOS' }}
+                  compact
+                  title="Copy link to Site Photos"
+                  testId="mobile-copy-link-phase-list-SITE_PHOTOS"
+                />
+                <ChevronRight size={18} color="#979798" style={{ flexShrink: 0 }} />
+              </div>
+            </div>
           )}
           {([
             { phase: 'concept' as const, phaseKey: 'CONCEPT', label: 'Concept Design', folders: conceptFiltered, Icon: Layers },
@@ -881,52 +1019,61 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                   border: '1px solid rgba(0,0,0,0.05)',
                 }}
               >
-                <button
-                  type="button"
-                  onClick={() =>
-                    setExpandedListPhases((prev) => ({
-                      ...prev,
-                      [group.phase]: !prev[group.phase],
-                    }))
-                  }
-                  style={{
-                    width: '100%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    background: 'transparent',
-                    border: 'none',
-                    padding: '4px 0',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-                    <div
-                      style={{
-                        width: '40px',
-                        height: '40px',
-                        borderRadius: '12px',
-                        background: '#352618',
-                        color: '#FFFFFF',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                      }}
-                    >
-                      <GroupIcon size={19} />
-                    </div>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: '15px', fontWeight: 700, color: '#0C0C0D' }}>{group.label}</div>
-                      <div style={{ fontSize: '12px', color: '#686869', marginTop: '1px' }}>
-                        {totalFiles} Drawings • {totalItemsInGroup} {totalItemsInGroup === 1 ? 'Folder' : 'Folders'}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedListPhases((prev) => ({
+                        ...prev,
+                        [group.phase]: !prev[group.phase],
+                      }))
+                    }
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '12px',
+                      background: 'transparent',
+                      border: 'none',
+                      padding: '4px 0',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                      <div
+                        style={{
+                          width: '40px',
+                          height: '40px',
+                          borderRadius: '12px',
+                          background: '#352618',
+                          color: '#FFFFFF',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <GroupIcon size={19} />
+                      </div>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '15px', fontWeight: 700, color: '#0C0C0D' }}>{group.label}</div>
+                        <div style={{ fontSize: '12px', color: '#686869', marginTop: '1px' }}>
+                          {totalFiles} Drawings • {totalItemsInGroup} {totalItemsInGroup === 1 ? 'Folder' : 'Folders'}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  {isExpanded ? <ChevronUp size={18} color="#352618" /> : <ChevronDown size={18} color="#686869" />}
-                </button>
+                    {isExpanded ? <ChevronUp size={18} color="#352618" /> : <ChevronDown size={18} color="#686869" />}
+                  </button>
+                  <CopyLinkButton
+                    target={{ projectCode: project.projectCode, phase: group.phaseKey }}
+                    compact
+                    title={`Copy link to ${group.label}`}
+                    testId={`mobile-copy-link-phase-list-${group.phaseKey}`}
+                  />
+                </div>
 
                 {isExpanded && (
                   <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid #F0F0F2', display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -946,7 +1093,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                         <div
                           key={folder.categoryCode}
                           className="figma-project-list-row"
-                          onClick={() => onSelectCategory(group.phase, folder.name)}
+                          onClick={() => onSelectCategory(group.phase, folder.name, folder.categoryCode, group.phaseKey)}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
                             <div
@@ -973,7 +1120,19 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                               </div>
                             </div>
                           </div>
-                          <ChevronRight size={18} color="#979798" style={{ flexShrink: 0 }} />
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                            <CopyLinkButton
+                              target={{
+                                projectCode: project.projectCode,
+                                phase: group.phaseKey,
+                                folder: folder.categoryCode,
+                              }}
+                              compact
+                              title={`Copy link to ${folder.name}`}
+                              testId={`mobile-copy-link-folder-row-${folder.categoryCode}`}
+                            />
+                            <ChevronRight size={18} color="#979798" style={{ flexShrink: 0 }} />
+                          </div>
                         </div>
                       );
                     })}
@@ -992,7 +1151,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                         <div
                           key={cf.id}
                           className="figma-project-list-row"
-                          onClick={() => onSelectCategory(group.phase, cf.folderName)}
+                          onClick={() => onSelectCategory(group.phase, cf.folderName, cf.categoryCode, cf.phaseGroup)}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
                             <div
@@ -1019,8 +1178,19 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                               </div>
                             </div>
                           </div>
+                          <div style={{ display: 'flex', gap: '4px', alignItems: 'center', flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
+                            <CopyLinkButton
+                              target={{
+                                projectCode: project.projectCode,
+                                phase: group.phaseKey,
+                                folder: cf.categoryCode,
+                              }}
+                              compact
+                              title={`Copy link to ${cf.folderName}`}
+                              testId={`mobile-copy-link-folder-row-${cf.categoryCode}`}
+                            />
                           {isAdmin && (
-                            <div style={{ display: 'flex', gap: '4px', marginRight: '4px' }} onClick={(e) => e.stopPropagation()}>
+                            <div style={{ display: 'flex', gap: '4px', marginRight: '4px' }}>
                               <button
                                 type="button"
                                 aria-label={`Rename ${cf.folderName}`}
@@ -1048,6 +1218,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                               </button>
                             </div>
                           )}
+                          </div>
                           <ChevronRight size={18} color="#979798" style={{ flexShrink: 0 }} />
                         </div>
                       );
@@ -1134,6 +1305,13 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                       </div>
                       {isExpanded ? <ChevronUp size={18} color="#352618" /> : <ChevronDown size={18} color="#686869" />}
                     </button>
+                    <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+                      <CopyLinkButton
+                        target={{ projectCode: project.projectCode, phase: phaseRoot.phaseGroup }}
+                        compact
+                        title={`Copy link to ${phaseRoot.folderName}`}
+                        testId={`mobile-copy-link-phase-list-${phaseRoot.phaseGroup}`}
+                      />
                     {isAdmin && (
                       <div style={{ display: 'flex', gap: '4px' }}>
                         <button
@@ -1165,6 +1343,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                         </button>
                       </div>
                     )}
+                    </div>
                   </div>
                   {isExpanded && (
                     <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid #F0F0F2', display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -1179,7 +1358,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                             <div
                               key={cf.id}
                               className="figma-project-list-row"
-                              onClick={() => onSelectCategory('other', cf.folderName)}
+                              onClick={() => onSelectCategory('other', cf.folderName, cf.categoryCode, cf.phaseGroup)}
                             >
                               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
                                 <div
@@ -1206,8 +1385,15 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                                   </div>
                                 </div>
                               </div>
+                              <div style={{ display: 'flex', gap: '4px', alignItems: 'center', flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
+                                <CopyLinkButton
+                                  target={{ projectCode: project.projectCode, phase: cf.phaseGroup, folder: cf.categoryCode }}
+                                  compact
+                                  title={`Copy link to ${cf.folderName}`}
+                                  testId={`mobile-copy-link-folder-row-${cf.categoryCode}`}
+                                />
                               {isAdmin && (
-                                <div style={{ display: 'flex', gap: '4px', marginRight: '4px' }} onClick={(e) => e.stopPropagation()}>
+                                <div style={{ display: 'flex', gap: '4px', marginRight: '4px' }}>
                                   <button
                                     type="button"
                                     aria-label={`Rename ${cf.folderName}`}
@@ -1237,6 +1423,7 @@ export const MobileProjectDetailView: React.FC<MobileProjectDetailViewProps> = (
                                   </button>
                                 </div>
                               )}
+                              </div>
                               <ChevronRight size={18} color="#979798" style={{ flexShrink: 0 }} />
                             </div>
                           );

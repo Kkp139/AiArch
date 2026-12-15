@@ -44,6 +44,8 @@ import {
   formatAudiencesLabel,
   type AnnouncementAudienceCode,
 } from '../../components/shared/AudienceMultiSelect';
+import { RichLinkText } from '../../components/shared/RichLinkText';
+import { splitTextWithVaultLinks, type VaultDeepLinkTarget } from '../../utils/deepLink';
 
 export interface AnnouncementItem {
   id: string;
@@ -77,6 +79,7 @@ export interface AnnouncementsPoliciesProps {
   authHeaders: Record<string, string> | (() => Record<string, string>);
   initialSection?: 'announcements' | 'policies';
   projects?: Array<{ id: string; projectCode: string; name: string; status?: string }>;
+  onOpenDeepLink?: (target: VaultDeepLinkTarget, rawUrl: string) => void;
 }
 
 type AnnouncementAudienceValue = 'ALL' | 'STAFF' | 'CLIENT_LEADERS' | 'CLIENT_VIEWERS' | 'AGENCIES';
@@ -146,6 +149,7 @@ export function AnnouncementsPolicies({
   authHeaders,
   initialSection = 'announcements',
   projects = [],
+  onOpenDeepLink,
 }: AnnouncementsPoliciesProps) {
   const isAdmin = userRole === 'ADMIN';
 
@@ -1106,7 +1110,7 @@ export function AnnouncementsPolicies({
                                 whiteSpace: 'pre-wrap',
                               }}
                             >
-                              {item.body}
+                              <RichLinkText text={item.body} onOpenDeepLink={onOpenDeepLink} />
                             </p>
                           )}
                         </div>
@@ -1293,7 +1297,7 @@ export function AnnouncementsPolicies({
                                       whiteSpace: 'nowrap',
                                     }}
                                   >
-                                    {pol.content}
+                                    <RichLinkText text={pol.content} onOpenDeepLink={onOpenDeepLink} />
                                   </div>
                                 )}
                               </div>
@@ -1532,7 +1536,17 @@ export function AnnouncementsPolicies({
                   whiteSpace: 'pre-wrap',
                 }}
               >
-                {viewingAnnouncement.body || 'No additional details provided.'}
+                {viewingAnnouncement.body ? (
+                  <RichLinkText
+                    text={viewingAnnouncement.body}
+                    onOpenDeepLink={(target, rawUrl) => {
+                      setViewingAnnouncement(null);
+                      onOpenDeepLink?.(target, rawUrl);
+                    }}
+                  />
+                ) : (
+                  'No additional details provided.'
+                )}
               </div>
               {renderAttachments(viewingAnnouncement.attachments)}
             </div>
@@ -1586,7 +1600,17 @@ export function AnnouncementsPolicies({
                   whiteSpace: 'pre-wrap',
                 }}
               >
-                {viewingPolicy.content || 'No policy content provided.'}
+                {viewingPolicy.content ? (
+                  <RichLinkText
+                    text={viewingPolicy.content}
+                    onOpenDeepLink={(target, rawUrl) => {
+                      setViewingPolicy(null);
+                      onOpenDeepLink?.(target, rawUrl);
+                    }}
+                  />
+                ) : (
+                  'No policy content provided.'
+                )}
               </div>
               {renderAttachments(viewingPolicy.attachments)}
             </div>
@@ -1679,6 +1703,22 @@ export function AnnouncementsPolicies({
                     onChange={(e) => setAnnBody(e.target.value)}
                     maxLength={2000}
                   />
+                  {splitTextWithVaultLinks(annBody).some((s) => s.type === 'vault-link') && (
+                    <div
+                      data-testid="ann-deeplink-access-hint"
+                      style={{
+                        marginTop: 6,
+                        fontSize: 11.5,
+                        color: '#7B5427',
+                        background: '#FAF4EC',
+                        border: '1px solid #DFD2C0',
+                        borderRadius: 8,
+                        padding: '6px 10px',
+                      }}
+                    >
+                      Project link detected: recipients who do not have access to the linked project will automatically be blocked when clicking the link.
+                    </div>
+                  )}
                 </div>
                 {renderAttachmentUploader(
                   annAttachments,

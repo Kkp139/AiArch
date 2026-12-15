@@ -26,6 +26,7 @@ import {
   type DocumentActionMode,
   type VaultFolderTarget,
 } from '../shared/VaultActionModals';
+import { CopyLinkButton } from '../shared/CopyLinkButton';
 
 export interface DrawingItem {
   id: string;
@@ -46,7 +47,12 @@ export interface MobileDrawingFolderViewProps {
   projectName: string;
   projectCode?: string;
   phaseName: string;
+  phaseCode?: string;
   folderName: string;
+  folderCategoryCode?: string;
+  initialDocId?: string | null;
+  isDeepLinkOpen?: boolean;
+  onConsumeInitialDocId?: () => void;
   authHeaders?: Record<string, string>;
   getAuthHeaders?: AuthHeadersInput;
   userRole?: string;
@@ -71,7 +77,12 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
   projectName,
   projectCode,
   phaseName: _phaseName,
+  phaseCode,
   folderName,
+  folderCategoryCode,
+  initialDocId,
+  isDeepLinkOpen = false,
+  onConsumeInitialDocId,
   authHeaders,
   getAuthHeaders,
   userRole,
@@ -83,6 +94,19 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
   viewMode: propViewMode,
   onViewModeChange: propOnViewModeChange,
 }) => {
+  const [resolvedFolderCode, setResolvedFolderCode] = useState<string>(folderCategoryCode || folderName);
+  const [resolvedPhaseCode, setResolvedPhaseCode] = useState<string>(phaseCode || 'CONCEPT');
+  const [resolvedFolderTitle, setResolvedFolderTitle] = useState<string>(folderName);
+  const [drawingsLoaded, setDrawingsLoaded] = useState(false);
+
+  useEffect(() => {
+    setResolvedFolderCode(folderCategoryCode || folderName);
+    setResolvedFolderTitle(folderName);
+  }, [folderCategoryCode, folderName]);
+
+  useEffect(() => {
+    if (phaseCode) setResolvedPhaseCode(phaseCode);
+  }, [phaseCode]);
   const [internalViewMode, setInternalViewMode] = useState<'list' | 'grid'>('list');
   const [searchQuery, setSearchQuery] = useState('');
   const [drawings, setDrawings] = useState<DrawingItem[]>([]);
@@ -117,6 +141,7 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
   const fetchFolderDrawings = useCallback(async () => {
     if (!projectCode) return;
     setIsLoading(true);
+    setDrawingsLoaded(false);
     try {
       const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders);
       const res = await fetch(
@@ -145,18 +170,21 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
           }));
         setLiveFolders(mappedFolders);
 
-        const normTarget = folderName.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const lookupKey = folderCategoryCode || folderName;
+        const normTarget = lookupKey.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const isOtherAlias = normTarget === '03other' || normTarget === '16other';
         const extractFolderKey = (s: string) =>
           s
             .toLowerCase()
             .replace(/[^a-z0-9]+/g, ' ')
             .split(/\s+/)
             .find((w) => w && !/^\d+$/.test(w) && !['drgs', 'drawings', 'of', 'the', 'and'].includes(w)) || '';
-        const targetKeyword = extractFolderKey(folderName);
+        const targetKeyword = extractFolderKey(lookupKey);
         const matchedFolder =
           data.folders?.find((f: any) => {
             const normF = (f.folderName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
             const normCat = (f.categoryCode || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            if (isOtherAlias && (normCat === '16other' || normF === '03other')) return true;
             return normF === normTarget || normCat === normTarget;
           }) ||
           data.folders?.find((f: any) => {
@@ -176,6 +204,9 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
 
         if (matchedFolder) {
           setActiveFolderId(matchedFolder.id);
+          if (matchedFolder.categoryCode) setResolvedFolderCode(matchedFolder.categoryCode);
+          if (matchedFolder.phaseGroup) setResolvedPhaseCode(matchedFolder.phaseGroup);
+          if (matchedFolder.folderName) setResolvedFolderTitle(matchedFolder.folderName);
           if (matchedFolder.accessLevel) {
             setEffectiveDownloadPolicy(matchedFolder.accessLevel);
           }
@@ -200,9 +231,18 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
             };
           });
           setDrawings(mapped);
+          setDrawingsLoaded(true);
         } else {
           setActiveFolderId(null);
           setDrawings([]);
+          setDrawingsLoaded(true);
+          if (isDeepLinkOpen || initialDocId) {
+            setStatusBanner({
+              type: 'error',
+              message: 'Requested folder is no longer available.',
+            });
+            onConsumeInitialDocId?.();
+          }
         }
       } else {
         const err = await res.json().catch(() => ({}));
@@ -218,7 +258,29 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
     } finally {
       setIsLoading(false);
     }
-  }, [projectCode, folderName, authHeaders, getAuthHeaders]);
+  }, [projectCode, folderName, folderCategoryCode, isDeepLinkOpen, authHeaders, getAuthHeaders]);
+
+  useEffect(() => {
+    if (!initialDocId || !drawingsLoaded || isLoading) return;
+    if (!activeFolderId) {
+      setStatusBanner({
+        type: 'error',
+        message: 'Requested folder or drawing is no longer available.',
+      });
+      onConsumeInitialDocId?.();
+      return;
+    }
+    const targetDoc = drawings.find((d) => d.id === initialDocId);
+    if (targetDoc) {
+      onSelectDrawing(targetDoc);
+    } else {
+      setStatusBanner({
+        type: 'error',
+        message: 'Requested drawing is no longer available.',
+      });
+    }
+    onConsumeInitialDocId?.();
+  }, [initialDocId, drawingsLoaded, isLoading, activeFolderId, drawings, onSelectDrawing, onConsumeInitialDocId]);
 
   useEffect(() => {
     fetchFolderDrawings();
@@ -527,7 +589,7 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
             {projectName}
           </span>
           <span className="figma-breadcrumb-sep">&gt;</span>
-          <span className="active" style={{ wordBreak: 'break-word' }}>{folderName}</span>
+          <span className="active" style={{ wordBreak: 'break-word' }}>{resolvedFolderTitle}</span>
         </div>
 
         <div
@@ -554,12 +616,25 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
                 whiteSpace: 'nowrap',
               }}
             >
-              {folderName}
+              {resolvedFolderTitle}
             </h2>
           </div>
 
-          {canUpload && (
-            <button
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+            {projectCode && (
+              <CopyLinkButton
+                target={{
+                  projectCode,
+                  phase: resolvedPhaseCode,
+                  folder: resolvedFolderCode,
+                }}
+                compact
+                title={`Copy link to ${folderName}`}
+                testId="mobile-copy-link-folder-header"
+              />
+            )}
+            {canUpload && (
+              <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploading}
@@ -582,6 +657,7 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
               <span>{isUploading ? 'Uploading...' : 'Upload'}</span>
             </button>
           )}
+          </div>
         </div>
 
         <div className="figma-search-row">
@@ -702,6 +778,19 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
                     <FileText size={18} />
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    {projectCode && (
+                      <CopyLinkButton
+                        target={{
+                          projectCode,
+                          phase: resolvedPhaseCode,
+                          folder: resolvedFolderCode,
+                          docId: drawing.id,
+                        }}
+                        compact
+                        title={`Copy link to ${drawing.title}`}
+                        testId={`mobile-copy-link-doc-${drawing.id}`}
+                      />
+                    )}
                     {canDownload && (
                       <button
                         type="button"
@@ -852,6 +941,19 @@ export const MobileDrawingFolderView: React.FC<MobileDrawingFolderViewProps> = (
                           style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
                           onClick={(e) => e.stopPropagation()}
                         >
+                          {projectCode && (
+                            <CopyLinkButton
+                              target={{
+                                projectCode,
+                                phase: resolvedPhaseCode,
+                                folder: resolvedFolderCode,
+                                docId: drawing.id,
+                              }}
+                              compact
+                              title={`Copy link to ${drawing.title}`}
+                              testId={`mobile-copy-link-doc-row-${drawing.id}`}
+                            />
+                          )}
                           {canDownload && (
                             <button
                               type="button"

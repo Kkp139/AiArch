@@ -15,10 +15,14 @@ import { AuthHeadersInput, resolveAuthHeaders } from './mobileAuth';
 import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import { downloadAuthenticatedFile, openAuthenticatedFile } from '../../utils/fileDownload';
 import { AuthenticatedFilePreview } from '../common/AuthenticatedFilePreview';
+import { CopyLinkButton } from '../shared/CopyLinkButton';
 
 export interface MobileDrawingSheetModalProps {
   drawing: DrawingItem | null;
   projectName?: string;
+  projectCode?: string;
+  phaseCode?: string;
+  folderCode?: string;
   phaseName?: string;
   folderName?: string;
   userRole?: string;
@@ -31,6 +35,9 @@ export interface MobileDrawingSheetModalProps {
 export const MobileDrawingSheetModal: React.FC<MobileDrawingSheetModalProps> = ({
   drawing,
   projectName = 'Architectural Project',
+  projectCode,
+  phaseCode,
+  folderCode,
   phaseName = 'Drawing Vault',
   folderName = 'Standard Folder',
   userRole,
@@ -174,11 +181,11 @@ export const MobileDrawingSheetModal: React.FC<MobileDrawingSheetModalProps> = (
           justifyContent: 'space-between',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
           <button type="button" className="figma-back-btn" onClick={onClose} aria-label="Close viewer">
             <ChevronLeft size={24} />
           </button>
-          <div style={{ minWidth: 0 }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
             <h3
               style={{
                 fontSize: '16px',
@@ -197,6 +204,19 @@ export const MobileDrawingSheetModal: React.FC<MobileDrawingSheetModalProps> = (
             </div>
           </div>
         </div>
+        {projectCode && (
+          <CopyLinkButton
+            target={{
+              projectCode,
+              phase: phaseCode,
+              folder: folderCode || folderName,
+              docId: drawing.id,
+            }}
+            compact
+            title="Copy shareable link to this drawing"
+            testId={`mobile-copy-link-viewer-${drawing.id}`}
+          />
+        )}
       </div>
 
       {/* Main Content */}

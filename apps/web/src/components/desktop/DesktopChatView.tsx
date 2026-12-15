@@ -23,6 +23,8 @@ import { AuthenticatedChatImage } from '../shared/AuthenticatedChatImage';
 import { ToastBanner } from '../shared/ToastBanner';
 import { uploadChatAttachmentOriginal, validateChatAttachmentFile } from '../../utils/chatAttachmentUpload';
 import { formatTimeHHMM } from '../../utils/dateFormat';
+import { RichLinkText } from '../shared/RichLinkText';
+import type { VaultDeepLinkTarget } from '../../utils/deepLink';
 
 export type { ChatMessageItem };
 
@@ -60,6 +62,7 @@ export interface DesktopChatViewProps {
   onSelectThread?: (projectCode: string) => void;
   onSendMessage?: (text: string, attachmentUrl?: string, attachmentName?: string) => Promise<void> | void;
   getAuthHeaders?: () => Record<string, string>;
+  onOpenDeepLink?: (target: VaultDeepLinkTarget, rawUrl: string) => void;
 }
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -74,6 +77,7 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
   onSelectThread,
   onSendMessage,
   getAuthHeaders,
+  onOpenDeepLink,
 }) => {
   const isRestricted = user.role === 'STAFF' || isClientViewerLikeRole(user.role);
 
@@ -580,7 +584,11 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
                             )}
                           </div>
                         )}
-                        {displayText && <div style={{ whiteSpace: 'pre-wrap', fontSize: 13.5, lineHeight: 1.5 }}>{displayText}</div>}
+                        {displayText && (
+                          <div style={{ whiteSpace: 'pre-wrap', fontSize: 13.5, lineHeight: 1.5 }}>
+                            <RichLinkText text={displayText} onOpenDeepLink={onOpenDeepLink} />
+                          </div>
+                        )}
                       </div>
                       <div style={{ fontSize: 11, color: '#86868B', paddingInline: 4, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                         <span>{isMine ? 'You' : msg.senderName} &nbsp;{msgTime}</span>

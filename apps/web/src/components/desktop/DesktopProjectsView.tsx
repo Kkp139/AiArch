@@ -49,6 +49,8 @@ import {
 import { SitePhotosGalleryView, type SitePhotoDocItem } from '../shared/SitePhotosGalleryView';
 import { DesktopBlueprintViewer, BlueprintSheet } from './DesktopBlueprintViewer';
 import { ProjectEditModal } from '../projects/ProjectEditModal';
+import { CopyLinkButton } from '../shared/CopyLinkButton';
+import type { VaultDeepLinkTarget } from '../../utils/deepLink';
 import './desktop.css';
 
 export interface VaultFolder {
@@ -101,6 +103,8 @@ export interface DesktopProjectsViewProps {
   onOpenUpload?: (folderId: string) => void;
   initialFolderTarget?: { projectCode: string; categoryCode: string } | null;
   onConsumeInitialFolderTarget?: () => void;
+  initialDeepLinkTarget?: VaultDeepLinkTarget | null;
+  onConsumeInitialDeepLinkTarget?: () => void;
 }
 
 type ProjectStage = 'directory' | 'phases' | 'folders';
@@ -122,6 +126,8 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   onOpenUpload,
   initialFolderTarget,
   onConsumeInitialFolderTarget,
+  initialDeepLinkTarget,
+  onConsumeInitialDeepLinkTarget,
 }) => {
   const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
   const isAdmin = userRole === 'ADMIN';
@@ -159,6 +165,8 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   const [vaultModalError, setVaultModalError] = useState<string | null>(null);
   const [showSitePhotos, setShowSitePhotos] = useState(false);
   const [sitePhotosDocs, setSitePhotosDocs] = useState<SitePhotoDocItem[]>([]);
+  const [pendingDeepLink, setPendingDeepLink] = useState<VaultDeepLinkTarget | null>(null);
+  const [loadedForCode, setLoadedForCode] = useState<string>('');
   const [docActionModal, setDocActionModal] = useState<{
     mode: DocumentActionMode;
     docId: string;
@@ -203,6 +211,59 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
     }
     onConsumeInitialFolderTarget?.();
   }, [initialFolderTarget, onConsumeInitialFolderTarget]);
+
+  useEffect(() => {
+    if (!initialDeepLinkTarget) return;
+    const { projectCode: targetProj, phase: targetPhase, folder: targetFolder } = initialDeepLinkTarget;
+    if (targetProj) {
+      setFocusedCode(targetProj);
+    }
+    setVaultBanner(null);
+    setActiveBlueprintSheet(null);
+
+    if (
+      targetPhase?.toUpperCase() === 'SITE_PHOTOS' ||
+      targetFolder?.toUpperCase() === '17_SITE_PHOTOS'
+    ) {
+      setStage('phases');
+      setShowSitePhotos(true);
+      setSelectedFolder(null);
+      setPendingDeepLink(null);
+    } else if (targetFolder || initialDeepLinkTarget.docId) {
+      setShowSitePhotos(false);
+      setStage('folders');
+      const normalized = (targetFolder || '').toUpperCase();
+      const matched = targetFolder
+        ? OFFICIAL_16_FOLDERS.find(
+            (f) =>
+              f.id.toUpperCase() === normalized ||
+              f.code === targetFolder ||
+              f.name.toLowerCase() === targetFolder.toLowerCase() ||
+              (normalized === '03_OTHER' && f.id === '16_OTHER'),
+          )
+        : undefined;
+      if (matched) {
+        setActivePhaseFilter(matched.phase);
+        setSelectedFolder(matched);
+      } else {
+        if (targetPhase) setActivePhaseFilter(targetPhase.toUpperCase());
+        setSelectedFolder(null);
+      }
+      setPendingDeepLink(initialDeepLinkTarget);
+    } else if (targetPhase) {
+      setShowSitePhotos(false);
+      setSelectedFolder(null);
+      setActivePhaseFilter(targetPhase.toUpperCase());
+      setStage('folders');
+      setPendingDeepLink(null);
+    } else {
+      setShowSitePhotos(false);
+      setSelectedFolder(null);
+      setStage('phases');
+      setPendingDeepLink(null);
+    }
+    onConsumeInitialDeepLinkTarget?.();
+  }, [initialDeepLinkTarget, onConsumeInitialDeepLinkTarget]);
 
   const activeCode = focusedCode || selectedProjectCode || propProjectCode || projects[0]?.projectCode || (isTestEnv ? 'AF-VILLA' : '');
   const activeProject = projects.find((p) => p.projectCode === activeCode);
@@ -284,6 +345,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
       setFolderDbIds(dbIds);
       setLiveProjectFolders(nextFolders);
       setSitePhotosDocs(nextSitePhotos);
+      setLoadedForCode(activeCode);
     } catch {
       // Keep empty live map on network error
     }
@@ -637,7 +699,7 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   );
 
   const filteredFolders = foldersWithCounts.filter((folder) => {
-    const matchesPhase = folder.phase === activePhaseFilter;
+    const matchesPhase = folder.phase.toUpperCase() === activePhaseFilter.toUpperCase();
     const matchesSearch =
       folder.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       folder.description.toLowerCase().includes(searchQuery.toLowerCase());
@@ -653,6 +715,67 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
   const otherDocCount = foldersWithCounts
     .filter((f) => f.phase === 'OTHER')
     .reduce((acc, f) => acc + f.sheetCount, 0);
+
+  // Resolve custom folder or specific document from a deep-link once live project data loads
+  useEffect(() => {
+    if (!pendingDeepLink) return;
+    const target = pendingDeepLink;
+    if (target.projectCode.toUpperCase() !== activeCode.toUpperCase()) return;
+    if (!isTestEnv && loadedForCode.toUpperCase() !== activeCode.toUpperCase()) return;
+
+    let resolvedFolder = selectedFolder;
+    if (target.folder && !resolvedFolder) {
+      const norm = target.folder.toUpperCase();
+      resolvedFolder =
+        foldersWithCounts.find(
+          (f) =>
+            f.id.toUpperCase() === norm ||
+            f.code.toUpperCase() === norm ||
+            f.name.toLowerCase() === target.folder!.toLowerCase(),
+        ) || null;
+      if (resolvedFolder) {
+        setActivePhaseFilter(resolvedFolder.phase);
+        setSelectedFolder(resolvedFolder);
+      } else {
+        setVaultBanner({
+          type: 'error',
+          text: 'Requested folder is no longer available.',
+        });
+        setPendingDeepLink(null);
+        return;
+      }
+    }
+
+    if (target.docId) {
+      let matchedDoc: BlueprintSheet | undefined;
+      let docFolder: VaultFolder | undefined = resolvedFolder || undefined;
+      if (docFolder) {
+        matchedDoc = (liveFolderDocs[docFolder.id] || []).find((d) => d.id === target.docId);
+      } else {
+        for (const f of foldersWithCounts) {
+          const found = (liveFolderDocs[f.id] || []).find((d) => d.id === target.docId);
+          if (found) {
+            matchedDoc = found;
+            docFolder = f;
+            break;
+          }
+        }
+      }
+
+      if (matchedDoc && docFolder) {
+        setActivePhaseFilter(docFolder.phase);
+        setSelectedFolder(docFolder);
+        setActiveBlueprintSheet(matchedDoc);
+      } else {
+        setVaultBanner({
+          type: 'error',
+          text: 'Requested drawing is no longer available.',
+        });
+      }
+    }
+
+    setPendingDeepLink(null);
+  }, [pendingDeepLink, loadedForCode, isTestEnv, activeCode, selectedFolder, foldersWithCounts, liveFolderDocs]);
 
   // Drawing sheets for selected folder (live from API in production; test fixture only in test env)
   const testFolderSheets: BlueprintSheet[] = selectedFolder && isTestEnv
@@ -837,6 +960,12 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                           Ongoing
                         </span>
                       )}
+                      <CopyLinkButton
+                        target={{ projectCode: p.projectCode }}
+                        compact
+                        title={`Copy link to ${p.name}`}
+                        testId={`copy-link-project-${p.projectCode}`}
+                      />
                       {isAdmin && (
                         <>
                           <button
@@ -994,6 +1123,12 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                       <td>{p.documentCount || 0} Sheets</td>
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <CopyLinkButton
+                            target={{ projectCode: p.projectCode }}
+                            compact
+                            title={`Copy link to ${p.name}`}
+                            testId={`copy-link-project-row-${p.projectCode}`}
+                          />
                           {isAdmin && (
                             <>
                               <button
@@ -1197,6 +1332,12 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
           )}
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <CopyLinkButton
+              target={{ projectCode: activeCode }}
+              label="Copy Project Link"
+              title="Copy shareable link to this project"
+              testId="copy-link-project-header"
+            />
             <div className="desk-view-mode-toggle">
               <button type="button" className={`desk-toggle-btn ${phaseViewMode === 'grid' ? 'active' : ''}`} aria-label="Phase cards" aria-pressed={phaseViewMode === 'grid'} onClick={() => setPhaseViewMode('grid')}><LayoutGrid size={16} /></button>
               <button type="button" className={`desk-toggle-btn ${phaseViewMode === 'list' ? 'active' : ''}`} aria-label="Phase list" aria-pressed={phaseViewMode === 'list'} onClick={() => setPhaseViewMode('list')}><List size={16} /></button>
@@ -1219,7 +1360,15 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
           <div className="desk-phase-cards-grid">
             {isAdmin && (
               <details className="desk-project-phase-list" open>
-                <summary>Site Photos ({sitePhotosDocs.length} Items)</summary>
+                <summary style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                  <span>Site Photos ({sitePhotosDocs.length} Items)</span>
+                  <CopyLinkButton
+                    target={{ projectCode: activeCode, phase: 'SITE_PHOTOS', folder: '17_SITE_PHOTOS' }}
+                    compact
+                    title="Copy link to Site Photos"
+                    testId="copy-link-phase-list-SITE_PHOTOS"
+                  />
+                </summary>
                 <button
                   type="button"
                   onClick={() => setShowSitePhotos(true)}
@@ -1234,7 +1383,15 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               const phaseFolders = foldersWithCounts.filter((folder) => folder.phase === phase);
               return (
                 <details key={phase} className="desk-project-phase-list" open>
-                  <summary>{phase === 'CONCEPT' ? 'Concept Design' : phase === 'CONSTRUCTION' ? 'Construction Design' : 'Other'}</summary>
+                  <summary style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <span>{phase === 'CONCEPT' ? 'Concept Design' : phase === 'CONSTRUCTION' ? 'Construction Design' : 'Other'}</span>
+                    <CopyLinkButton
+                      target={{ projectCode: activeCode, phase }}
+                      compact
+                      title={`Copy link to ${phase} phase`}
+                      testId={`copy-link-phase-list-${phase}`}
+                    />
+                  </summary>
                   {phaseFolders.map((folder) => (
                     <button key={folder.id} type="button" onClick={() => {
                       setActivePhaseFilter(phase);
@@ -1250,10 +1407,18 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               );
             })}
             {customPhaseRoots.map((cp) => {
-              const subFolders = foldersWithCounts.filter((f) => f.phase === cp.phaseGroup);
+              const subFolders = foldersWithCounts.filter((f) => f.phase.toUpperCase() === cp.phaseGroup.toUpperCase());
               return (
                 <details key={cp.id} className="desk-project-phase-list" open>
-                  <summary>{cp.folderName} ({subFolders.length} Folders)</summary>
+                  <summary style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <span>{cp.folderName} ({subFolders.length} Folders)</span>
+                    <CopyLinkButton
+                      target={{ projectCode: activeCode, phase: cp.phaseGroup }}
+                      compact
+                      title={`Copy link to ${cp.folderName}`}
+                      testId={`copy-link-phase-list-${cp.phaseGroup}`}
+                    />
+                  </summary>
                   {subFolders.length === 0 ? (
                     <button
                       type="button"
@@ -1312,7 +1477,15 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               >
                 <Compass size={24} />
               </div>
-              <span className="desk-folder-phase-badge" style={{ position: 'static' }}>6 Categories</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <CopyLinkButton
+                  target={{ projectCode: activeCode, phase: 'CONCEPT' }}
+                  compact
+                  title="Copy link to Concept Design phase"
+                  testId="copy-link-phase-CONCEPT"
+                />
+                <span className="desk-folder-phase-badge" style={{ position: 'static' }}>6 Categories</span>
+              </div>
             </div>
             <div className="desk-phase-visual-body" style={{ padding: 0 }}>
               <h2>Concept Design</h2>
@@ -1350,7 +1523,15 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               >
                 <HardHat size={24} />
               </div>
-              <span className="desk-folder-phase-badge" style={{ position: 'static' }}>9 Categories</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <CopyLinkButton
+                  target={{ projectCode: activeCode, phase: 'CONSTRUCTION' }}
+                  compact
+                  title="Copy link to Construction Design phase"
+                  testId="copy-link-phase-CONSTRUCTION"
+                />
+                <span className="desk-folder-phase-badge" style={{ position: 'static' }}>9 Categories</span>
+              </div>
             </div>
             <div className="desk-phase-visual-body" style={{ padding: 0 }}>
               <h2>Construction Design</h2>
@@ -1388,7 +1569,15 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               >
                 <FolderKanban size={24} />
               </div>
-              <span className="desk-folder-phase-badge" style={{ position: 'static' }}>1 Category</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <CopyLinkButton
+                  target={{ projectCode: activeCode, phase: 'OTHER' }}
+                  compact
+                  title="Copy link to Other phase"
+                  testId="copy-link-phase-OTHER"
+                />
+                <span className="desk-folder-phase-badge" style={{ position: 'static' }}>1 Category</span>
+              </div>
             </div>
             <div className="desk-phase-visual-body" style={{ padding: 0 }}>
               <h2>03_OTHER</h2>
@@ -1425,6 +1614,12 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                 >
                   <FolderKanban size={24} />
                 </div>
+                <CopyLinkButton
+                  target={{ projectCode: activeCode, phase: 'SITE_PHOTOS', folder: '17_SITE_PHOTOS' }}
+                  compact
+                  title="Copy link to Site Photos"
+                  testId="copy-link-phase-SITE_PHOTOS"
+                />
               </div>
               <div className="desk-phase-visual-body" style={{ padding: 0 }}>
                 <h2>Site Photos</h2>
@@ -1470,6 +1665,12 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                     <FolderKanban size={24} />
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <CopyLinkButton
+                      target={{ projectCode: activeCode, phase: cp.phaseGroup }}
+                      compact
+                      title={`Copy link to ${cp.folderName}`}
+                      testId={`copy-link-phase-${cp.phaseGroup}`}
+                    />
                     <span className="desk-folder-phase-badge" style={{ position: 'static' }}>
                       {subCount} {subCount === 1 ? 'Folder' : 'Folders'}
                     </span>
@@ -1562,6 +1763,16 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
         </div>
 
         <div className="desk-header-actions">
+          <CopyLinkButton
+            target={
+              selectedFolder
+                ? { projectCode: activeCode, phase: selectedFolder.phase, folder: selectedFolder.id }
+                : { projectCode: activeCode, phase: activePhaseFilter }
+            }
+            label={selectedFolder ? 'Copy Folder Link' : 'Copy Phase Link'}
+            title={selectedFolder ? `Copy link to ${selectedFolder.name}` : 'Copy link to this phase'}
+            testId={selectedFolder ? `copy-link-header-folder-${selectedFolder.id}` : `copy-link-header-phase-${activePhaseFilter}`}
+          />
           {/* Grid vs Table View Mode Switcher */}
           <div className="desk-view-mode-toggle" data-testid="view-mode-toggle">
             <button
@@ -1599,6 +1810,24 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
           )}
         </div>
       </div>
+
+      {vaultBanner && (
+        <div
+          data-testid="vault-status-banner"
+          style={{
+            padding: '10px 14px',
+            borderRadius: 10,
+            marginBottom: 12,
+            fontSize: 13,
+            fontWeight: 600,
+            background: vaultBanner.type === 'success' ? '#ECFDF3' : '#FEF3F2',
+            color: vaultBanner.type === 'success' ? '#027A48' : '#B42318',
+            border: `1px solid ${vaultBanner.type === 'success' ? '#ABEFC6' : '#FECDCA'}`,
+          }}
+        >
+          {vaultBanner.text}
+        </div>
+      )}
 
       {/* When NO folder is selected: Show 16-Folder Vault View */}
       {!selectedFolder ? (
@@ -1653,7 +1882,14 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                       <div className="desk-folder-icon-box">
                         <Icon size={22} />
                       </div>
-                      {isAdmin && (folder as any).isCustom && (folder as any).dbId && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <CopyLinkButton
+                          target={{ projectCode: activeCode, phase: folder.phase, folder: folder.id }}
+                          compact
+                          title={`Copy link to ${folder.name}`}
+                          testId={`copy-link-folder-${folder.id}`}
+                        />
+                        {isAdmin && (folder as any).isCustom && (folder as any).dbId && (
                         <div style={{ display: 'flex', gap: 4 }}>
                           <button
                             type="button"
@@ -1687,7 +1923,8 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                             <Trash2 size={13} />
                           </button>
                         </div>
-                      )}
+                        )}
+                      </div>
                     </div>
 
                     <div className="desk-folder-card-info">
@@ -1744,17 +1981,25 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                         </td>
                         <td>{folder.sheetCount} Sheets</td>
                         <td>
-                          <button
-                            type="button"
-                            className="desk-btn-row-open"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedFolder(folder);
-                            }}
-                          >
-                            <span>Open Vault</span>
-                            <ArrowRight size={13} />
-                          </button>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <CopyLinkButton
+                              target={{ projectCode: activeCode, phase: folder.phase, folder: folder.id }}
+                              compact
+                              title={`Copy link to ${folder.name}`}
+                              testId={`copy-link-folder-row-${folder.id}`}
+                            />
+                            <button
+                              type="button"
+                              className="desk-btn-row-open"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedFolder(folder);
+                              }}
+                            >
+                              <span>Open Vault</span>
+                              <ArrowRight size={13} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1804,23 +2049,6 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
               )}
             </div>
           </div>
-
-          {vaultBanner && (
-            <div
-              style={{
-                padding: '10px 14px',
-                borderRadius: 10,
-                marginBottom: 12,
-                fontSize: 13,
-                fontWeight: 600,
-                background: vaultBanner.type === 'success' ? '#ECFDF3' : '#FEF3F2',
-                color: vaultBanner.type === 'success' ? '#027A48' : '#B42318',
-                border: `1px solid ${vaultBanner.type === 'success' ? '#ABEFC6' : '#FECDCA'}`,
-              }}
-            >
-              {vaultBanner.text}
-            </div>
-          )}
 
           <div className="desk-vault-controls" style={{ justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', marginBottom: 14 }}>
             <div className="desk-filter-search">
@@ -1930,23 +2158,31 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                     </button>
 
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 'auto', paddingTop: '8px', borderTop: '1px solid #F2EFEA' }}>
-                      {canDownloadVault ? (
-                        <button
-                          type="button"
-                          className="desk-btn desk-btn-secondary"
-                          title="Download Drawing"
-                          aria-label={`Download ${sheet.title}`}
-                          data-testid={`download-doc-${sheet.id}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleBlueprintDownload(sheet);
-                          }}
-                          style={{ padding: '5px 9px', fontSize: '12px' }}
-                        >
-                          <Download size={13} />
-                          <span>Download</span>
-                        </button>
-                      ) : <span />}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <CopyLinkButton
+                          target={{ projectCode: activeCode, phase: selectedFolder.phase, folder: selectedFolder.id, docId: sheet.id }}
+                          compact
+                          title={`Copy link to ${sheet.title}`}
+                          testId={`copy-link-doc-${sheet.id}`}
+                        />
+                        {canDownloadVault && (
+                          <button
+                            type="button"
+                            className="desk-btn desk-btn-secondary"
+                            title="Download Drawing"
+                            aria-label={`Download ${sheet.title}`}
+                            data-testid={`download-doc-${sheet.id}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleBlueprintDownload(sheet);
+                            }}
+                            style={{ padding: '5px 9px', fontSize: '12px' }}
+                          >
+                            <Download size={13} />
+                            <span>Download</span>
+                          </button>
+                        )}
+                      </div>
 
                       {canManageVault && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -2078,6 +2314,13 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
                       <ChevronRight size={16} aria-hidden="true" />
                     </button>
 
+                    <CopyLinkButton
+                      target={{ projectCode: activeCode, phase: selectedFolder.phase, folder: selectedFolder.id, docId: sheet.id }}
+                      compact
+                      title={`Copy link to ${sheet.title}`}
+                      testId={`copy-link-doc-row-${sheet.id}`}
+                    />
+
                     {canDownloadVault && (
                       <button
                         type="button"
@@ -2181,6 +2424,9 @@ export const DesktopProjectsView: React.FC<DesktopProjectsViewProps> = ({
       {activeBlueprintSheet && (
         <DesktopBlueprintViewer
           sheet={activeBlueprintSheet}
+          projectCode={activeCode}
+          phaseCode={selectedFolder?.phase}
+          folderCode={selectedFolder?.id}
           userRole={userRole}
           canDownload={canDownloadVault}
           onClose={() => setActiveBlueprintSheet(null)}

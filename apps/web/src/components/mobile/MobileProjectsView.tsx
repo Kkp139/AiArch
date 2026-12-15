@@ -4,6 +4,7 @@ import { ProjectSummary } from '../../App';
 import { UserRole } from '../../context/AuthContext';
 import { MobileViewToggle } from './MobileViewToggle';
 import { ProjectEditModal } from '../projects/ProjectEditModal';
+import { CopyLinkButton } from '../shared/CopyLinkButton';
 
 export interface MobileProjectsViewProps {
   projects: ProjectSummary[];
@@ -475,7 +476,13 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
                     <span>{project.documentCount || 0} Drawings</span>
                   </span>
                 </button>
-                <div style={{ position: 'absolute', top: '10px', right: '10px' }}>
+                <div style={{ position: 'absolute', top: '10px', right: '10px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <CopyLinkButton
+                    target={{ projectCode: project.projectCode }}
+                    compact
+                    title={`Copy link to ${project.name}`}
+                    testId={`mobile-copy-link-project-${project.projectCode}`}
+                  />
                   {renderActionMenu(project)}
                 </div>
               </div>
@@ -505,7 +512,15 @@ export const MobileProjectsView: React.FC<MobileProjectsViewProps> = ({
                       </span>
                     )}
                   </span>
-                  {renderActionMenu(project)}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                    <CopyLinkButton
+                      target={{ projectCode: project.projectCode }}
+                      compact
+                      title={`Copy link to ${project.name}`}
+                      testId={`mobile-copy-link-project-row-${project.projectCode}`}
+                    />
+                    {renderActionMenu(project)}
+                  </div>
                 </span>
                 <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px', fontSize: '11.5px', color: '#686869', marginTop: '2px' }}>
                   <span>{project.category || 'Architecture'}</span>

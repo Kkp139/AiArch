@@ -24,6 +24,8 @@ import {
 } from '../shared/ChatAttachmentPreviewModal';
 import { AuthenticatedChatImage } from '../shared/AuthenticatedChatImage';
 import { uploadChatAttachmentOriginal, validateChatAttachmentFile } from '../../utils/chatAttachmentUpload';
+import { RichLinkText } from '../shared/RichLinkText';
+import type { VaultDeepLinkTarget } from '../../utils/deepLink';
 
 function isImageAttachmentTarget(url?: string, name?: string): boolean {
   if (!url) return false;
@@ -48,6 +50,7 @@ export interface MobileChatViewProps {
   onSelectProject?: (projectCode: string) => void;
   onSendMessage?: (text: string, attachmentUrl?: string, attachmentName?: string) => Promise<void> | void;
   loadError?: string;
+  onOpenDeepLink?: (target: VaultDeepLinkTarget, rawUrl: string) => void;
   onBack: () => void;
 }
 
@@ -65,6 +68,7 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
   onSelectProject,
   onSendMessage,
   loadError,
+  onOpenDeepLink,
   onBack,
 }) => {
   const [activeProjectCode, setActiveProjectCode] = useState(
@@ -630,7 +634,11 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
                           (msg.attachmentName && msg.text.trim() === msg.attachmentName.trim()))
                       ) && (
                         <div style={{ fontSize: '13px', lineHeight: 1.45, wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>
-                          {msg.text}
+                          <RichLinkText
+                            text={msg.text}
+                            onOpenDeepLink={onOpenDeepLink}
+                            variant={isMine ? 'on-dark' : 'default'}
+                          />
                         </div>
                       )}
 

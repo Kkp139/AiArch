@@ -18,6 +18,7 @@ import { UserRole } from '../../context/AuthContext';
 import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import { AuthenticatedFilePreview } from '../common/AuthenticatedFilePreview';
 import { openAuthenticatedFile } from '../../utils/fileDownload';
+import { CopyLinkButton } from '../shared/CopyLinkButton';
 import './desktop.css';
 
 export interface BlueprintSheet {
@@ -41,6 +42,9 @@ export interface BlueprintSheet {
 
 export interface DesktopBlueprintViewerProps {
   sheet: BlueprintSheet;
+  projectCode?: string;
+  folderCode?: string;
+  phaseCode?: string;
   userRole?: UserRole;
   canDownload?: boolean;
   onClose: () => void;
@@ -49,6 +53,9 @@ export interface DesktopBlueprintViewerProps {
 
 export const DesktopBlueprintViewer: React.FC<DesktopBlueprintViewerProps> = ({
   sheet,
+  projectCode,
+  folderCode,
+  phaseCode,
   userRole,
   canDownload = true,
   onClose,
@@ -109,6 +116,19 @@ export const DesktopBlueprintViewer: React.FC<DesktopBlueprintViewerProps> = ({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            {(projectCode || sheet.projectCode) && (
+              <CopyLinkButton
+                target={{
+                  projectCode: projectCode || sheet.projectCode!,
+                  phase: phaseCode,
+                  folder: folderCode,
+                  docId: sheet.id,
+                }}
+                label="Copy Link"
+                title="Copy shareable link to this drawing"
+                testId={`copy-link-viewer-${sheet.id}`}
+              />
+            )}
             {sheet.previewUrl && !isViewOnly && (
               <button
                 type="button"

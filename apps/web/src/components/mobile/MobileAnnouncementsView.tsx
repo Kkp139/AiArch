@@ -44,6 +44,8 @@ import {
   formatAudiencesLabel,
   type AnnouncementAudienceCode,
 } from '../shared/AudienceMultiSelect';
+import { RichLinkText } from '../shared/RichLinkText';
+import { splitTextWithVaultLinks, type VaultDeepLinkTarget } from '../../utils/deepLink';
 
 export interface MobileAnnouncementsViewProps {
   userRole: UserRole;
@@ -51,6 +53,7 @@ export interface MobileAnnouncementsViewProps {
   initialTab?: 'announcements' | 'policies';
   authHeaders?: Record<string, string>;
   getAuthHeaders?: AuthHeadersInput;
+  onOpenDeepLink?: (target: VaultDeepLinkTarget, rawUrl: string) => void;
   onBack: () => void;
 }
 
@@ -94,6 +97,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
   initialTab = 'announcements',
   authHeaders,
   getAuthHeaders,
+  onOpenDeepLink,
   onBack,
 }) => {
   const [activeTab, setActiveTab] = useState<'announcements' | 'policies'>(initialTab);
@@ -917,8 +921,8 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                     {ann.title}
                   </h4>
                   {ann.body && (
-                    <p style={{ margin: '0 0 10px', fontSize: '13px', color: '#4A4A4C', lineHeight: 1.5, wordBreak: 'break-word' }}>
-                      {ann.body}
+                    <p style={{ margin: '0 0 10px', fontSize: '13px', color: '#4A4A4C', lineHeight: 1.5, wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>
+                      <RichLinkText text={ann.body} onOpenDeepLink={onOpenDeepLink} />
                     </p>
                   )}
                   {renderMobileAttachments((ann as any).attachments)}
@@ -1191,8 +1195,8 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                 {pol.title}
               </h4>
               {pol.content && (
-                <p style={{ margin: '0 0 12px', fontSize: '13px', color: '#4A4A4C', lineHeight: 1.5 }}>
-                  {pol.content}
+                <p style={{ margin: '0 0 12px', fontSize: '13px', color: '#4A4A4C', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
+                  <RichLinkText text={pol.content} onOpenDeepLink={onOpenDeepLink} />
                 </p>
               )}
               {renderMobileAttachments((pol as any).attachments)}
@@ -1484,6 +1488,23 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
                   fontFamily: 'inherit',
                 }}
               />
+              {activeTab === 'announcements' &&
+                splitTextWithVaultLinks(bodyInput).some((s) => s.type === 'vault-link') && (
+                  <div
+                    data-testid="mobile-ann-deeplink-access-hint"
+                    style={{
+                      marginTop: '6px',
+                      fontSize: '11.5px',
+                      color: '#7B5427',
+                      background: '#FAF4EC',
+                      border: '1px solid #DFD2C0',
+                      borderRadius: '8px',
+                      padding: '6px 10px',
+                    }}
+                  >
+                    Project link detected: recipients who do not have access to the linked project will automatically be blocked when clicking the link.
+                  </div>
+                )}
             </div>
 
             <div>
