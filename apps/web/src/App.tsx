@@ -1012,19 +1012,6 @@ function MainApp() {
             }
             await fetchMeetings();
           }}
-          onRsvpMeeting={async (id, rsvp) => {
-            const res = await fetch(`/api/meetings/${id}/rsvp`, {
-              method: 'POST',
-              headers: getAuthHeaders(),
-              body: JSON.stringify({ rsvp }),
-            });
-            if (!res.ok) {
-              const err = await res.json().catch(() => ({}));
-              throw new Error(err.error || 'Failed to update RSVP.');
-            }
-            await fetchMeetings();
-            await fetchNotifications();
-          }}
         />
       )}
 
@@ -1556,19 +1543,6 @@ function MainApp() {
               selectedProjectCode={selectedProjectCode}
               authHeaders={getAuthHeaders()}
               onRefresh={fetchMeetings}
-              onRsvpMeeting={async (id, rsvp) => {
-                const res = await fetch(`/api/meetings/${id}/rsvp`, {
-                  method: 'POST',
-                  headers: getAuthHeaders(),
-                  body: JSON.stringify({ rsvp }),
-                });
-                if (!res.ok) {
-                  const err = await res.json().catch(() => ({}));
-                  throw new Error(err.error || 'Failed to update RSVP.');
-                }
-                await fetchMeetings();
-                await fetchNotifications();
-              }}
               onBack={() => setMobileTab('home')}
             />
           )}

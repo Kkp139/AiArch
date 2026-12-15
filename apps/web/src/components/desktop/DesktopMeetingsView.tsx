@@ -21,16 +21,29 @@ import {
   ShieldAlert,
   FileText,
   Info,
-  ThumbsUp,
-  ThumbsDown,
 } from 'lucide-react';
 import './desktop.css';
 
 export const FIXED_DAILY_SLOTS = [
-  { id: 'slot-1', time: '12:00–13:30', label: 'Afternoon Slot' },
-  { id: 'slot-2', time: '16:00–17:30', label: 'Evening Slot 1' },
-  { id: 'slot-3', time: '18:00–19:30', label: 'Evening Slot 2' },
+  { id: 'slot-1', time: '12:00–12:30', label: 'Afternoon Slot' },
+  { id: 'slot-2', time: '16:00–16:30', label: 'Evening Slot 1' },
+  { id: 'slot-3', time: '18:00–18:30', label: 'Evening Slot 2' },
 ] as const;
+
+function normalizeMeetingSlot(slot?: string): string {
+  const s = (slot || '').trim();
+  if (!s) return '12:00–12:30';
+  if (s.startsWith('12:00')) return '12:00–12:30';
+  if (s.startsWith('16:00')) return '16:00–16:30';
+  if (s.startsWith('18:00')) return '18:00–18:30';
+  return s;
+}
+
+function isWeekendDate(dateStr: string): boolean {
+  if (!dateStr) return false;
+  const day = new Date(`${dateStr}T12:00:00Z`).getUTCDay();
+  return day === 0 || day === 6;
+}
 
 export interface DesktopMeeting {
   id: string;
@@ -60,7 +73,6 @@ export interface DesktopMeeting {
     approvedAdminIds: string[];
   };
   canCurrentAdminApprove?: boolean;
-  rsvp?: Record<string, 'IN' | 'OUT'>;
 }
 
 export type ScheduledMeeting = DesktopMeeting;
@@ -82,7 +94,6 @@ export interface DesktopMeetingsViewProps {
   onApproveMeeting?: (id: string) => Promise<void> | void;
   onRejectMeeting?: (id: string, reason?: string) => Promise<void> | void;
   onCancelMeeting?: (id: string) => Promise<void> | void;
-  onRsvpMeeting?: (id: string, rsvp: 'IN' | 'OUT') => Promise<void> | void;
 }
 
 type MeetingFilterTab = 'ALL' | 'PENDING' | 'CONFIRMED' | 'RESCHEDULED' | 'CANCELLED';
@@ -159,7 +170,7 @@ function mapRawMeeting(raw: any, fallbackProjectCode: string): DesktopMeeting {
     projectName: raw.projectName || raw.project?.name || raw.projectCode || 'Studio Consultation',
     clientName: raw.requestedBy || raw.clientName || 'Client Representative',
     date: toIstYmd(raw.bookingDate || raw.date),
-    slotTime: raw.slotTime || raw.slot || '12:00–13:30',
+    slotTime: normalizeMeetingSlot(raw.slotTime || raw.slot),
     agenda: raw.agenda || 'Architectural Design Review',
     type: mappedType,
     rawType,
@@ -184,7 +195,6 @@ function mapRawMeeting(raw: any, fallbackProjectCode: string): DesktopMeeting {
       raw.approvalProgress && typeof raw.approvalProgress === 'object' ? raw.approvalProgress : undefined,
     canCurrentAdminApprove:
       typeof raw.canCurrentAdminApprove === 'boolean' ? raw.canCurrentAdminApprove : undefined,
-    rsvp: raw.rsvp || {},
   };
 }
 
@@ -219,7 +229,6 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
   onApproveMeeting,
   onRejectMeeting,
   onCancelMeeting,
-  onRsvpMeeting,
 }) => {
   const isAdmin = userRole === 'ADMIN';
   const isClient = userRole === 'CLIENT_LEADER';
@@ -268,7 +277,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
             projectName: 'Courtyard Villa',
             clientName: 'Dr. Sameer Mehta',
             date: '2026-11-04',
-            slotTime: '12:00–13:30',
+            slotTime: '12:00–12:30',
             agenda: 'Ground floor layout approval & travertine stone selection review',
             type: 'VIRTUAL',
             rawType: 'OFFICE_MEETING',
@@ -282,7 +291,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
             projectName: 'Artilla Boutique Inn',
             clientName: 'Vikram Singhania',
             date: '2026-11-04',
-            slotTime: '16:00–17:30',
+            slotTime: '16:00–16:30',
             agenda: 'Facade lighting & MEP coordinate conflict resolution',
             type: 'STUDIO',
             rawType: 'OFFICE_MEETING',
@@ -295,7 +304,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
             projectName: 'Zenith HQ',
             clientName: 'Priya Sharma',
             date: '2026-11-05',
-            slotTime: '18:00–19:30',
+            slotTime: '18:00–18:30',
             agenda: 'Auditorium acoustics and false ceiling elevation review',
             type: 'VIRTUAL',
             rawType: 'OFFICE_MEETING',
@@ -345,7 +354,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
     projectCode || bookableProjects[0]?.projectCode || ''
   );
   const [formDate, setFormDate] = useState(defaultSelectedDate);
-  const [formSlot, setFormSlot] = useState<string>('12:00–13:30');
+  const [formSlot, setFormSlot] = useState<string>('12:00–12:30');
 
   useEffect(() => {
     if (isTestEnv || !getAuthHeaders || !selectedDate) return;
@@ -738,26 +747,37 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
     }
   };
 
-  const handleRsvp = async (meeting: DesktopMeeting, rsvp: 'IN' | 'OUT') => {
-    setActionError(null);
-    setActionBusy(true);
-    try {
-      if (onRsvpMeeting) await onRsvpMeeting(meeting.id, rsvp);
-      setMeetings((prev) =>
-        prev.map((m) =>
-          m.id === meeting.id ? { ...m, rsvp: { ...(m.rsvp || {}), [userName]: rsvp } } : m
-        )
-      );
-      setActiveDetailMeeting((prev) =>
-        prev && prev.id === meeting.id
-          ? { ...prev, rsvp: { ...(prev.rsvp || {}), [userName]: rsvp } }
-          : prev
-      );
-    } catch (err: any) {
-      setActionError(err?.message || 'Failed to update RSVP.');
-    } finally {
-      setActionBusy(false);
-    }
+  const getSlotAvailability = (dateStr: string, slotTime: string, hostIds: string[]) => {
+    const slotStart = slotTime.split('–')[0].trim();
+    const meetingInSlot = meetings.find((m) => {
+      if (m.date !== dateStr || m.status === 'CANCELLED' || m.status === 'REJECTED') {
+        return false;
+      }
+      if (!m.slotTime.includes(slotStart)) {
+        return false;
+      }
+      const meetingHosts = m.hostAdminIds && m.hostAdminIds.length > 0
+        ? m.hostAdminIds
+        : m.hostAdminId
+          ? [m.hostAdminId]
+          : [];
+      if (hostIds.length === 0 || meetingHosts.length === 0) return true;
+      return meetingHosts.some((hid) => hostIds.includes(hid));
+    });
+
+    const isBusy =
+      (isClient && isWeekendDate(dateStr)) ||
+      busySlots.some((b) => {
+        if (b.date !== dateStr || !b.slot.includes(slotStart)) return false;
+        if (hostIds.length === 0) return true;
+        return hostIds.includes(b.hostAdminId);
+      });
+
+    return {
+      meetingInSlot,
+      isBusy,
+      isSlotBooked: Boolean(meetingInSlot) || isBusy,
+    };
   };
 
   return (
@@ -961,30 +981,11 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {FIXED_DAILY_SLOTS.map((slot) => {
-                  const slotStart = slot.time.split('–')[0].trim();
-                  const meetingInSlot = meetings.find((m) => {
-                    if (m.date !== selectedDate || m.status === 'CANCELLED' || m.status === 'REJECTED') {
-                      return false;
-                    }
-                    if (!m.slotTime.includes(slotStart)) {
-                      return false;
-                    }
-                    const meetingHosts = m.hostAdminIds && m.hostAdminIds.length > 0
-                      ? m.hostAdminIds
-                      : m.hostAdminId
-                        ? [m.hostAdminId]
-                        : [];
-                    if (selectedHostAdminIds.length === 0 || meetingHosts.length === 0) return true;
-                    return meetingHosts.some((hid) => selectedHostAdminIds.includes(hid));
-                  });
-
-                  const isBusySlot = busySlots.some((b) => {
-                    if (b.date !== selectedDate || !b.slot.includes(slotStart)) return false;
-                    if (selectedHostAdminIds.length === 0) return true;
-                    return selectedHostAdminIds.includes(b.hostAdminId);
-                  });
-
-                  const isSlotBooked = Boolean(meetingInSlot) || isBusySlot;
+                  const {
+                    meetingInSlot,
+                    isBusy: isBusySlot,
+                    isSlotBooked,
+                  } = getSlotAvailability(selectedDate, slot.time, selectedHostAdminIds);
 
                   return (
                     <button
@@ -1470,28 +1471,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                   data-testid="select-meeting-slot"
                 >
                   {FIXED_DAILY_SLOTS.map((slot) => {
-                    const slotStart = slot.time.split('–')[0].trim();
-                    const takenInMeetings = meetings.some((m) => {
-                      if (m.date !== formDate || m.status === 'CANCELLED' || m.status === 'REJECTED') {
-                        return false;
-                      }
-                      if (!m.slotTime.includes(slotStart)) {
-                        return false;
-                      }
-                      const meetingHosts = m.hostAdminIds && m.hostAdminIds.length > 0
-                        ? m.hostAdminIds
-                        : m.hostAdminId
-                          ? [m.hostAdminId]
-                          : [];
-                      if (formHostAdminIds.length === 0 || meetingHosts.length === 0) return true;
-                      return meetingHosts.some((hid) => formHostAdminIds.includes(hid));
-                    });
-                    const takenInBusySlots = busySlots.some((b) => {
-                      if (b.date !== formDate || !b.slot.includes(slotStart)) return false;
-                      if (formHostAdminIds.length === 0) return true;
-                      return formHostAdminIds.includes(b.hostAdminId);
-                    });
-                    const taken = takenInMeetings || takenInBusySlots;
+                    const { isSlotBooked: taken } = getSlotAvailability(formDate, slot.time, formHostAdminIds);
                     return (
                       <option key={slot.id} value={slot.time}>
                         {slot.time} ({slot.label}){taken ? ' (Taken)' : ''}
@@ -1753,82 +1733,6 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                 );
               })()}
 
-              {/* RSVP Section */}
-              {activeDetailMeeting.status !== 'CANCELLED' &&
-                activeDetailMeeting.status !== 'REJECTED' && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '12px 16px',
-                      borderRadius: '10px',
-                      backgroundColor: '#FBFBFB',
-                      border: '1px solid #EAEAED',
-                    }}
-                  >
-                    <div style={{ fontSize: '13px', fontWeight: 600, color: '#1D1D1F' }}>
-                      Your Attendance RSVP
-                    </div>
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <button
-                        type="button"
-                        disabled={actionBusy}
-                        onClick={() => handleRsvp(activeDetailMeeting, 'IN')}
-                        data-testid="rsvp-in-btn"
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                          padding: '6px 12px',
-                          borderRadius: '8px',
-                          border: '1px solid #28C76F',
-                          backgroundColor:
-                            activeDetailMeeting.rsvp?.[userName] === 'IN'
-                              ? '#28C76F'
-                              : '#FFFFFF',
-                          color:
-                            activeDetailMeeting.rsvp?.[userName] === 'IN'
-                              ? '#FFFFFF'
-                              : '#138A4B',
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <ThumbsUp size={13} /> Confirm (In)
-                      </button>
-                      <button
-                        type="button"
-                        disabled={actionBusy}
-                        onClick={() => handleRsvp(activeDetailMeeting, 'OUT')}
-                        data-testid="rsvp-out-btn"
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                          padding: '6px 12px',
-                          borderRadius: '8px',
-                          border: '1px solid #DF3344',
-                          backgroundColor:
-                            activeDetailMeeting.rsvp?.[userName] === 'OUT'
-                              ? '#DF3344'
-                              : '#FFFFFF',
-                          color:
-                            activeDetailMeeting.rsvp?.[userName] === 'OUT'
-                              ? '#FFFFFF'
-                              : '#DF3344',
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <ThumbsDown size={13} /> Decline (Out)
-                      </button>
-                    </div>
-                  </div>
-                )}
-
               {/* Admin Review Feedback & Info Banner */}
               {isAdmin && isPendingApprovalState(activeDetailMeeting) && (
                 <>
@@ -1953,7 +1857,8 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                 )}
 
                 {activeDetailMeeting.status !== 'CANCELLED' &&
-                  activeDetailMeeting.status !== 'REJECTED' && (
+                  activeDetailMeeting.status !== 'REJECTED' &&
+                  !(isClient && activeDetailMeeting.status === 'CONFIRMED') && (
                     <>
                       <button
                         type="button"
@@ -1966,7 +1871,7 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                               ? activeDetailMeeting.date
                               : defaultSelectedDate
                           );
-                          setFormSlot(activeDetailMeeting.slotTime);
+                          setFormSlot(normalizeMeetingSlot(activeDetailMeeting.slotTime));
                           setIsRescheduleModalOpen(true);
                         }}
                       >
@@ -2062,9 +1967,11 @@ export const DesktopMeetingsView: React.FC<DesktopMeetingsViewProps> = ({
                   value={formSlot}
                   onChange={(e) => setFormSlot(e.target.value)}
                 >
-                  <option value="12:00–13:30">12:00–13:30 (Afternoon Slot)</option>
-                  <option value="16:00–17:30">16:00–17:30 (Evening Slot 1)</option>
-                  <option value="18:00–19:30">18:00–19:30 (Evening Slot 2)</option>
+                  {FIXED_DAILY_SLOTS.map((slot) => (
+                    <option key={slot.id} value={slot.time}>
+                      {slot.time} ({slot.label})
+                    </option>
+                  ))}
                 </select>
               </div>
 

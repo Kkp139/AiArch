@@ -278,8 +278,29 @@ vi.mock('../src/lib/prisma', () => ({
 
 import { meetingRoutes } from '../src/modules/meetings/meetings.controller';
 
-function futureDateStr(daysAhead: number): string {
-  return new Date(Date.now() + daysAhead * 86400000).toISOString().split('T')[0];
+function futureDateStr(weekdayIndex: number): string {
+  let remaining = Math.max(1, weekdayIndex);
+  let d = new Date();
+  while (remaining > 0) {
+    d = new Date(d.getTime() + 86400000);
+    const iso = d.toISOString().split('T')[0];
+    const day = new Date(`${iso}T12:00:00Z`).getUTCDay();
+    if (day !== 0 && day !== 6) {
+      remaining--;
+    }
+  }
+  return d.toISOString().split('T')[0];
+}
+
+function nextWeekendDateStr(): string {
+  let d = new Date();
+  for (let i = 1; i <= 7; i++) {
+    d = new Date(d.getTime() + 86400000);
+    const iso = d.toISOString().split('T')[0];
+    const day = new Date(`${iso}T12:00:00Z`).getUTCDay();
+    if (day === 0 || day === 6) return iso;
+  }
+  return d.toISOString().split('T')[0];
 }
 
 describe('Per-Admin Meeting Visibility, Multi-Admin Approval & Busy Slots', () => {
@@ -476,7 +497,7 @@ describe('Per-Admin Meeting Visibility, Multi-Admin Approval & Busy Slots', () =
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body).toEqual({
-      busySlots: [{ date: date1, slot: '12:00–13:30', hostAdminId: 'admin-a' }],
+      busySlots: [{ date: date1, slot: '12:00–12:30', hostAdminId: 'admin-a' }],
     });
     expect(JSON.stringify(body)).not.toContain('Secret Client Budget Discussion');
     expect(JSON.stringify(body)).not.toContain('PRJ-001');
@@ -819,5 +840,70 @@ describe('Per-Admin Meeting Visibility, Multi-Admin Approval & Busy Slots', () =
     expect(r2.statusCode).toBe(200);
     expect(r2.json().allApproved).toBe(true);
     expect(meetingsStore.find((m) => m.id === 'm-orig')?.status).toBe('CANCELLED');
+  });
+
+  it('blocks CLIENT_LEADER on weekends (while allowing ADMIN) and locks CLIENT_LEADER reschedule/cancel after CONFIRMED', async () => {
+    const app = await createTestApp();
+    const weekend = nextWeekendDateStr();
+
+    // Client Leader sees all 3 slots as busy on weekend
+    currentUser = users[3];
+    const busyRes = await app.inject({
+      method: 'GET',
+      url: `/api/meetings/busy-slots?date=${weekend}&hostAdminIds=admin-a`,
+    });
+    expect(busyRes.statusCode).toBe(200);
+    expect(busyRes.json().busySlots.map((b: any) => b.slot).sort()).toEqual([
+      '12:00–12:30',
+      '16:00–16:30',
+      '18:00–18:30',
+    ]);
+
+    // Client Leader request on weekend -> 400
+    const clientWknd = await app.inject({
+      method: 'POST',
+      url: '/api/meetings/request',
+      payload: {
+        projectCode: 'PRJ-001',
+        bookingDate: weekend,
+        slot: '12:00–12:30',
+        type: 'OFFICE_MEETING',
+        agenda: 'Weekend attempt',
+        hostAdminIds: ['admin-a'],
+      },
+    });
+    expect(clientWknd.statusCode).toBe(400);
+
+    // Admin CAN schedule on weekend -> 200 CONFIRMED
+    currentUser = users[0];
+    const adminWknd = await app.inject({
+      method: 'POST',
+      url: '/api/meetings/request',
+      payload: {
+        projectCode: 'PRJ-001',
+        bookingDate: weekend,
+        slot: '12:00–12:30',
+        type: 'OFFICE_MEETING',
+        agenda: 'Admin weekend session',
+        hostAdminIds: ['admin-a'],
+      },
+    });
+    expect(adminWknd.statusCode).toBe(200);
+    const confirmedId = adminWknd.json().meeting.id;
+
+    // Client Leader CANNOT reschedule or cancel a CONFIRMED meeting -> 403
+    currentUser = users[3];
+    const clientResch = await app.inject({
+      method: 'POST',
+      url: `/api/meetings/${confirmedId}/reschedule`,
+      payload: { bookingDate: futureDateStr(2), slot: '16:00–16:30' },
+    });
+    expect(clientResch.statusCode).toBe(403);
+
+    const clientCancel = await app.inject({
+      method: 'POST',
+      url: `/api/meetings/${confirmedId}/cancel`,
+    });
+    expect(clientCancel.statusCode).toBe(403);
   });
 });

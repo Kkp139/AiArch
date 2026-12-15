@@ -23,7 +23,22 @@ import {
   Filter,
 } from 'lucide-react';
 
-const FIXED_MEETING_SLOTS = ['12:00–13:30', '16:00–17:30', '18:00–19:30'] as const;
+const FIXED_MEETING_SLOTS = ['12:00–12:30', '16:00–16:30', '18:00–18:30'] as const;
+
+function normalizeMeetingSlot(slot?: string): string {
+  const s = (slot || '').trim();
+  if (!s) return '12:00–12:30';
+  if (s.startsWith('12:00')) return '12:00–12:30';
+  if (s.startsWith('16:00')) return '16:00–16:30';
+  if (s.startsWith('18:00')) return '18:00–18:30';
+  return s;
+}
+
+function isWeekendDate(dateStr: string): boolean {
+  if (!dateStr) return false;
+  const day = new Date(`${dateStr}T12:00:00Z`).getUTCDay();
+  return day === 0 || day === 6;
+}
 
 export interface ScheduledMeeting {
   id: string;
@@ -32,7 +47,7 @@ export interface ScheduledMeeting {
   projectName?: string;
   bookingDate: string; // YYYY-MM-DD
   slot: string;
-  slotTime: string; // 12:00–13:30
+  slotTime: string; // 12:00–12:30
   type: 'OFFICE_MEETING';
   status: 'REQUESTED' | 'CONFIRMED' | 'REJECTED' | 'RESCHEDULE_PENDING' | 'CANCELLED';
   agenda: string;
@@ -132,7 +147,7 @@ export function MeetingCalendar({
         const mDate = m.bookingDate ? m.bookingDate.split('T')[0] : '';
         return mDate === selectedDate && m.status !== 'CANCELLED' && m.status !== 'REJECTED';
       })
-      .map((m) => m.slotTime || m.slot);
+      .map((m) => normalizeMeetingSlot(m.slotTime || m.slot));
   }, [meetings, selectedDate]);
 
   // Arrange Meeting Modal State (Admin initiates meeting based on task and time)
@@ -371,7 +386,7 @@ export function MeetingCalendar({
           <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0 }}>
             {isAdmin
               ? 'Initiate task-focused design reviews, invite team members and clients, and track meeting schedules.'
-              : 'Fixed 90-minute design review sessions with atomic collision safeguards.'}
+              : 'Fixed 30-minute design review sessions with atomic collision safeguards.'}
           </p>
         </div>
 
@@ -453,7 +468,7 @@ export function MeetingCalendar({
               Available Consultation Slots for {formatDateDDMMYYYY(selectedDate)}
             </h3>
             <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-              Select a 90-minute studio window to reserve or book
+              Select a 30-minute studio window to reserve or book
             </span>
           </div>
 
@@ -476,7 +491,11 @@ export function MeetingCalendar({
         {/* 3 Fixed Slots Grid */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', marginBottom: '16px' }}>
           {FIXED_MEETING_SLOTS.map((slot) => {
-            const isBooked = dateBookedSlots.includes(slot) || bookedSlots.includes(slot);
+            const isWeekendBusy = userRole === 'CLIENT_LEADER' && isWeekendDate(selectedDate);
+            const isBooked =
+              isWeekendBusy ||
+              dateBookedSlots.includes(slot) ||
+              bookedSlots.map(normalizeMeetingSlot).includes(slot);
             const isSelected = selectedSlot === slot;
 
             return (
@@ -501,7 +520,7 @@ export function MeetingCalendar({
                     </span>
                   </div>
                   <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                    90-Minute Studio Review Session
+                    30-Minute Studio Review Session
                   </div>
                 </div>
 
@@ -836,7 +855,7 @@ export function MeetingCalendar({
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
                         <Clock size={13} color="var(--accent-gold)" />
                         <span style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text-primary)' }}>
-                          {meeting.slotTime || meeting.slot}
+                          {normalizeMeetingSlot(meeting.slotTime || meeting.slot)}
                         </span>
                       </div>
                       <span
@@ -954,144 +973,8 @@ export function MeetingCalendar({
                     )}
                   </div>
 
-                  {/* Right: Status badge, Invitee RSVP & Admin Actions */}
+                  {/* Right: Status badge & Admin Actions */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    {/* Invitee RSVP Controls (I'm In vs I'm Out) */}
-                    {isUserInvolved(meeting) && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        {myRsvp === 'IN' ? (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <span
-                              style={{
-                                fontSize: '11px',
-                                fontWeight: 800,
-                                padding: '3px 10px',
-                                borderRadius: '12px',
-                                backgroundColor: 'rgba(18, 183, 106, 0.15)',
-                                color: 'var(--accent-emerald)',
-                                border: '1px solid var(--accent-emerald)',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                              }}
-                            >
-                              <Check size={12} strokeWidth={3} /> You're In (Confirmed)
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleRsvp(meeting.id, 'OUT')}
-                              title="Change RSVP to Out"
-                              style={{
-                                fontSize: '11px',
-                                color: 'var(--text-muted)',
-                                textDecoration: 'underline',
-                                background: 'none',
-                                border: 'none',
-                                cursor: 'pointer',
-                                padding: '2px 4px',
-                              }}
-                            >
-                              Change to Out
-                            </button>
-                          </div>
-                        ) : myRsvp === 'OUT' ? (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <span
-                              style={{
-                                fontSize: '11px',
-                                fontWeight: 800,
-                                padding: '3px 10px',
-                                borderRadius: '12px',
-                                backgroundColor: 'rgba(239, 68, 68, 0.15)',
-                                color: 'var(--accent-rose)',
-                                border: '1px solid var(--accent-rose)',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                              }}
-                            >
-                              <X size={12} strokeWidth={2.5} /> You're Out (Declined)
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleRsvp(meeting.id, 'IN')}
-                              title="Change RSVP to In"
-                              style={{
-                                fontSize: '11px',
-                                color: 'var(--accent-gold)',
-                                textDecoration: 'underline',
-                                background: 'none',
-                                border: 'none',
-                                cursor: 'pointer',
-                                padding: '2px 4px',
-                              }}
-                            >
-                              Change to In
-                            </button>
-                          </div>
-                        ) : (
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '6px',
-                              backgroundColor: 'var(--bg-surface)',
-                              padding: '3px 8px',
-                              borderRadius: 'var(--radius-md)',
-                              border: '1px solid var(--border-subtle)',
-                            }}
-                          >
-                            <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)' }}>
-                              RSVP:
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleRsvp(meeting.id, 'IN')}
-                              title="Confirm your attendance"
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '3px',
-                                padding: '4px 10px',
-                                borderRadius: 'var(--radius-sm)',
-                                backgroundColor: 'var(--accent-emerald)',
-                                color: '#FFFFFF',
-                                fontSize: '11px',
-                                fontWeight: 800,
-                                border: 'none',
-                                cursor: 'pointer',
-                                boxShadow: '0 2px 4px rgba(18, 183, 106, 0.25)',
-                              }}
-                            >
-                              <Check size={11} strokeWidth={3} />
-                              <span>I'm In</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRsvp(meeting.id, 'OUT')}
-                              title="Decline meeting invitation"
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '3px',
-                                padding: '4px 8px',
-                                borderRadius: 'var(--radius-sm)',
-                                backgroundColor: 'transparent',
-                                color: 'var(--text-muted)',
-                                fontSize: '11px',
-                                fontWeight: 700,
-                                border: '1px solid var(--border-subtle)',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              <X size={11} strokeWidth={2.5} />
-                              <span>I'm Out</span>
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
                     <span
                       style={{
                         padding: '3px 10px',
@@ -1355,7 +1238,7 @@ export function MeetingCalendar({
                   >
                     {FIXED_MEETING_SLOTS.map((slot) => (
                       <option key={slot} value={slot}>
-                        {slot} (90 Min)
+                        {slot} (30 Min)
                       </option>
                     ))}
                   </select>

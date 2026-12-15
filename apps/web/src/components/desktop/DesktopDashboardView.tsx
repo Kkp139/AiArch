@@ -89,6 +89,15 @@ export interface DesktopDashboardViewProps {
   onPunchAttendance?: () => void;
 }
 
+function normalizeMeetingSlot(slot?: string): string {
+  const s = (slot || '').trim();
+  if (!s) return '12:00–12:30';
+  if (s.startsWith('12:00')) return '12:00–12:30';
+  if (s.startsWith('16:00')) return '16:00–16:30';
+  if (s.startsWith('18:00')) return '18:00–18:30';
+  return s;
+}
+
 export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
   user,
   projects = [],
@@ -122,7 +131,7 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
       projectName: 'Courtyard Villa',
       clientName: 'Dr. Sameer Mehta',
       date: 'Today',
-      slotTime: '12:00 – 13:30',
+      slotTime: '12:00–12:30',
       meetUrl: 'https://meet.google.com/xyz-af-villa',
       status: 'CONFIRMED',
     },
@@ -132,7 +141,7 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
       projectName: 'Artilla Boutique Inn',
       clientName: 'Vikram Singhania',
       date: 'Today',
-      slotTime: '16:00 – 17:30',
+      slotTime: '16:00–16:30',
       status: 'PENDING_APPROVAL',
     },
     {
@@ -141,7 +150,7 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
       projectName: 'Zenith Corporate Tower',
       clientName: 'Priya Sharma',
       date: 'Tomorrow',
-      slotTime: '18:00 – 19:30',
+      slotTime: '18:00–18:30',
       meetUrl: 'https://meet.google.com/zenith-hq',
       status: 'CONFIRMED',
     },
@@ -157,7 +166,7 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
           projectName: m.projectName || m.project?.name || 'Project',
           clientName: m.clientName || 'Client Representative',
           date: m.bookingDate ? formatDateDDMMYYYY(m.bookingDate, 'Today') : 'Today',
-          slotTime: m.slot || m.slotTime || '12:00 – 13:30',
+          slotTime: normalizeMeetingSlot(m.slot || m.slotTime),
           meetUrl: m.meetUrl,
           status: m.status === 'CONFIRMED' ? 'CONFIRMED' : 'PENDING_APPROVAL',
         }))

@@ -123,4 +123,42 @@ describe('Meetings Per-Admin Multi-Approval UI Parity (Desktop + Mobile)', () =>
     );
     expect(screen.getByText(/Meetings Disabled by Studio/i)).toBeInTheDocument();
   });
+
+  it('removes I am In / I am Out RSVP buttons and hides Reschedule/Cancel for CLIENT_LEADER on CONFIRMED meetings (Desktop + Mobile)', () => {
+    const confirmedMeeting = {
+      ...PARTIAL_MEETING,
+      id: 'm-conf-1',
+      slot: '12:00–12:30',
+      status: 'CONFIRMED',
+      requestedBy: 'Dr. Mehta',
+    };
+
+    const { unmount } = render(
+      <DesktopMeetingsView
+        userRole="CLIENT_LEADER"
+        userName="Dr. Mehta"
+        currentUserId="cli-1"
+        meetings={[confirmedMeeting]}
+      />
+    );
+    fireEvent.click(screen.getByTestId('view-details-btn-m-conf-1'));
+    expect(screen.queryByTestId('rsvp-in-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('rsvp-out-btn')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Reschedule$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Cancel Meeting/i })).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      <MobileMeetingsView
+        userRole="CLIENT_LEADER"
+        userFullName="Dr. Mehta"
+        currentUserId="cli-1"
+        meetings={[confirmedMeeting]}
+      />
+    );
+    expect(screen.queryByRole('button', { name: /I'm In/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /I'm Out/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Reschedule$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Cancel$/i })).not.toBeInTheDocument();
+  });
 });

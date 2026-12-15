@@ -10,9 +10,15 @@ import { emitNotificationToUser, emitRealtimeUpdate } from '../../gateway/socket
 import { isFutureDate, isRoleAllowedToRequestMeeting } from './meetings.service';
 import { findHolidayForDate } from '../attendance/holiday.service';
 
-export const VALID_SLOT_STRINGS = ['12:00–13:30', '16:00–17:30', '18:00–19:30'] as const;
+export const VALID_SLOT_STRINGS = ['12:00–12:30', '16:00–16:30', '18:00–18:30'] as const;
 
 export const SLOT_MAP: Record<string, TimeSlot> = {
+  '12:00–12:30': TimeSlot.SLOT_12_00_13_30,
+  '12:00-12:30': TimeSlot.SLOT_12_00_13_30,
+  '16:00–16:30': TimeSlot.SLOT_16_00_17_30,
+  '16:00-16:30': TimeSlot.SLOT_16_00_17_30,
+  '18:00–18:30': TimeSlot.SLOT_18_00_19_30,
+  '18:00-18:30': TimeSlot.SLOT_18_00_19_30,
   '12:00–13:30': TimeSlot.SLOT_12_00_13_30,
   '12:00-13:30': TimeSlot.SLOT_12_00_13_30,
   '16:00–17:30': TimeSlot.SLOT_16_00_17_30,
@@ -25,10 +31,15 @@ export const SLOT_MAP: Record<string, TimeSlot> = {
 };
 
 export const REVERSE_SLOT_MAP: Record<TimeSlot, string> = {
-  [TimeSlot.SLOT_12_00_13_30]: '12:00–13:30',
-  [TimeSlot.SLOT_16_00_17_30]: '16:00–17:30',
-  [TimeSlot.SLOT_18_00_19_30]: '18:00–19:30',
+  [TimeSlot.SLOT_12_00_13_30]: '12:00–12:30',
+  [TimeSlot.SLOT_16_00_17_30]: '16:00–16:30',
+  [TimeSlot.SLOT_18_00_19_30]: '18:00–18:30',
 };
+
+function isWeekendIsoDate(dateStr: string): boolean {
+  const day = new Date(`${dateStr}T12:00:00Z`).getUTCDay();
+  return day === 0 || day === 6;
+}
 
 function parseMeetingNotes(raw: string | null | undefined) {
   if (!raw) return null;
@@ -348,6 +359,49 @@ export async function meetingRoutes(app: FastifyInstance) {
       }
     }
 
+    if (user.role !== 'ADMIN') {
+      const queriedDates: string[] = [];
+      if (date) {
+        queriedDates.push(date);
+      } else {
+        for (let i = 0; i < 7; i++) {
+          const d = new Date(now);
+          d.setDate(d.getDate() + i);
+          queriedDates.push(
+            `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+          );
+        }
+      }
+
+      const weekendDates = queriedDates.filter((d) => isWeekendIsoDate(d));
+      if (weekendDates.length > 0) {
+        let targetHostIds = filterHostIds;
+        if (targetHostIds.length === 0) {
+          const activeAdmins = await prisma.user.findMany({
+            where: {
+              role: UserRole.ADMIN,
+              status: 'ACTIVE',
+              OR: [{ setupToken: null }, { NOT: { setupToken: { startsWith: 'SOFT_DELETED' } } }],
+            },
+            select: { id: true },
+          });
+          targetHostIds = activeAdmins.map((a) => a.id);
+        }
+
+        for (const wDate of weekendDates) {
+          for (const hid of targetHostIds) {
+            for (const slotStr of VALID_SLOT_STRINGS) {
+              const key = `${wDate}#${slotStr}#${hid}`;
+              if (!seen.has(key)) {
+                seen.add(key);
+                busySlots.push({ date: wDate, slot: slotStr, hostAdminId: hid });
+              }
+            }
+          }
+        }
+      }
+    }
+
     return { busySlots };
   });
 
@@ -386,7 +440,13 @@ export async function meetingRoutes(app: FastifyInstance) {
     const { projectCode, projectCodes = [], bookingDate, slot, type, agenda, attendees = [], location, notes, hostAdminId, hostAdminIds = [] } = body.data;
     const enumSlot = SLOT_MAP[slot];
     if (!enumSlot) {
-      return reply.status(400).send({ error: 'Invalid slot. Must be 12:00–13:30, 16:00–17:30, or 18:00–19:30' });
+      return reply.status(400).send({ error: 'Invalid slot. Must be 12:00–12:30, 16:00–16:30, or 18:00–18:30' });
+    }
+
+    if (user.role !== 'ADMIN' && isWeekendIsoDate(bookingDate)) {
+      return reply.status(400).send({
+        error: 'This slot is unavailable on Saturday and Sunday. Please select a weekday.',
+      });
     }
 
     if (!isFutureDate(bookingDate)) {
@@ -419,9 +479,9 @@ export async function meetingRoutes(app: FastifyInstance) {
     const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     if (bookingDate === todayIso) {
       const slotEndMinutes: Record<TimeSlot, number> = {
-        [TimeSlot.SLOT_12_00_13_30]: 13 * 60 + 30,
-        [TimeSlot.SLOT_16_00_17_30]: 17 * 60 + 30,
-        [TimeSlot.SLOT_18_00_19_30]: 19 * 60 + 30,
+        [TimeSlot.SLOT_12_00_13_30]: 12 * 60 + 30,
+        [TimeSlot.SLOT_16_00_17_30]: 16 * 60 + 30,
+        [TimeSlot.SLOT_18_00_19_30]: 18 * 60 + 30,
       };
       const nowMinutes = now.getHours() * 60 + now.getMinutes();
       if (nowMinutes >= slotEndMinutes[enumSlot]) {
@@ -1104,6 +1164,12 @@ export async function meetingRoutes(app: FastifyInstance) {
       }
     }
 
+    if (user.role === 'CLIENT_LEADER' && original.status === 'CONFIRMED') {
+      return reply.status(403).send({
+        error: 'Confirmed meetings cannot be rescheduled or cancelled by Client Leader. Please contact Studio Admin.',
+      });
+    }
+
     if (original.status === 'CANCELLED' || original.status === 'REJECTED') {
       return reply.status(400).send({ error: `Cannot reschedule a meeting that is already ${original.status.toLowerCase()}.` });
     }
@@ -1122,7 +1188,13 @@ export async function meetingRoutes(app: FastifyInstance) {
     const { bookingDate, slot, notes } = body.data;
     const enumSlot = SLOT_MAP[slot];
     if (!enumSlot) {
-      return reply.status(400).send({ error: 'Invalid slot. Must be 12:00–13:30, 16:00–17:30, or 18:00–19:30' });
+      return reply.status(400).send({ error: 'Invalid slot. Must be 12:00–12:30, 16:00–16:30, or 18:00–18:30' });
+    }
+
+    if (user.role !== 'ADMIN' && isWeekendIsoDate(bookingDate)) {
+      return reply.status(400).send({
+        error: 'This slot is unavailable on Saturday and Sunday. Please select a weekday.',
+      });
     }
 
     if (!isFutureDate(bookingDate)) {
@@ -1153,9 +1225,9 @@ export async function meetingRoutes(app: FastifyInstance) {
     const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     if (bookingDate === todayIso) {
       const slotEndMinutes: Record<TimeSlot, number> = {
-        [TimeSlot.SLOT_12_00_13_30]: 13 * 60 + 30,
-        [TimeSlot.SLOT_16_00_17_30]: 17 * 60 + 30,
-        [TimeSlot.SLOT_18_00_19_30]: 19 * 60 + 30,
+        [TimeSlot.SLOT_12_00_13_30]: 12 * 60 + 30,
+        [TimeSlot.SLOT_16_00_17_30]: 16 * 60 + 30,
+        [TimeSlot.SLOT_18_00_19_30]: 18 * 60 + 30,
       };
       const nowMinutes = now.getHours() * 60 + now.getMinutes();
       if (nowMinutes >= slotEndMinutes[enumSlot]) {
@@ -1349,6 +1421,12 @@ export async function meetingRoutes(app: FastifyInstance) {
       if (meeting.requestedBy !== user.id) {
         return reply.status(403).send({ error: 'Access denied: You can only cancel meetings booked by your account.' });
       }
+    }
+
+    if (user.role === 'CLIENT_LEADER' && meeting.status === 'CONFIRMED') {
+      return reply.status(403).send({
+        error: 'Confirmed meetings cannot be rescheduled or cancelled by Client Leader. Please contact Studio Admin.',
+      });
     }
 
     const updated = await prisma.meeting.update({

@@ -25,7 +25,7 @@ import { SearchableSelect } from '../shared/SearchableSelect';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
 import { ToastBanner } from '../shared/ToastBanner';
 
-const FIXED_MEETING_SLOTS = ['12:00–13:30', '16:00–17:30', '18:00–19:30'] as const;
+const FIXED_MEETING_SLOTS = ['12:00–12:30', '16:00–16:30', '18:00–18:30'] as const;
 
 const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
@@ -34,9 +34,9 @@ type MeetingStatusFilter = 'ALL' | 'CONFIRMED' | 'PENDING' | 'RESCHEDULED' | 'CA
 function normalizeSlotString(slot?: string): string {
   if (!slot) return FIXED_MEETING_SLOTS[0];
   const s = slot.replace(/\s+/g, '');
-  if (s.includes('12:00') || s === 'SLOT_12_00_13_30') return '12:00–13:30';
-  if (s.includes('16:00') || s === 'SLOT_16_00_17_30') return '16:00–17:30';
-  if (s.includes('18:00') || s === 'SLOT_18_00_19_30') return '18:00–19:30';
+  if (s.includes('12:00') || s === 'SLOT_12_00_13_30' || s === 'SLOT_12_00_12_30') return '12:00–12:30';
+  if (s.includes('16:00') || s === 'SLOT_16_00_17_30' || s === 'SLOT_16_00_16_30') return '16:00–16:30';
+  if (s.includes('18:00') || s === 'SLOT_18_00_19_30' || s === 'SLOT_18_00_18_30') return '18:00–18:30';
   return slot;
 }
 
@@ -300,7 +300,7 @@ const DEFAULT_TEST_MEETINGS: ScheduledMeeting[] = [
     clientName: 'Dr. Sameer Mehta',
     agenda: 'Design Development Review & Material Selection',
     bookingDate: getTodayIstYmd(),
-    slot: '12:00 – 13:30',
+    slot: '12:00–12:30',
     type: 'OFFICE_MEETING',
     status: 'CONFIRMED',
     location: 'Studio HQ Boardroom',
@@ -325,7 +325,6 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
   onApproveMeeting,
   onRejectMeeting,
   onCancelMeeting,
-  onRsvpMeeting,
   onRefresh,
   onBack,
 }) => {
@@ -582,9 +581,13 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
           ? hostAdmins.every((admin) => slotBusyHosts.includes(admin.id))
           : slotBusyHosts.length > 0);
 
+    const dayOfWeek = dateStr ? new Date(`${dateStr}T12:00:00Z`).getUTCDay() : -1;
+    const isClientWeekendBlocked =
+      userRole === 'CLIENT_LEADER' && (dayOfWeek === 0 || dayOfWeek === 6);
+
     return {
       meetingInSlot,
-      isBusy: Boolean(meetingInSlot) || isBusyFromApi,
+      isBusy: Boolean(meetingInSlot) || isBusyFromApi || isClientWeekendBlocked,
     };
   };
 
@@ -802,38 +805,6 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
       await refreshData();
     } catch (err: any) {
       setModalError(err?.message || 'Error saving meeting.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleRsvp = async (meetingId: string, rsvp: 'IN' | 'OUT') => {
-    if (submitting) return;
-    setSubmitting(true);
-    setBanner(null);
-    try {
-      if (onRsvpMeeting) {
-        await onRsvpMeeting(meetingId, rsvp);
-      } else {
-        const headers = resolveAuthHeaders(authHeaders ?? getAuthHeaders, true);
-        const res = await fetch(`/api/meetings/${encodeURIComponent(meetingId)}/rsvp`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ rsvp }),
-        });
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          setBanner({ type: 'error', message: err.error || 'Failed to save RSVP.' });
-          return;
-        }
-      }
-      setBanner({
-        type: 'success',
-        message: `RSVP updated: ${rsvp === 'IN' ? "I'm In" : "I'm Out"}.`,
-      });
-      await refreshData();
-    } catch {
-      setBanner({ type: 'error', message: 'Network error updating RSVP.' });
     } finally {
       setSubmitting(false);
     }
@@ -1316,8 +1287,7 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
         ) : (
           filteredMeetings.map((mtg) => {
             const pill = getStatusPill(mtg.status);
-            const myRsvp = userFullName && mtg.rsvp ? mtg.rsvp[userFullName] : undefined;
-            const slotDisplay = mtg.slotTime || mtg.slot;
+            const slotDisplay = normalizeSlotString(mtg.slotTime || mtg.slot);
 
             return (
               <div
@@ -1413,8 +1383,10 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                   </div>
                 )}
 
-                {/* RSVP & Action Controls */}
-                {mtg.status !== 'CANCELLED' && mtg.status !== 'REJECTED' && (
+                {/* Action Controls */}
+                {mtg.status !== 'CANCELLED' &&
+                  mtg.status !== 'REJECTED' &&
+                  !(userRole === 'CLIENT_LEADER' && mtg.status === 'CONFIRMED') && (
                   <div
                     style={{
                       display: 'flex',
@@ -1424,83 +1396,37 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                       borderTop: '1px solid #F0F0F2',
                     }}
                   >
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => handleRsvp(mtg.id, 'IN')}
-                      style={{
-                        flex: 1,
-                        minWidth: '80px',
-                        padding: '8px 10px',
-                        borderRadius: '10px',
-                        border: myRsvp === 'IN' ? 'none' : '1px solid #D0D5DD',
-                        background: myRsvp === 'IN' ? '#027A48' : '#FFFFFF',
-                        color: myRsvp === 'IN' ? '#FFFFFF' : '#027A48',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '4px',
-                      }}
-                    >
-                      <CheckCircle2 size={13} /> I&apos;m In
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => handleRsvp(mtg.id, 'OUT')}
-                      style={{
-                        flex: 1,
-                        minWidth: '80px',
-                        padding: '8px 10px',
-                        borderRadius: '10px',
-                        border: myRsvp === 'OUT' ? 'none' : '1px solid #D0D5DD',
-                        background: myRsvp === 'OUT' ? '#B42318' : '#FFFFFF',
-                        color: myRsvp === 'OUT' ? '#FFFFFF' : '#B42318',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '4px',
-                      }}
-                    >
-                      <X size={13} /> I&apos;m Out
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRescheduleTarget(mtg);
-                        const normalizedMtgDate = normalizeDateKey(mtg.bookingDate);
-                        const todayIso = upcomingDays[0]?.iso || '';
-                        setRescheduleDate(
-                          normalizedMtgDate && normalizedMtgDate >= todayIso
-                            ? normalizedMtgDate
-                            : todayIso
-                        );
-                        setRescheduleSlot(normalizeSlotString(slotDisplay));
-                      }}
-                      style={{
-                        padding: '8px 10px',
-                        borderRadius: '10px',
-                        border: '1px solid #E5E7EB',
-                        background: '#F9F9FB',
-                        color: '#352618',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                      }}
-                    >
-                      <RefreshCw size={12} /> Reschedule
-                    </button>
+                    {!(userRole === 'CLIENT_LEADER' && mtg.status === 'CONFIRMED') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRescheduleTarget(mtg);
+                          const normalizedMtgDate = normalizeDateKey(mtg.bookingDate);
+                          const todayIso = upcomingDays[0]?.iso || '';
+                          setRescheduleDate(
+                            normalizedMtgDate && normalizedMtgDate >= todayIso
+                              ? normalizedMtgDate
+                              : todayIso
+                          );
+                          setRescheduleSlot(normalizeSlotString(slotDisplay));
+                        }}
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: '10px',
+                          border: '1px solid #E5E7EB',
+                          background: '#F9F9FB',
+                          color: '#352618',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                        }}
+                      >
+                        <RefreshCw size={12} /> Reschedule
+                      </button>
+                    )}
 
                     {userRole === 'ADMIN' &&
                       (mtg.status === 'REQUESTED' || mtg.status === 'RESCHEDULE_PENDING') && (
@@ -1640,7 +1566,8 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                     {(userRole === 'ADMIN' ||
                       (userRole === 'CLIENT_LEADER' &&
                         userFullName &&
-                        mtg.requestedBy === userFullName)) &&
+                        mtg.requestedBy === userFullName &&
+                        mtg.status !== 'CONFIRMED')) &&
                       (mtg.status === 'CONFIRMED' ||
                         mtg.status === 'REQUESTED' ||
                         mtg.status === 'RESCHEDULE_PENDING' ||
@@ -1820,15 +1747,8 @@ export const MobileMeetingsView: React.FC<MobileMeetingsViewProps> = ({
                   }}
                 >
                   {FIXED_MEETING_SLOTS.map((slot) => {
-                    const targetHostIds =
-                      Array.isArray(rescheduleTarget?.hostAdminIds) &&
-                      rescheduleTarget.hostAdminIds.length > 0
-                        ? rescheduleTarget.hostAdminIds
-                        : rescheduleTarget?.hostAdminId
-                          ? [rescheduleTarget.hostAdminId]
-                          : [];
-                    const { isBusy } = rescheduleDate
-                      ? getSlotAvailability(slot, rescheduleDate, targetHostIds)
+                    const { isBusy } = formDate
+                      ? getSlotAvailability(slot, formDate, formHostAdminIds)
                       : { isBusy: false };
                     return (
                       <option key={slot} value={slot}>

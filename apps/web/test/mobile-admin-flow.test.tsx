@@ -137,7 +137,7 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
 
     expect(screen.getByText('Meeting Schedule')).toBeInTheDocument();
     expect(screen.getByText(/Dr. Sameer Mehta/i)).toBeInTheDocument();
-    expect(screen.getByText('12:00 – 13:30')).toBeInTheDocument();
+    expect(screen.getByText('12:00–12:30')).toBeInTheDocument();
   });
 
   it('renders MobileDrawingVerificationView with sheet reviewer', () => {

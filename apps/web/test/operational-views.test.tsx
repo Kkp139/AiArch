@@ -93,16 +93,16 @@ describe('Operational Views UX Verification', () => {
     render(
       <MeetingCalendar
         projectCode="LAP"
-        bookedSlots={['12:00–13:30']}
+        bookedSlots={['12:00–12:30']}
         onBookSlot={() => {}}
       />
     );
 
-    expect(screen.getByText('12:00–13:30')).toBeInTheDocument();
-    expect(screen.getByText('16:00–17:30')).toBeInTheDocument();
-    expect(screen.getByText('18:00–19:30')).toBeInTheDocument();
+    expect(screen.getByText('12:00–12:30')).toBeInTheDocument();
+    expect(screen.getByText('16:00–16:30')).toBeInTheDocument();
+    expect(screen.getByText('18:00–18:30')).toBeInTheDocument();
 
-    // 12:00–13:30 should be marked booked/disabled
+    // 12:00–12:30 should be marked booked/disabled
     expect(screen.getByText(/booked/i)).toBeInTheDocument();
   });
 
@@ -114,7 +114,7 @@ describe('Operational Views UX Verification', () => {
       />
     );
     expect(screen.getByText(/access denied/i)).toBeInTheDocument();
-    expect(screen.queryByText('12:00–13:30')).not.toBeInTheDocument();
+    expect(screen.queryByText('12:00–12:30')).not.toBeInTheDocument();
 
     rerender(
       <MeetingCalendar
@@ -123,7 +123,7 @@ describe('Operational Views UX Verification', () => {
       />
     );
     expect(screen.getByText(/access denied/i)).toBeInTheDocument();
-    expect(screen.queryByText('12:00–13:30')).not.toBeInTheDocument();
+    expect(screen.queryByText('12:00–12:30')).not.toBeInTheDocument();
 
     rerender(
       <MeetingCalendar
@@ -132,7 +132,7 @@ describe('Operational Views UX Verification', () => {
       />
     );
     expect(screen.queryByText(/access denied/i)).not.toBeInTheDocument();
-    expect(screen.getByText('12:00–13:30')).toBeInTheDocument();
+    expect(screen.getByText('12:00–12:30')).toBeInTheDocument();
   });
 
   it('PAYMENTS PROJECT FILTERING: associates payments strictly with their respective project and displays empty state for projects without payments', () => {
