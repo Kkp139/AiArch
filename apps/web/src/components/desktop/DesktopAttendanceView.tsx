@@ -320,7 +320,32 @@ function computeIntervalPreview(intervalHours: number): Array<{ due: string; rem
   return rows;
 }
 
-export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
+export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = (props) => {
+  const activeUser = props.user || {
+    fullName: props.userName || 'Studio Member',
+    role: props.userRole || 'STAFF',
+  };
+  const isRestricted =
+    activeUser.role === 'CLIENT_LEADER' || isClientViewerLikeRole(activeUser.role);
+
+  if (isRestricted) {
+    return (
+      <div className="desktop-access-restricted" data-testid="attendance-restricted-card">
+        <div className="desktop-access-restricted-icon">
+          <ShieldX size={36} color="#D92D20" />
+        </div>
+        <h2 className="desktop-access-restricted-title">Access Restricted</h2>
+        <p className="desktop-access-restricted-desc">
+          Staff attendance, biometric geofence logs, daily work updates, and regularization rosters are internal studio operations restricted to studio personnel.
+        </p>
+      </div>
+    );
+  }
+
+  return <DesktopAttendanceViewContent {...props} />;
+};
+
+const DesktopAttendanceViewContent: React.FC<DesktopAttendanceViewProps> = ({
   userRole,
   userName,
   user,
@@ -344,19 +369,7 @@ export const DesktopAttendanceView: React.FC<DesktopAttendanceViewProps> = ({
   const activeUser = user || { fullName: userName || 'Studio Member', role: userRole || 'STAFF' };
 
   // Strict RBAC: Client roles are restricted from internal studio attendance & work updates
-  if (activeUser.role === 'CLIENT_LEADER' || isClientViewerLikeRole(activeUser.role)) {
-    return (
-      <div className="desktop-access-restricted" data-testid="attendance-restricted-card">
-        <div className="desktop-access-restricted-icon">
-          <ShieldX size={36} color="#D92D20" />
-        </div>
-        <h2 className="desktop-access-restricted-title">Access Restricted</h2>
-        <p className="desktop-access-restricted-desc">
-          Staff attendance, biometric geofence logs, daily work updates, and regularization rosters are internal studio operations restricted to studio personnel.
-        </p>
-      </div>
-    );
-  }
+  const isRestricted = activeUser.role === 'CLIENT_LEADER' || isClientViewerLikeRole(activeUser.role);
 
   const isAdmin = activeUser.role === 'ADMIN';
   const isStaff = activeUser.role === 'STAFF';

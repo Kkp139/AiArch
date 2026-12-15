@@ -106,30 +106,7 @@ export function MeetingCalendar({
   projects = [],
 }: MeetingCalendarProps) {
   // STRICT SPEC: Meetings are exclusively for Admin and Client Leader. Staff, Client Viewer, and Agency are forbidden.
-  if (userRole === 'STAFF' || isClientViewerLikeRole(userRole)) {
-    return (
-      <div
-        style={{
-          padding: '48px 24px',
-          backgroundColor: 'var(--bg-secondary)',
-          borderRadius: 'var(--radius-lg)',
-          border: '1px solid var(--border-subtle)',
-          textAlign: 'center',
-          maxWidth: '600px',
-          margin: '0 auto',
-        }}
-      >
-        <CalendarCheck size={44} color="var(--accent-rose)" style={{ marginBottom: '16px' }} />
-        <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '8px' }}>
-          Access Denied
-        </h2>
-        <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-          Consultation meetings and scheduling are reserved exclusively for Studio Administrators and Client Leaders.
-        </p>
-      </div>
-    );
-  }
-
+  const isRestricted = userRole === 'STAFF' || isClientViewerLikeRole(userRole);
   const isAdmin = userRole === 'ADMIN';
 
   // Filter for meetings list
@@ -165,9 +142,11 @@ export function MeetingCalendar({
 
   // Available users list
   const [availableUsers, setAvailableUsers] = useState(DEFAULT_TEAM_MEMBERS);
+  const [localRsvps, setLocalRsvps] = useState<Record<string, 'IN' | 'OUT'>>({});
 
   // Fetch real users from database for attendees list
   useEffect(() => {
+    if (isRestricted) return;
     const fetchUsers = async () => {
       try {
         if (typeof window === 'undefined') return;
@@ -190,7 +169,31 @@ export function MeetingCalendar({
       }
     };
     fetchUsers();
-  }, [getAuthHeaders]);
+  }, [getAuthHeaders, isRestricted]);
+
+  if (isRestricted) {
+    return (
+      <div
+        style={{
+          padding: '48px 24px',
+          backgroundColor: 'var(--bg-secondary)',
+          borderRadius: 'var(--radius-lg)',
+          border: '1px solid var(--border-subtle)',
+          textAlign: 'center',
+          maxWidth: '600px',
+          margin: '0 auto',
+        }}
+      >
+        <CalendarCheck size={44} color="var(--accent-rose)" style={{ marginBottom: '16px' }} />
+        <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '8px' }}>
+          Access Denied
+        </h2>
+        <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+          Consultation meetings and scheduling are reserved exclusively for Studio Administrators and Client Leaders.
+        </p>
+      </div>
+    );
+  }
 
   const handleDateChange = (newDate: string) => {
     setSelectedDate(newDate);
@@ -290,8 +293,6 @@ export function MeetingCalendar({
       );
     });
   };
-
-  const [localRsvps, setLocalRsvps] = useState<Record<string, 'IN' | 'OUT'>>({});
 
   const getUserRsvp = (m: ScheduledMeeting): 'IN' | 'OUT' | null => {
     if (localRsvps[m.id]) return localRsvps[m.id];

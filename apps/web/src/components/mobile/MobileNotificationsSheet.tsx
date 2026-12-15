@@ -85,8 +85,6 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
     }
   }, [isOpen, propNotifications, fetchNotifications]);
 
-  if (!isOpen) return null;
-
   const notifications = propNotifications ?? localNotifications;
   const filteredNotifications = React.useMemo(() => {
     if (timeFilter === 'ALL') return notifications;
@@ -102,6 +100,8 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
       return !Number.isNaN(ts) && ts >= cutoffMs;
     });
   }, [notifications, timeFilter]);
+
+  if (!isOpen) return null;
   const unreadCount =
     typeof propUnreadCount === 'number' ? propUnreadCount : localUnread;
 

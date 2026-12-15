@@ -2,6 +2,107 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { MobileNotificationsSheet } from '../src/components/mobile/MobileNotificationsSheet';
+import { MobileDashboard } from '../src/components/mobile/MobileDashboard';
+import { ErrorBoundary } from '../src/components/common/ErrorBoundary';
+
+it('toggles from closed (isOpen=false) to open (isOpen=true) without React hook order crash', () => {
+  const sample = [
+    {
+      id: 'n-toggle-1',
+      category: 'MEETING',
+      title: 'Site Visit Scheduled',
+      message: 'Tomorrow at 12:00 PM',
+      isRead: false,
+      createdAt: new Date().toISOString(),
+    },
+  ];
+  const onNotifClick = vi.fn();
+  const { rerender } = render(
+    <MobileNotificationsSheet
+      isOpen={false}
+      isMobile={false}
+      onClose={vi.fn()}
+      notifications={sample}
+      unreadCount={1}
+      onNotificationClick={onNotifClick}
+    />
+  );
+
+  expect(screen.queryByRole('dialog', { name: 'Notifications' })).not.toBeInTheDocument();
+
+  rerender(
+    <MobileNotificationsSheet
+      isOpen={true}
+      isMobile={false}
+      onClose={vi.fn()}
+      notifications={sample}
+      unreadCount={1}
+      onNotificationClick={onNotifClick}
+    />
+  );
+
+  expect(screen.getByRole('dialog', { name: 'Notifications' })).toBeInTheDocument();
+  expect(screen.getByText('Site Visit Scheduled')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByText('Site Visit Scheduled'));
+  expect(onNotifClick).toHaveBeenCalledTimes(1);
+
+  rerender(
+    <MobileNotificationsSheet
+      isOpen={false}
+      isMobile={false}
+      onClose={vi.fn()}
+      notifications={sample}
+      unreadCount={1}
+      onNotificationClick={onNotifClick}
+    />
+  );
+  expect(screen.queryByRole('dialog', { name: 'Notifications' })).not.toBeInTheDocument();
+});
+
+it('ErrorBoundary renders recovery UI instead of blank page on uncaught render error', () => {
+  const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const CrashComponent = () => {
+    throw new Error('Simulated render crash');
+  };
+  render(
+    <ErrorBoundary>
+      <CrashComponent />
+    </ErrorBoundary>
+  );
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+  expect(screen.getByText('Something went wrong')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Reload Page' })).toBeInTheDocument();
+  spy.mockRestore();
+});
+
+it('MobileDashboard shows only red unread badge when > 0 and never shows top-right grey or zero count badges', () => {
+  render(
+    <MobileDashboard
+      user={{ fullName: 'Admin User', role: 'ADMIN' }}
+      metrics={{
+        projectsCount: 2,
+        meetingsCount: 1,
+        verificationsCount: 0,
+        targetsCount: 0,
+        unreadChatCount: 0,
+        remindersCount: 0,
+      }}
+      unreadByModule={{ meetings: 2, announcements: 1, verification: 0 }}
+      onNavigate={vi.fn()}
+    />
+  );
+
+  // Red unread badges appear only when > 0
+  expect(screen.getByTestId('mobile-unread-meetings')).toHaveTextContent('2');
+  expect(screen.getByTestId('mobile-unread-announcements')).toHaveTextContent('1');
+  expect(screen.queryByTestId('mobile-unread-verification')).not.toBeInTheDocument();
+
+  // Top-right grey/zero count pills must never render
+  expect(screen.queryByTestId('mobile-card-count-projects')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('mobile-card-count-verification')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('mobile-card-count-targets')).not.toBeInTheDocument();
+});
 
 it.each([false, true])('opens notifications in the shared right drawer (mobile=%s)', (isMobile) => {
   const close = vi.fn();

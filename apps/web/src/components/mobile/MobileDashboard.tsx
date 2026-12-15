@@ -225,32 +225,6 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
               style={{ position: 'relative', boxSizing: 'border-box', minWidth: 0 }}
               onClick={() => onNavigate(card.id)}
             >
-              {card.count !== undefined && (
-                <span
-                  data-testid={`mobile-card-count-${card.id}`}
-                  style={{
-                    position: 'absolute',
-                    top: '8px',
-                    right: '8px',
-                    minWidth: '20px',
-                    height: '18px',
-                    padding: '0 6px',
-                    borderRadius: '999px',
-                    backgroundColor: '#F3EFEA',
-                    color: '#5C534A',
-                    border: '1px solid #E5DFD7',
-                    fontSize: '10px',
-                    fontWeight: 700,
-                    lineHeight: '16px',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxSizing: 'border-box',
-                  }}
-                >
-                  {card.count}
-                </span>
-              )}
               <div className="figma-card-icon-wrap" style={{ position: 'relative' }}>
                 <IconComponent size={20} strokeWidth={2} />
                 {moduleUnread > 0 && (
@@ -281,7 +255,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
                   </span>
                 )}
               </div>
-              <span style={{ wordBreak: 'break-word', maxWidth: '100%' }}>{card.label}</span>
+              <span style={{ wordBreak: 'normal', overflowWrap: 'normal', maxWidth: '100%' }}>{card.label}</span>
             </button>
           );
         })}

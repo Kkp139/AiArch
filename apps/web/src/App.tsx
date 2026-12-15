@@ -705,6 +705,7 @@ function MainApp() {
   };
 
   const handleNotificationClick = async (notif: InAppNotificationItem) => {
+    setIsNotificationsOpen(false);
     try {
       if (!notif.isRead) {
         setNotifications((prev) => prev.map((n) => (n.id === notif.id ? { ...n, isRead: true } : n)));

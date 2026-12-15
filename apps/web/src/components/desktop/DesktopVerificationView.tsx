@@ -179,21 +179,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
   onSubmitVerification,
 }) => {
   // 1. CLIENT ACCESS GATE: Verification is an internal studio workflow (Admin & Staff ONLY)
-  if (userRole === 'CLIENT_LEADER' || isClientViewerLikeRole(userRole)) {
-    return (
-      <div className="desk-restricted-card" data-testid="verification-client-restricted">
-        <div className="desk-restricted-icon-box">
-          <ShieldAlert size={36} style={{ color: 'var(--desk-gold)' }} />
-        </div>
-        <h2 className="desk-restricted-title">Internal Studio Verification Workflow</h2>
-        <p className="desk-restricted-desc">
-          Drawing Technical Verification and Architectural Seal Stamping are internal studio governance
-          processes restricted to Admin and Staff Architects.
-        </p>
-      </div>
-    );
-  }
-
+  const isRestricted = userRole === 'CLIENT_LEADER' || isClientViewerLikeRole(userRole);
   const isAdmin = userRole === 'ADMIN';
   const isStaff = userRole === 'STAFF';
   const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
@@ -230,7 +216,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
 
   // Self-fetch from /api/verification/list in production if propItems was not provided
   useEffect(() => {
-    if (propItems !== undefined || isTestEnv || !getAuthHeaders) return;
+    if (isRestricted || propItems !== undefined || isTestEnv || !getAuthHeaders) return;
     let active = true;
     fetch('/api/verification/list', { headers: getAuthHeaders() })
       .then((res) => (res.ok ? res.json() : []))
@@ -245,7 +231,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
     return () => {
       active = false;
     };
-  }, [propItems, isTestEnv, getAuthHeaders]);
+  }, [isRestricted, propItems, isTestEnv, getAuthHeaders]);
 
   // Review Checklist State
   const [checklist, setChecklist] = useState({
@@ -289,7 +275,7 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
 
   // Fetch project folders when submit modal opens or selectedProjectId changes
   useEffect(() => {
-    if (!isSubmitModalOpen || !selectedProjectId || isTestEnv || !getAuthHeaders) return;
+    if (isRestricted || !isSubmitModalOpen || !selectedProjectId || isTestEnv || !getAuthHeaders) return;
     let active = true;
     fetch(`/api/projects/${selectedProjectId}`, { headers: getAuthHeaders() })
       .then((res) => (res.ok ? res.json() : null))
@@ -339,6 +325,21 @@ export const DesktopVerificationView: React.FC<DesktopVerificationViewProps> = (
       );
     });
   }, [queue, statusFilter, searchQuery]);
+
+  if (isRestricted) {
+    return (
+      <div className="desk-restricted-card" data-testid="verification-client-restricted">
+        <div className="desk-restricted-icon-box">
+          <ShieldAlert size={36} style={{ color: 'var(--desk-gold)' }} />
+        </div>
+        <h2 className="desk-restricted-title">Internal Studio Verification Workflow</h2>
+        <p className="desk-restricted-desc">
+          Drawing Technical Verification and Architectural Seal Stamping are internal studio governance
+          processes restricted to Admin and Staff Architects.
+        </p>
+      </div>
+    );
+  }
 
   const handleSelectDrawing = (item: VerificationItem) => {
     setSelectedItem(item);

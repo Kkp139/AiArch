@@ -177,6 +177,18 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
     );
   }, [derivedThreads, threadSearch]);
 
+  const revokeBlobUrl = (url?: string) => {
+    if (url && url.startsWith('blob:') && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      revokeBlobUrl(pendingAttachment?.url);
+    };
+  }, [pendingAttachment?.url]);
+
   if (isRestricted) {
     return (
       <div className="desk-restricted-card" data-testid="chat-restricted-card">
@@ -197,18 +209,6 @@ export const DesktopChatView: React.FC<DesktopChatViewProps> = ({
     setSelectedCode(code);
     onSelectThread?.(code);
   };
-
-  const revokeBlobUrl = (url?: string) => {
-    if (url && url.startsWith('blob:') && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
-      URL.revokeObjectURL(url);
-    }
-  };
-
-  useEffect(() => {
-    return () => {
-      revokeBlobUrl(pendingAttachment?.url);
-    };
-  }, [pendingAttachment?.url]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

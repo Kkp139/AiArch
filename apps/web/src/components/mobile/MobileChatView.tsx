@@ -142,6 +142,18 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
     }
   }, [activeMessages.length, activeProjectCode]);
 
+  const revokeBlobUrl = (url?: string) => {
+    if (url && url.startsWith('blob:') && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      revokeBlobUrl(attachedFile?.url);
+    };
+  }, [attachedFile?.url]);
+
   // Strict RBAC: Only ADMIN and CLIENT_LEADER have access to Project Chat
   if (userRole === 'STAFF' || isClientViewerLikeRole(userRole)) {
     return (
@@ -166,18 +178,6 @@ export const MobileChatView: React.FC<MobileChatViewProps> = ({
       </div>
     );
   }
-
-  const revokeBlobUrl = (url?: string) => {
-    if (url && url.startsWith('blob:') && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
-      URL.revokeObjectURL(url);
-    }
-  };
-
-  useEffect(() => {
-    return () => {
-      revokeBlobUrl(attachedFile?.url);
-    };
-  }, [attachedFile?.url]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
