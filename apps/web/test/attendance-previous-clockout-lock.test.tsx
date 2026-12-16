@@ -1,8 +1,7 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { DesktopAttendanceView } from '../src/components/desktop/DesktopAttendanceView';
-import { MobileAttendanceView } from '../src/components/mobile/MobileAttendanceView';
+import { UnifiedAttendanceView } from '../src/components/shared/UnifiedAttendanceView';
 
 describe('Previous-Day Missing Clock-Out UI Blocker (Desktop & Mobile Parity)', () => {
   beforeEach(() => {
@@ -45,7 +44,7 @@ describe('Previous-Day Missing Clock-Out UI Blocker (Desktop & Mobile Parity)', 
     stubStatusWithPendingPrevious('2026-12-13');
 
     render(
-      <DesktopAttendanceView
+      <UnifiedAttendanceView
         userRole="STAFF"
         userName="Adnan"
         mode="attendance"
@@ -77,19 +76,20 @@ describe('Previous-Day Missing Clock-Out UI Blocker (Desktop & Mobile Parity)', 
     stubStatusWithPendingPrevious('2026-12-13');
 
     render(
-      <MobileAttendanceView
+      <UnifiedAttendanceView
         userRole="STAFF"
         userFullName="Adnan"
         mode="attendance"
         projects={[]}
+        onBack={() => {}}
       />,
     );
 
-    const blocker = await screen.findByTestId('mobile-prev-clockout-blocker');
+    const blocker = await screen.findByTestId('prev-clockout-blocker');
     expect(blocker).toHaveTextContent('13-12-2026');
-    expect(screen.getByTestId('mobile-clock-in-btn')).toBeDisabled();
+    expect(screen.getByTestId('attendance-clock-in-btn')).toBeDisabled();
 
-    fireEvent.click(screen.getByTestId('mobile-prev-clockout-regularize-btn'));
+    fireEvent.click(screen.getByTestId('prev-clockout-regularize-btn'));
     await waitFor(() => {
       expect(screen.getByText('13-12-2026')).toBeInTheDocument();
     });

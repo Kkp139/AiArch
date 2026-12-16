@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { buildRoutedDrawingFilename, parseDrawingFilename } from '../src/utils/drawingNaming';
 import { DrawingCategoryPicker } from '../src/components/verification/DrawingCategoryPicker';
-import { DesktopVerificationView } from '../src/components/desktop/DesktopVerificationView';
+import { UnifiedVerificationView } from '../src/components/shared/UnifiedVerificationView';
 
 describe('Drawing Category Picker & Auto-Routed Filename Builder', () => {
   it('converts any arbitrary filename into a valid backend-routed filename', () => {
@@ -42,7 +42,7 @@ describe('Drawing Category Picker & Auto-Routed Filename Builder', () => {
   });
 
   it('DesktopVerificationView accepts arbitrary PDF filenames and rejects unsupported extensions', () => {
-    render(<DesktopVerificationView userRole="STAFF" projectCode="AF-KAMPRO" />);
+    render(<UnifiedVerificationView userRole="STAFF" projectCode="AF-KAMPRO" />);
     fireEvent.click(screen.getByTestId('staff-submit-drawing-btn'));
 
     const fileInput = screen.getByTestId('verification-file-input') as HTMLInputElement;

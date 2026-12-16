@@ -1,11 +1,11 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import { DesktopMeetingsView, FIXED_DAILY_SLOTS } from '../src/components/desktop/DesktopMeetingsView';
+import { UnifiedMeetingsView, FIXED_DAILY_SLOTS } from '../src/components/shared/UnifiedMeetingsView';
 
-describe('Task 5: Desktop Meetings Scheduler', () => {
+describe('Task 5: Unified Meetings Scheduler', () => {
   it('blocks STAFF role strictly per Master Spec Chapter 14', () => {
-    render(<DesktopMeetingsView userRole="STAFF" />);
+    render(<UnifiedMeetingsView userRole="STAFF" />);
 
     expect(screen.getByTestId('meetings-staff-restricted')).toBeInTheDocument();
     expect(screen.getByText('Meetings Access Restricted')).toBeInTheDocument();
@@ -13,7 +13,7 @@ describe('Task 5: Desktop Meetings Scheduler', () => {
   });
 
   it('renders calendar date picker and the 3 studio daily slots (12:00, 16:00, 18:00) after checking availability', () => {
-    render(<DesktopMeetingsView userRole="ADMIN" />);
+    render(<UnifiedMeetingsView userRole="ADMIN" />);
 
     expect(screen.getByTestId('figma-meeting-panel')).toBeInTheDocument();
     expect(screen.getByTestId('meeting-date-picker')).toBeInTheDocument();
@@ -29,7 +29,7 @@ describe('Task 5: Desktop Meetings Scheduler', () => {
   });
 
   it('renders office meetings only without 1-tap Google Meet links', () => {
-    render(<DesktopMeetingsView userRole="ADMIN" />);
+    render(<UnifiedMeetingsView userRole="ADMIN" />);
 
     expect(screen.queryByTestId('meet-btn-m-101')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Google Meet/i })).not.toBeInTheDocument();
@@ -37,7 +37,7 @@ describe('Task 5: Desktop Meetings Scheduler', () => {
 
   it('ADMIN can schedule consultation directly via centered modal dialog', () => {
     const onScheduleSuccess = vi.fn();
-    render(<DesktopMeetingsView userRole="ADMIN" onScheduleSuccess={onScheduleSuccess} />);
+    render(<UnifiedMeetingsView userRole="ADMIN" onScheduleSuccess={onScheduleSuccess} />);
 
     // Open schedule modal
     const scheduleBtn = screen.getByTestId('admin-schedule-meeting-btn');
@@ -65,7 +65,7 @@ describe('Task 5: Desktop Meetings Scheduler', () => {
 
   it('CLIENT_LEADER creates consultation request with PENDING_APPROVAL status', () => {
     const onScheduleSuccess = vi.fn();
-    render(<DesktopMeetingsView userRole="CLIENT_LEADER" onScheduleSuccess={onScheduleSuccess} />);
+    render(<UnifiedMeetingsView userRole="CLIENT_LEADER" onScheduleSuccess={onScheduleSuccess} />);
 
     // Client sees Request Meeting button
     const requestBtn = screen.getByTestId('client-request-meeting-btn');
@@ -89,7 +89,7 @@ describe('Task 5: Desktop Meetings Scheduler', () => {
   });
 
   it('opens reschedule modal from meeting details and updates meeting status to RESCHEDULED', () => {
-    render(<DesktopMeetingsView userRole="ADMIN" />);
+    render(<UnifiedMeetingsView userRole="ADMIN" />);
 
     fireEvent.click(screen.getByTestId('view-details-btn-m-101'));
     const detailModal = screen.getByTestId('meeting-detail-modal');

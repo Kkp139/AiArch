@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { DesktopChatView, ProjectThread } from '../src/components/desktop/DesktopChatView';
+import { UnifiedChatView, ProjectThread } from '../src/components/shared/UnifiedChatView';
 
 describe('Task 8: DesktopChatView (2-Pane Real-Time Chat)', () => {
   const mockThreads: ProjectThread[] = [
@@ -30,7 +30,7 @@ describe('Task 8: DesktopChatView (2-Pane Real-Time Chat)', () => {
     const onSendMessage = vi.fn();
 
     render(
-      <DesktopChatView
+      <UnifiedChatView
         user={adminUser}
         threads={mockThreads}
         activeProjectCode="AF-VILLA"
@@ -57,7 +57,7 @@ describe('Task 8: DesktopChatView (2-Pane Real-Time Chat)', () => {
     const onSendMessage = vi.fn();
 
     render(
-      <DesktopChatView
+      <UnifiedChatView
         user={adminUser}
         threads={mockThreads}
         activeProjectCode="AF-VILLA"
@@ -80,7 +80,7 @@ describe('Task 8: DesktopChatView (2-Pane Real-Time Chat)', () => {
   it('keeps a draft and sends only once when the request fails', async () => {
     const onSendMessage = vi.fn().mockRejectedValue(new Error('Unable to send message (413).'));
     render(
-      <DesktopChatView
+      <UnifiedChatView
         user={{ fullName: 'Studio Admin', role: 'ADMIN' }}
         threads={mockThreads}
         activeProjectCode="AF-VILLA"
@@ -101,7 +101,7 @@ describe('Task 8: DesktopChatView (2-Pane Real-Time Chat)', () => {
     const onSelectThread = vi.fn();
 
     render(
-      <DesktopChatView
+      <UnifiedChatView
         user={adminUser}
         threads={mockThreads}
         activeProjectCode="AF-VILLA"
@@ -118,7 +118,7 @@ describe('Task 8: DesktopChatView (2-Pane Real-Time Chat)', () => {
     const clientUser = { fullName: 'Dr. Sameer Mehta', role: 'CLIENT_LEADER' as const };
 
     render(
-      <DesktopChatView
+      <UnifiedChatView
         user={clientUser}
         threads={mockThreads}
         activeProjectCode="AF-VILLA"
@@ -133,7 +133,7 @@ describe('Task 8: DesktopChatView (2-Pane Real-Time Chat)', () => {
     const staffUser = { fullName: 'Priya Mehta', role: 'STAFF' as const };
 
     render(
-      <DesktopChatView
+      <UnifiedChatView
         user={staffUser}
         threads={mockThreads}
         activeProjectCode="AF-VILLA"

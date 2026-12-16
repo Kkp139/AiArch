@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { StarRating } from '../src/components/common/StarRating';
-import { DesktopVerificationView } from '../src/components/desktop/DesktopVerificationView';
-import { DesktopAttendanceView } from '../src/components/desktop/DesktopAttendanceView';
+import { UnifiedVerificationView } from '../src/components/shared/UnifiedVerificationView';
+import { UnifiedAttendanceView } from '../src/components/shared/UnifiedAttendanceView';
 
 describe('5-Star Design Verification Rating & Approved Leave Clock-In/Out Gate', () => {
   const originalFetch = globalThis.fetch;
@@ -34,7 +34,7 @@ describe('5-Star Design Verification Rating & Approved Leave Clock-In/Out Gate',
 
   it('ADMIN can optionally select 5-star rating when approving and STAFF sees the rating', () => {
     const onApprove = vi.fn();
-    const { unmount } = render(<DesktopVerificationView userRole="ADMIN" onApprove={onApprove} />);
+    const { unmount } = render(<UnifiedVerificationView userRole="ADMIN" onApprove={onApprove} />);
 
     fireEvent.click(screen.getByTestId('row-review-btn-ver-101'));
     fireEvent.click(screen.getByTestId('star-btn-4'));
@@ -49,7 +49,7 @@ describe('5-Star Design Verification Rating & Approved Leave Clock-In/Out Gate',
 
     // Staff sees approved item rating
     render(
-      <DesktopVerificationView
+      <UnifiedVerificationView
         userRole="STAFF"
         items={[
           {
@@ -75,7 +75,7 @@ describe('5-Star Design Verification Rating & Approved Leave Clock-In/Out Gate',
     globalThis.fetch = mockFetch as any;
 
     render(
-      <DesktopAttendanceView
+      <UnifiedAttendanceView
         userRole="STAFF"
         attendanceStatus={{
           isClockedIn: false,

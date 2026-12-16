@@ -7,46 +7,48 @@ import { InAppNotificationItem } from './components/layout/Shell';
 
 // Desktop Components (Figma: 0:1)
 import { DesktopDashboardView } from './components/desktop/DesktopDashboardView';
-import { DesktopProjectsView } from './components/desktop/DesktopProjectsView';
-import { DesktopCreateProjectView } from './components/desktop/DesktopCreateProjectView';
+import {
+  DesktopProjectsView,
+  DesktopCreateProjectView,
+  MobileProjectsView,
+  MobileProjectDetailView,
+  MobileDrawingFolderView,
+  MobileDrawingSheetModal,
+  MobileCreateProjectModal,
+  DrawingItem,
+} from './components/shared/UnifiedProjectsView';
 import { useResponsive } from './hooks/useResponsive';
 import { useAppHistory } from './hooks/useAppHistory';
 import { dispatchRealtimeSync, RealtimeSyncDetail } from './hooks/useRealtimeSync';
-import { DesktopProgressReportView } from './components/desktop/DesktopProgressReportView';
-import { DesktopMeetingsView, ScheduledMeeting } from './components/desktop/DesktopMeetingsView';
-import { DesktopPaymentsView } from './components/desktop/DesktopPaymentsView';
-import { DesktopVerificationView, VerificationItem } from './components/desktop/DesktopVerificationView';
-import { DesktopAttendanceView } from './components/desktop/DesktopAttendanceView';
-import { DesktopTargetsView } from './components/desktop/DesktopTargetsView';
-import { DesktopChatView, ChatMessageItem } from './components/desktop/DesktopChatView';
-import { DesktopRemindersView } from './components/desktop/DesktopRemindersView';
-import { DesktopSettingsView, GovernanceTab } from './components/desktop/DesktopSettingsView';
+import { UnifiedProgressReportView } from './components/shared/UnifiedProgressReportView';
+import { UnifiedMeetingsView, ScheduledMeeting } from './components/shared/UnifiedMeetingsView';
+import { UnifiedPaymentsView } from './components/shared/UnifiedPaymentsView';
+import { UnifiedVerificationView, VerificationItem } from './components/shared/UnifiedVerificationView';
+import { UnifiedAttendanceView } from './components/shared/UnifiedAttendanceView';
+import { UnifiedTargetsView } from './components/shared/UnifiedTargetsView';
+import { UnifiedChatView, ChatMessageItem } from './components/shared/UnifiedChatView';
+import { UnifiedRemindersView } from './components/shared/UnifiedRemindersView';
+import { UnifiedSettingsView, GovernanceTab } from './components/shared/UnifiedSettingsView';
 import { PortfolioView } from './components/shared/PortfolioView';
-import { AnnouncementsPolicies } from './pages/Announcements/AnnouncementsPolicies';
+import { UnifiedAnnouncementsView } from './components/shared/UnifiedAnnouncementsView';
 
 // Mobile Components (Figma: 5:2)
 import { MobileDashboard } from './components/mobile/MobileDashboard';
-import { MobileProjectsView } from './components/mobile/MobileProjectsView';
-import { MobileProjectDetailView } from './components/mobile/MobileProjectDetailView';
-import { MobileDrawingFolderView, DrawingItem } from './components/mobile/MobileDrawingFolderView';
-import { MobileDrawingSheetModal } from './components/mobile/MobileDrawingSheetModal';
-import { MobileCreateProjectModal } from './components/mobile/MobileCreateProjectModal';
+// Projects & Drawings views imported from UnifiedProjectsView above
 import { MobileNotificationsSheet } from './components/mobile/MobileNotificationsSheet';
 import { MobileChangePasswordModal } from './components/mobile/MobileChangePasswordModal';
 import { MobileMoreMenu } from './components/mobile/MobileMoreMenu';
-import { MobileUserManagementView } from './components/mobile/MobileUserManagementView';
-import { MobileMeetingsView } from './components/mobile/MobileMeetingsView';
-import { MobilePaymentView } from './components/mobile/MobilePaymentView';
-import { MobileDrawingVerificationView } from './components/mobile/MobileDrawingVerificationView';
-import { MobileAttendanceView } from './components/mobile/MobileAttendanceView';
-import { MobileChatView } from './components/mobile/MobileChatView';
-import { MobileAnnouncementsView } from './components/mobile/MobileAnnouncementsView';
-import { MobileTargetsView } from './components/mobile/MobileTargetsView';
-import { MobileRemindersView } from './components/mobile/MobileRemindersView';
-import { MobileProgressReportView } from './components/mobile/MobileProgressReportView';
-import { MobileDeviceApprovalsView } from './components/mobile/MobileDeviceApprovalsView';
-import { MobileActivityLogView } from './components/mobile/MobileActivityLogView';
-import { MobileSettingsView } from './components/mobile/MobileSettingsView';
+// Settings, Users & Activity views imported from UnifiedSettingsView above
+// UnifiedMeetingsView imported above for both Desktop and Mobile
+// UnifiedPaymentsView imported above for both Desktop and Mobile
+// UnifiedVerificationView imported above for both Desktop and Mobile
+// UnifiedAttendanceView imported above for both Desktop and Mobile
+// UnifiedChatView imported above for both Desktop and Mobile
+// UnifiedAnnouncementsView imported above for both Desktop and Mobile
+// UnifiedTargetsView imported above for both Desktop and Mobile
+// UnifiedRemindersView imported above for both Desktop and Mobile
+// UnifiedProgressReportView imported above for both Desktop and Mobile
+import { UnifiedDeviceApprovalsView } from './components/shared/UnifiedDeviceApprovalsView';
 import { MobileProfileView } from './components/mobile/MobileProfileView';
 import { MobileAboutAppView } from './components/mobile/MobileAboutAppView';
 import { MobileHelpSupportView } from './components/mobile/MobileHelpSupportView';
@@ -1106,7 +1108,7 @@ function MainApp() {
       )}
 
       {activeDesktopModule === 'progress' && (
-        <DesktopProgressReportView
+        <UnifiedProgressReportView
           userRole={user.role}
           projects={projects}
           selectedProjectCode={selectedProjectCode}
@@ -1123,7 +1125,7 @@ function MainApp() {
       )}
 
       {activeDesktopModule === 'meetings' && (
-        <DesktopMeetingsView
+        <UnifiedMeetingsView
           userRole={user.role}
           userName={user.fullName}
           currentUserId={user.id}
@@ -1209,7 +1211,7 @@ function MainApp() {
       )}
 
       {activeDesktopModule === 'payments' && (
-        <DesktopPaymentsView
+        <UnifiedPaymentsView
           userRole={user.role}
           showPricing={user.showPricing}
           projects={projects}
@@ -1258,7 +1260,7 @@ function MainApp() {
       )}
 
       {activeDesktopModule === 'verification' && (
-        <DesktopVerificationView
+        <UnifiedVerificationView
           userRole={user.role}
           projectCode={selectedProjectCode}
           projects={projects}
@@ -1277,7 +1279,7 @@ function MainApp() {
       )}
 
       {(activeDesktopModule === 'attendance' || activeDesktopModule === 'updates') && (
-        <DesktopAttendanceView
+        <UnifiedAttendanceView
           userRole={user.role}
           userName={user.fullName}
           mode={activeDesktopModule === 'updates' ? 'updates' : 'attendance'}
@@ -1291,7 +1293,7 @@ function MainApp() {
       )}
 
       {activeDesktopModule === 'targets' && (
-        <DesktopTargetsView
+        <UnifiedTargetsView
           userRole={user.role}
           projects={projects}
           targets={targets}
@@ -1301,7 +1303,7 @@ function MainApp() {
       )}
 
       {activeDesktopModule === 'announcements' && (
-        <AnnouncementsPolicies
+        <UnifiedAnnouncementsView
           userRole={user.role}
           projects={projects}
           authHeaders={getAuthHeaders()}
@@ -1311,7 +1313,7 @@ function MainApp() {
       )}
 
       {activeDesktopModule === 'policies' && (
-        <AnnouncementsPolicies
+        <UnifiedAnnouncementsView
           userRole={user.role}
           projects={projects}
           authHeaders={getAuthHeaders()}
@@ -1321,7 +1323,7 @@ function MainApp() {
       )}
 
       {activeDesktopModule === 'chats' && (
-        <DesktopChatView
+        <UnifiedChatView
           user={user}
           projects={projects}
           activeProjectCode={selectedProjectCode}
@@ -1335,7 +1337,7 @@ function MainApp() {
       )}
 
       {activeDesktopModule === 'reminders' && (
-        <DesktopRemindersView
+        <UnifiedRemindersView
           userRole={user.role}
           projects={projects}
           getAuthHeaders={getAuthHeaders}
@@ -1353,7 +1355,7 @@ function MainApp() {
       )}
 
       {activeDesktopModule === 'settings' && (
-        <DesktopSettingsView
+        <UnifiedSettingsView
           userRole={user.role}
           projects={projects}
           initialTab={desktopSettingsTab}
@@ -1396,7 +1398,7 @@ function MainApp() {
       {mobileSubModule ? (
         <div>
           {mobileSubModule === 'verification' && (
-            <MobileDrawingVerificationView
+            <UnifiedVerificationView
               userRole={user.role}
               items={verifications}
               projects={projects}
@@ -1415,7 +1417,7 @@ function MainApp() {
           )}
 
           {mobileSubModule === 'payments' && (
-            <MobilePaymentView
+            <UnifiedPaymentsView
               userRole={user.role}
               showPricing={user.showPricing}
               projects={projects}
@@ -1465,7 +1467,7 @@ function MainApp() {
           )}
 
           {(mobileSubModule === 'attendance' || mobileSubModule === 'updates') && (
-            <MobileAttendanceView
+            <UnifiedAttendanceView
               userRole={user.role}
               userFullName={user.fullName}
               mode={mobileSubModule === 'updates' ? 'updates' : 'attendance'}
@@ -1479,7 +1481,7 @@ function MainApp() {
           )}
 
           {mobileSubModule === 'chat' && (
-            <MobileChatView
+            <UnifiedChatView
               userRole={user.role}
               userName={user.fullName}
               projectCode={selectedProjectCode}
@@ -1496,7 +1498,7 @@ function MainApp() {
           )}
 
           {mobileSubModule === 'announcements' && (
-            <MobileAnnouncementsView
+            <UnifiedAnnouncementsView
               userRole={user.role}
               projects={projects}
               initialTab="announcements"
@@ -1507,7 +1509,7 @@ function MainApp() {
           )}
 
           {mobileSubModule === 'policies' && (
-            <MobileAnnouncementsView
+            <UnifiedAnnouncementsView
               userRole={user.role}
               projects={projects}
               initialTab="policies"
@@ -1518,7 +1520,7 @@ function MainApp() {
           )}
 
           {mobileSubModule === 'targets' && (
-            <MobileTargetsView
+            <UnifiedTargetsView
               userRole={user.role}
               projects={projects}
               targets={targets}
@@ -1529,7 +1531,7 @@ function MainApp() {
           )}
 
           {mobileSubModule === 'reminders' && (
-            <MobileRemindersView
+            <UnifiedRemindersView
               userRole={user.role}
               projects={projects}
               authHeaders={getAuthHeaders()}
@@ -1539,7 +1541,7 @@ function MainApp() {
           )}
 
           {mobileSubModule === 'progress' && (
-            <MobileProgressReportView
+            <UnifiedProgressReportView
               userRole={user.role}
               projects={projects}
               selectedProjectCode={selectedProjectCode}
@@ -1562,17 +1564,22 @@ function MainApp() {
           )}
 
           {mobileSubModule === 'users' && (
-            <MobileUserManagementView
+            <UnifiedSettingsView
+              mode="users"
+              initialTab="users"
               userRole={user.role}
               projects={projects}
               onBack={() => setMobileSubModule(null)}
               onAddUserClick={() => setIsOnboardingOpen(true)}
+              onProjectsRefresh={fetchProjects}
               authHeaders={getAuthHeaders()}
             />
           )}
 
           {mobileSubModule === 'activity' && (
-            <MobileActivityLogView
+            <UnifiedSettingsView
+              mode="audit"
+              initialTab="audit"
               userRole={user.role}
               authHeaders={getAuthHeaders()}
               onBack={() => setMobileSubModule(null)}
@@ -1580,7 +1587,7 @@ function MainApp() {
           )}
 
           {mobileSubModule === 'devices' && (
-            <MobileDeviceApprovalsView
+            <UnifiedDeviceApprovalsView
               userRole={user.role}
               authHeaders={getAuthHeaders()}
               onBack={() => setMobileSubModule(null)}
@@ -1597,7 +1604,9 @@ function MainApp() {
           )}
 
           {mobileSubModule === 'settings' && (
-            <MobileSettingsView
+            <UnifiedSettingsView
+              mode="settings"
+              initialTab="studio"
               userRole={user.role}
               authHeaders={getAuthHeaders()}
               onBack={() => setMobileSubModule(null)}
@@ -1750,7 +1759,7 @@ function MainApp() {
 
           {/* TAB 3: MEETINGS */}
           {mobileTab === 'meetings' && (
-            <MobileMeetingsView
+            <UnifiedMeetingsView
               userRole={user.role}
               userFullName={user.fullName}
               currentUserId={user.id}
@@ -1766,7 +1775,7 @@ function MainApp() {
 
           {/* TAB 4: ATTENDANCE (STAFF ONLY) */}
           {mobileTab === 'attendance' && (
-            <MobileAttendanceView
+            <UnifiedAttendanceView
               userRole={user.role}
               userFullName={user.fullName}
               mode="attendance"

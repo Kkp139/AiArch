@@ -1,0 +1,233 @@
+/* Unified Responsive Settings & Governance Styles (Desktop >=1024px, Tablet & Mobile <1024px) */
+
+.unified-settings-root {
+  flex: 1;
+  padding-bottom: 120px;
+}
+
+.unified-settings-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.unified-settings-subtabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 0 16px 10px;
+}
+
+.unified-settings-subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid #E5E7EB;
+  background: #FFFFFF;
+  color: #4A4A4C;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.unified-settings-subtab.active {
+  background: #352618;
+  color: #FFFFFF;
+  border-color: #352618;
+}
+
+.unified-settings-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.unified-settings-pills {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.unified-settings-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #E5E7EB;
+  background: #FFFFFF;
+  color: #4A4A4C;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.unified-settings-pill.active {
+  background: #352618;
+  color: #FFFFFF;
+  border-color: #352618;
+}
+
+.unified-settings-card {
+  background: #FFFFFF;
+  border-radius: 18px;
+  padding: 16px;
+  border: 1px solid rgba(0, 0, 0, 0.04);
+}
+
+/* Responsive Table -> Mobile Cards */
+.unified-settings-table-card {
+  background: transparent;
+}
+
+.unified-settings-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.unified-settings-table thead {
+  display: none;
+}
+
+.unified-settings-table tbody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.unified-settings-table tbody tr {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: #FFFFFF;
+  border-radius: 16px;
+  padding: 14px 16px;
+  border: 1px solid rgba(0, 0, 0, 0.04);
+  cursor: pointer;
+}
+
+.unified-settings-table tbody td {
+  display: block;
+  padding: 0;
+  border: none;
+}
+
+.unified-settings-mobile-hide {
+  display: none;
+}
+
+.unified-settings-desktop-only {
+  display: none;
+}
+
+.unified-settings-mobile-only {
+  display: block;
+}
+
+.unified-settings-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 4500;
+  background-color: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.unified-settings-modal-dialog {
+  width: 100%;
+  max-width: 480px;
+  max-height: 88vh;
+  overflow-y: auto;
+  background: #FFFFFF;
+  border-top-left-radius: 24px;
+  border-top-right-radius: 24px;
+  padding: 22px 20px 30px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (min-width: 1024px) {
+  .unified-settings-root {
+    padding-bottom: 0;
+  }
+
+  .unified-settings-body {
+    padding: 0;
+    gap: 16px;
+  }
+
+  .unified-settings-subtabs {
+    padding: 0;
+    margin-bottom: 16px;
+    gap: 8px;
+  }
+
+  .unified-settings-toolbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .unified-settings-table-card {
+    background: #FFFFFF;
+    border-radius: 16px;
+    border: 1px solid #EAE6E1;
+    overflow: hidden;
+  }
+
+  .unified-settings-table thead {
+    display: table-header-group;
+  }
+
+  .unified-settings-table tbody {
+    display: table-row-group;
+  }
+
+  .unified-settings-table tbody tr {
+    display: table-row;
+    background: transparent;
+    border-radius: 0;
+    padding: 0;
+    border: none;
+    cursor: default;
+  }
+
+  .unified-settings-table tbody td {
+    display: table-cell;
+    padding: 13px 16px;
+    border-top: 1px solid #F1ECE6;
+    vertical-align: middle;
+  }
+
+  .unified-settings-mobile-hide {
+    display: table-cell;
+  }
+
+  .unified-settings-desktop-only {
+    display: block;
+  }
+
+  .unified-settings-mobile-only {
+    display: none;
+  }
+
+  .unified-settings-modal-overlay {
+    align-items: center;
+    padding: 20px;
+  }
+
+  .unified-settings-modal-dialog {
+    max-width: 540px;
+    border-radius: 18px;
+    padding: 0;
+    gap: 0;
+  }
+}

@@ -3,8 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { DesktopMeetingsView } from '../src/components/desktop/DesktopMeetingsView';
-import { MobileMeetingsView } from '../src/components/mobile/MobileMeetingsView';
+import { UnifiedMeetingsView } from '../src/components/shared/UnifiedMeetingsView';
 
 const PARTIAL_MEETING = {
   id: 'm-multi-1',
@@ -28,10 +27,10 @@ const PARTIAL_MEETING = {
   canCurrentAdminApprove: false,
 } as any;
 
-describe('Meetings Per-Admin Multi-Approval UI Parity (Desktop + Mobile)', () => {
-  it('DesktopMeetingsView: shows 1/2 Approved, per-host pills, and hides Approve for Admin 1 who already approved', () => {
+describe('Meetings Per-Admin Multi-Approval UI Parity (UnifiedMeetingsView)', () => {
+  it('shows 1/2 Approved, per-host pills, and hides Approve for Admin 1 who already approved', () => {
     const { rerender } = render(
-      <DesktopMeetingsView
+      <UnifiedMeetingsView
         userRole="ADMIN"
         currentUserId="adm-1"
         meetings={[PARTIAL_MEETING]}
@@ -46,7 +45,7 @@ describe('Meetings Per-Admin Multi-Approval UI Parity (Desktop + Mobile)', () =>
 
     // Admin 2 (pending) sees Approve button inside detail modal
     rerender(
-      <DesktopMeetingsView
+      <UnifiedMeetingsView
         userRole="ADMIN"
         currentUserId="adm-2"
         meetings={[{ ...PARTIAL_MEETING, canCurrentAdminApprove: true }]}
@@ -56,30 +55,33 @@ describe('Meetings Per-Admin Multi-Approval UI Parity (Desktop + Mobile)', () =>
     expect(screen.getByTestId('approve-meeting-btn')).toBeInTheDocument();
   });
 
-  it('MobileMeetingsView: shows 1/2 Approved, per-host pills, and gates Approve identically to Desktop', () => {
+  it('shows 1/2 Approved, per-host pills, and gates Approve identically with onBack (mobile mode)', () => {
     const { rerender } = render(
-      <MobileMeetingsView
+      <UnifiedMeetingsView
         userRole="ADMIN"
         currentUserId="adm-1"
         meetings={[PARTIAL_MEETING]}
+        onBack={() => {}}
       />
     );
 
     expect(screen.getByText('1/2 Approved')).toBeInTheDocument();
     expect(screen.getByText(/You Approved • Awaiting Co-Host/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Approve$/i })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('approve-meeting-btn')).not.toBeInTheDocument();
 
     rerender(
-      <MobileMeetingsView
+      <UnifiedMeetingsView
         userRole="ADMIN"
         currentUserId="adm-2"
         meetings={[{ ...PARTIAL_MEETING, canCurrentAdminApprove: true }]}
+        onBack={() => {}}
       />
     );
-    expect(screen.getByRole('button', { name: /^Approve$/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('view-details-btn-m-multi-1'));
+    expect(screen.getByTestId('approve-meeting-btn')).toBeInTheDocument();
   });
 
-  it('MobileMeetingsView: shows 0/2 Approved badge, resolves Record hostAdminNames, and survives async projects allowClientMeetings flip without hook crash', () => {
+  it('shows 0/2 Approved badge, resolves Record hostAdminNames, and survives async projects allowClientMeetings flip without hook crash', () => {
     const zeroApprovedMeeting = {
       ...PARTIAL_MEETING,
       id: 'm-zero-1',
@@ -94,10 +96,11 @@ describe('Meetings Per-Admin Multi-Approval UI Parity (Desktop + Mobile)', () =>
     };
 
     render(
-      <MobileMeetingsView
+      <UnifiedMeetingsView
         userRole="ADMIN"
         currentUserId="adm-1"
         meetings={[zeroApprovedMeeting]}
+        onBack={() => {}}
       />
     );
     expect(screen.getByText('0/2 Approved')).toBeInTheDocument();
@@ -106,25 +109,27 @@ describe('Meetings Per-Admin Multi-Approval UI Parity (Desktop + Mobile)', () =>
 
     // Verify no React hook order crash when projects load asynchronously for CLIENT_LEADER
     const { rerender: rerenderClient } = render(
-      <MobileMeetingsView
+      <UnifiedMeetingsView
         userRole="CLIENT_LEADER"
         currentUserId="cli-1"
         projects={[]}
         meetings={[]}
+        onBack={() => {}}
       />
     );
     rerenderClient(
-      <MobileMeetingsView
+      <UnifiedMeetingsView
         userRole="CLIENT_LEADER"
         currentUserId="cli-1"
         projects={[{ id: 'p1', projectCode: 'AF-01', name: 'Antilla', allowClientMeetings: false }]}
         meetings={[]}
+        onBack={() => {}}
       />
     );
     expect(screen.getByText(/Meetings Disabled by Studio/i)).toBeInTheDocument();
   });
 
-  it('removes I am In / I am Out RSVP buttons and hides Reschedule/Cancel for CLIENT_LEADER on CONFIRMED meetings (Desktop + Mobile)', () => {
+  it('removes I am In / I am Out RSVP buttons and hides Reschedule/Cancel for CLIENT_LEADER on CONFIRMED meetings', () => {
     const confirmedMeeting = {
       ...PARTIAL_MEETING,
       id: 'm-conf-1',
@@ -133,8 +138,8 @@ describe('Meetings Per-Admin Multi-Approval UI Parity (Desktop + Mobile)', () =>
       requestedBy: 'Dr. Mehta',
     };
 
-    const { unmount } = render(
-      <DesktopMeetingsView
+    render(
+      <UnifiedMeetingsView
         userRole="CLIENT_LEADER"
         userName="Dr. Mehta"
         currentUserId="cli-1"
@@ -146,19 +151,5 @@ describe('Meetings Per-Admin Multi-Approval UI Parity (Desktop + Mobile)', () =>
     expect(screen.queryByTestId('rsvp-out-btn')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Reschedule$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Cancel Meeting/i })).not.toBeInTheDocument();
-    unmount();
-
-    render(
-      <MobileMeetingsView
-        userRole="CLIENT_LEADER"
-        userFullName="Dr. Mehta"
-        currentUserId="cli-1"
-        meetings={[confirmedMeeting]}
-      />
-    );
-    expect(screen.queryByRole('button', { name: /I'm In/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /I'm Out/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Reschedule$/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Cancel$/i })).not.toBeInTheDocument();
   });
 });

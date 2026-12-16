@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ProjectSummary } from '../src/App';
-import { MobileProgressReportView } from '../src/components/mobile/MobileProgressReportView';
+import { UnifiedProgressReportView } from '../src/components/shared/UnifiedProgressReportView';
 
 const project: ProjectSummary = {
   id: 'project-1',
@@ -42,7 +42,7 @@ it('opens the grouped categories for the current project and returns to the repo
   });
   vi.stubGlobal('fetch', fetchReport);
   const onBack = vi.fn();
-  render(<MobileProgressReportView userRole="ADMIN" projects={[project]} selectedProjectCode="ALL" onBack={onBack} />);
+  render(<UnifiedProgressReportView userRole="ADMIN" projects={[project]} selectedProjectCode="ALL" onBack={onBack} />);
 
   fireEvent.click(screen.getByRole('button', { name: /Courtyard House/i }));
   const viewCategories = await screen.findByRole('button', { name: 'View all categories' });
@@ -67,7 +67,7 @@ it('opens the grouped categories for the current project and returns to the repo
 it('keeps the report restricted for staff', () => {
   const fetchReport = vi.fn();
   vi.stubGlobal('fetch', fetchReport);
-  render(<MobileProgressReportView userRole="STAFF" projects={[project]} onBack={() => {}} />);
+  render(<UnifiedProgressReportView userRole="STAFF" projects={[project]} onBack={() => {}} />);
   expect(screen.getByText('Progress Report Restricted')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'View all categories' })).not.toBeInTheDocument();
   expect(fetchReport).not.toHaveBeenCalled();

@@ -3,8 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DesktopTargetsView } from '../src/components/desktop/DesktopTargetsView';
-import { MobileTargetsView } from '../src/components/mobile/MobileTargetsView';
+import { UnifiedTargetsView } from '../src/components/shared/UnifiedTargetsView';
 import type { StaffTargetItem } from '../src/pages/Targets/StaffTargets';
 
 const SAMPLE_ATTACHMENT = {
@@ -77,7 +76,7 @@ describe('Target Attachments & Google Drive Review Parity (Desktop + Mobile)', (
     vi.stubGlobal('fetch', fetchMock);
 
     render(
-      <DesktopTargetsView
+      <UnifiedTargetsView
         userRole="STAFF"
         projects={[{ id: 'p-1', projectCode: 'AF-01', name: 'Antilla' } as any]}
         targets={[makeTarget()]}
@@ -150,7 +149,7 @@ describe('Target Attachments & Google Drive Review Parity (Desktop + Mobile)', (
     vi.stubGlobal('fetch', fetchMock);
 
     render(
-      <DesktopTargetsView
+      <UnifiedTargetsView
         userRole="ADMIN"
         projects={[]}
         targets={initialTargets}
@@ -201,7 +200,7 @@ describe('Target Attachments & Google Drive Review Parity (Desktop + Mobile)', (
     vi.stubGlobal('fetch', fetchMock);
 
     render(
-      <MobileTargetsView
+      <UnifiedTargetsView
         userRole="STAFF"
         projects={[]}
         targets={mobileTargets}

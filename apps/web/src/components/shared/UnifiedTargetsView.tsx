@@ -4,12 +4,14 @@ import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import { RequiredMark } from '../common/RequiredMark';
 import { StaffTargetItem } from '../../pages/Targets/StaffTargets';
 import type { ProjectSummary } from '../../App';
-import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
-import { CalendarDatePicker } from '../shared/CalendarDatePicker';
-import { WorkUpdateAttachmentPicker } from '../shared/WorkUpdateAttachmentPicker';
-import { AttachmentGalleryLightbox } from '../shared/AttachmentGalleryLightbox';
-import { TargetFilterBar, type TargetFilterOption } from '../shared/TargetFilterBar';
-import { ToastBanner } from '../shared/ToastBanner';
+import { MultiSelectDropdown } from './MultiSelectDropdown';
+import { CalendarDatePicker } from './CalendarDatePicker';
+import { WorkUpdateAttachmentPicker } from './WorkUpdateAttachmentPicker';
+import { AttachmentGalleryLightbox } from './AttachmentGalleryLightbox';
+import { TargetFilterBar, type TargetFilterOption } from './TargetFilterBar';
+import { ToastBanner } from './ToastBanner';
+import { ConfirmModal } from './ConfirmModal';
+import { AuthHeadersInput, resolveAuthHeaders } from '../mobile/mobileAuth';
 import { addDaysYmd, formatDateDDMMYYYY, getTodayIstYmd } from '../../utils/dateFormat';
 import {
   DEFAULT_TARGET_FILTERS,
@@ -40,12 +42,14 @@ import {
   AlertTriangle,
   RefreshCw,
   Paperclip,
+  ChevronLeft,
 } from 'lucide-react';
-import './desktop.css';
+import '../desktop/desktop.css';
+import './unified-targets.css';
 
 export type { StaffTargetItem };
 
-export interface DesktopTargetsViewProps {
+export interface UnifiedTargetsViewProps {
   userRole?: UserRole;
   user?: {
     fullName: string;
@@ -54,8 +58,10 @@ export interface DesktopTargetsViewProps {
   };
   projects?: ProjectSummary[];
   targets?: StaffTargetItem[];
-  getAuthHeaders?: () => Record<string, string>;
+  authHeaders?: Record<string, string>;
+  getAuthHeaders?: AuthHeadersInput;
   onRefresh?: () => Promise<void> | void;
+  onBack?: () => void;
   onCreateTarget?: (data: {
     title: string;
     description: string;
@@ -79,7 +85,8 @@ const DEFAULT_TARGETS: StaffTargetItem[] = [
   {
     id: 'tgt-1',
     title: 'Complete Ground Floor Working Drawing Package',
-    description: 'Prepare complete dimensioned floor plans, partition details, and door/window schedules for site execution.',
+    description:
+      'Prepare complete dimensioned floor plans, partition details, and door/window schedules for site execution.',
     dueDate: '2026-11-04',
     status: 'IN_PROGRESS',
     createdBy: 'Farhan Admani',
@@ -128,33 +135,43 @@ function getDefaultDueDate(): string {
   return addDaysYmd(getTodayIstYmd(), 7);
 }
 
-export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
+function normalizeTargetItem(raw: any): StaffTargetItem {
+  return {
+    ...raw,
+    attachments: normalizeTargetAttachments(raw?.attachments),
+  };
+}
+
+export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
   userRole,
   user,
-  projects = [],
+  projects: propProjects = [],
   targets: propTargets,
+  authHeaders,
   getAuthHeaders,
   onRefresh,
+  onBack,
   onCreateTarget,
   onSubmitReview,
   onApproveTarget,
 }) => {
+  const effectiveRole: UserRole = user?.role || userRole || 'STAFF';
   const effectiveUser = user || {
     fullName: 'Studio Member',
-    role: userRole || 'STAFF',
+    role: effectiveRole,
   };
 
   const isClient =
-    effectiveUser.role === 'CLIENT_LEADER' || isClientViewerLikeRole(effectiveUser.role);
-  const isAdmin = effectiveUser.role === 'ADMIN';
-  const isStaff = effectiveUser.role === 'STAFF';
+    effectiveRole === 'CLIENT_LEADER' || isClientViewerLikeRole(effectiveRole);
+  const isAdmin = effectiveRole === 'ADMIN';
+  const isStaff = effectiveRole === 'STAFF';
+  const hasAuth = Boolean(authHeaders || getAuthHeaders);
+
+  const authHeadersSource: AuthHeadersInput | undefined = authHeaders ?? getAuthHeaders;
 
   const initialTargets = useMemo(() => {
     if (propTargets && propTargets.length > 0) {
-      return propTargets.map((t) => ({
-        ...t,
-        attachments: normalizeTargetAttachments(t.attachments),
-      }));
+      return propTargets.map(normalizeTargetItem);
     }
     if (propTargets) return propTargets;
     return isTestEnv ? DEFAULT_TARGETS : [];
@@ -162,12 +179,14 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
 
   const [targetList, setTargetList] = useState<StaffTargetItem[]>(initialTargets);
   const [staffDirectory, setStaffDirectory] = useState<StaffOption[]>([]);
+  const [projectDirectory, setProjectDirectory] = useState<ProjectSummary[]>(propProjects);
   const [activeFilter, setActiveFilter] = useState<
     'ALL' | 'IN_PROGRESS' | 'SUBMITTED' | 'COMPLETED'
   >('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [filters, setFilters] = useState<TargetFilterState>(DEFAULT_TARGET_FILTERS);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [rowDeleteTarget, setRowDeleteTarget] = useState<StaffTargetItem | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
@@ -195,51 +214,47 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
 
   useEffect(() => {
     if (propTargets !== undefined) {
-      setTargetList(
-        propTargets.map((t) => ({
-          ...t,
-          attachments: normalizeTargetAttachments(t.attachments),
-        })),
-      );
+      setTargetList(propTargets.map(normalizeTargetItem));
     }
   }, [propTargets]);
 
-  const buildHeaders = useCallback((): Record<string, string> => {
-    const base = getAuthHeaders ? getAuthHeaders() : {};
-    return {
-      'Content-Type': 'application/json',
-      ...base,
-    };
-  }, [getAuthHeaders]);
+  useEffect(() => {
+    if (propProjects.length > 0) {
+      setProjectDirectory(propProjects);
+    }
+  }, [propProjects]);
+
+  const buildHeaders = useCallback(
+    (includeJson = true): Record<string, string> => {
+      return resolveAuthHeaders(authHeadersSource, includeJson);
+    },
+    [authHeadersSource],
+  );
 
   const fetchTargetsFromApi = useCallback(async () => {
-    if (isClient || !getAuthHeaders) return;
+    if (isClient || !hasAuth) return;
     setIsLoading(true);
     try {
-      const res = await fetch('/api/targets', { headers: buildHeaders() });
+      const res = await fetch('/api/targets', { headers: buildHeaders(true) });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || 'Failed to load targets');
       }
       const data = await res.json();
       const rows = Array.isArray(data) ? data : data.targets || data.items || [];
-      setTargetList(
-        rows.map((raw: any) => ({
-          ...raw,
-          attachments: normalizeTargetAttachments(raw?.attachments),
-        })),
-      );
+      setTargetList(rows.map(normalizeTargetItem));
     } catch (err: any) {
       setFeedback({ type: 'error', text: err?.message || 'Unable to load targets.' });
     } finally {
       setIsLoading(false);
     }
-  }, [isClient, getAuthHeaders, buildHeaders]);
+  }, [isClient, hasAuth, buildHeaders]);
 
   const fetchStaffDirectory = useCallback(async () => {
-    if (!isAdmin || !getAuthHeaders) return;
+    if (!isAdmin || !hasAuth) return;
     try {
-      const res = await fetch('/api/auth/users', { headers: buildHeaders() });
+      const headers = buildHeaders(false);
+      const res = await fetch('/api/auth/users', { headers });
       if (!res.ok) return;
       const data = await res.json();
       const list: any[] = Array.isArray(data) ? data : data.users || [];
@@ -255,23 +270,48 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
     } catch {
       // Directory fetch is best-effort if endpoint unavailable
     }
-  }, [isAdmin, getAuthHeaders, buildHeaders]);
+  }, [isAdmin, hasAuth, buildHeaders]);
+
+  const fetchProjectsDirectory = useCallback(async () => {
+    if (!isAdmin || !hasAuth || propProjects.length > 0) return;
+    try {
+      const res = await fetch('/api/projects', { headers: buildHeaders(false) });
+      if (!res.ok) return;
+      const pData = await res.json();
+      setProjectDirectory(Array.isArray(pData) ? pData : pData.projects || []);
+    } catch {
+      // Best-effort fallback
+    }
+  }, [isAdmin, hasAuth, propProjects.length, buildHeaders]);
 
   useEffect(() => {
     if (isClient) return;
-    if (propTargets === undefined && !isTestEnv && getAuthHeaders) {
+    if (propTargets === undefined && !isTestEnv && hasAuth) {
       void fetchTargetsFromApi();
     }
-    if (isAdmin && !isTestEnv && getAuthHeaders) {
+    if (isAdmin && !isTestEnv && hasAuth) {
       void fetchStaffDirectory();
+      void fetchProjectsDirectory();
     }
-  }, [isClient, isAdmin, propTargets, getAuthHeaders, fetchTargetsFromApi, fetchStaffDirectory]);
+  }, [
+    isClient,
+    isAdmin,
+    propTargets,
+    hasAuth,
+    fetchTargetsFromApi,
+    fetchStaffDirectory,
+    fetchProjectsDirectory,
+  ]);
 
-  useRealtimeSync(['users'], () => {
-    if (isAdmin && !isTestEnv && getAuthHeaders) {
-      void fetchStaffDirectory();
-    }
-  });
+  useRealtimeSync(
+    ['users'],
+    () => {
+      if (isAdmin && !isTestEnv && hasAuth) {
+        void fetchStaffDirectory();
+      }
+    },
+    isAdmin,
+  );
 
   const staffOptions = useMemo<TargetFilterOption[]>(() => {
     const map = new Map<string, string>();
@@ -292,7 +332,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
 
   const projectOptions = useMemo<TargetFilterOption[]>(() => {
     const map = new Map<string, string>();
-    for (const p of projects) {
+    for (const p of projectDirectory) {
       if (p.id) {
         map.set(p.id, p.projectCode ? `${p.projectCode} — ${p.name}` : p.name);
       }
@@ -307,7 +347,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
     return Array.from(map.entries())
       .map(([id, label]) => ({ id, label }))
       .sort((a, b) => a.label.localeCompare(b.label));
-  }, [projects, targetList]);
+  }, [projectDirectory, targetList]);
 
   const {
     filtered: filteredTargets,
@@ -324,18 +364,30 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
     return filterAndGroupTargets(tabFiltered, filters, searchQuery);
   }, [targetList, activeFilter, filters, searchQuery]);
 
-  // Strict RBAC: Client Leader and Client Viewer are restricted from internal staff target board
+  // Strict RBAC: Client Leader, Client Viewer, and Agency are restricted from internal staff target board
   if (isClient) {
     return (
-      <div className="desktop-access-restricted" data-testid="targets-restricted-card">
-        <div className="desktop-access-restricted-icon">
-          <ShieldX size={36} color="#D92D20" />
+      <div className="ut-container" data-testid="targets-restricted-shell">
+        {onBack && (
+          <div className="ut-mobile-only figma-subpage-header">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back">
+                <ChevronLeft size={24} />
+              </button>
+              <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0 }}>Staff Targets</h2>
+            </div>
+          </div>
+        )}
+        <div className="desktop-access-restricted" data-testid="targets-restricted-card">
+          <div className="desktop-access-restricted-icon">
+            <ShieldX size={36} color="#D92D20" />
+          </div>
+          <h2 className="desktop-access-restricted-title">Access Restricted</h2>
+          <p className="desktop-access-restricted-desc">
+            Operational studio milestones, drawing deliverables, and staff targets are internal
+            studio management data.
+          </p>
         </div>
-        <h2 className="desktop-access-restricted-title">Access Restricted</h2>
-        <p className="desktop-access-restricted-desc">
-          Operational studio milestones, drawing deliverables, and staff targets are internal studio
-          management data.
-        </p>
       </div>
     );
   }
@@ -351,12 +403,12 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
     setCreateDesc('');
     setCreateStartDate('');
     setCreateDueDate(getDefaultDueDate());
-    setSelectedProjectIds(projects.length > 0 ? [projects[0].id] : []);
+    setSelectedProjectIds(projectDirectory.length > 0 ? [projectDirectory[0].id] : []);
     setSelectedStaffIds(staffDirectory.length > 0 ? [staffDirectory[0].id] : []);
     setFeedback(null);
     setModalError(null);
     setIsCreateOpen(true);
-    if (isAdmin && getAuthHeaders && staffDirectory.length === 0) {
+    if (isAdmin && hasAuth && staffDirectory.length === 0) {
       void fetchStaffDirectory();
     }
   };
@@ -372,9 +424,9 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
       return;
     }
 
-    const firstProject = projects.find((p) => selectedProjectIds.includes(p.id));
+    const firstProject = projectDirectory.find((p) => selectedProjectIds.includes(p.id));
 
-    if (getAuthHeaders) {
+    if (hasAuth) {
       if (selectedStaffIds.length === 0) {
         setModalError('Please assign at least one staff member.');
         return;
@@ -385,7 +437,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
       try {
         const res = await fetch('/api/targets', {
           method: 'POST',
-          headers: buildHeaders(),
+          headers: buildHeaders(true),
           body: JSON.stringify({
             title: createTitle.trim(),
             description: createDesc.trim() || undefined,
@@ -416,7 +468,9 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
       }
     } else {
       const assignedStaffObjs = staffDirectory.filter((s) => selectedStaffIds.includes(s.id));
-      const assignedProjectObjs = projects.filter((p) => selectedProjectIds.includes(p.id));
+      const assignedProjectObjs = projectDirectory.filter((p) =>
+        selectedProjectIds.includes(p.id),
+      );
       const newTarget: StaffTargetItem = {
         id: `tgt-${Date.now()}`,
         title: createTitle.trim(),
@@ -461,13 +515,13 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
     notes?: string,
     attachments?: WorkUpdateAttachment[],
   ) => {
-    if (getAuthHeaders) {
+    if (hasAuth) {
       setSubmitting(true);
       setFeedback(null);
       try {
-        const res = await fetch(`/api/targets/${targetId}/status`, {
+        const res = await fetch(`/api/targets/${encodeURIComponent(targetId)}/status`, {
           method: 'PATCH',
-          headers: buildHeaders(),
+          headers: buildHeaders(true),
           body: JSON.stringify({
             status: nextStatus,
             submissionNotes: notes,
@@ -524,13 +578,13 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
   };
 
   const handleDeleteTarget = async (targetId: string) => {
-    if (getAuthHeaders) {
+    if (hasAuth) {
       setSubmitting(true);
       setFeedback(null);
       try {
-        const res = await fetch(`/api/targets/${targetId}`, {
+        const res = await fetch(`/api/targets/${encodeURIComponent(targetId)}`, {
           method: 'DELETE',
-          headers: buildHeaders(),
+          headers: buildHeaders(false),
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
@@ -538,6 +592,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
         }
         setDetailTarget(null);
         setDeleteConfirmId(null);
+        setRowDeleteTarget(null);
         setFeedback({ type: 'success', text: 'Target deleted.' });
         if (onRefresh) {
           await onRefresh();
@@ -553,6 +608,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
       setTargetList((prev) => prev.filter((t) => t.id !== targetId));
       setDetailTarget(null);
       setDeleteConfirmId(null);
+      setRowDeleteTarget(null);
     }
   };
 
@@ -630,112 +686,153 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
   };
 
   return (
-    <div className="desktop-view-container" data-testid="desktop-targets-container">
-      {/* Header Bar */}
-      <div className="desktop-view-header" style={{ justifyContent: 'flex-end' }}>
-        <div className="desktop-header-action-group">
-          {getAuthHeaders && (
-            <button
-              type="button"
-              onClick={() => {
-                if (onRefresh) void onRefresh();
-                else void fetchTargetsFromApi();
-              }}
-              className="desktop-btn desktop-btn-secondary"
-              disabled={isLoading}
-            >
-              <RefreshCw size={15} />
-              <span>{isLoading ? 'Refreshing...' : 'Refresh'}</span>
-            </button>
-          )}
-          {isAdmin && (
-            <button
-              type="button"
-              data-testid="targets-create-btn"
-              onClick={handleOpenCreate}
-              className="desktop-btn desktop-btn-gold"
-            >
-              <Plus size={16} />
-              <span>Create Target</span>
-            </button>
-          )}
+    <div className="desktop-view-container ut-container" data-testid="desktop-targets-container">
+      {/* Unified Header */}
+      <div className="figma-subpage-header ut-header-wrap">
+        {onBack && (
+          <div className="figma-breadcrumbs ut-mobile-only">
+            <span className="figma-breadcrumb-link" onClick={onBack}>
+              Home
+            </span>
+            <span className="figma-breadcrumb-sep">&gt;</span>
+            <span className="active">Targets</span>
+          </div>
+        )}
+
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+          }}
+        >
+          <div className="ut-mobile-only" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            {onBack && (
+              <button
+                type="button"
+                className="figma-back-btn"
+                onClick={onBack}
+                aria-label="Go Back"
+              >
+                <ChevronLeft size={24} />
+              </button>
+            )}
+            <div>
+              <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0, color: '#0C0C0D' }}>
+                Targets &amp; Deadlines
+              </h2>
+              <div style={{ fontSize: '12px', color: '#686869' }}>
+                {targetList.length} milestone target{targetList.length === 1 ? '' : 's'}
+              </div>
+            </div>
+          </div>
+
+          <div className="ut-header-actions" style={{ marginLeft: 'auto' }}>
+            {hasAuth && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (onRefresh) void onRefresh();
+                  else void fetchTargetsFromApi();
+                }}
+                className="desktop-btn desktop-btn-secondary"
+                disabled={isLoading}
+                aria-label="Refresh targets"
+              >
+                <RefreshCw size={15} />
+                <span>{isLoading ? 'Refreshing...' : 'Refresh'}</span>
+              </button>
+            )}
+            {isAdmin && (
+              <button
+                type="button"
+                data-testid="targets-create-btn"
+                onClick={handleOpenCreate}
+                className="desktop-btn desktop-btn-gold"
+              >
+                <Plus size={16} />
+                <span>Create Target</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
       <ToastBanner message={feedback?.text} type={feedback?.type} onDismiss={dismissFeedback} />
 
       {/* Metrics Row */}
-      <div className="desktop-metrics-grid">
-        <div className="desktop-metric-card" data-testid="targets-metric-in-progress">
-          <div className="desktop-metric-top">
-            <span className="desktop-metric-label">In Progress</span>
-            <div className="desktop-metric-icon-wrap" style={{ background: '#FBF3D5' }}>
+      <div className="ut-metrics-grid">
+        <div className="ut-metric-card" data-testid="targets-metric-in-progress">
+          <div className="ut-metric-top">
+            <span className="ut-metric-label">In Progress</span>
+            <div className="ut-metric-icon-wrap" style={{ background: '#FBF3D5' }}>
               <Clock size={18} color="#B58116" />
             </div>
           </div>
-          <div className="desktop-metric-value">{inProgressCount}</div>
-          <span className="desktop-metric-sub">Active &amp; pending deliverables</span>
+          <div className="ut-metric-value">{inProgressCount}</div>
+          <span className="ut-metric-sub">Active &amp; pending deliverables</span>
         </div>
 
-        <div className="desktop-metric-card" data-testid="targets-metric-submitted">
-          <div className="desktop-metric-top">
-            <span className="desktop-metric-label">Submitted for Review</span>
-            <div className="desktop-metric-icon-wrap" style={{ background: '#EFF8FF' }}>
+        <div className="ut-metric-card" data-testid="targets-metric-submitted">
+          <div className="ut-metric-top">
+            <span className="ut-metric-label">Submitted for Review</span>
+            <div className="ut-metric-icon-wrap" style={{ background: '#EFF8FF' }}>
               <Send size={18} color="#175CD3" />
             </div>
           </div>
-          <div className="desktop-metric-value">{submittedCount}</div>
-          <span className="desktop-metric-sub">Awaiting Admin sign-off</span>
+          <div className="ut-metric-value">{submittedCount}</div>
+          <span className="ut-metric-sub">Awaiting Admin sign-off</span>
         </div>
 
-        <div className="desktop-metric-card" data-testid="targets-metric-completed">
-          <div className="desktop-metric-top">
-            <span className="desktop-metric-label">Completed &amp; Stamped</span>
-            <div className="desktop-metric-icon-wrap" style={{ background: '#E8F8EE' }}>
+        <div className="ut-metric-card" data-testid="targets-metric-completed">
+          <div className="ut-metric-top">
+            <span className="ut-metric-label">Completed &amp; Stamped</span>
+            <div className="ut-metric-icon-wrap" style={{ background: '#E8F8EE' }}>
               <CheckCircle2 size={18} color="#087A48" />
             </div>
           </div>
-          <div className="desktop-metric-value">{completedCount}</div>
-          <span className="desktop-metric-sub">Verified &amp; closed</span>
+          <div className="ut-metric-value">{completedCount}</div>
+          <span className="ut-metric-sub">Verified &amp; closed</span>
         </div>
       </div>
 
-      {/* Filters Bar */}
-      <div className="desktop-tabs-row">
+      {/* Status Filter Tabs */}
+      <div className="ut-tabs-row">
         <button
           type="button"
-          className={`desktop-tab-btn ${activeFilter === 'ALL' ? 'active' : ''}`}
+          className={`ut-tab-btn ${activeFilter === 'ALL' ? 'active' : ''}`}
           onClick={() => setActiveFilter('ALL')}
         >
           All ({targetList.length})
         </button>
         <button
           type="button"
-          className={`desktop-tab-btn ${activeFilter === 'IN_PROGRESS' ? 'active' : ''}`}
+          className={`ut-tab-btn ${activeFilter === 'IN_PROGRESS' ? 'active' : ''}`}
           onClick={() => setActiveFilter('IN_PROGRESS')}
         >
           In Progress ({inProgressCount})
         </button>
         <button
           type="button"
-          className={`desktop-tab-btn ${activeFilter === 'SUBMITTED' ? 'active' : ''}`}
+          className={`ut-tab-btn ${activeFilter === 'SUBMITTED' ? 'active' : ''}`}
           onClick={() => setActiveFilter('SUBMITTED')}
         >
           Submitted ({submittedCount})
         </button>
         <button
           type="button"
-          className={`desktop-tab-btn ${activeFilter === 'COMPLETED' ? 'active' : ''}`}
+          className={`ut-tab-btn ${activeFilter === 'COMPLETED' ? 'active' : ''}`}
           onClick={() => setActiveFilter('COMPLETED')}
         >
           Completed ({completedCount})
         </button>
       </div>
 
-      {/* Data Table */}
-      <div className="desktop-table-card" data-testid="targets-data-table">
-        <div className="desktop-table-header-tools">
-          <div className="desktop-search-input-wrap">
+      {/* Data Table (Desktop) / Card List (Mobile) */}
+      <div className="ut-table-card" data-testid="targets-data-table">
+        <div className="ut-table-header-tools">
+          <div className="ut-search-wrap">
             <Search size={15} color="#86868B" />
             <input
               type="text"
@@ -744,10 +841,10 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
-          <span className="desktop-table-count">{filteredTargets.length} Deliverables</span>
+          <span className="ut-table-count">{filteredTargets.length} Deliverables</span>
         </div>
 
-        <div style={{ padding: '12px 20px', borderBottom: '1px solid #F1F1F3', background: '#FAF9F6' }}>
+        <div className="ut-filter-bar-wrap">
           <TargetFilterBar
             filters={filters}
             onChange={setFilters}
@@ -776,7 +873,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
             </div>
           </div>
         ) : (
-          <table className="desktop-data-table">
+          <table className="desktop-data-table ut-data-table">
             <thead>
               <tr>
                 <th>Target Title &amp; Scope</th>
@@ -790,16 +887,11 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
             <tbody>
               {sections.map((section) => (
                 <React.Fragment key={section.key}>
-                  <tr data-testid={`target-section-header-${section.key}`}>
-                    <td
-                      colSpan={6}
-                      style={{
-                        background: '#FAF8F5',
-                        padding: '10px 16px',
-                        borderTop: '1px solid #EAE6DF',
-                        borderBottom: '1px solid #EAE6DF',
-                      }}
-                    >
+                  <tr
+                    className="ut-section-row"
+                    data-testid={`target-section-header-${section.key}`}
+                  >
+                    <td colSpan={6} className="ut-section-cell">
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <span
                           style={{
@@ -837,8 +929,9 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                   </tr>
                   {section.items.map((tgt) => {
                     const createdAt = (tgt as { createdAt?: string | null }).createdAt;
+                    const attCount = normalizeTargetAttachments(tgt.attachments).length;
                     return (
-                      <tr key={tgt.id}>
+                      <tr key={tgt.id} className="ut-target-row">
                         <td style={{ maxWidth: '340px' }}>
                           <button
                             type="button"
@@ -864,20 +957,17 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                               <strong>Staff Note:</strong> {tgt.submissionNotes}
                             </div>
                           )}
-                          {(() => {
-                            const attCount = normalizeTargetAttachments(tgt.attachments).length;
-                            return attCount > 0 ? (
-                              <div style={{ marginTop: '4px' }}>
-                                <span
-                                  className="desktop-tag-pill"
-                                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                                >
-                                  <Paperclip size={11} />
-                                  {attCount} {attCount === 1 ? 'file' : 'files'}
-                                </span>
-                              </div>
-                            ) : null;
-                          })()}
+                          {attCount > 0 && (
+                            <div style={{ marginTop: '4px' }}>
+                              <span
+                                className="desktop-tag-pill"
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                              >
+                                <Paperclip size={11} />
+                                {attCount} {attCount === 1 ? 'file' : 'files'}
+                              </span>
+                            </div>
+                          )}
                         </td>
                         <td>
                           {tgt.assignedProjects && tgt.assignedProjects.length > 0 ? (
@@ -905,6 +995,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                         </td>
                         <td>
                           <span className="desktop-cell-secondary">
+                            <span className="ut-mobile-field-label">Staff:</span>
                             {tgt.assignedStaff && tgt.assignedStaff.length > 0
                               ? tgt.assignedStaff.map((s) => s.fullName).join(', ')
                               : 'Unassigned'}
@@ -912,7 +1003,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                         </td>
                         <td>{renderStatusBadge(tgt.status)}</td>
                         <td>
-                          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                             {isStaff && tgt.status === 'PENDING' && (
                               <button
                                 type="button"
@@ -957,9 +1048,23 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                               }}
                               className="desktop-btn desktop-btn-sm desktop-btn-secondary"
                               title="View Detail"
+                              aria-label="View target detail"
                             >
                               <Eye size={13} />
                             </button>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                disabled={submitting}
+                                onClick={() => setRowDeleteTarget(tgt)}
+                                className="desktop-btn desktop-btn-sm desktop-btn-secondary"
+                                style={{ color: '#D92D20' }}
+                                title="Delete Target"
+                                aria-label="Delete target"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -974,11 +1079,8 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
 
       {/* Modal: Create Target (Admin only) */}
       {isCreateOpen && (
-        <div className="desktop-modal-backdrop" data-testid="targets-create-modal">
-          <div
-            className="desktop-modal-box"
-            style={{ maxWidth: '580px', maxHeight: '90vh', overflowY: 'auto' }}
-          >
+        <div className="desktop-modal-backdrop ut-modal-backdrop" data-testid="targets-create-modal">
+          <div className="desktop-modal-box ut-modal-box">
             <div className="desktop-modal-header">
               <h3 className="desktop-modal-title">Create Studio Target</h3>
               <button
@@ -1049,7 +1151,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                 <MultiSelectDropdown
                   placeholder="Select projects..."
                   emptyText="No studio projects available."
-                  options={projects.map((p) => ({
+                  options={projectDirectory.map((p) => ({
                     value: p.id,
                     label: `${p.projectCode} — ${p.name}`,
                   }))}
@@ -1095,8 +1197,8 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
 
       {/* Modal: Submit Update (Staff) */}
       {submitTargetId && (
-        <div className="desktop-modal-backdrop" data-testid="target-submit-modal">
-          <div className="desktop-modal-box" style={{ maxWidth: '540px' }}>
+        <div className="desktop-modal-backdrop ut-modal-backdrop" data-testid="target-submit-modal">
+          <div className="desktop-modal-box ut-modal-box" style={{ maxWidth: '540px' }}>
             <div className="desktop-modal-header">
               <h3 className="desktop-modal-title">Submit Deliverable Update</h3>
               <button
@@ -1114,7 +1216,9 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                 </div>
               )}
               <div className="desktop-form-group">
-                <label>Completion Notes &amp; Verification Details <RequiredMark /></label>
+                <label>
+                  Completion Notes &amp; Verification Details <RequiredMark />
+                </label>
                 <textarea
                   required
                   className="desktop-form-textarea"
@@ -1130,9 +1234,10 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                 <WorkUpdateAttachmentPicker
                   attachments={submitAttachments}
                   onChange={setSubmitAttachments}
-                  headers={getAuthHeaders}
+                  headers={authHeadersSource}
                   disabled={submitting}
                   uploadFile={uploadTargetAttachment}
+                  onError={setModalError}
                   requiredHint="At least 1 photo or PDF is required to submit this target."
                 />
               </div>
@@ -1161,8 +1266,8 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
 
       {/* Modal: Target Detail (Admin & Staff) */}
       {detailTarget && (
-        <div className="desktop-modal-backdrop" data-testid="target-detail-modal">
-          <div className="desktop-modal-box" style={{ maxWidth: '560px' }}>
+        <div className="desktop-modal-backdrop ut-modal-backdrop" data-testid="target-detail-modal">
+          <div className="desktop-modal-box ut-modal-box" style={{ maxWidth: '560px' }}>
             <div className="desktop-modal-header">
               <h3 className="desktop-modal-title">Target Detail</h3>
               <button
@@ -1210,24 +1315,54 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                   marginBottom: '16px',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F1F1F3', paddingBottom: '8px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    borderBottom: '1px solid #F1F1F3',
+                    paddingBottom: '8px',
+                  }}
+                >
                   <span style={{ color: '#686869' }}>Assigned To</span>
                   <span style={{ fontWeight: 500, color: '#151516' }}>
                     {detailTarget.assignedStaff?.map((s) => s.fullName).join(', ') || 'Unassigned'}
                   </span>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F1F1F3', paddingBottom: '8px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    borderBottom: '1px solid #F1F1F3',
+                    paddingBottom: '8px',
+                  }}
+                >
                   <span style={{ color: '#686869' }}>Created By</span>
-                  <span style={{ fontWeight: 500, color: '#151516' }}>{detailTarget.createdBy}</span>
+                  <span style={{ fontWeight: 500, color: '#151516' }}>
+                    {detailTarget.createdBy}
+                  </span>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F1F1F3', paddingBottom: '8px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    borderBottom: '1px solid #F1F1F3',
+                    paddingBottom: '8px',
+                  }}
+                >
                   <span style={{ color: '#686869' }}>Due Date</span>
                   <span style={{ fontWeight: 500, color: '#151516' }}>
                     {formatDateLabel(detailTarget.dueDate)}
                   </span>
                 </div>
                 {detailTarget.approvedBy && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F1F1F3', paddingBottom: '8px' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      borderBottom: '1px solid #F1F1F3',
+                      paddingBottom: '8px',
+                    }}
+                  >
                     <span style={{ color: '#686869' }}>Approved By</span>
                     <span style={{ fontWeight: 500, color: '#087A48' }}>
                       {detailTarget.approvedBy}
@@ -1275,7 +1410,7 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
               <div className="desktop-form-group" style={{ marginBottom: 0 }}>
                 <AttachmentGalleryLightbox
                   attachments={normalizeTargetAttachments(detailTarget.attachments)}
-                  headers={getAuthHeaders}
+                  headers={authHeadersSource}
                   buildFileUrl={buildTargetFileUrl}
                   title="Attached Deliverables"
                   emptyText="No attachments submitted yet."
@@ -1350,26 +1485,45 @@ export const DesktopTargetsView: React.FC<DesktopTargetsViewProps> = ({
                     <span>Approve &amp; Complete</span>
                   </button>
                 )}
-                {isStaff && detailTarget.status !== 'COMPLETED' && detailTarget.status !== 'SUBMITTED' && (
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => {
-                      const id = detailTarget.id;
-                      setDetailTarget(null);
-                      handleOpenSubmit(id);
-                    }}
-                    className="desktop-btn desktop-btn-gold"
-                  >
-                    <Send size={14} />
-                    <span>Update Work</span>
-                  </button>
-                )}
+                {isStaff &&
+                  detailTarget.status !== 'COMPLETED' &&
+                  detailTarget.status !== 'SUBMITTED' && (
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => {
+                        const id = detailTarget.id;
+                        setDetailTarget(null);
+                        handleOpenSubmit(id);
+                      }}
+                      className="desktop-btn desktop-btn-gold"
+                    >
+                      <Send size={14} />
+                      <span>Update Work</span>
+                    </button>
+                  )}
               </div>
             </div>
           </div>
         </div>
       )}
+
+      {/* Row-level Delete Confirmation Modal */}
+      <ConfirmModal
+        isOpen={Boolean(rowDeleteTarget)}
+        title="Delete Target"
+        message={`Are you sure you want to delete "${rowDeleteTarget?.title ?? ''}"? This cannot be undone.`}
+        confirmLabel="Delete Target"
+        cancelLabel="Cancel"
+        variant="danger"
+        busy={submitting}
+        onConfirm={() => {
+          if (rowDeleteTarget) {
+            void handleDeleteTarget(rowDeleteTarget.id);
+          }
+        }}
+        onCancel={() => setRowDeleteTarget(null)}
+      />
     </div>
   );
 };

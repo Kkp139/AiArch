@@ -1,0 +1,777 @@
+/* Unified Responsive Styles (Desktop >=1024px, Tablet & Mobile <1024px) */
+
+.unified-da-tabs {
+  display: flex;
+  gap: 6px;
+  background: #F5F5F7;
+  padding: 4px;
+  border-radius: 12px;
+}
+
+.unified-da-tab {
+  flex: 1;
+  padding: 8px 6px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: #4A4A4C;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.unified-da-tab.active {
+  background: #352618;
+  color: #FFFFFF;
+}
+
+.unified-da-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.unified-da-card {
+  background: #FFFFFF;
+  border-radius: 16px;
+  padding: 14px 16px;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.unified-da-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.unified-da-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.unified-da-actions > button {
+  flex: 1;
+}
+
+.unified-da-desktop-pills {
+  display: none;
+}
+
+.unified-da-mobile-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+@media (min-width: 1024px) {
+  .unified-da-tabs {
+    display: inline-flex;
+    background: #F4F1EA;
+    padding: 4px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+  }
+
+  .unified-da-tab {
+    flex: initial;
+    padding: 7px 16px;
+    border-radius: 999px;
+    font-size: 12.5px;
+  }
+
+  .unified-da-list {
+    padding: 0;
+    gap: 12px;
+  }
+
+  .unified-da-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    border-radius: 14px;
+    padding: 16px 20px;
+    border: 1px solid #EAE6E1;
+    gap: 16px;
+  }
+
+  .unified-da-actions {
+    flex-shrink: 0;
+  }
+
+  .unified-da-actions > button {
+    flex: initial;
+    padding: 8px 14px;
+  }
+
+  .unified-da-desktop-pills {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 2px;
+  }
+
+  .unified-da-mobile-icon {
+    display: none;
+  }
+}
+
+/* Unified Page Shell (Reminders & Announcements) */
+.unified-page-wrap {
+  flex: 1;
+  padding-bottom: 110px;
+}
+
+.unified-page-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.unified-filters-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.unified-cards-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.unified-only-mobile {
+  display: block;
+}
+
+.unified-only-desktop {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .unified-only-mobile {
+    display: none;
+  }
+
+  .unified-only-desktop {
+    display: block;
+  }
+
+  .unified-page-wrap {
+    padding-bottom: 24px;
+  }
+
+  .unified-page-body {
+    padding: 0;
+    gap: 16px;
+  }
+
+  .unified-filters-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .unified-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+
+/* ==========================================================================
+   Unified Chat View (Mobile <1024px -> Desktop >=1024px)
+   ========================================================================== */
+.unified-chat-root {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.unified-chat-mobile-header {
+  display: block;
+}
+
+.unified-chat-desktop-header {
+  display: none;
+}
+
+.unified-chat-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.unified-chat-threads-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-bottom: 100px;
+}
+
+.unified-chat-threads-pane.unified-chat-mobile-hidden,
+.unified-chat-conversation-pane.unified-chat-mobile-hidden {
+  display: none;
+}
+
+.unified-chat-threads-header {
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.unified-chat-threads-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.unified-chat-thread-card {
+  width: 100%;
+  text-align: left;
+  background: #FFFFFF;
+  border-radius: 14px;
+  padding: 13px 14px;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.unified-chat-thread-card:hover {
+  background: #FAF6F0;
+}
+
+.unified-chat-thread-card.active {
+  background: #FAF6F0;
+}
+
+.unified-chat-thread-chevron {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.unified-chat-conversation-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.unified-chat-messages-container {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px 150px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.unified-chat-message-row {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 4px;
+}
+
+.unified-chat-message-row.mine {
+  align-items: flex-end;
+}
+
+.unified-chat-message-row.theirs {
+  align-items: flex-start;
+}
+
+.unified-chat-bubble {
+  max-width: 82%;
+  padding: 11px 14px;
+  border-radius: 14px;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.unified-chat-message-row.mine .unified-chat-bubble {
+  background: #F5F1EB;
+  color: #1D1D1F;
+  border: 1px solid #EAE4DA;
+  border-bottom-right-radius: 4px;
+}
+
+.unified-chat-message-row.theirs .unified-chat-bubble {
+  background: #FFFFFF;
+  color: #1D1D1F;
+  border: 1px solid #E5E5E5;
+  border-bottom-left-radius: 4px;
+}
+
+.unified-chat-composer-wrap {
+  position: fixed;
+  bottom: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 420px;
+  background: #FFFFFF;
+  border-top: 1px solid #E5E7EB;
+  box-sizing: border-box;
+  z-index: 50;
+}
+
+.unified-chat-input-bar {
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.unified-chat-send-label {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .unified-chat-root {
+    display: block;
+    height: auto;
+  }
+
+  .unified-chat-mobile-header {
+    display: none;
+  }
+
+  .unified-chat-desktop-header {
+    display: flex;
+    padding: 16px 22px;
+    border-bottom: 1px solid var(--desk-border-subtle);
+    align-items: center;
+    justify-content: space-between;
+    background: var(--desk-white);
+  }
+
+  .unified-chat-container {
+    flex-direction: row;
+    height: calc(100vh - 130px);
+    min-height: 540px;
+    background: var(--desk-white);
+    border: 1px solid var(--desk-border-subtle);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: var(--desk-shadow-card);
+  }
+
+  .unified-chat-threads-pane,
+  .unified-chat-threads-pane.unified-chat-mobile-hidden {
+    display: flex;
+    flex: initial;
+    width: 320px;
+    min-width: 280px;
+    border-right: 1px solid var(--desk-border-subtle);
+    background: var(--desk-surface-subtle);
+    padding-bottom: 0;
+  }
+
+  .unified-chat-conversation-pane,
+  .unified-chat-conversation-pane.unified-chat-mobile-hidden {
+    display: flex;
+  }
+
+  .unified-chat-threads-header {
+    padding: 16px;
+    border-bottom: 1px solid var(--desk-border-subtle);
+    background: var(--desk-white);
+    gap: 12px;
+  }
+
+  .unified-chat-threads-list {
+    padding: 0;
+    gap: 0;
+  }
+
+  .unified-chat-thread-card {
+    border: none;
+    border-radius: 0;
+    padding: 14px 16px;
+    border-bottom: 1px solid #F0EDE8;
+    border-left: 4px solid transparent;
+    background: transparent;
+  }
+
+  .unified-chat-thread-card.active {
+    background: #FAF6F0;
+    border-left: 4px solid #BF935A;
+  }
+
+  .unified-chat-thread-chevron {
+    display: none;
+  }
+
+  .unified-chat-messages-container {
+    padding: 20px 24px;
+    background: #FAF9F7;
+  }
+
+  .unified-chat-bubble {
+    max-width: 68%;
+    padding: 12px 16px;
+  }
+
+  .unified-chat-message-row.theirs .unified-chat-bubble {
+    background: #EFEFEF;
+  }
+
+  .unified-chat-composer-wrap {
+    position: static;
+    transform: none;
+    max-width: none;
+    width: auto;
+    border-top: 1px solid var(--desk-border-subtle);
+    background: var(--desk-white);
+    z-index: auto;
+  }
+
+  .unified-chat-input-bar {
+    padding: 14px 20px;
+    gap: 10px;
+  }
+
+  .unified-chat-send-label {
+    display: inline;
+  }
+}
+
+/* Unified Payments View */
+.unified-payments-banner-wrap {
+  padding: 12px 16px 6px 16px;
+}
+
+.unified-payments-banner {
+  background: #FFFFFF;
+  border-radius: 10px;
+  padding: 14px;
+  border: 1px solid #F1F1F3;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.unified-payments-total-amount {
+  font-size: 22px;
+  font-weight: 700;
+  color: #1D1D1F;
+  line-height: 1.15;
+}
+
+.unified-payments-split-boxes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.unified-payments-subbox {
+  background: #F9F4EF;
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.unified-payments-subbox-pending {
+  grid-column: 1 / -1;
+}
+
+.unified-payments-tabs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 16px 0 16px;
+  border-bottom: 1px solid #E8E8E9;
+  position: relative;
+}
+
+.unified-payments-tabs-group {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.unified-payments-table-wrap {
+  padding: 10px 16px;
+}
+
+.unified-payments-table {
+  width: 100%;
+  border-collapse: collapse;
+  display: block;
+}
+
+.unified-payments-table thead {
+  display: none;
+}
+
+.unified-payments-table tbody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.unified-payments-table tr {
+  display: block;
+  background: #FFFFFF;
+  border-radius: 10px;
+  padding: 12px 14px;
+  border: 1px solid #F1F1F3;
+}
+
+.unified-payments-table td {
+  display: block;
+  padding: 3px 0;
+  border: none;
+}
+
+.unified-payments-actions-cell {
+  margin-top: 8px;
+  padding-top: 8px !important;
+  border-top: 1px solid #F0F0F2 !important;
+}
+
+.unified-payments-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-start;
+}
+
+@media (min-width: 1024px) {
+  .unified-payments-banner-wrap {
+    padding: 0;
+    margin-bottom: 20px;
+  }
+
+  .unified-payments-banner {
+    padding: 20px 24px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 20px;
+    border-color: var(--desk-border-subtle);
+  }
+
+  .unified-payments-total-col {
+    min-width: 220px;
+    flex: 0 1 280px;
+  }
+
+  .unified-payments-total-amount {
+    font-size: 36px;
+  }
+
+  .unified-payments-split-boxes {
+    flex: 1 1 520px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .unified-payments-subbox {
+    padding: 14px;
+  }
+
+  .unified-payments-subbox-pending {
+    grid-column: auto;
+  }
+
+  .unified-payments-tabs-bar {
+    padding: 0 0 6px 0;
+    border-bottom: 1px solid #E0EAF4;
+    margin-bottom: 20px;
+  }
+
+  .unified-payments-table-wrap {
+    padding: 0;
+  }
+
+  .unified-payments-table-card {
+    background: #FFFFFF;
+    border: 1px solid var(--desk-border-subtle);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+
+  .unified-payments-table {
+    display: table;
+  }
+
+  .unified-payments-table thead {
+    display: table-header-group;
+  }
+
+  .unified-payments-table tbody {
+    display: table-row-group;
+  }
+
+  .unified-payments-table tr {
+    display: table-row;
+    background: transparent;
+    border-radius: 0;
+    padding: 0;
+    border: none;
+  }
+
+  .unified-payments-table td {
+    display: table-cell;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--desk-border-subtle);
+    vertical-align: middle;
+  }
+
+  .unified-payments-actions-cell {
+    margin-top: 0;
+    padding-top: 14px !important;
+    border-top: none !important;
+  }
+
+  .unified-payments-actions-row {
+    justify-content: flex-end;
+    gap: 6px;
+  }
+}
+
+/* Unified Progress Report */
+.unified-pr-wrap {
+  flex: 1;
+  padding-bottom: 110px;
+}
+
+.unified-pr-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.unified-pr-select {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #E5E7EB;
+  font-size: 13px;
+  font-weight: 600;
+  background: #F9F9FB;
+  color: #0C0C0D;
+}
+
+.unified-pr-projects-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.unified-pr-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.unified-pr-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+.unified-pr-card {
+  background: #FFFFFF;
+  border-radius: 18px;
+  padding: 18px;
+  border: 1px solid rgba(0, 0, 0, 0.05);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.unified-pr-categories-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.unified-pr-phase-pills {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.unified-pr-filter-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media (min-width: 1024px) {
+  .unified-pr-wrap {
+    padding-bottom: 24px;
+  }
+
+  .unified-pr-body {
+    padding: 0;
+    gap: 18px;
+  }
+
+  .unified-pr-select {
+    max-width: 340px;
+    background: #FFFFFF;
+  }
+
+  .unified-pr-projects-grid {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  }
+
+  .unified-pr-metrics-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .unified-pr-split {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .unified-pr-card {
+    border-radius: 16px;
+    padding: 20px 22px;
+    border: 1px solid #EFEFF2;
+  }
+
+  .unified-pr-categories-toolbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}

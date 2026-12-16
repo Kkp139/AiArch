@@ -7,8 +7,7 @@ import {
   DEFAULT_TARGET_FILTERS,
   filterAndGroupTargets,
 } from '../src/utils/targetFilters';
-import { DesktopTargetsView } from '../src/components/desktop/DesktopTargetsView';
-import { MobileTargetsView } from '../src/components/mobile/MobileTargetsView';
+import { UnifiedTargetsView } from '../src/components/shared/UnifiedTargetsView';
 import type { StaffTargetItem } from '../src/pages/Targets/StaffTargets';
 
 const SAMPLE_TARGETS: StaffTargetItem[] = [
@@ -93,7 +92,7 @@ describe('Targets Date-Wise Separation & Filtering (Desktop + Mobile Parity)', (
 
   it('renders TargetFilterBar and Date-Wise Section Headers identically on Desktop and Mobile', () => {
     const { unmount } = render(
-      <DesktopTargetsView
+      <UnifiedTargetsView
         userRole="ADMIN"
         projects={[]}
         targets={SAMPLE_TARGETS}
@@ -107,7 +106,7 @@ describe('Targets Date-Wise Separation & Filtering (Desktop + Mobile Parity)', (
     unmount();
 
     render(
-      <MobileTargetsView
+      <UnifiedTargetsView
         userRole="ADMIN"
         projects={[]}
         targets={SAMPLE_TARGETS}

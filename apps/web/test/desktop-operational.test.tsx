@@ -1,8 +1,8 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { DesktopAttendanceView } from '../src/components/desktop/DesktopAttendanceView';
-import { DesktopTargetsView } from '../src/components/desktop/DesktopTargetsView';
+import { UnifiedAttendanceView } from '../src/components/shared/UnifiedAttendanceView';
+import { UnifiedTargetsView } from '../src/components/shared/UnifiedTargetsView';
 
 describe('Task 9: Desktop Attendance & Targets Operational Views', () => {
   describe('DesktopAttendanceView', () => {
@@ -11,7 +11,7 @@ describe('Task 9: Desktop Attendance & Targets Operational Views', () => {
       const onApproveRegularization = vi.fn();
 
       render(
-        <DesktopAttendanceView
+        <UnifiedAttendanceView
           user={adminUser}
           onApproveRegularization={onApproveRegularization}
         />
@@ -28,8 +28,8 @@ describe('Task 9: Desktop Attendance & Targets Operational Views', () => {
       expect(screen.getByTestId('create-holiday-btn')).toBeInTheDocument();
       expect(screen.queryByTestId('attendance-register-table')).not.toBeInTheDocument();
       expect(screen.queryByText('Date-wise Staff Attendance Log')).not.toBeInTheDocument();
-      expect(screen.getByText('Farhan Admani')).toBeInTheDocument();
-      expect(screen.getByText('Sonu Sharma')).toBeInTheDocument();
+      expect(screen.getAllByText('Farhan Admani').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText('Sonu Sharma').length).toBeGreaterThanOrEqual(1);
 
       // Tabs: switch to Regularization
       const regTab = screen.getByTestId('attendance-tab-regularization');
@@ -42,7 +42,7 @@ describe('Task 9: Desktop Attendance & Targets Operational Views', () => {
       const onClockIn = vi.fn();
 
       render(
-        <DesktopAttendanceView
+        <UnifiedAttendanceView
           user={staffUser}
           isClockedIn={false}
           onClockIn={onClockIn}
@@ -58,7 +58,7 @@ describe('Task 9: Desktop Attendance & Targets Operational Views', () => {
     it('restricts CLIENT_LEADER role with security card', () => {
       const clientUser = { fullName: 'Dr. Sameer Mehta', role: 'CLIENT_LEADER' as const };
 
-      render(<DesktopAttendanceView user={clientUser} />);
+      render(<UnifiedAttendanceView user={clientUser} />);
 
       expect(screen.getByTestId('attendance-restricted-card')).toBeInTheDocument();
       expect(screen.queryByTestId('attendance-roster-table')).not.toBeInTheDocument();
@@ -71,7 +71,7 @@ describe('Task 9: Desktop Attendance & Targets Operational Views', () => {
       const onCreateTarget = vi.fn();
 
       render(
-        <DesktopTargetsView
+        <UnifiedTargetsView
           user={adminUser}
           onCreateTarget={onCreateTarget}
         />
@@ -117,7 +117,7 @@ describe('Task 9: Desktop Attendance & Targets Operational Views', () => {
       );
 
       render(
-        <DesktopTargetsView
+        <UnifiedTargetsView
           user={staffUser}
           onSubmitReview={onSubmitReview}
         />
@@ -146,7 +146,7 @@ describe('Task 9: Desktop Attendance & Targets Operational Views', () => {
     it('restricts CLIENT_LEADER from staff targets board', () => {
       const clientUser = { fullName: 'Dr. Sameer Mehta', role: 'CLIENT_LEADER' as const };
 
-      render(<DesktopTargetsView user={clientUser} />);
+      render(<UnifiedTargetsView user={clientUser} />);
 
       expect(screen.getByTestId('targets-restricted-card')).toBeInTheDocument();
       expect(screen.queryByTestId('targets-data-table')).not.toBeInTheDocument();

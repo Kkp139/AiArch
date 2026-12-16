@@ -1,11 +1,11 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { DesktopPaymentsView } from '../src/components/desktop/DesktopPaymentsView';
+import { UnifiedPaymentsView } from '../src/components/shared/UnifiedPaymentsView';
 
 describe('Task 6: Desktop Financial Ledger Table', () => {
   it('blocks STAFF role strictly per Master Spec Chapters 8 & 14', () => {
-    render(<DesktopPaymentsView userRole="STAFF" />);
+    render(<UnifiedPaymentsView userRole="STAFF" />);
 
     expect(screen.getByTestId('payments-staff-restricted')).toBeInTheDocument();
     expect(screen.getByText(/Access Denied: Financial Ledger/i)).toBeInTheDocument();
@@ -14,7 +14,7 @@ describe('Task 6: Desktop Financial Ledger Table', () => {
   });
 
   it('blocks CLIENT role when showPricing is false', () => {
-    render(<DesktopPaymentsView userRole="CLIENT_LEADER" showPricing={false} />);
+    render(<UnifiedPaymentsView userRole="CLIENT_LEADER" showPricing={false} />);
 
     expect(screen.getByTestId('payments-pricing-restricted')).toBeInTheDocument();
     expect(screen.getByText(/Pricing Transparency Restricted/i)).toBeInTheDocument();
@@ -23,7 +23,7 @@ describe('Task 6: Desktop Financial Ledger Table', () => {
 
   it('renders split metrics banner and collection ratio for ADMIN', () => {
     render(
-      <DesktopPaymentsView
+      <UnifiedPaymentsView
         userRole="ADMIN"
         totalAgreedFee={4800000}
         advanceReceived={2850000}
@@ -38,7 +38,7 @@ describe('Task 6: Desktop Financial Ledger Table', () => {
   });
 
   it('renders high-density data table with all status pills', () => {
-    render(<DesktopPaymentsView userRole="ADMIN" />);
+    render(<UnifiedPaymentsView userRole="ADMIN" />);
 
     expect(screen.getByTestId('payment-ledger-table')).toBeInTheDocument();
     expect(screen.getByTestId('payment-row-pay-001')).toBeInTheDocument();
@@ -52,7 +52,7 @@ describe('Task 6: Desktop Financial Ledger Table', () => {
 
   it('opens receipt preview centered modal dialog and allows downloading', () => {
     const onDownloadReceipt = vi.fn();
-    render(<DesktopPaymentsView userRole="ADMIN" onDownloadReceipt={onDownloadReceipt} />);
+    render(<UnifiedPaymentsView userRole="ADMIN" onDownloadReceipt={onDownloadReceipt} />);
 
     const receiptBtn = screen.getByTestId('receipt-preview-btn-pay-001');
     fireEvent.click(receiptBtn);
@@ -70,7 +70,7 @@ describe('Task 6: Desktop Financial Ledger Table', () => {
   it('allows CLIENT_LEADER to submit financial discrepancy report', () => {
     const onSubmitDiscrepancy = vi.fn();
     render(
-      <DesktopPaymentsView
+      <UnifiedPaymentsView
         userRole="CLIENT_LEADER"
         showPricing={true}
         onSubmitDiscrepancy={onSubmitDiscrepancy}

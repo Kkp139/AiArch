@@ -3,10 +3,8 @@ import '@testing-library/jest-dom/vitest';
 import React, { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { MobilePaymentView } from '../src/components/mobile/MobilePaymentView';
-import { DesktopPaymentsView } from '../src/components/desktop/DesktopPaymentsView';
-import { MobileAnnouncementsView } from '../src/components/mobile/MobileAnnouncementsView';
-import { AnnouncementsPolicies } from '../src/pages/Announcements/AnnouncementsPolicies';
+import { UnifiedPaymentsView } from '../src/components/shared/UnifiedPaymentsView';
+import { UnifiedAnnouncementsView } from '../src/components/shared/UnifiedAnnouncementsView';
 import { StaffReportsPanel } from '../src/components/shared/StaffReportsPanel';
 import { RegularizationFilterBar, RegularizationFilterState } from '../src/components/shared/RegularizationFilterBar';
 
@@ -30,8 +28,8 @@ describe('Historical date filters disallow future dates', () => {
     vi.unstubAllGlobals();
   });
 
-  it('MobilePaymentView From and To date pickers disable dates after today and handle To-first + clear edge cases', () => {
-    render(<MobilePaymentView userRole="ADMIN" />);
+  it('UnifiedPaymentsView mobile From and To date pickers disable dates after today and handle To-first + clear edge cases', () => {
+    render(<UnifiedPaymentsView userRole="ADMIN" />);
 
     // Select To first (Dec 14) -> From should disable > Dec 14 (e.g. 15, 16, 17)
     fireEvent.click(screen.getByRole('button', { name: 'To date' }));
@@ -59,8 +57,8 @@ describe('Historical date filters disallow future dates', () => {
     expect(screen.getByRole('button', { name: 'From date' })).toHaveTextContent('16-12-2026');
   });
 
-  it('DesktopPaymentsView Filter Payments disables future dates and applies date filter on Apply Filters', () => {
-    render(<DesktopPaymentsView userRole="ADMIN" />);
+  it('UnifiedPaymentsView Filter Payments disables future dates and applies date filter on Apply Filters', () => {
+    render(<UnifiedPaymentsView userRole="ADMIN" />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Open Filters' }));
 
@@ -80,7 +78,7 @@ describe('Historical date filters disallow future dates', () => {
   });
 
   it('MobileAnnouncementsView and Desktop AnnouncementsPolicies From/To filters disable dates after today and Mobile shows Announcements header without subtitle', () => {
-    const { unmount } = render(<MobileAnnouncementsView userRole="ADMIN" />);
+    const { unmount } = render(<UnifiedAnnouncementsView userRole="ADMIN" />);
 
     expect(screen.getByRole('heading', { name: 'Announcements' })).toBeInTheDocument();
     expect(screen.queryByText(/Bulletins & Policies/i)).not.toBeInTheDocument();
@@ -112,7 +110,7 @@ describe('Historical date filters disallow future dates', () => {
     expect(screen.getByRole('button', { name: 'To date' })).toHaveTextContent('DD-MM-YYYY');
     unmount();
 
-    render(<AnnouncementsPolicies userRole="ADMIN" />);
+    render(<UnifiedAnnouncementsView userRole="ADMIN" />);
     fireEvent.click(screen.getByTestId('ann-pol-from-date-filter'));
     expect(screen.getByRole('button', { name: '16' })).not.toBeDisabled();
     expect(screen.getByRole('button', { name: '17' })).toBeDisabled();

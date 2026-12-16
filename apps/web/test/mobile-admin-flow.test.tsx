@@ -1,33 +1,32 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
-import { MobilePaymentView } from '../src/components/mobile/MobilePaymentView';
-import { MobileAnnouncementsView } from '../src/components/mobile/MobileAnnouncementsView';
-import { MobileRemindersView } from '../src/components/mobile/MobileRemindersView';
-import { MobileAttendanceView } from '../src/components/mobile/MobileAttendanceView';
-import { MobileTargetsView } from '../src/components/mobile/MobileTargetsView';
-import { MobileMeetingsView } from '../src/components/mobile/MobileMeetingsView';
-import { MobileDrawingVerificationView } from '../src/components/mobile/MobileDrawingVerificationView';
-import { MobileChatView } from '../src/components/mobile/MobileChatView';
+import { UnifiedPaymentsView } from '../src/components/shared/UnifiedPaymentsView';
+import { UnifiedAnnouncementsView } from '../src/components/shared/UnifiedAnnouncementsView';
+import { UnifiedRemindersView } from '../src/components/shared/UnifiedRemindersView';
+import { UnifiedAttendanceView } from '../src/components/shared/UnifiedAttendanceView';
+import { UnifiedTargetsView } from '../src/components/shared/UnifiedTargetsView';
+import { UnifiedMeetingsView } from '../src/components/shared/UnifiedMeetingsView';
+import { UnifiedVerificationView } from '../src/components/shared/UnifiedVerificationView';
+import { UnifiedChatView } from '../src/components/shared/UnifiedChatView';
 import { MobileProfileView } from '../src/components/mobile/MobileProfileView';
-import { MobileDeviceApprovalsView } from '../src/components/mobile/MobileDeviceApprovalsView';
-import { MobileActivityLogView } from '../src/components/mobile/MobileActivityLogView';
-import { MobileSettingsView } from '../src/components/mobile/MobileSettingsView';
+import { UnifiedDeviceApprovalsView } from '../src/components/shared/UnifiedDeviceApprovalsView';
+import { UnifiedSettingsView } from '../src/components/shared/UnifiedSettingsView';
 import { MobileAboutAppView } from '../src/components/mobile/MobileAboutAppView';
 import { MobileHelpSupportView } from '../src/components/mobile/MobileHelpSupportView';
 import { MobileMoreMenu } from '../src/components/mobile/MobileMoreMenu';
 
 describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
-  it('renders MobilePaymentView and enforces staff isolation and receipt modal', () => {
+  it('renders UnifiedPaymentsView and enforces staff isolation and receipt modal', () => {
     // 1. Staff isolation check
     const { unmount } = render(
-      <MobilePaymentView
+      <UnifiedPaymentsView
         userRole="STAFF"
         payments={[]}
         onBack={() => {}}
       />
     );
-    expect(screen.getByText(/Access Restricted/i)).toBeInTheDocument();
+    expect(screen.getByText(/Access Denied/i)).toBeInTheDocument();
     unmount();
 
     // 2. Admin view with hero card and payment records
@@ -44,7 +43,7 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
     ];
 
     render(
-      <MobilePaymentView
+      <UnifiedPaymentsView
         userRole="ADMIN"
         showPricing={true}
         payments={mockPayments}
@@ -59,7 +58,7 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
 
   it('renders MobileAnnouncementsView with tabs and bulletin reader', () => {
     render(
-      <MobileAnnouncementsView
+      <UnifiedAnnouncementsView
         userRole="ADMIN"
         authHeaders={{}}
         onBack={() => {}}
@@ -73,19 +72,19 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
 
   it('renders MobileRemindersView and allows toggling completion', () => {
     render(
-      <MobileRemindersView
+      <UnifiedRemindersView
         userRole="ADMIN"
         onBack={() => {}}
       />
     );
 
-    expect(screen.getByText('Reminders')).toBeInTheDocument();
-    expect(screen.getByText(/Review MEP Shaft Drawings/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Reminders' })).toBeInTheDocument();
+    expect(screen.getAllByText(/Review MEP Shaft Drawings/i).length).toBeGreaterThan(0);
   });
 
-  it('renders MobileAttendanceView with metrics and staff register', () => {
+  it('renders UnifiedAttendanceView with metrics and staff register', () => {
     render(
-      <MobileAttendanceView
+      <UnifiedAttendanceView
         userRole="ADMIN"
         isClockedIn={false}
         pendingUpdates={[]}
@@ -94,12 +93,12 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
     );
 
     expect(screen.getByText('Total Staff')).toBeInTheDocument();
-    expect(screen.getByText('Punch Clock In (Start Shift)')).toBeInTheDocument();
+    expect(screen.getByTestId('attendance-roster-table')).toBeInTheDocument();
   });
 
-  it('renders Desktop-aligned Admin tabs on MobileAttendanceView', () => {
+  it('renders Desktop-aligned Admin tabs on UnifiedAttendanceView', () => {
     render(
-      <MobileAttendanceView
+      <UnifiedAttendanceView
         userRole="ADMIN"
         isClockedIn={false}
         pendingUpdates={[]}
@@ -107,16 +106,16 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
       />
     );
 
-    expect(screen.getByRole('button', { name: 'Staff Roster (0)' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Staff Roster/i }).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByRole('button', { name: /Attendance Log/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Regularization (0)' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Leave (0)' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Summary' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Regularization/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('button', { name: /Leave/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('button', { name: 'Summary' }).length).toBeGreaterThanOrEqual(1);
   });
 
   it('renders MobileTargetsView with targets list and status badges', () => {
     render(
-      <MobileTargetsView
+      <UnifiedTargetsView
         userRole="ADMIN"
         authHeaders={{}}
         onBack={() => {}}
@@ -127,9 +126,9 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
     expect(screen.getByText(/Ground Floor Working Drawing/i)).toBeInTheDocument();
   });
 
-  it('renders MobileMeetingsView with date strip and slot details', () => {
+  it('renders UnifiedMeetingsView with date strip and slot details', () => {
     render(
-      <MobileMeetingsView
+      <UnifiedMeetingsView
         userRole="ADMIN"
         onBack={() => {}}
       />
@@ -142,7 +141,7 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
 
   it('renders MobileDrawingVerificationView with sheet reviewer', () => {
     render(
-      <MobileDrawingVerificationView
+      <UnifiedVerificationView
         userRole="ADMIN"
         items={[]}
         onBack={() => {}}
@@ -156,7 +155,7 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
   it('renders MobileChatView and enforces access restrictions', () => {
     // 1. Staff access denied
     const { unmount } = render(
-      <MobileChatView
+      <UnifiedChatView
         projectCode="AF-VILLA"
         userRole="STAFF"
         userName="Staff User"
@@ -169,7 +168,7 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
 
     // 2. Admin access allowed
     render(
-      <MobileChatView
+      <UnifiedChatView
         projectCode="AF-VILLA"
         userRole="ADMIN"
         userName="Farhan Admani"
@@ -198,7 +197,7 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
 
   it('renders MobileDeviceApprovalsView and handles approval/revoke actions', () => {
     render(
-      <MobileDeviceApprovalsView
+      <UnifiedDeviceApprovalsView
         userRole="ADMIN"
         onBack={() => {}}
       />
@@ -213,7 +212,8 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
 
   it('renders MobileActivityLogView with audit logs and filter tags', () => {
     render(
-      <MobileActivityLogView
+      <UnifiedSettingsView
+        mode="audit"
         userRole="ADMIN"
         onBack={() => {}}
       />
@@ -227,7 +227,8 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
   it('renders MobileSettingsView and allows toggling preferences', () => {
     const toggleThemeMock = vi.fn();
     render(
-      <MobileSettingsView
+      <UnifiedSettingsView
+        mode="settings"
         theme="light"
         onToggleTheme={toggleThemeMock}
         onBack={() => {}}
@@ -294,7 +295,7 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
   it('enforces Staff role permissions and submission actions', () => {
     // 1. Staff is blocked from Meetings
     const { unmount } = render(
-      <MobileMeetingsView
+      <UnifiedMeetingsView
         userRole="STAFF"
         onBack={() => {}}
       />
@@ -304,7 +305,7 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
 
     // 2. Staff can access Design Verification and submit drawings
     render(
-      <MobileDrawingVerificationView
+      <UnifiedVerificationView
         userRole="STAFF"
         items={[]}
         onBack={() => {}}
@@ -317,7 +318,7 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
   it('enforces Client Leader role permissions and request actions', () => {
     // 1. Client Leader is blocked from internal Drawing Verification
     const { unmount } = render(
-      <MobileDrawingVerificationView
+      <UnifiedVerificationView
         userRole="CLIENT_LEADER"
         items={[]}
         onBack={() => {}}
@@ -328,7 +329,7 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
 
     // 2. Client Leader can request a meeting slot
     render(
-      <MobileMeetingsView
+      <UnifiedMeetingsView
         userRole="CLIENT_LEADER"
         onBack={() => {}}
       />

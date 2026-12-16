@@ -6,9 +6,8 @@ import { DEFAULT_WORK_UPDATE_SLOTS } from '../src/utils/workSlots';
 import { DesktopDashboardView } from '../src/components/desktop/DesktopDashboardView';
 import { MobileDashboard } from '../src/components/mobile/MobileDashboard';
 import { AttendanceHistoryView } from '../src/components/shared/AttendanceHistoryView';
-import { DesktopAttendanceView } from '../src/components/desktop/DesktopAttendanceView';
-import { MobileSettingsView } from '../src/components/mobile/MobileSettingsView';
-import { MobileAttendanceView } from '../src/components/mobile/MobileAttendanceView';
+import { UnifiedAttendanceView } from '../src/components/shared/UnifiedAttendanceView';
+import { UnifiedSettingsView } from '../src/components/shared/UnifiedSettingsView';
 
 describe('Work Slots Editor & Staff Dashboard Pending Update UI', () => {
   it('WorkSlotsEditor: renders default 3 slots with IST reminders and supports add/edit/remove', () => {
@@ -136,7 +135,7 @@ describe('Work Slots Editor & Staff Dashboard Pending Update UI', () => {
 
   it('DesktopAttendanceView (updates mode): renders inline form for clocked-in STAFF and clean cards for ADMIN without Update Schedule clutter', () => {
     const { rerender } = render(
-      <DesktopAttendanceView
+      <UnifiedAttendanceView
         user={{ id: 's1', fullName: 'Staff A', role: 'STAFF', username: 'staffa' } as any}
         mode="updates"
         projects={[{ id: 'p1', projectCode: 'AF-VILLA', name: 'Villa' } as any]}
@@ -152,7 +151,7 @@ describe('Work Slots Editor & Staff Dashboard Pending Update UI', () => {
 
     // Negative: not clocked-in Staff sees clear Clock-In notice instead of form
     rerender(
-      <DesktopAttendanceView
+      <UnifiedAttendanceView
         user={{ id: 's1', fullName: 'Staff A', role: 'STAFF', username: 'staffa' } as any}
         mode="updates"
         projects={[]}
@@ -164,7 +163,7 @@ describe('Work Slots Editor & Staff Dashboard Pending Update UI', () => {
 
     // Admin sees clean card layout + staff filter, no Update Schedule button
     rerender(
-      <DesktopAttendanceView
+      <UnifiedAttendanceView
         user={{ id: 'a1', fullName: 'Admin', role: 'ADMIN', username: 'admin' } as any}
         mode="updates"
         projects={[]}
@@ -182,7 +181,7 @@ describe('Work Slots Editor & Staff Dashboard Pending Update UI', () => {
 
   it('DesktopAttendanceView (Leave Modal Parity): renders RequiredMark, required attrs, and inline error instead of silent disabled submit', () => {
     render(
-      <DesktopAttendanceView
+      <UnifiedAttendanceView
         user={{ id: 'a1', fullName: 'Admin', role: 'ADMIN', username: 'admin' } as any}
         mode="attendance"
         projects={[]}
@@ -216,7 +215,7 @@ describe('Work Slots Editor & Staff Dashboard Pending Update UI', () => {
       }),
     }));
 
-    render(<MobileSettingsView userRole="ADMIN" onBack={() => {}} />);
+    render(<UnifiedSettingsView mode="settings" userRole="ADMIN" onBack={() => {}} />);
     const firmInput = await screen.findByDisplayValue('A&F Design');
     fireEvent.change(firmInput, { target: { value: '   ' } });
     fireEvent.click(screen.getByRole('button', { name: /Save Studio Governance/i }));
@@ -224,9 +223,9 @@ describe('Work Slots Editor & Staff Dashboard Pending Update UI', () => {
     vi.unstubAllGlobals();
   });
 
-  it('MobileAttendanceView (updates mode): matches Desktop Updates — hides Geofence/Holiday/Attendance tabs for ADMIN and shows Staff/Date filters', () => {
+  it('UnifiedAttendanceView (updates mode): matches Desktop Updates — hides Geofence/Holiday/Attendance tabs for ADMIN and shows Staff/Date filters', () => {
     render(
-      <MobileAttendanceView
+      <UnifiedAttendanceView
         userRole="ADMIN"
         userFullName="Faraz Bhai"
         mode="updates"
@@ -247,7 +246,7 @@ describe('Work Slots Editor & Staff Dashboard Pending Update UI', () => {
     expect(screen.getByRole('button', { name: 'All Dates' })).toBeInTheDocument();
     expect(screen.getByText(/0 Submitted/i)).toBeInTheDocument();
     expect(screen.getByText(/0 Pending/i)).toBeInTheDocument();
-    expect(screen.getByLabelText('Filter mobile updates by staff')).toBeInTheDocument();
-    expect(screen.getByLabelText('Filter mobile updates by date')).toBeInTheDocument();
+    expect(screen.getByLabelText('Filter updates by staff')).toBeInTheDocument();
+    expect(screen.getByLabelText('Filter updates by date')).toBeInTheDocument();
   });
 });

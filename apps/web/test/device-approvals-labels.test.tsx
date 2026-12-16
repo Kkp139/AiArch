@@ -3,8 +3,8 @@ import '@testing-library/jest-dom/vitest';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MobileDeviceApprovalsView } from '../src/components/mobile/MobileDeviceApprovalsView';
-import { DesktopSettingsView } from '../src/components/desktop/DesktopSettingsView';
+import { UnifiedDeviceApprovalsView } from '../src/components/shared/UnifiedDeviceApprovalsView';
+import { UnifiedSettingsView } from '../src/components/shared/UnifiedSettingsView';
 
 const SAMPLE_DEVICES = [
   {
@@ -55,7 +55,7 @@ describe('Device Approvals: Pending -> Approved -> Declined (Mobile & Desktop Pa
   });
 
   it('MobileDeviceApprovalsView renders Pending -> Approved -> Declined tabs in order and handles Approve/Decline', async () => {
-    render(<MobileDeviceApprovalsView userRole="ADMIN" authHeaders={{}} onBack={() => {}} />);
+    render(<UnifiedDeviceApprovalsView userRole="ADMIN" authHeaders={{}} onBack={() => {}} />);
 
     await waitFor(() => {
       expect(screen.getByText('Pending User')).toBeInTheDocument();
@@ -96,7 +96,7 @@ describe('Device Approvals: Pending -> Approved -> Declined (Mobile & Desktop Pa
 
   it('MobileDeviceApprovalsView negative cases: blocks non-ADMIN and shows proper empty states', async () => {
     const { unmount } = render(
-      <MobileDeviceApprovalsView userRole="STAFF" authHeaders={{}} onBack={() => {}} />
+      <UnifiedDeviceApprovalsView userRole="STAFF" authHeaders={{}} onBack={() => {}} />
     );
     expect(screen.getByText('Admin Access Only')).toBeInTheDocument();
     unmount();
@@ -105,7 +105,7 @@ describe('Device Approvals: Pending -> Approved -> Declined (Mobile & Desktop Pa
       'fetch',
       vi.fn(async () => new Response(JSON.stringify([]), { status: 200 }))
     );
-    render(<MobileDeviceApprovalsView userRole="ADMIN" authHeaders={{}} onBack={() => {}} />);
+    render(<UnifiedDeviceApprovalsView userRole="ADMIN" authHeaders={{}} onBack={() => {}} />);
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Declined \(0\)/i })).toBeInTheDocument();
     });
@@ -114,7 +114,7 @@ describe('Device Approvals: Pending -> Approved -> Declined (Mobile & Desktop Pa
   });
 
   it('DesktopSettingsView Device Approvals tab renders Pending -> Approved -> Declined parity', async () => {
-    render(<DesktopSettingsView userRole="ADMIN" authHeaders={{}} />);
+    render(<UnifiedSettingsView userRole="ADMIN" authHeaders={{}} />);
 
     fireEvent.click(screen.getByRole('button', { name: /Device Approvals/i }));
 
@@ -143,7 +143,7 @@ describe('Device Approvals: Pending -> Approved -> Declined (Mobile & Desktop Pa
   });
 
   it('DesktopSettingsView hides Device Approvals for non-ADMIN and Mobile shows error banner on API failure', async () => {
-    const { unmount } = render(<DesktopSettingsView userRole="STAFF" authHeaders={{}} />);
+    const { unmount } = render(<UnifiedSettingsView userRole="STAFF" authHeaders={{}} />);
     expect(screen.queryByRole('button', { name: /Device Approvals/i })).not.toBeInTheDocument();
     unmount();
 
@@ -158,7 +158,7 @@ describe('Device Approvals: Pending -> Approved -> Declined (Mobile & Desktop Pa
       })
     );
 
-    render(<MobileDeviceApprovalsView userRole="ADMIN" authHeaders={{}} onBack={() => {}} />);
+    render(<UnifiedDeviceApprovalsView userRole="ADMIN" authHeaders={{}} onBack={() => {}} />);
     await waitFor(() => {
       expect(screen.getByText('Pending User')).toBeInTheDocument();
     });

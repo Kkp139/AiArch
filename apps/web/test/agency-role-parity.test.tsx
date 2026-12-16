@@ -7,10 +7,8 @@ import { formatUserRoleLabel, isClientViewerLikeRole } from '../src/utils/roleLa
 import { AudienceMultiSelect, formatAudiencesLabel } from '../src/components/shared/AudienceMultiSelect';
 import { DesktopDashboardView } from '../src/components/desktop/DesktopDashboardView';
 import { MobileDashboard } from '../src/components/mobile/MobileDashboard';
-import { DesktopMeetingsView } from '../src/components/desktop/DesktopMeetingsView';
-import { MobileMeetingsView } from '../src/components/mobile/MobileMeetingsView';
-import { DesktopChatView } from '../src/components/desktop/DesktopChatView';
-import { MobileChatView } from '../src/components/mobile/MobileChatView';
+import { UnifiedMeetingsView } from '../src/components/shared/UnifiedMeetingsView';
+import { UnifiedChatView } from '../src/components/shared/UnifiedChatView';
 import { ProfileSlidebar } from '../src/components/layout/ProfileSlidebar';
 import { MobileProfileView } from '../src/components/mobile/MobileProfileView';
 
@@ -64,7 +62,7 @@ describe('AGENCY Role UI Parity & Label Isolation (Desktop + Mobile)', () => {
 
   it('Desktop & Mobile Chat and Meetings enforce identical restrictions for AGENCY as CLIENT_VIEWER', () => {
     const { unmount: u1 } = render(
-      <DesktopChatView
+      <UnifiedChatView
         user={{ id: 'ag-1', fullName: 'Apex Agency', role: 'AGENCY' }}
         projects={[]}
       />
@@ -73,7 +71,7 @@ describe('AGENCY Role UI Parity & Label Isolation (Desktop + Mobile)', () => {
     u1();
 
     const { unmount: u2 } = render(
-      <MobileChatView
+      <UnifiedChatView
         userRole="AGENCY"
         projects={[]}
         onBack={() => {}}
@@ -83,13 +81,13 @@ describe('AGENCY Role UI Parity & Label Isolation (Desktop + Mobile)', () => {
     u2();
 
     const { unmount: u3 } = render(
-      <DesktopMeetingsView userRole="AGENCY" currentUserId="ag-1" meetings={[]} />
+      <UnifiedMeetingsView userRole="AGENCY" currentUserId="ag-1" meetings={[]} />
     );
     expect(screen.getByText(/Access Restricted/i)).toBeInTheDocument();
     u3();
 
     render(
-      <MobileMeetingsView userRole="AGENCY" currentUserId="ag-1" onBack={() => {}} meetings={[]} />
+      <UnifiedMeetingsView userRole="AGENCY" currentUserId="ag-1" onBack={() => {}} meetings={[]} />
     );
     expect(screen.getByText(/Access Restricted/i)).toBeInTheDocument();
   });

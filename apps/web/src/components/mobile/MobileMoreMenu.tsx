@@ -21,10 +21,8 @@ import { formatUserRoleLabel } from '../../utils/roleLabels';
 import { ProjectSummary } from '../../App';
 import { AuthHeadersInput } from './mobileAuth';
 import { MobileProfileView } from './MobileProfileView';
-import { MobileUserManagementView } from './MobileUserManagementView';
-import { MobileDeviceApprovalsView } from './MobileDeviceApprovalsView';
-import { MobileActivityLogView } from './MobileActivityLogView';
-import { MobileSettingsView } from './MobileSettingsView';
+import { UnifiedSettingsView } from '../shared/UnifiedSettingsView';
+import { UnifiedDeviceApprovalsView } from '../shared/UnifiedDeviceApprovalsView';
 import { MobileAboutAppView } from './MobileAboutAppView';
 import { MobileHelpSupportView } from './MobileHelpSupportView';
 
@@ -122,7 +120,9 @@ export const MobileMoreMenu: React.FC<MobileMoreMenuProps> = ({
 
   if (subView === 'users') {
     return (
-      <MobileUserManagementView
+      <UnifiedSettingsView
+        mode="users"
+        initialTab="users"
         userRole={effectiveRole}
         projects={projects}
         authHeaders={authHeaders}
@@ -134,7 +134,7 @@ export const MobileMoreMenu: React.FC<MobileMoreMenuProps> = ({
 
   if (subView === 'devices') {
     return (
-      <MobileDeviceApprovalsView
+      <UnifiedDeviceApprovalsView
         userRole={effectiveRole}
         authHeaders={authHeaders}
         getAuthHeaders={getAuthHeaders}
@@ -145,7 +145,9 @@ export const MobileMoreMenu: React.FC<MobileMoreMenuProps> = ({
 
   if (subView === 'audit') {
     return (
-      <MobileActivityLogView
+      <UnifiedSettingsView
+        mode="audit"
+        initialTab="audit"
         userRole={effectiveRole}
         authHeaders={authHeaders}
         getAuthHeaders={getAuthHeaders}
@@ -156,7 +158,9 @@ export const MobileMoreMenu: React.FC<MobileMoreMenuProps> = ({
 
   if (subView === 'settings') {
     return (
-      <MobileSettingsView
+      <UnifiedSettingsView
+        mode="settings"
+        initialTab="studio"
         userRole={effectiveRole}
         authHeaders={authHeaders}
         getAuthHeaders={getAuthHeaders}

@@ -12,13 +12,13 @@ import { UserRole } from '../src/context/AuthContext';
 
 // Functional Views
 import { DesktopDashboardView } from '../src/components/desktop/DesktopDashboardView';
-import { DesktopProjectsView, OFFICIAL_16_FOLDERS } from '../src/components/desktop/DesktopProjectsView';
-import { DesktopMeetingsView, FIXED_DAILY_SLOTS } from '../src/components/desktop/DesktopMeetingsView';
-import { DesktopPaymentsView } from '../src/components/desktop/DesktopPaymentsView';
-import { DesktopVerificationView } from '../src/components/desktop/DesktopVerificationView';
-import { DesktopAttendanceView } from '../src/components/desktop/DesktopAttendanceView';
-import { DesktopTargetsView } from '../src/components/desktop/DesktopTargetsView';
-import { DesktopChatView, ProjectThread } from '../src/components/desktop/DesktopChatView';
+import { DesktopProjectsView, OFFICIAL_16_FOLDERS } from '../src/components/shared/UnifiedProjectsView';
+import { UnifiedMeetingsView, FIXED_DAILY_SLOTS } from '../src/components/shared/UnifiedMeetingsView';
+import { UnifiedPaymentsView } from '../src/components/shared/UnifiedPaymentsView';
+import { UnifiedVerificationView } from '../src/components/shared/UnifiedVerificationView';
+import { UnifiedAttendanceView } from '../src/components/shared/UnifiedAttendanceView';
+import { UnifiedTargetsView } from '../src/components/shared/UnifiedTargetsView';
+import { UnifiedChatView, ProjectThread } from '../src/components/shared/UnifiedChatView';
 import { UploadModal, checkNamingConvention } from '../src/components/vault/UploadModal';
 import { StaffAttendance } from '../src/pages/Attendance/StaffAttendance';
 
@@ -281,7 +281,7 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
   // ============================================================================
   describe('5. Chapter 6: Design Verification UI Workflow', () => {
     it('Client roles strictly restricted from internal design verification workflow', () => {
-      render(<DesktopVerificationView userRole="CLIENT_LEADER" />);
+      render(<UnifiedVerificationView userRole="CLIENT_LEADER" />);
 
       expect(screen.getByTestId('verification-client-restricted')).toBeInTheDocument();
       expect(screen.getByText('Internal Studio Verification Workflow')).toBeInTheDocument();
@@ -293,7 +293,7 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
       const onRequestRevision = vi.fn();
 
       render(
-        <DesktopVerificationView
+        <UnifiedVerificationView
           userRole="ADMIN"
           onApprove={onApprove}
           onRequestRevision={onRequestRevision}
@@ -329,7 +329,7 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
 
     it('Staff Workflow: allows Staff to submit technical drawing for verification', () => {
       const onSubmitDrawing = vi.fn();
-      render(<DesktopVerificationView userRole="STAFF" onSubmitDrawing={onSubmitDrawing} />);
+      render(<UnifiedVerificationView userRole="STAFF" onSubmitDrawing={onSubmitDrawing} />);
 
       const submitBtn = screen.getByTestId('staff-submit-drawing-btn');
       fireEvent.click(submitBtn);
@@ -360,7 +360,7 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
   // ============================================================================
   describe('6. Chapter 7: Meeting Management UI Workflow', () => {
     it('Staff role strictly restricted from scheduling meetings', () => {
-      render(<DesktopMeetingsView userRole="STAFF" />);
+      render(<UnifiedMeetingsView userRole="STAFF" />);
 
       expect(screen.getByTestId('meetings-staff-restricted')).toBeInTheDocument();
       expect(screen.getByText('Meetings Access Restricted')).toBeInTheDocument();
@@ -368,7 +368,7 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
     });
 
     it('Renders 3 fixed studio daily slots (12:00, 16:00, 18:00) after checking availability without Google Meet button', () => {
-      render(<DesktopMeetingsView userRole="ADMIN" />);
+      render(<UnifiedMeetingsView userRole="ADMIN" />);
 
       expect(screen.getByTestId('meeting-date-picker')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: /Check Available Slots/i }));
@@ -384,7 +384,7 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
 
     it('Admin can schedule a meeting via centered modal dialog', () => {
       const onScheduleSuccess = vi.fn();
-      render(<DesktopMeetingsView userRole="ADMIN" onScheduleSuccess={onScheduleSuccess} />);
+      render(<UnifiedMeetingsView userRole="ADMIN" onScheduleSuccess={onScheduleSuccess} />);
 
       fireEvent.click(screen.getByTestId('admin-schedule-meeting-btn'));
       expect(screen.getByTestId('schedule-meeting-modal')).toBeInTheDocument();
@@ -406,7 +406,7 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
   // ============================================================================
   describe('7. Chapter 8: Payments & Financial Ledger UI Workflow', () => {
     it('Staff role access strictly denied with security warning banner', () => {
-      render(<DesktopPaymentsView userRole="STAFF" />);
+      render(<UnifiedPaymentsView userRole="STAFF" />);
 
       expect(screen.getByTestId('payments-staff-restricted')).toBeInTheDocument();
       expect(screen.getByText(/Access Denied: Financial Ledger/i)).toBeInTheDocument();
@@ -414,7 +414,7 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
     });
 
     it('Client roles blocked when showPricing is false', () => {
-      render(<DesktopPaymentsView userRole="CLIENT_LEADER" showPricing={false} />);
+      render(<UnifiedPaymentsView userRole="CLIENT_LEADER" showPricing={false} />);
 
       expect(screen.getByTestId('payments-pricing-restricted')).toBeInTheDocument();
       expect(screen.getByText(/Pricing Transparency Restricted/i)).toBeInTheDocument();
@@ -423,7 +423,7 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
 
     it('Admin view renders metrics banner with collection ratio % and ledger table', () => {
       render(
-        <DesktopPaymentsView
+        <UnifiedPaymentsView
           userRole="ADMIN"
           totalAgreedFee={5000000}
           advanceReceived={3500000}
@@ -443,7 +443,7 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
     it('Opens receipt preview modal and triggers receipt download', () => {
       const onDownloadReceipt = vi.fn();
       vi.spyOn(window, 'alert').mockImplementation(() => {});
-      render(<DesktopPaymentsView userRole="ADMIN" onDownloadReceipt={onDownloadReceipt} />);
+      render(<UnifiedPaymentsView userRole="ADMIN" onDownloadReceipt={onDownloadReceipt} />);
 
       fireEvent.click(screen.getByTestId('receipt-preview-btn-pay-001'));
       expect(screen.getByTestId('receipt-preview-modal')).toBeInTheDocument();
@@ -460,7 +460,7 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
   describe('8. Chapter 10: Staff Targets & Productivity UI Workflow', () => {
     it('Client roles strictly restricted from staff targets board', () => {
       const clientUser = { fullName: 'Dr. Sameer Mehta', role: 'CLIENT_LEADER' as const };
-      render(<DesktopTargetsView user={clientUser} />);
+      render(<UnifiedTargetsView user={clientUser} />);
 
       expect(screen.getByTestId('targets-restricted-card')).toBeInTheDocument();
       expect(screen.queryByTestId('targets-data-table')).not.toBeInTheDocument();
@@ -470,7 +470,7 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
       const adminUser = { fullName: 'Farhaz Patel', role: 'ADMIN' as const };
       const onCreateTarget = vi.fn();
 
-      render(<DesktopTargetsView user={adminUser} onCreateTarget={onCreateTarget} />);
+      render(<UnifiedTargetsView user={adminUser} onCreateTarget={onCreateTarget} />);
 
       expect(screen.getByTestId('targets-metric-in-progress')).toBeInTheDocument();
       expect(screen.getByTestId('targets-metric-submitted')).toBeInTheDocument();
@@ -505,7 +505,7 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
         })
       );
 
-      render(<DesktopTargetsView user={staffUser} onSubmitReview={onSubmitReview} />);
+      render(<UnifiedTargetsView user={staffUser} onSubmitReview={onSubmitReview} />);
 
       fireEvent.click(screen.getByTestId('target-submit-btn-tgt-1'));
       expect(screen.getByTestId('target-submit-modal')).toBeInTheDocument();
@@ -609,7 +609,7 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
       const onSendMessage = vi.fn();
 
       render(
-        <DesktopChatView
+        <UnifiedChatView
           user={adminUser}
           threads={mockThreads}
           activeProjectCode="AF-VILLA"

@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { DesktopChatView } from '../src/components/desktop/DesktopChatView';
+import { UnifiedChatView } from '../src/components/shared/UnifiedChatView';
 import { GlobalLoadingOverlay } from '../src/components/shared/GlobalLoadingOverlay';
 import { initGlobalNetworkLoading } from '../src/utils/networkLoading';
 
@@ -89,7 +89,7 @@ describe('Fast Chat Optimistic UI & Smart 250ms Global Loading Overlay', () => {
 
     const onSendMessage = vi.fn(async () => {});
     const { container } = render(
-      <DesktopChatView
+      <UnifiedChatView
         user={{ id: 'u1', username: 'faraz', fullName: 'Faraz Bhai', role: 'ADMIN', mobile: '9999999999' }}
         projects={[
           {

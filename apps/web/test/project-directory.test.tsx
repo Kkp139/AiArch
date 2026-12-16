@@ -2,8 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { ProjectSummary } from '../src/App';
-import { DesktopProjectsView } from '../src/components/desktop/DesktopProjectsView';
-import { MobileProjectsView } from '../src/components/mobile/MobileProjectsView';
+import { DesktopProjectsView, MobileProjectsView } from '../src/components/shared/UnifiedProjectsView';
 
 const activeProject: ProjectSummary = {
   id: 'active-project',

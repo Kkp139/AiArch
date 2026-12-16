@@ -6,8 +6,7 @@ import {
   derivePaymentProgressFromProject,
   PaymentProgressComparison,
 } from '../src/components/shared/PaymentProgressComparison';
-import { DesktopProgressReportView } from '../src/components/desktop/DesktopProgressReportView';
-import { MobileProgressReportView } from '../src/components/mobile/MobileProgressReportView';
+import { UnifiedProgressReportView } from '../src/components/shared/UnifiedProgressReportView';
 
 const baseProject: ProjectSummary = {
   id: 'p1',
@@ -89,20 +88,19 @@ describe('Payment Progress Comparison (Win-Win Dual Bar & RBAC)', () => {
     );
 
     const { unmount } = render(
-      <DesktopProgressReportView
+      <UnifiedProgressReportView
         userRole="CLIENT_LEADER"
         projects={[baseProject]}
         selectedProjectCode="AF-VILLA"
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /Antilla Villa/i }));
     expect(await screen.findByTestId('payment-progress-comparison')).toBeInTheDocument();
     expect(screen.getByTestId('payment-progress-comparison').textContent).toContain('Work ahead by 43% • Payment due');
     unmount();
 
     // Mobile: Client Leader sees it; Client Viewer (showPricingClientViewer=false) does NOT see it
     const { unmount: unmountMobileLeader } = render(
-      <MobileProgressReportView
+      <UnifiedProgressReportView
         userRole="CLIENT_LEADER"
         projects={[baseProject]}
         selectedProjectCode="AF-VILLA"
@@ -113,7 +111,7 @@ describe('Payment Progress Comparison (Win-Win Dual Bar & RBAC)', () => {
     unmountMobileLeader();
 
     render(
-      <MobileProgressReportView
+      <UnifiedProgressReportView
         userRole="CLIENT_LEADER"
         projects={[{ ...baseProject, showPricingClientLeader: false }]}
         selectedProjectCode="AF-VILLA"

@@ -1,11 +1,10 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MobilePaymentView } from '../src/components/mobile/MobilePaymentView';
-import { MobileDrawingFolderView } from '../src/components/mobile/MobileDrawingFolderView';
-import { MobileProgressReportView } from '../src/components/mobile/MobileProgressReportView';
-import { MobileUserManagementView } from '../src/components/mobile/MobileUserManagementView';
-import { MobileActivityLogView } from '../src/components/mobile/MobileActivityLogView';
+import { UnifiedPaymentsView } from '../src/components/shared/UnifiedPaymentsView';
+import { MobileDrawingFolderView } from '../src/components/shared/UnifiedProjectsView';
+import { UnifiedProgressReportView } from '../src/components/shared/UnifiedProgressReportView';
+import { UnifiedSettingsView } from '../src/components/shared/UnifiedSettingsView';
 import { MobileMoreMenu } from '../src/components/mobile/MobileMoreMenu';
 
 describe('Tier 1 Security, RBAC & Data-Correctness Parity', () => {
@@ -13,7 +12,7 @@ describe('Tier 1 Security, RBAC & Data-Correctness Parity', () => {
     vi.restoreAllMocks();
   });
 
-  it('MobilePaymentView restricts Report Discrepancy to CLIENT_LEADER (blocks CLIENT_VIEWER)', () => {
+  it('UnifiedPaymentsView restricts Report Discrepancy to CLIENT_LEADER (blocks CLIENT_VIEWER)', () => {
     const project = {
       id: 'p1',
       projectCode: 'AF-01',
@@ -44,7 +43,7 @@ describe('Tier 1 Security, RBAC & Data-Correctness Parity', () => {
     ];
 
     const { rerender } = render(
-      <MobilePaymentView
+      <UnifiedPaymentsView
         userRole="CLIENT_VIEWER"
         showPricing={true}
         projects={[project]}
@@ -60,7 +59,7 @@ describe('Tier 1 Security, RBAC & Data-Correctness Parity', () => {
     expect(screen.queryByRole('button', { name: /Report Discrepancy/i })).not.toBeInTheDocument();
 
     rerender(
-      <MobilePaymentView
+      <UnifiedPaymentsView
         userRole="CLIENT_LEADER"
         showPricing={true}
         projects={[project]}
@@ -120,7 +119,7 @@ describe('Tier 1 Security, RBAC & Data-Correctness Parity', () => {
     expect(screen.getAllByRole('button', { name: /Upload/i }).length).toBeGreaterThan(0);
   });
 
-  it('MobileProgressReportView fetches /api/projects/:code/progress-report for dynamic custom folder totals', async () => {
+  it('UnifiedProgressReportView fetches /api/projects/:code/progress-report for dynamic custom folder totals', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -140,7 +139,7 @@ describe('Tier 1 Security, RBAC & Data-Correctness Parity', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     render(
-      <MobileProgressReportView
+      <UnifiedProgressReportView
         userRole="ADMIN"
         projects={[
           {
@@ -193,7 +192,8 @@ describe('Tier 1 Security, RBAC & Data-Correctness Parity', () => {
     );
 
     render(
-      <MobileActivityLogView
+      <UnifiedSettingsView
+        mode="audit"
         userRole="ADMIN"
         onBack={() => {}}
       />,
@@ -251,7 +251,8 @@ describe('Tier 1 Security, RBAC & Data-Correctness Parity', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     render(
-      <MobileUserManagementView
+      <UnifiedSettingsView
+        mode="users"
         userRole="ADMIN"
         projects={[]}
         onBack={() => {}}

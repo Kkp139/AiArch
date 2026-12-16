@@ -1,0 +1,362 @@
+/* Unified Projects & Drawings View — Responsive CSS (>=1024px Desktop vs <1024px Mobile/Tablet) */
+
+.upv-root {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 100px;
+  overflow-x: hidden;
+}
+
+@media (min-width: 1024px) {
+  .upv-root {
+    gap: 18px;
+    padding-bottom: 24px;
+  }
+}
+
+/* Header & Breadcrumbs */
+.upv-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.upv-breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #686869;
+  flex-wrap: wrap;
+  word-break: break-word;
+}
+
+.upv-breadcrumb-link {
+  color: #686869;
+  font-weight: 600;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+}
+
+.upv-breadcrumb-link:hover {
+  color: #BF935A;
+}
+
+.upv-breadcrumb-active {
+  color: #1D1D1F;
+  font-weight: 700;
+}
+
+.upv-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.upv-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: #1D1D1F;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 1024px) {
+  .upv-title {
+    font-size: 22px;
+  }
+}
+
+/* Controls Bar (Filter Pills, Search, View Toggle) */
+.upv-controls-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (min-width: 1024px) {
+  .upv-controls-bar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+}
+
+.upv-filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.upv-filter-pill {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid #E5DFD5;
+  background: #FFFFFF;
+  color: #352618;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.upv-filter-pill.active {
+  border-color: #BF935A;
+  background: #BF935A;
+  color: #FFFFFF;
+}
+
+.upv-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #FFFFFF;
+  border: 1px solid #E5DFD5;
+  border-radius: 10px;
+  padding: 7px 12px;
+  flex: 1;
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .upv-search-wrap {
+    max-width: 300px;
+  }
+}
+
+.upv-search-input {
+  border: none;
+  outline: none;
+  background: transparent;
+  width: 100%;
+  font-size: 13px;
+  color: #1D1D1F;
+}
+
+/* Grids */
+.upv-directory-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@media (min-width: 640px) {
+  .upv-directory-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .upv-directory-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+@media (min-width: 1360px) {
+  .upv-directory-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.upv-folder-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (min-width: 768px) {
+  .upv-folder-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .upv-folder-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+/* Project / Folder Cards */
+.upv-card {
+  background: #FFFFFF;
+  border: 1px solid #EAE7E3;
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  position: relative;
+  text-align: left;
+  box-sizing: border-box;
+}
+
+.upv-card:hover {
+  border-color: #BF935A;
+  box-shadow: 0 8px 24px rgba(53, 38, 24, 0.08);
+  transform: translateY(-1px);
+}
+
+.upv-card-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #FAF6EE;
+  color: #BF935A;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Progress Bar */
+.upv-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: #EFECE6;
+  overflow: hidden;
+  display: block;
+}
+
+.upv-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #BF935A;
+  display: block;
+  transition: width 0.25s ease;
+}
+
+/* Blueprint Viewer / Sheet Modal */
+.upv-viewer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  background: rgba(12, 12, 13, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+@media (min-width: 1024px) {
+  .upv-viewer-overlay {
+    padding: 24px;
+  }
+}
+
+.upv-viewer-container {
+  width: 100%;
+  height: 100%;
+  background: #F5F5F7;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+@media (min-width: 1024px) {
+  .upv-viewer-container {
+    max-width: 1280px;
+    max-height: 90vh;
+    border-radius: 18px;
+    background: #FFFFFF;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
+  }
+}
+
+.upv-viewer-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+@media (min-width: 1024px) {
+  .upv-viewer-body {
+    flex-direction: row;
+    overflow: hidden;
+  }
+}
+
+.upv-viewer-canvas {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 16px;
+  background: #F5F5F7;
+  overflow: auto;
+}
+
+.upv-viewer-inspector {
+  width: 100%;
+  background: #FFFFFF;
+  border-top: 1px solid #E5E7EB;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (min-width: 1024px) {
+  .upv-viewer-inspector {
+    width: 320px;
+    border-top: none;
+    border-left: 1px solid #E5E7EB;
+  }
+}
+
+/* Create Project Form Grid */
+.upv-form-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .upv-form-grid-2 {
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+}
+
+/* Status Banners */
+.upv-banner {
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.upv-banner.success {
+  background: #ECFDF3;
+  color: #027A48;
+  border: 1px solid #ABEFC6;
+}
+
+.upv-banner.error {
+  background: #FEF3F2;
+  color: #B42318;
+  border: 1px solid #FECDCA;
+}

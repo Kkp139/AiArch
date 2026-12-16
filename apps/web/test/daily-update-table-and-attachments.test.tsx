@@ -1,8 +1,7 @@
 import React from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { DesktopAttendanceView } from '../src/components/desktop/DesktopAttendanceView';
-import { MobileAttendanceView } from '../src/components/mobile/MobileAttendanceView';
+import { UnifiedAttendanceView } from '../src/components/shared/UnifiedAttendanceView';
 import { WorkUpdateAttachmentPicker } from '../src/components/shared/WorkUpdateAttachmentPicker';
 import {
   MAX_WORK_UPDATE_ATTACHMENT_SIZE_BYTES,
@@ -153,7 +152,7 @@ describe('Admin Updates 5-Column Table & Detail Modal (Desktop + Mobile Parity)'
     process.env.NODE_ENV = 'development';
     try {
       render(
-        <DesktopAttendanceView
+        <UnifiedAttendanceView
           userRole="ADMIN"
           userName="Admin"
           mode="updates"
@@ -198,10 +197,11 @@ describe('Admin Updates 5-Column Table & Detail Modal (Desktop + Mobile Parity)'
 
   it('Mobile Admin Updates renders structured list and opens Detail Modal on View Details', async () => {
     render(
-      <MobileAttendanceView
+      <UnifiedAttendanceView
         userRole="ADMIN"
         mode="updates"
         projects={[{ id: 'p1', projectCode: 'AF-VILLA', name: 'Antilla Villa' } as any]}
+        onBack={() => {}}
       />,
     );
 

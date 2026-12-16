@@ -10,15 +10,16 @@ import {
 } from '../src/utils/deepLink';
 import { RichLinkText } from '../src/components/shared/RichLinkText';
 import { CopyLinkButton } from '../src/components/shared/CopyLinkButton';
-import { DesktopProjectsView } from '../src/components/desktop/DesktopProjectsView';
-import { DesktopChatView } from '../src/components/desktop/DesktopChatView';
-import { MobileProjectsView } from '../src/components/mobile/MobileProjectsView';
-import { MobileProjectDetailView } from '../src/components/mobile/MobileProjectDetailView';
-import { MobileDrawingFolderView } from '../src/components/mobile/MobileDrawingFolderView';
-import { MobileDrawingSheetModal } from '../src/components/mobile/MobileDrawingSheetModal';
-import { MobileChatView } from '../src/components/mobile/MobileChatView';
-import { AnnouncementsPolicies } from '../src/pages/Announcements/AnnouncementsPolicies';
-import { MobileAnnouncementsView } from '../src/components/mobile/MobileAnnouncementsView';
+import {
+  DesktopProjectsView,
+  MobileProjectsView,
+  MobileProjectDetailView,
+  MobileDrawingFolderView,
+  MobileDrawingSheetModal,
+} from '../src/components/shared/UnifiedProjectsView';
+import { UnifiedChatView } from '../src/components/shared/UnifiedChatView';
+
+import { UnifiedAnnouncementsView } from '../src/components/shared/UnifiedAnnouncementsView';
 
 const ORIGIN = 'https://aandtdesign.sahajai.tech';
 
@@ -266,7 +267,7 @@ describe('CopyLinkButton & Desktop/Mobile 4-Level Parity', () => {
     ];
 
     const desk = render(
-      <DesktopChatView
+      <UnifiedChatView
         user={{ fullName: 'Client', role: 'CLIENT_LEADER' }}
         projects={SAMPLE_PROJECTS}
         activeProjectCode="AF-VILLA"
@@ -280,7 +281,7 @@ describe('CopyLinkButton & Desktop/Mobile 4-Level Parity', () => {
 
     const onOpenMobile = vi.fn();
     render(
-      <MobileChatView
+      <UnifiedChatView
         userRole="CLIENT_LEADER"
         userName="Client"
         projectCode="AF-VILLA"
@@ -324,7 +325,7 @@ describe('CopyLinkButton & Desktop/Mobile 4-Level Parity', () => {
 
     const onOpenDeskAnn = vi.fn();
     const deskAnn = render(
-      <AnnouncementsPolicies
+      <UnifiedAnnouncementsView
         userRole="CLIENT_LEADER"
         authHeaders={{ Authorization: 'Bearer test' }}
         projects={SAMPLE_PROJECTS}
@@ -338,7 +339,7 @@ describe('CopyLinkButton & Desktop/Mobile 4-Level Parity', () => {
 
     const onOpenMobAnn = vi.fn();
     render(
-      <MobileAnnouncementsView
+      <UnifiedAnnouncementsView
         userRole="ADMIN"
         projects={SAMPLE_PROJECTS}
         authHeaders={{ Authorization: 'Bearer test' }}

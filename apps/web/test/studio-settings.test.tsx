@@ -1,8 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { DesktopSettingsView } from '../src/components/desktop/DesktopSettingsView';
-import { MobileSettingsView } from '../src/components/mobile/MobileSettingsView';
+import { UnifiedSettingsView } from '../src/components/shared/UnifiedSettingsView';
 
 const settings = {
   firmName: 'QA Architecture',
@@ -16,7 +15,7 @@ afterEach(() => vi.unstubAllGlobals());
 it('loads Desktop configuration and sends the settings API field names on save', async () => {
   const request = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ settings }) });
   vi.stubGlobal('fetch', request);
-  render(<DesktopSettingsView userRole="ADMIN" initialTab="studio" />);
+  render(<UnifiedSettingsView userRole="ADMIN" initialTab="studio" />);
   const title = await screen.findByDisplayValue(settings.firmName);
   fireEvent.change(title, { target: { value: 'Renamed studio' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save Studio Settings' }));
@@ -29,7 +28,7 @@ it('loads Desktop configuration and sends the settings API field names on save',
 it('loads a custom upload size and persists a Mobile settings change', async () => {
   const request = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ settings }) });
   vi.stubGlobal('fetch', request);
-  render(<MobileSettingsView userRole="ADMIN" onBack={() => {}} />);
+  render(<UnifiedSettingsView userRole="ADMIN" mode="settings" onBack={() => {}} />);
   const maxSize = await screen.findByDisplayValue('65 MB');
   fireEvent.change(maxSize, { target: { value: '100' } });
   await waitFor(() => expect(maxSize).toHaveValue('100'));

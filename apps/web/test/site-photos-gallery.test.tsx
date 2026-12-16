@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ProjectSummary } from '../src/App';
 import { SitePhotosGalleryView } from '../src/components/shared/SitePhotosGalleryView';
-import { MobileProjectDetailView } from '../src/components/mobile/MobileProjectDetailView';
+import { MobileProjectDetailView } from '../src/components/shared/UnifiedProjectsView';
 
 afterEach(() => vi.unstubAllGlobals());
 

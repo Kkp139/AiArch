@@ -1,11 +1,11 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { DesktopVerificationView } from '../src/components/desktop/DesktopVerificationView';
+import { UnifiedVerificationView } from '../src/components/shared/UnifiedVerificationView';
 
 describe('Task 7: Desktop Master-Detail Drawing Verification', () => {
   it('strictly blocks CLIENT roles as verification is an internal studio workflow', () => {
-    render(<DesktopVerificationView userRole="CLIENT_LEADER" />);
+    render(<UnifiedVerificationView userRole="CLIENT_LEADER" />);
 
     expect(screen.getByTestId('verification-client-restricted')).toBeInTheDocument();
     expect(screen.getByText('Internal Studio Verification Workflow')).toBeInTheDocument();
@@ -13,7 +13,7 @@ describe('Task 7: Desktop Master-Detail Drawing Verification', () => {
   });
 
   it('renders Figma verification table layout for ADMIN', () => {
-    render(<DesktopVerificationView userRole="ADMIN" />);
+    render(<UnifiedVerificationView userRole="ADMIN" />);
 
     expect(screen.getByTestId('desktop-verification-view')).toBeInTheDocument();
     expect(screen.getByTestId('verification-overview-kpis')).toBeInTheDocument();
@@ -22,7 +22,7 @@ describe('Task 7: Desktop Master-Detail Drawing Verification', () => {
   });
 
   it('opens Drawing Review modal when clicking a row or Review button', () => {
-    render(<DesktopVerificationView userRole="ADMIN" />);
+    render(<UnifiedVerificationView userRole="ADMIN" />);
 
     const item2 = screen.getByTestId('queue-item-ver-102');
     fireEvent.click(item2);
@@ -35,7 +35,7 @@ describe('Task 7: Desktop Master-Detail Drawing Verification', () => {
 
   it('ADMIN can approve drawing inside Drawing Review modal', () => {
     const onApprove = vi.fn();
-    render(<DesktopVerificationView userRole="ADMIN" onApprove={onApprove} />);
+    render(<UnifiedVerificationView userRole="ADMIN" onApprove={onApprove} />);
 
     // Open Drawing Review modal for ver-101
     fireEvent.click(screen.getByTestId('row-review-btn-ver-101'));
@@ -52,7 +52,7 @@ describe('Task 7: Desktop Master-Detail Drawing Verification', () => {
 
   it('ADMIN can request revision via Drawing Review modal and centered Send for Revision modal', () => {
     const onRequestRevision = vi.fn();
-    render(<DesktopVerificationView userRole="ADMIN" onRequestRevision={onRequestRevision} />);
+    render(<UnifiedVerificationView userRole="ADMIN" onRequestRevision={onRequestRevision} />);
 
     // Open Drawing Review modal for ver-101
     fireEvent.click(screen.getByTestId('row-review-btn-ver-101'));
@@ -80,7 +80,7 @@ describe('Task 7: Desktop Master-Detail Drawing Verification', () => {
   });
 
   it('STAFF can resubmit a revision-required drawing via pre-filled Resubmit Design modal', () => {
-    render(<DesktopVerificationView userRole="STAFF" />);
+    render(<UnifiedVerificationView userRole="STAFF" />);
 
     fireEvent.click(screen.getByTestId('row-resubmit-btn-ver-104'));
     expect(screen.getByTestId('staff-submit-drawing-modal')).toBeInTheDocument();
@@ -92,7 +92,7 @@ describe('Task 7: Desktop Master-Detail Drawing Verification', () => {
 
   it('STAFF can submit a new drawing for technical verification', () => {
     const onSubmitDrawing = vi.fn();
-    render(<DesktopVerificationView userRole="STAFF" onSubmitDrawing={onSubmitDrawing} />);
+    render(<UnifiedVerificationView userRole="STAFF" onSubmitDrawing={onSubmitDrawing} />);
 
     // Staff sees submit button
     const submitBtn = screen.getByTestId('staff-submit-drawing-btn');

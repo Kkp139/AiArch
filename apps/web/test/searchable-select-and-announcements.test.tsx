@@ -5,8 +5,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { SearchableSelect } from '../src/components/shared/SearchableSelect';
 import { MultiSelectDropdown } from '../src/components/shared/MultiSelectDropdown';
-import { AnnouncementsPolicies } from '../src/pages/Announcements/AnnouncementsPolicies';
-import { MobileAnnouncementsView } from '../src/components/mobile/MobileAnnouncementsView';
+import { UnifiedAnnouncementsView } from '../src/components/shared/UnifiedAnnouncementsView';
 
 const THIRTY_PROJECTS = Array.from({ length: 30 }, (_, i) => ({
   value: `proj-${i + 1}`,
@@ -110,7 +109,7 @@ describe('Searchable Project Dropdowns & Project-Scoped Announcements Parity', (
     );
 
     const { unmount } = render(
-      <AnnouncementsPolicies
+      <UnifiedAnnouncementsView
         userRole="ADMIN"
         authHeaders={{ Authorization: 'Bearer admin' }}
         projects={sampleProjects}
@@ -126,7 +125,7 @@ describe('Searchable Project Dropdowns & Project-Scoped Announcements Parity', (
     unmount();
 
     render(
-      <MobileAnnouncementsView
+      <UnifiedAnnouncementsView
         userRole="ADMIN"
         authHeaders={{ Authorization: 'Bearer admin' }}
         projects={sampleProjects}

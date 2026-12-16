@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { VerificationDestinationPathBox } from '../src/components/shared/VerificationDestinationPathBox';
-import { DesktopProjectsView } from '../src/components/desktop/DesktopProjectsView';
+import { DesktopProjectsView } from '../src/components/shared/UnifiedProjectsView';
 
 describe('Verification Destination Save Path Box & Staff Direct Vault Upload Guard', () => {
   it('displays full destination save path without Other warning for standard folders', () => {

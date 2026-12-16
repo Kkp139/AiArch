@@ -4,8 +4,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastBanner } from '../src/components/shared/ToastBanner';
-import { AnnouncementsPolicies } from '../src/pages/Announcements/AnnouncementsPolicies';
-import { MobileAnnouncementsView } from '../src/components/mobile/MobileAnnouncementsView';
+import { UnifiedAnnouncementsView } from '../src/components/shared/UnifiedAnnouncementsView';
 
 describe('ToastBanner & Announcements Date/Layout Parity (Desktop + Mobile)', () => {
   afterEach(() => {
@@ -93,7 +92,7 @@ describe('ToastBanner & Announcements Date/Layout Parity (Desktop + Mobile)', ()
     );
 
     render(
-      <AnnouncementsPolicies
+      <UnifiedAnnouncementsView
         userRole="ADMIN"
         authHeaders={{ Authorization: 'Bearer admin' }}
         projects={[{ id: 'p1', projectCode: 'AF-ANT-01', name: 'Antilla' }]}
@@ -180,7 +179,7 @@ describe('ToastBanner & Announcements Date/Layout Parity (Desktop + Mobile)', ()
     );
 
     render(
-      <MobileAnnouncementsView
+      <UnifiedAnnouncementsView
         userRole="ADMIN"
         authHeaders={{ Authorization: 'Bearer admin' }}
         onBack={() => {}}

@@ -72,7 +72,7 @@ describe('Google Drive-Style Vault Action Modals', () => {
   });
 
   it('MobileDrawingFolderView exposes Move/Copy/Rename/Delete menu and opens VaultDocumentActionModal', async () => {
-    const { MobileDrawingFolderView } = await import('../src/components/mobile/MobileDrawingFolderView');
+    const { MobileDrawingFolderView } = await import('../src/components/shared/UnifiedProjectsView');
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({

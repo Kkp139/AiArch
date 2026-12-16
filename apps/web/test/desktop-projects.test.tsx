@@ -1,8 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { DesktopProjectsView, OFFICIAL_16_FOLDERS } from '../src/components/desktop/DesktopProjectsView';
-import { DesktopBlueprintViewer } from '../src/components/desktop/DesktopBlueprintViewer';
+import { DesktopProjectsView, DesktopBlueprintViewer, OFFICIAL_16_FOLDERS } from '../src/components/shared/UnifiedProjectsView';
 
 describe('Task 4: Desktop Projects & 16-Folder Vault', () => {
   it('opens only Concept folders by default', () => {

@@ -6,15 +6,15 @@ import {
   ShieldAlert,
   Check,
   Ban,
-  X,
   ShieldX,
   Loader2,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { formatUserRoleLabel, isClientViewerLikeRole } from '../../utils/roleLabels';
-import { AuthHeadersInput, formatShortDateTime, resolveAuthHeaders } from './mobileAuth';
+import { AuthHeadersInput, formatShortDateTime, resolveAuthHeaders } from '../mobile/mobileAuth';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { ToastBanner } from '../shared/ToastBanner';
+import './unified.css';
 
 export interface DeviceApprovalItem {
   id: string;
@@ -26,6 +26,7 @@ export interface DeviceApprovalItem {
   assignedProjects?: Array<{ id: string; projectCode: string; name: string }>;
   user?: { fullName?: string; username?: string; role?: string };
   deviceName?: string;
+  deviceLabel?: string;
   platform?: string;
   browser?: string;
   ipAddress?: string;
@@ -34,11 +35,12 @@ export interface DeviceApprovalItem {
   createdAt?: string;
 }
 
-export interface MobileDeviceApprovalsViewProps {
+export interface UnifiedDeviceApprovalsViewProps {
   userRole?: UserRole;
   authHeaders?: Record<string, string>;
   getAuthHeaders?: AuthHeadersInput;
-  onBack: () => void;
+  onBack?: () => void;
+  embedded?: boolean;
 }
 
 const DEFAULT_TEST_DEVICES: DeviceApprovalItem[] = [
@@ -80,11 +82,12 @@ const DEFAULT_TEST_DEVICES: DeviceApprovalItem[] = [
   },
 ];
 
-export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps> = ({
+export const UnifiedDeviceApprovalsView: React.FC<UnifiedDeviceApprovalsViewProps> = ({
   userRole = 'ADMIN',
   authHeaders,
   getAuthHeaders,
   onBack,
+  embedded = false,
 }) => {
   const [devices, setDevices] = useState<DeviceApprovalItem[]>(
     process.env.NODE_ENV === 'test' ? DEFAULT_TEST_DEVICES : []
@@ -109,8 +112,8 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
         const err = await res.json().catch(() => ({}));
         setBanner({ type: 'error', message: err.error || 'Could not load registered devices.' });
         if (process.env.NODE_ENV === 'test') setDevices(DEFAULT_TEST_DEVICES);
-      } else {
-        if (process.env.NODE_ENV === 'test') setDevices(DEFAULT_TEST_DEVICES);
+      } else if (process.env.NODE_ENV === 'test') {
+        setDevices(DEFAULT_TEST_DEVICES);
       }
     } catch {
       setBanner({ type: 'error', message: 'Network error fetching device registry.' });
@@ -133,15 +136,19 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
 
   if (userRole !== 'ADMIN') {
     return (
-      <div style={{ flex: 1, paddingBottom: '120px' }}>
-        <div className="figma-subpage-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <button type="button" className="figma-back-btn" onClick={onBack}>
-              <ChevronLeft size={24} />
-            </button>
-            <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0 }}>Device Approvals</h2>
+      <div className="unified-page-wrap">
+        {!embedded && (
+          <div className="figma-subpage-header">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              {onBack && (
+                <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back">
+                  <ChevronLeft size={24} />
+                </button>
+              )}
+              <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0 }}>Device Approvals</h2>
+            </div>
           </div>
-        </div>
+        )}
         <div style={{ padding: '44px 20px', textAlign: 'center' }}>
           <ShieldX size={48} color="#D92D20" style={{ margin: '0 auto 14px' }} />
           <h3 style={{ fontSize: '18px', fontWeight: 700, margin: '0 0 8px' }}>Admin Access Only</h3>
@@ -173,10 +180,7 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
       if (res.ok) {
         setBanner({
           type: 'success',
-          message:
-            action === 'approve'
-              ? 'Device approved.'
-              : 'Device declined.',
+          message: action === 'approve' ? 'Device approved.' : 'Device declined.',
         });
         await fetchDevices();
       } else {
@@ -200,65 +204,65 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
       : d.status === activeTab
   );
 
-  return (
-    <div style={{ flex: 1, paddingBottom: '120px' }}>
-      <div className="figma-subpage-header">
-        <div className="figma-breadcrumbs">
-          <span className="figma-breadcrumb-link" onClick={onBack}>
-            More
-          </span>
-          <span className="figma-breadcrumb-sep">&gt;</span>
-          <span className="active">Hardware Devices</span>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
-          <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back">
-            <ChevronLeft size={24} />
+  const tabsNode = (
+    <div className="unified-da-tabs">
+      {[
+        { id: 'PENDING', label: `Pending (${pendingCount})` },
+        { id: 'APPROVED', label: `Approved (${approvedCount})` },
+        { id: 'REVOKED', label: `Declined (${revokedCount})` },
+      ].map((tab) => {
+        const active = activeTab === tab.id;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            className={`unified-da-tab ${active ? 'active' : ''}`}
+            onClick={() => setActiveTab(tab.id as 'PENDING' | 'APPROVED' | 'REVOKED')}
+          >
+            {tab.label}
           </button>
-          <div>
-            <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0, color: '#0C0C0D' }}>
-              Device Approvals
-            </h2>
-            <div style={{ fontSize: '12px', color: '#686869' }}>
-              {pendingCount} pending review
+        );
+      })}
+    </div>
+  );
+
+  return (
+    <div className={embedded ? '' : 'unified-page-wrap'}>
+      {!embedded ? (
+        <div className="figma-subpage-header">
+          <div className="figma-breadcrumbs">
+            <span className="figma-breadcrumb-link" onClick={onBack}>
+              More
+            </span>
+            <span className="figma-breadcrumb-sep">&gt;</span>
+            <span className="active">Hardware Devices</span>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
+            {onBack && (
+              <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back">
+                <ChevronLeft size={24} />
+              </button>
+            )}
+            <div>
+              <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0, color: '#0C0C0D' }}>
+                Device Approvals
+              </h2>
+              <div style={{ fontSize: '12px', color: '#686869' }}>
+                {pendingCount} pending review
+              </div>
             </div>
           </div>
-        </div>
 
-        <div style={{ display: 'flex', gap: '6px', background: '#F5F5F7', padding: '4px', borderRadius: '12px' }}>
-          {[
-            { id: 'PENDING', label: `Pending (${pendingCount})` },
-            { id: 'APPROVED', label: `Approved (${approvedCount})` },
-            { id: 'REVOKED', label: `Declined (${revokedCount})` },
-          ].map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id as any)}
-                style={{
-                  flex: 1,
-                  padding: '8px 4px',
-                  borderRadius: '9px',
-                  border: 'none',
-                  background: active ? '#352618' : 'transparent',
-                  color: active ? '#FFFFFF' : '#4A4A4C',
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+          {tabsNode}
         </div>
-      </div>
+      ) : (
+        tabsNode
+      )}
 
       <ToastBanner message={banner?.message} type={banner?.type} onDismiss={dismissBanner} />
 
-      <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      <div className="unified-da-list">
         {loading && devices.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '50px 20px', color: '#686869' }}>
             <Loader2 size={26} color="#352618" className="animate-spin" style={{ margin: '0 auto 8px' }} />
@@ -271,6 +275,7 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
               borderRadius: '18px',
               padding: '44px 20px',
               textAlign: 'center',
+              border: '1px solid #EAE6E1',
             }}
           >
             <Smartphone size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
@@ -295,55 +300,74 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
               : ownerRole === 'STAFF'
                 ? 'All Active Projects'
                 : null;
+            const deviceDesc = dev.deviceLabel || dev.deviceName || dev.platform || 'Registered Device';
+
             return (
-              <div
-                key={dev.id}
-                style={{
-                  background: '#FFFFFF',
-                  borderRadius: '16px',
-                  padding: '14px 16px',
-                  border: '1px solid rgba(0,0,0,0.04)',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '6px' }}>
-                  <div>
-                    <div style={{ fontSize: '15px', fontWeight: 700, color: '#0C0C0D' }}>
-                      {ownerName} {ownerUsername ? <span style={{ fontWeight: 500, color: '#686869', fontSize: '12px' }}>@{ownerUsername}</span> : null}
-                    </div>
-                    <div style={{ fontSize: '12px', color: '#686869', marginTop: '2px' }}>
-                      {dev.deviceName || dev.platform || 'Registered Device'}
-                      {ownerRole ? ` • ${formatUserRoleLabel(ownerRole)}` : ''}
-                    </div>
+              <div key={dev.id} className="unified-da-card">
+                <div className="unified-da-card-main">
+                  <div className="unified-da-desktop-pills">
+                    <span
+                      className={`desk-pill ${
+                        isTrusted ? 'green' : dev.status === 'REVOKED' ? 'red' : 'amber'
+                      }`}
+                    >
+                      {isTrusted ? 'APPROVED' : dev.status === 'REVOKED' ? 'DECLINED' : 'PENDING'}
+                    </span>
+                    {ownerRole && <span className="desk-pill gold">{formatUserRoleLabel(ownerRole)}</span>}
                   </div>
-                  {isTrusted ? (
-                    <ShieldCheck size={18} color="#027A48" />
-                  ) : (
-                    <ShieldAlert size={18} color={dev.status === 'PENDING' ? '#B54708' : '#B42318'} />
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                    <div>
+                      <div style={{ fontSize: '15px', fontWeight: 700, color: '#0C0C0D' }}>
+                        {ownerName}{' '}
+                        {ownerUsername ? (
+                          <span style={{ fontWeight: 500, color: '#686869', fontSize: '12px' }}>@{ownerUsername}</span>
+                        ) : null}
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#686869', marginTop: '2px' }}>
+                        {deviceDesc}
+                        {ownerRole ? ` • ${formatUserRoleLabel(ownerRole)}` : ''}
+                      </div>
+                    </div>
+                    <span className="unified-da-mobile-icon">
+                      {isTrusted ? (
+                        <ShieldCheck size={18} color="#027A48" />
+                      ) : (
+                        <ShieldAlert size={18} color={dev.status === 'PENDING' ? '#B54708' : '#B42318'} />
+                      )}
+                    </span>
+                  </div>
+
+                  {(dev.userMobile || projectLabel) && (
+                    <div
+                      style={{
+                        fontSize: '12px',
+                        color: '#352618',
+                        background: '#FAF8F5',
+                        padding: '6px 10px',
+                        borderRadius: '8px',
+                      }}
+                    >
+                      {dev.userMobile && <div><strong>WhatsApp:</strong> {dev.userMobile}</div>}
+                      {projectLabel && <div><strong>Projects:</strong> {projectLabel}</div>}
+                    </div>
                   )}
-                </div>
 
-                {(dev.userMobile || projectLabel) && (
-                  <div style={{ fontSize: '12px', color: '#352618', marginBottom: '6px', background: '#FAF8F5', padding: '6px 10px', borderRadius: '8px' }}>
-                    {dev.userMobile && <div><strong>WhatsApp:</strong> {dev.userMobile}</div>}
-                    {projectLabel && <div><strong>Projects:</strong> {projectLabel}</div>}
+                  <div style={{ fontSize: '11px', color: '#686869' }}>
+                    {dev.browser ? `${dev.browser} • ` : ''}
+                    {dev.ipAddress ? `IP: ${dev.ipAddress} • ` : ''}
+                    Seen: {formatShortDateTime(dev.lastSeenAt || dev.createdAt)}
                   </div>
-                )}
-
-                <div style={{ fontSize: '11px', color: '#686869', marginBottom: '10px' }}>
-                  {dev.browser ? `${dev.browser} • ` : ''}
-                  {dev.ipAddress ? `IP: ${dev.ipAddress} • ` : ''}
-                  Seen: {formatShortDateTime(dev.lastSeenAt || dev.createdAt)}
                 </div>
 
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div className="unified-da-actions">
                   {!isTrusted && (
                     <button
                       type="button"
                       disabled={submitting}
                       onClick={() => handleAction(dev.id, 'approve')}
                       style={{
-                        flex: 1,
-                        padding: '9px',
+                        padding: '9px 14px',
                         borderRadius: '10px',
                         border: 'none',
                         background: '#027A48',
@@ -367,8 +391,7 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
                       disabled={submitting}
                       onClick={() => handleAction(dev.id, 'revoke')}
                       style={{
-                        flex: 1,
-                        padding: '9px',
+                        padding: '9px 14px',
                         borderRadius: '10px',
                         border: 'none',
                         background: '#FEF3F2',
