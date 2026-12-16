@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
-import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../../utils/dateFormat';
+import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY, getTodayIstYmd } from '../../utils/dateFormat';
 import {
   Bell,
   FileText,
@@ -165,7 +165,8 @@ export function AnnouncementsPolicies({
   const [audienceFilter, setAudienceFilter] = useState<string>('ALL_AUDIENCES');
   const [projectFilter, setProjectFilter] = useState<string>('ALL_PROJECTS');
   const [todayOnly, setTodayOnly] = useState(false);
-  const [selectedDate, setSelectedDate] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [policyStatusTab, setPolicyStatusTab] = useState<'ALL' | 'PENDING' | 'ACKNOWLEDGED' | 'WITHDRAWN'>('ALL');
   const [policyPage, setPolicyPage] = useState(1);
 
@@ -211,7 +212,7 @@ export function AnnouncementsPolicies({
 
   useEffect(() => {
     setPolicyPage(1);
-  }, [searchQuery, policyStatusTab, todayOnly, selectedDate]);
+  }, [searchQuery, policyStatusTab, todayOnly, dateFrom, dateTo]);
 
   const fetchAll = useCallback(async () => {
     setIsLoading(true);
@@ -285,10 +286,12 @@ export function AnnouncementsPolicies({
       if (!isAdmin && a.isWithdrawn) return false;
       if (announcementStatusTab === 'PUBLISHED' && a.isWithdrawn) return false;
       if (announcementStatusTab === 'WITHDRAWN' && !a.isWithdrawn) return false;
+      const itemDate = toIstDateKey(a.createdAt);
       if (todayOnly) {
-        if (toIstDateKey(a.createdAt) !== todayKey) return false;
-      } else if (selectedDate) {
-        if (toIstDateKey(a.createdAt) !== selectedDate) return false;
+        if (itemDate !== todayKey) return false;
+      } else {
+        if (dateFrom && itemDate < dateFrom) return false;
+        if (dateTo && itemDate > dateTo) return false;
       }
       if (audienceFilter !== 'ALL_AUDIENCES') {
         const list = Array.isArray(a.audiences) && a.audiences.length > 0 ? a.audiences : [a.audience];
@@ -315,7 +318,7 @@ export function AnnouncementsPolicies({
       }
       return true;
     });
-  }, [announcements, searchQuery, announcementStatusTab, audienceFilter, projectFilter, todayOnly, selectedDate, isAdmin, getAnnouncementProjectPills]);
+  }, [announcements, searchQuery, announcementStatusTab, audienceFilter, projectFilter, todayOnly, dateFrom, dateTo, isAdmin, getAnnouncementProjectPills]);
 
   const filteredPolicies = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -325,10 +328,12 @@ export function AnnouncementsPolicies({
       if (policyStatusTab === 'PENDING' && (p.isWithdrawn || p.isAcknowledged)) return false;
       if (policyStatusTab === 'ACKNOWLEDGED' && (p.isWithdrawn || !p.isAcknowledged)) return false;
       if (policyStatusTab === 'WITHDRAWN' && !p.isWithdrawn) return false;
+      const itemDate = toIstDateKey(p.createdAt);
       if (todayOnly) {
-        if (toIstDateKey(p.createdAt) !== todayKey) return false;
-      } else if (selectedDate) {
-        if (toIstDateKey(p.createdAt) !== selectedDate) return false;
+        if (itemDate !== todayKey) return false;
+      } else {
+        if (dateFrom && itemDate < dateFrom) return false;
+        if (dateTo && itemDate > dateTo) return false;
       }
       if (q) {
         const hay = [p.title, p.content || '', p.publisherName].join(' ').toLowerCase();
@@ -336,7 +341,7 @@ export function AnnouncementsPolicies({
       }
       return true;
     });
-  }, [policies, searchQuery, policyStatusTab, todayOnly, selectedDate, isAdmin]);
+  }, [policies, searchQuery, policyStatusTab, todayOnly, dateFrom, dateTo, isAdmin]);
 
   const policyTotalPages = Math.max(1, Math.ceil(filteredPolicies.length / PAGE_SIZE));
   const safePolicyPage = Math.min(policyPage, policyTotalPages);
@@ -885,7 +890,8 @@ export function AnnouncementsPolicies({
             aria-pressed={todayOnly}
             onClick={() => {
               setTodayOnly((prev) => !prev);
-              setSelectedDate('');
+              setDateFrom('');
+              setDateTo('');
             }}
           >
             Today
@@ -911,19 +917,57 @@ export function AnnouncementsPolicies({
               />
             </div>
           )}
-          <div style={{ width: 158 }}>
-            <CalendarDatePicker
-              compact
-              allowClear
-              ariaLabel="Filter by custom date"
-              testId="ann-pol-custom-date-filter"
-              placeholder="Custom Date"
-              value={selectedDate}
-              onChange={(val) => {
-                setSelectedDate(val);
-                if (val) setTodayOnly(false);
-              }}
-            />
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ width: 140 }}>
+              <CalendarDatePicker
+                compact
+                allowClear
+                ariaLabel="Filter from date"
+                testId="ann-pol-from-date-filter"
+                placeholder="From (DD-MM-YYYY)"
+                value={dateFrom}
+                max={dateTo && dateTo < getTodayIstYmd() ? dateTo : getTodayIstYmd()}
+                onChange={(val) => {
+                  const today = getTodayIstYmd();
+                  const clamped = val && val > today ? today : val;
+                  setDateFrom(clamped);
+                  if (clamped) setTodayOnly(false);
+                }}
+              />
+            </div>
+            <span style={{ fontSize: 12, color: '#686869', fontWeight: 600 }}>to</span>
+            <div style={{ width: 140 }}>
+              <CalendarDatePicker
+                compact
+                allowClear
+                ariaLabel="Filter to date"
+                testId="ann-pol-to-date-filter"
+                placeholder="To (DD-MM-YYYY)"
+                value={dateTo}
+                min={dateFrom || undefined}
+                max={getTodayIstYmd()}
+                onChange={(val) => {
+                  const today = getTodayIstYmd();
+                  const clamped = val && val > today ? today : val;
+                  setDateTo(clamped);
+                  if (clamped) setTodayOnly(false);
+                }}
+              />
+            </div>
+            {(todayOnly || dateFrom || dateTo) && (
+              <button
+                type="button"
+                className="desk-pill-tab"
+                onClick={() => {
+                  setTodayOnly(false);
+                  setDateFrom('');
+                  setDateTo('');
+                }}
+                style={{ fontSize: 12, padding: '6px 10px' }}
+              >
+                Clear Dates
+              </button>
+            )}
           </div>
           {activeSubTab === 'announcements' && (
             <select

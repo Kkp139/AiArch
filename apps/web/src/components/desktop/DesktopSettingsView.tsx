@@ -801,7 +801,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
       }
       setBanner({
         type: action === 'approve' ? 'success' : 'info',
-        text: `Device ${action === 'approve' ? 'approved' : 'revoked'} for ${device.userName}.`,
+        text: `Device ${action === 'approve' ? 'approved' : 'declined'} for ${device.userName}.`,
       });
       await loadTabData('devices');
     } catch (err: any) {
@@ -1277,8 +1277,8 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
               {(
                 [
                   { id: 'PENDING', label: `Pending (${pendingDevicesCount})` },
-                  { id: 'APPROVED', label: `Trusted (${trustedDevicesCount})` },
-                  { id: 'REVOKED', label: `Revoked (${revokedDevicesCount})` },
+                  { id: 'APPROVED', label: `Approved (${trustedDevicesCount})` },
+                  { id: 'REVOKED', label: `Declined (${revokedDevicesCount})` },
                 ] as const
               ).map((tab) => (
                 <button
@@ -1299,7 +1299,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
             <div className="desk-empty-card">
               <Laptop size={26} style={{ color: 'var(--brand-gold)', marginBottom: 8 }} />
               <div style={{ fontWeight: 700, marginBottom: 4 }}>
-                No {deviceStatusFilter === 'APPROVED' ? 'trusted' : deviceStatusFilter.toLowerCase()} devices
+                No {deviceStatusFilter === 'APPROVED' ? 'approved' : deviceStatusFilter === 'REVOKED' ? 'declined' : 'pending'} devices
               </div>
               <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
                 Device fingerprinting requests from new staff or client browsers will appear here.
@@ -1330,7 +1330,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                               : 'amber'
                         }`}
                       >
-                        {isTrusted ? 'TRUSTED' : d.status}
+                        {isTrusted ? 'APPROVED' : d.status === 'REVOKED' ? 'DECLINED' : 'PENDING'}
                       </span>
                       {d.userRole && <span className="desk-pill gold">{formatUserRoleLabel(d.userRole)}</span>}
                     </div>
@@ -1366,7 +1366,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = ({
                         onClick={() => void handleDeviceAction(d, 'revoke')}
                       >
                         <ShieldAlert size={14} />
-                        <span>Revoke</span>
+                        <span>Decline</span>
                       </button>
                     )}
                   </div>

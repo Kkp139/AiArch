@@ -175,16 +175,16 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
           type: 'success',
           message:
             action === 'approve'
-              ? 'Device approved and marked as trusted.'
-              : 'Device access revoked immediately.',
+              ? 'Device approved.'
+              : 'Device declined.',
         });
         await fetchDevices();
       } else {
         const err = await res.json().catch(() => ({}));
-        setBanner({ type: 'error', message: err.error || `Unable to ${action} device.` });
+        setBanner({ type: 'error', message: err.error || `Unable to ${action === 'approve' ? 'approve' : 'decline'} device.` });
       }
     } catch {
-      setBanner({ type: 'error', message: `Network error trying to ${action} device.` });
+      setBanner({ type: 'error', message: `Network error trying to ${action === 'approve' ? 'approve' : 'decline'} device.` });
     } finally {
       setSubmitting(false);
     }
@@ -228,8 +228,8 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
         <div style={{ display: 'flex', gap: '6px', background: '#F5F5F7', padding: '4px', borderRadius: '12px' }}>
           {[
             { id: 'PENDING', label: `Pending (${pendingCount})` },
-            { id: 'APPROVED', label: `Trusted (${approvedCount})` },
-            { id: 'REVOKED', label: `Revoked (${revokedCount})` },
+            { id: 'APPROVED', label: `Approved (${approvedCount})` },
+            { id: 'REVOKED', label: `Declined (${revokedCount})` },
           ].map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -275,7 +275,7 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
           >
             <Smartphone size={36} color="#BF935A" style={{ margin: '0 auto 10px' }} />
             <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700 }}>
-              No {activeTab.toLowerCase()} devices
+              No {activeTab === 'APPROVED' ? 'approved' : activeTab === 'REVOKED' ? 'declined' : 'pending'} devices
             </h4>
             <p style={{ margin: 0, fontSize: '12px', color: '#686869' }}>
               Registered user devices requiring verification will appear here.
@@ -357,7 +357,7 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
                         gap: '5px',
                       }}
                     >
-                      <Check size={13} /> Approve &amp; Trust
+                      <Check size={13} /> Approve Device
                     </button>
                   )}
 
@@ -382,7 +382,7 @@ export const MobileDeviceApprovalsView: React.FC<MobileDeviceApprovalsViewProps>
                         gap: '5px',
                       }}
                     >
-                      <Ban size={13} /> Reject Access
+                      <Ban size={13} /> Decline
                     </button>
                   )}
                 </div>

@@ -32,7 +32,7 @@ import {
   resolveAuthHeaders,
 } from './mobileAuth';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
-import { toIstYmd } from '../../utils/dateFormat';
+import { getTodayIstYmd, toIstYmd } from '../../utils/dateFormat';
 
 const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
@@ -521,10 +521,12 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '8px',
             marginBottom: '12px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
             <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back">
               <ChevronLeft size={24} />
             </button>
@@ -660,9 +662,12 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
               allowClear
               ariaLabel="From date"
               value={dateFrom}
-              max={dateTo || undefined}
+              max={dateTo && dateTo < getTodayIstYmd() ? dateTo : getTodayIstYmd()}
               placeholder="DD-MM-YYYY"
-              onChange={(val) => setDateFrom(val)}
+              onChange={(val) => {
+                const today = getTodayIstYmd();
+                setDateFrom(val && val > today ? today : val);
+              }}
             />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '11px', fontWeight: 700, color: '#686869' }}>
@@ -674,8 +679,12 @@ export const MobilePaymentView: React.FC<MobilePaymentViewProps> = ({
               ariaLabel="To date"
               value={dateTo}
               min={dateFrom || undefined}
+              max={getTodayIstYmd()}
               placeholder="DD-MM-YYYY"
-              onChange={(val) => setDateTo(val)}
+              onChange={(val) => {
+                const today = getTodayIstYmd();
+                setDateTo(val && val > today ? today : val);
+              }}
             />
           </div>
         </div>

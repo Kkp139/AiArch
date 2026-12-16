@@ -27,6 +27,7 @@ import { AnnouncementItem, StudioPolicyItem } from '../../pages/Announcements/An
 import { SearchableSelect } from '../shared/SearchableSelect';
 import { MultiSelectDropdown } from '../shared/MultiSelectDropdown';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
+import { getTodayIstYmd } from '../../utils/dateFormat';
 import { ToastBanner } from '../shared/ToastBanner';
 import { AuthHeadersInput, formatShortDate, resolveAuthHeaders } from './mobileAuth';
 import { ConfirmModal } from '../shared/ConfirmModal';
@@ -110,7 +111,8 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
   const [projectFilter, setProjectFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [todayOnly, setTodayOnly] = useState(false);
-  const [selectedDate, setSelectedDate] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [announcementStatusTab, setAnnouncementStatusTab] = useState<'ALL' | 'PUBLISHED' | 'WITHDRAWN'>('ALL');
   const [policyStatusTab, setPolicyStatusTab] = useState<'ALL' | 'PENDING' | 'ACKNOWLEDGED' | 'WITHDRAWN'>('ALL');
   const [policyPage, setPolicyPage] = useState(1);
@@ -157,7 +159,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
 
   useEffect(() => {
     setPolicyPage(1);
-  }, [searchQuery, policyStatusTab, todayOnly, selectedDate]);
+  }, [searchQuery, policyStatusTab, todayOnly, dateFrom, dateTo]);
 
   const fetchContent = useCallback(async () => {
     setLoading(true);
@@ -487,20 +489,26 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
 
   const filteredPolicies = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const activeDateKey = todayOnly ? getIstDateKey(new Date()) : selectedDate;
+    const todayKey = todayOnly ? getIstDateKey(new Date()) : '';
     return policies.filter((p) => {
       if (!isAdmin && p.isWithdrawn) return false;
       if (policyStatusTab === 'PENDING' && (p.isWithdrawn || p.isAcknowledged)) return false;
       if (policyStatusTab === 'ACKNOWLEDGED' && (p.isWithdrawn || !p.isAcknowledged)) return false;
       if (policyStatusTab === 'WITHDRAWN' && !p.isWithdrawn) return false;
-      if (activeDateKey && getIstDateKey(p.createdAt) !== activeDateKey) return false;
+      const itemDate = getIstDateKey(p.createdAt);
+      if (todayOnly) {
+        if (itemDate !== todayKey) return false;
+      } else {
+        if (dateFrom && itemDate < dateFrom) return false;
+        if (dateTo && itemDate > dateTo) return false;
+      }
       if (q) {
         const hay = [p.title, p.content || '', p.publisherName].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [policies, searchQuery, policyStatusTab, todayOnly, selectedDate, isAdmin]);
+  }, [policies, searchQuery, policyStatusTab, todayOnly, dateFrom, dateTo, isAdmin]);
 
   const policyTotalPages = Math.max(1, Math.ceil(filteredPolicies.length / PAGE_SIZE));
   const safePolicyPage = Math.min(policyPage, policyTotalPages);
@@ -511,7 +519,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
 
   const filteredAnnouncements = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const activeDateKey = todayOnly ? getIstDateKey(new Date()) : selectedDate;
+    const todayKey = todayOnly ? getIstDateKey(new Date()) : '';
     return announcements.filter((ann) => {
       if (!isAdmin && ann.isWithdrawn) return false;
       if (announcementStatusTab === 'PUBLISHED' && ann.isWithdrawn) return false;
@@ -524,7 +532,13 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
       if (projectFilter !== 'ALL' && !annProjectIds.includes(projectFilter)) {
         return false;
       }
-      if (activeDateKey && getIstDateKey(ann.createdAt) !== activeDateKey) return false;
+      const itemDate = getIstDateKey(ann.createdAt);
+      if (todayOnly) {
+        if (itemDate !== todayKey) return false;
+      } else {
+        if (dateFrom && itemDate < dateFrom) return false;
+        if (dateTo && itemDate > dateTo) return false;
+      }
       if (q) {
         const assignedProjects: Array<{ projectCode?: string; name?: string }> = Array.isArray((ann as any).assignedProjects)
           ? (ann as any).assignedProjects
@@ -543,7 +557,7 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
       }
       return true;
     });
-  }, [announcements, searchQuery, announcementStatusTab, audienceFilter, projectFilter, todayOnly, selectedDate, isAdmin]);
+  }, [announcements, searchQuery, announcementStatusTab, audienceFilter, projectFilter, todayOnly, dateFrom, dateTo, isAdmin]);
 
   return (
     <div style={{ flex: 1, paddingBottom: '120px' }}>
@@ -563,20 +577,19 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '8px',
             marginBottom: '14px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
             <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back">
               <ChevronLeft size={24} />
             </button>
             <div>
               <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0, color: '#0C0C0D' }}>
-                Bulletins &amp; Policies
+                {activeTab === 'announcements' ? 'Announcements' : 'Studio Policies'}
               </h2>
-              <div style={{ fontSize: '12px', color: '#686869' }}>
-                A&amp;F Design Official Notices
-              </div>
             </div>
           </div>
 
@@ -668,65 +681,97 @@ export const MobileAnnouncementsView: React.FC<MobileAnnouncementsViewProps> = (
           </div>
         ) : (
           <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={() => {
-                  setTodayOnly((prev) => {
-                    const next = !prev;
-                    if (next) setSelectedDate('');
-                    return next;
-                  });
-                }}
-                aria-pressed={todayOnly}
-                style={{
-                  padding: '6px 12px',
-                  borderRadius: '999px',
-                  border: todayOnly ? 'none' : '1px solid #E5E7EB',
-                  background: todayOnly ? '#352618' : '#FFFFFF',
-                  color: todayOnly ? '#FFFFFF' : '#4A4A4C',
-                  fontSize: '11.5px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  flexShrink: 0,
-                }}
-              >
-                Today
-              </button>
-              <div style={{ flex: 1, minWidth: '140px' }}>
-                <CalendarDatePicker
-                  compact
-                  value={selectedDate}
-                  onChange={(nextVal) => {
-                    setSelectedDate(nextVal);
-                    if (nextVal) setTodayOnly(false);
-                  }}
-                  placeholder="Custom Date"
-                  ariaLabel="Custom Date"
-                />
-              </div>
-              {(todayOnly || selectedDate) && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   onClick={() => {
-                    setTodayOnly(false);
-                    setSelectedDate('');
+                    setTodayOnly((prev) => {
+                      const next = !prev;
+                      if (next) {
+                        setDateFrom('');
+                        setDateTo('');
+                      }
+                      return next;
+                    });
                   }}
+                  aria-pressed={todayOnly}
                   style={{
-                    padding: '6px 10px',
-                    borderRadius: '8px',
-                    border: '1px solid #E5E7EB',
-                    background: '#FFFFFF',
-                    color: '#686869',
+                    padding: '6px 12px',
+                    borderRadius: '999px',
+                    border: todayOnly ? 'none' : '1px solid #E5E7EB',
+                    background: todayOnly ? '#352618' : '#FFFFFF',
+                    color: todayOnly ? '#FFFFFF' : '#4A4A4C',
                     fontSize: '11.5px',
                     fontWeight: 700,
                     cursor: 'pointer',
                     flexShrink: 0,
                   }}
                 >
-                  Clear
+                  Today
                 </button>
-              )}
+                {(todayOnly || dateFrom || dateTo) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTodayOnly(false);
+                      setDateFrom('');
+                      setDateTo('');
+                    }}
+                    style={{
+                      padding: '6px 10px',
+                      borderRadius: '8px',
+                      border: '1px solid #E5E7EB',
+                      background: '#FFFFFF',
+                      color: '#686869',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                    }}
+                  >
+                    Clear Dates
+                  </button>
+                )}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '11px', fontWeight: 700, color: '#686869' }}>
+                  <span>From</span>
+                  <CalendarDatePicker
+                    compact
+                    allowClear
+                    value={dateFrom}
+                    max={dateTo && dateTo < getTodayIstYmd() ? dateTo : getTodayIstYmd()}
+                    onChange={(nextVal) => {
+                      const today = getTodayIstYmd();
+                      const clamped = nextVal && nextVal > today ? today : nextVal;
+                      setDateFrom(clamped);
+                      if (clamped) setTodayOnly(false);
+                    }}
+                    placeholder="DD-MM-YYYY"
+                    ariaLabel="From date"
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '11px', fontWeight: 700, color: '#686869' }}>
+                  <span>To</span>
+                  <CalendarDatePicker
+                    compact
+                    allowClear
+                    alignRight
+                    value={dateTo}
+                    min={dateFrom || undefined}
+                    max={getTodayIstYmd()}
+                    onChange={(nextVal) => {
+                      const today = getTodayIstYmd();
+                      const clamped = nextVal && nextVal > today ? today : nextVal;
+                      setDateTo(clamped);
+                      if (clamped) setTodayOnly(false);
+                    }}
+                    placeholder="DD-MM-YYYY"
+                    ariaLabel="To date"
+                  />
+                </div>
+              </div>
             </div>
 
             {activeTab === 'announcements' ? (

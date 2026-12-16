@@ -220,10 +220,13 @@ export function StaffReportsPanel({ authHeaders, getAuthHeaders }: StaffReportsP
                 ariaLabel="Report from date"
                 placeholder="DD-MM-YYYY"
                 value={fromDate}
+                max={toDate && toDate < getTodayIstYmd() ? toDate : getTodayIstYmd()}
                 onChange={(val) => {
                   if (!val) return;
+                  const today = getTodayIstYmd();
+                  const clamped = val > today ? today : val;
                   setPeriod('CUSTOM');
-                  setFromDate(val);
+                  setFromDate(clamped);
                 }}
               />
             </div>
@@ -236,10 +239,14 @@ export function StaffReportsPanel({ authHeaders, getAuthHeaders }: StaffReportsP
                 ariaLabel="Report to date"
                 placeholder="DD-MM-YYYY"
                 value={toDate}
+                min={fromDate || undefined}
+                max={getTodayIstYmd()}
                 onChange={(val) => {
                   if (!val) return;
+                  const today = getTodayIstYmd();
+                  const clamped = val > today ? today : val;
                   setPeriod('CUSTOM');
-                  setToDate(val);
+                  setToDate(clamped);
                 }}
               />
             </div>

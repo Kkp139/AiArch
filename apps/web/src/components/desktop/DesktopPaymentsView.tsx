@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { RequiredMark } from '../common/RequiredMark';
 import { blockInvalidNumberKeys } from '../../utils/validation';
-import { formatDateDDMMYYYY, toIstYmd } from '../../utils/dateFormat';
+import { formatDateDDMMYYYY, getTodayIstYmd, toIstYmd } from '../../utils/dateFormat';
 import { CalendarDatePicker } from '../shared/CalendarDatePicker';
 import { SearchableSelect } from '../shared/SearchableSelect';
 import { ToastBanner } from '../shared/ToastBanner';
@@ -1015,8 +1015,11 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
                   compact
                   allowClear
                   value={draftDateFrom}
-                  max={draftDateTo || undefined}
-                  onChange={setDraftDateFrom}
+                  max={draftDateTo && draftDateTo < getTodayIstYmd() ? draftDateTo : getTodayIstYmd()}
+                  onChange={(val) => {
+                    const today = getTodayIstYmd();
+                    setDraftDateFrom(val && val > today ? today : val);
+                  }}
                   placeholder="DD-MM-YYYY"
                   ariaLabel="Filter payments from date"
                 />
@@ -1028,7 +1031,11 @@ export const DesktopPaymentsView: React.FC<DesktopPaymentsViewProps> = ({
                   allowClear
                   value={draftDateTo}
                   min={draftDateFrom || undefined}
-                  onChange={setDraftDateTo}
+                  max={getTodayIstYmd()}
+                  onChange={(val) => {
+                    const today = getTodayIstYmd();
+                    setDraftDateTo(val && val > today ? today : val);
+                  }}
                   placeholder="DD-MM-YYYY"
                   ariaLabel="Filter payments to date"
                 />

@@ -2030,9 +2030,11 @@ const DesktopAttendanceViewContent: React.FC<DesktopAttendanceViewProps> = ({
                 </div>
                 <CalendarDatePicker
                   value={updatesDateFilter}
+                  max={todayYmd}
                   onChange={(nextVal) => {
-                    setUpdatesDateFilter(nextVal);
-                    if (nextVal) setUpdatesTab('ALL_STAFF');
+                    const next = nextVal && nextVal > todayYmd ? todayYmd : nextVal;
+                    setUpdatesDateFilter(next);
+                    if (next) setUpdatesTab('ALL_STAFF');
                   }}
                   placeholder="DD-MM-YYYY"
                   allowClear

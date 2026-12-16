@@ -107,8 +107,11 @@ export const RegularizationFilterBar: React.FC<RegularizationFilterBarProps> = (
                 ariaLabel="Custom range from date"
                 placeholder="DD-MM-YYYY"
                 value={filters.customFrom}
-                max={maxDate}
-                onChange={(val) => onChange({ ...filters, customFrom: val })}
+                max={filters.customTo && (!maxDate || filters.customTo < maxDate) ? filters.customTo : maxDate}
+                onChange={(val) => {
+                  const clamped = maxDate && val && val > maxDate ? maxDate : val;
+                  onChange({ ...filters, customFrom: clamped });
+                }}
               />
             </div>
             <span style={{ fontSize: '12px', color: '#6E675F', fontWeight: 600 }}>to</span>
@@ -119,8 +122,12 @@ export const RegularizationFilterBar: React.FC<RegularizationFilterBarProps> = (
                 ariaLabel="Custom range to date"
                 placeholder="DD-MM-YYYY"
                 value={filters.customTo}
+                min={filters.customFrom || undefined}
                 max={maxDate}
-                onChange={(val) => onChange({ ...filters, customTo: val })}
+                onChange={(val) => {
+                  const clamped = maxDate && val && val > maxDate ? maxDate : val;
+                  onChange({ ...filters, customTo: clamped });
+                }}
               />
             </div>
           </div>

@@ -16,7 +16,7 @@ All AI coding agents (Claude, ChatGPT, Antigravity, Cursor, GitHub Copilot, etc.
 ## 3. Mandatory Pre-Change Impact Analysis & Confirmation Gate (No Rushed Edits)
 - Before modifying ANY code for a requested change or bugfix, ALWAYS complete these steps and **wait for explicit user confirmation**:
   1. **Decode & List Changes:** Break down all requested changes clearly and verify exact current behavior in the codebase.
-  2. **Surface Confusions & Better Suggestions:** Flag any ambiguity or contradiction with existing business rules, and suggest cleaner BA/UX/architectural alternatives if applicable.
+  2. **Surface Confusions, Business/Architect Questions & Better Suggestions:** Flag any ambiguity, contradiction with existing business rules, or **business-oriented, decision-related, or System Architect-level questions**, and ask the user before assuming — also suggest cleaner BA/UX/architectural alternatives if applicable.
   3. **System-Wide Impact Analysis:** Map out everywhere the change touches across **Database (`schema.prisma`)**, **API (`apps/api`)**, **Worker (`apps/worker`)**, **Desktop UI (`apps/web/src/components/desktop`)**, **Mobile UI (`apps/web/src/components/mobile`)**, **Real-time Sync (`Socket.IO` / `af-realtime-sync`)**, and **Existing Tests** — explicitly warning if any existing functionality could break or regress.
   4. **Confirm Before Coding:** Never rush into edits; start implementing only after the user confirms the plan and impact analysis.
 
@@ -30,7 +30,8 @@ All AI coding agents (Claude, ChatGPT, Antigravity, Cursor, GitHub Copilot, etc.
 - Always run TypeScript checks (`tsc --noEmit`), production build, and relevant Vitest tests after your final edit, and only report verified results.
 
 ## 5. Mandatory Principal QA Gate (Zero-Bug Release Standard)
-A task is **NOT** complete until it passes the **Principal QA Gate** (see `.agents/skills/principal-qa/SKILL.md` and invoke the `principal-qa` subagent on any multi-file feature or bugfix):
+A task is **NOT** complete until it passes the **Principal QA Gate** (see `.agents/skills/principal-qa/SKILL.md` and invoke a QA subagent on every feature or bugfix, without waiting for the user to ask):
+- **Compilation ≠ Done:** Passing `tsc --noEmit` and `npm run build:all` alone is **NEVER** enough to consider development complete. Every code change MUST go through full functional and regression verification: **Unit Testing**, **Smoke Testing**, **Happy Flow**, **Positive/Negative & Edge-Case Testing**, **Ad-hoc/Monkey Testing**, and **System-Wide Impact Regression Checks**.
 1. **Exhaustive Positive, Negative & Edge-Case Matrix:** Every change must be covered by **positive test cases/scenarios**, **negative test cases/scenarios**, and **positive/negative edge cases** (e.g., duplicate/overlapping ranges `409`, past/future date boundaries `400`, invalid calendar dates `400`, empty/whitespace inputs, RBAC boundaries `403`, and regression checks on existing flows) enforced on both backend and frontend.
 2. **Hook & State Wiring Audit:** For every new filter, date picker, search box, or state variable, verify the exact `useCallback`/`useEffect` dependency array includes it, AND write/run an interactive test that changes the control and asserts the expected `fetch` URL / UI update.
 3. **Timezone & Historical Bounds:** Use IST (`+05:30`) day bounds for timestamp queries (`clockInAt`, `createdAt`) and enforce `createdAt <= targetDateEnd` so past dates before an account existed return 0 rows.

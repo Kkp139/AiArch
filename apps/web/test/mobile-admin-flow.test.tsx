@@ -66,7 +66,7 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
       />
     );
 
-    expect(screen.getByText('Announcements')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Announcements' })).toBeInTheDocument();
     expect(screen.queryByText('Studio Policies')).not.toBeInTheDocument();
     expect(screen.getAllByText(/Diwali/i).length).toBeGreaterThan(0);
   });
@@ -206,9 +206,9 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
     expect(screen.getByText('Device Approvals')).toBeInTheDocument();
     expect(screen.getByText(/Apple iPhone 15 Pro/i)).toBeInTheDocument();
     expect(screen.getByText(/Pending \(2\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Trusted \(2\)/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/Approve & Trust/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Reject Access/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Approved \(2\)/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Approve Device/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Decline/i).length).toBeGreaterThan(0);
   });
 
   it('renders MobileActivityLogView with audit logs and filter tags', () => {

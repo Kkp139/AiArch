@@ -89,13 +89,14 @@ describe('Regularization & Leave Filters (Positive / Negative / Edge Cases)', ()
     fireEvent.change(screen.getByLabelText('Filter by date period'), { target: { value: 'LAST_7' } });
     expect(screen.getByTestId('count').textContent).toBe('1');
 
-    // Switch to Custom Range and enter invalid from > to via CalendarDatePicker
+    // Switch to Custom Range and verify To picker disables dates earlier than From (prevents From > To)
     fireEvent.change(screen.getByLabelText('Filter by date period'), { target: { value: 'CUSTOM' } });
     fireEvent.click(screen.getByLabelText('Custom range from date'));
     fireEvent.click(screen.getByRole('button', { name: '20' }));
     fireEvent.click(screen.getByLabelText('Custom range to date'));
-    fireEvent.click(screen.getByRole('button', { name: '10' }));
-    expect(screen.getByText('From date cannot be after To date.')).toBeInTheDocument();
+    const disabledBeforeFrom = screen.getByRole('button', { name: '10' });
+    expect(disabledBeforeFrom).toBeDisabled();
+    fireEvent.click(disabledBeforeFrom);
     expect(screen.getByTestId('count').textContent).toBe('0');
 
     // Reset clears all filters back to 4

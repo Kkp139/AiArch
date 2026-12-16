@@ -255,7 +255,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
                   </span>
                 )}
               </div>
-              <span style={{ wordBreak: 'normal', overflowWrap: 'normal', maxWidth: '100%' }}>{card.label}</span>
+              <span style={{ wordBreak: 'normal', overflowWrap: 'break-word', maxWidth: '100%' }}>{card.label}</span>
             </button>
           );
         })}

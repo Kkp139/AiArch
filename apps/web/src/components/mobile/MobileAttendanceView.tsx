@@ -1388,10 +1388,12 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                       alignRight
                       ariaLabel="Filter mobile updates by date"
                       value={mobileUpdatesDateFilter}
+                      max={todayYmd}
                       placeholder="DD-MM-YYYY"
                       onChange={(val) => {
-                        setMobileUpdatesDateFilter(val);
-                        if (val) setMobileUpdatesFilter('ALL');
+                        const next = val && val > todayYmd ? todayYmd : val;
+                        setMobileUpdatesDateFilter(next);
+                        if (next) setMobileUpdatesFilter('ALL');
                       }}
                     />
                     {(mobileUpdatesDateFilter || mobileUpdatesStaffFilter !== 'ALL' || mobileUpdatesSearch) && (
