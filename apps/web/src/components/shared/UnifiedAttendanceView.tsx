@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { UserRole } from '../../context/AuthContext';
 import { isClientViewerLikeRole } from '../../utils/roleLabels';
@@ -34,6 +34,7 @@ import {
   BarChart3,
   ClipboardCheck,
   Loader2,
+  MoreHorizontal,
 } from 'lucide-react';
 import { GeofenceSettingsModal } from './GeofenceSettingsModal';
 import { CreateHolidayModal } from './CreateHolidayModal';
@@ -427,7 +428,27 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [isGeofenceModalOpen, setIsGeofenceModalOpen] = useState(false);
   const [isHolidayModalOpen, setIsHolidayModalOpen] = useState(false);
+  const [isMobileMoreOpen, setIsMobileMoreOpen] = useState(false);
+  const mobileMoreRef = useRef<HTMLDivElement>(null);
   const [selectedStaffDetail, setSelectedStaffDetail] = useState<StaffSummaryTarget | null>(null);
+
+  useEffect(() => {
+    if (!isMobileMoreOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (mobileMoreRef.current && !mobileMoreRef.current.contains(e.target as Node)) {
+        setIsMobileMoreOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMobileMoreOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [isMobileMoreOpen]);
 
   // Clock In/Out state
   const [internalClockedIn, setInternalClockedIn] = useState(controlledClockedIn);
@@ -2343,15 +2364,16 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
 
   return (
     <div className="uatt-container desktop-view-container" data-testid="desktop-attendance-container">
-      {/* Mobile Header (<1024px) */}
-      <div className="figma-subpage-header uatt-mobile-only">
+      {/* Mobile Header (<1024px) — Pixel-Matched to Figma Final Admin Screens 03.01 */}
+      <div className="figma-subpage-header uatt-mobile-only" style={{ background: 'transparent', borderBottom: 'none', paddingBottom: '4px' }}>
         {onBack && (
-          <div className="figma-breadcrumbs">
+          <div className="figma-breadcrumbs" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+            <span aria-hidden="true" style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#D2D2D7', display: 'inline-block' }} />
             <span className="figma-breadcrumb-link" onClick={onBack}>
               Home
             </span>
-            <span className="figma-breadcrumb-sep">&gt;</span>
-            <span className="active">Attendance</span>
+            <span className="figma-breadcrumb-sep">›</span>
+            <span className="active" style={{ color: '#1D1D1F', fontWeight: 600 }}>Attendance</span>
           </div>
         )}
         <div
@@ -2359,85 +2381,69 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            marginBottom: '14px',
+            gap: '8px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
             {onBack && (
-              <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back">
-                <ChevronLeft size={24} />
+              <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back" style={{ marginLeft: '-6px' }}>
+                <ChevronLeft size={22} color="#1D1D1F" />
               </button>
             )}
-            <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0, color: '#0C0C0D' }}>
+            <h2 style={{ fontSize: '18px', fontWeight: 700, margin: 0, color: '#1D1D1F', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {pageTitle}
             </h2>
           </div>
-        </div>
 
-        {isAdmin && (
-          <div className="uatt-mobile-admin-bar">
-            <div className="uatt-kpi-card">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div className="uatt-kpi-icon-box">
-                  <Users size={20} color="#BF935A" />
-                </div>
-                <div>
-                  <div style={{ fontSize: '12px', fontWeight: 600, color: '#686869' }}>
-                    Total Staff
-                  </div>
-                  <div
-                    style={{
-                      fontSize: '20px',
-                      fontWeight: 800,
-                      color: '#1D1D1F',
-                      lineHeight: 1.15,
-                    }}
-                  >
-                    {formattedStaffCount}
-                  </div>
-                </div>
-              </div>
+          {isAdmin && (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
               <button
                 type="button"
-                onClick={() => setActiveTab('ROSTER')}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '3px',
-                  background: 'none',
-                  border: 'none',
-                  color: '#695132',
-                  fontSize: '12.5px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  padding: '6px 4px',
+                onClick={() => {
+                  setIsMobileMoreOpen(false);
+                  setIsHolidayModalOpen(true);
                 }}
-              >
-                <span>View staff</span>
-                <ChevronRight size={15} />
-              </button>
-            </div>
-
-            <div className="uatt-action-split">
-              <button
-                type="button"
-                onClick={() => setIsGeofenceModalOpen(true)}
-                className="uatt-action-split-btn"
-              >
-                <ShieldCheck size={15} color="#695132" />
-                <span>Geofence</span>
-              </button>
-              <div style={{ width: '1px', height: '22px', background: '#EAE5DD' }} />
-              <button
-                type="button"
-                onClick={() => setIsHolidayModalOpen(true)}
                 data-testid="mobile-create-holiday-btn"
-                className="uatt-action-split-btn"
+                className="uatt-action-pill-btn"
               >
-                <CalendarOff size={15} color="#BF935A" />
-                <span>Holidays</span>
+                <CalendarOff size={14} color="#886840" />
+                <span>Create Holiday</span>
               </button>
+
+              <div className="uatt-more-menu-wrap" ref={mobileMoreRef}>
+                <button
+                  type="button"
+                  aria-label="More attendance actions"
+                  aria-expanded={isMobileMoreOpen}
+                  onClick={() => setIsMobileMoreOpen((prev) => !prev)}
+                  className="uatt-more-icon-btn"
+                >
+                  <MoreHorizontal size={18} />
+                </button>
+                {isMobileMoreOpen && (
+                  <div className="uatt-more-popover" role="menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="uatt-more-popover-item"
+                      onClick={() => {
+                        setIsMobileMoreOpen(false);
+                        setIsGeofenceModalOpen(true);
+                      }}
+                    >
+                      <ShieldCheck size={15} color="#886840" />
+                      <span>Studio Geofence Area</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
+          )}
+        </div>
+        {isAdmin && (
+          <div style={{ fontSize: '12px', color: '#686869', marginTop: '6px', paddingLeft: onBack ? '28px' : '0', display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <span>Total Staff</span>
+            <strong style={{ color: '#1D1D1F' }}>{formattedStaffCount}</strong>
           </div>
         )}
       </div>
@@ -2726,34 +2732,39 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                             display: 'flex',
                             justifyContent: 'space-between',
                             alignItems: 'center',
-                            gap: '8px',
+                            gap: '10px',
                             width: '100%',
                           }}
                         >
-                          <div style={{ minWidth: 0 }}>
-                            <div
-                              style={{
-                                fontSize: '14px',
-                                fontWeight: 700,
-                                color: '#0C0C0D',
-                                wordBreak: 'break-word',
-                              }}
-                            >
-                              {st.name}
-                            </div>
-                            {st.username && (
-                              <div style={{ fontSize: '11px', color: '#686869' }}>
-                                @{st.username}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                            <span className="uatt-avatar-circle" aria-hidden="true">
+                              {st.avatar}
+                            </span>
+                            <div style={{ minWidth: 0 }}>
+                              <div
+                                style={{
+                                  fontSize: '14.5px',
+                                  fontWeight: 700,
+                                  color: '#1D1D1F',
+                                  wordBreak: 'break-word',
+                                }}
+                              >
+                                {st.name}
                               </div>
-                            )}
+                              {st.username && (
+                                <div style={{ fontSize: '11.5px', color: '#686869' }}>
+                                  @{st.username}
+                                </div>
+                              )}
+                            </div>
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
                             <span
                               style={{
-                                fontSize: '11px',
-                                fontWeight: 700,
-                                padding: '3px 9px',
-                                borderRadius: '999px',
+                                fontSize: '11.5px',
+                                fontWeight: 600,
+                                padding: '4px 10px',
+                                borderRadius: '8px',
                                 background: statusStyle.bg,
                                 color: statusStyle.color,
                                 whiteSpace: 'nowrap',
@@ -2761,26 +2772,26 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                             >
                               {statusStyle.label}
                             </span>
-                            <ChevronRight size={15} color="#86868B" />
+                            <ChevronRight size={15} color="#979798" />
                           </div>
                         </div>
                         <div className="uatt-roster-metrics-strip">
                           <div>
-                            <div style={{ color: '#686869', fontSize: '10.5px' }}>In Time</div>
-                            <div style={{ fontWeight: 700, color: '#1D1D1F' }}>
+                            <div style={{ color: '#686869', fontSize: '11px', marginBottom: '2px' }}>Clock In</div>
+                            <div style={{ fontWeight: 600, color: '#1D1D1F' }}>
                               {st.clockInTime || '—'}
                             </div>
                           </div>
                           <div>
-                            <div style={{ color: '#686869', fontSize: '10.5px' }}>Out Time</div>
-                            <div style={{ fontWeight: 700, color: '#1D1D1F' }}>
+                            <div style={{ color: '#686869', fontSize: '11px', marginBottom: '2px' }}>Clock Out</div>
+                            <div style={{ fontWeight: 600, color: '#1D1D1F' }}>
                               {st.clockOutTime ||
-                                (st.clockInTime && selectedDate < todayYmd ? 'Missing' : '------')}
+                                (st.clockInTime && selectedDate < todayYmd ? 'Missing' : '—')}
                             </div>
                           </div>
                           <div>
-                            <div style={{ color: '#686869', fontSize: '10.5px' }}>Total Hr</div>
-                            <div style={{ fontWeight: 700, color: '#1D1D1F' }}>
+                            <div style={{ color: '#686869', fontSize: '11px', marginBottom: '2px' }}>Work Hours</div>
+                            <div style={{ fontWeight: 600, color: '#1D1D1F' }}>
                               {st.clockInTime && !st.clockOutTime && selectedDate < todayYmd
                                 ? '— (Missing)'
                                 : formatTotalHours(st.clockInTime, st.clockOutTime)}
@@ -3008,89 +3019,82 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                           display: 'flex',
                           justifyContent: 'space-between',
                           alignItems: 'center',
-                          gap: '8px',
-                          flexWrap: 'wrap',
+                          gap: '10px',
                         }}
                       >
-                        <span style={{ fontSize: '14px', fontWeight: 700, color: '#0C0C0D' }}>
-                          {reg.staffName}
-                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                          <span className="uatt-avatar-circle" aria-hidden="true">
+                            {getInitials(reg.staffName)}
+                          </span>
+                          <span style={{ fontSize: '14.5px', fontWeight: 700, color: '#1D1D1F', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {reg.staffName}
+                          </span>
+                        </div>
                         <span
                           style={{
-                            fontSize: '10px',
-                            fontWeight: 700,
-                            padding: '2px 8px',
-                            borderRadius: '6px',
+                            fontSize: '11.5px',
+                            fontWeight: 600,
+                            padding: '4px 10px',
+                            borderRadius: '8px',
                             background:
                               reg.status === 'APPROVED'
-                                ? '#ECFDF3'
+                                ? '#E9F7EF'
                                 : reg.status === 'REJECTED'
-                                  ? '#FEF3F2'
-                                  : '#FFFAEB',
+                                  ? '#FFF1F2'
+                                  : '#F9F4EF',
                             color:
                               reg.status === 'APPROVED'
                                 ? '#027A48'
                                 : reg.status === 'REJECTED'
-                                  ? '#B42318'
-                                  : '#B54708',
+                                  ? '#D70015'
+                                  : '#886840',
+                            flexShrink: 0,
                           }}
                         >
-                          {reg.status}
+                          {reg.status === 'PENDING' ? 'Pending' : reg.status === 'APPROVED' ? 'Approved' : 'Rejected'}
                         </span>
                       </div>
-                      <div style={{ fontSize: '11px', color: '#686869' }}>
-                        Target Date: {formatDateDDMMYYYY(reg.date)}
-                        {reg.requestedClockIn
-                          ? ` • In: ${formatShortDateTime(reg.requestedClockIn)}`
-                          : ''}
-                        {reg.requestedClockOut
-                          ? ` • Out: ${formatShortDateTime(reg.requestedClockOut)}`
-                          : ''}
+                      <div className="uatt-kv-list">
+                        <div className="uatt-kv-row">
+                          <span className="uatt-kv-label">Attendance date</span>
+                          <span className="uatt-kv-value">{formatDateDDMMYYYY(reg.date)}</span>
+                        </div>
+                        {reg.requestedClockIn && (
+                          <div className="uatt-kv-row">
+                            <span className="uatt-kv-label">Requested clock in</span>
+                            <span className="uatt-kv-value">{formatShortDateTime(reg.requestedClockIn)}</span>
+                          </div>
+                        )}
+                        {reg.requestedClockOut && (
+                          <div className="uatt-kv-row">
+                            <span className="uatt-kv-label">Requested clock out</span>
+                            <span className="uatt-kv-value">{formatShortDateTime(reg.requestedClockOut)}</span>
+                          </div>
+                        )}
                       </div>
-                      <div style={{ fontSize: '13px', color: '#4A4A4C', wordBreak: 'break-word' }}>
-                        {reg.reason}
+                      <div>
+                        <div style={{ fontSize: '11.5px', color: '#686869', marginBottom: '3px' }}>Reason</div>
+                        <div style={{ fontSize: '13px', fontWeight: 500, color: '#1D1D1F', wordBreak: 'break-word' }}>
+                          {reg.reason}
+                        </div>
                       </div>
                       {isAdmin && reg.status === 'PENDING' && (
-                        <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-                          <button
-                            type="button"
-                            disabled={actionBusy}
-                            onClick={() => handleReviewRegularization(reg.id, 'APPROVED')}
-                            style={{
-                              flex: 1,
-                              padding: '8px',
-                              borderRadius: '9px',
-                              border: 'none',
-                              background: '#027A48',
-                              color: '#FFFFFF',
-                              fontSize: '12px',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              gap: '4px',
-                            }}
-                          >
-                            <Check size={13} /> Approve
-                          </button>
+                        <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
                           <button
                             type="button"
                             disabled={actionBusy}
                             onClick={() => handleReviewRegularization(reg.id, 'REJECTED')}
-                            style={{
-                              flex: 1,
-                              padding: '8px',
-                              borderRadius: '9px',
-                              border: 'none',
-                              background: '#FEF3F2',
-                              color: '#B42318',
-                              fontSize: '12px',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                            }}
+                            className="uatt-btn-reject-outline"
                           >
                             Reject
+                          </button>
+                          <button
+                            type="button"
+                            disabled={actionBusy}
+                            onClick={() => handleReviewRegularization(reg.id, 'APPROVED')}
+                            className="uatt-btn-approve-solid"
+                          >
+                            Approve
                           </button>
                         </div>
                       )}
@@ -3347,83 +3351,78 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                           display: 'flex',
                           justifyContent: 'space-between',
                           alignItems: 'center',
-                          gap: '8px',
-                          flexWrap: 'wrap',
+                          gap: '10px',
                         }}
                       >
-                        <span style={{ fontSize: '14px', fontWeight: 700, color: '#0C0C0D' }}>
-                          {req.staffName}
-                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                          <span className="uatt-avatar-circle" aria-hidden="true">
+                            {getInitials(req.staffName)}
+                          </span>
+                          <span style={{ fontSize: '14.5px', fontWeight: 700, color: '#1D1D1F', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {req.staffName}
+                          </span>
+                        </div>
                         <span
                           style={{
-                            fontSize: '10px',
-                            fontWeight: 700,
-                            padding: '2px 8px',
-                            borderRadius: '6px',
+                            fontSize: '11.5px',
+                            fontWeight: 600,
+                            padding: '4px 10px',
+                            borderRadius: '8px',
                             background:
                               req.status === 'APPROVED'
-                                ? '#ECFDF3'
+                                ? '#E9F7EF'
                                 : req.status === 'REJECTED'
-                                  ? '#FEF3F2'
-                                  : '#FFFAEB',
+                                  ? '#FFF1F2'
+                                  : '#F9F4EF',
                             color:
                               req.status === 'APPROVED'
                                 ? '#027A48'
                                 : req.status === 'REJECTED'
-                                  ? '#B42318'
-                                  : '#B54708',
+                                  ? '#D70015'
+                                  : '#886840',
+                            flexShrink: 0,
                           }}
                         >
-                          {req.status}
+                          {req.status === 'PENDING' ? 'Pending' : req.status === 'APPROVED' ? 'Approved' : 'Rejected'}
                         </span>
                       </div>
-                      <div style={{ fontSize: '11px', color: '#686869' }}>
-                        Target Date: {formatDateDDMMYYYY(req.date)}
+                      <div className="uatt-kv-list">
+                        <div className="uatt-kv-row">
+                          <span className="uatt-kv-label">Leave type</span>
+                          <span className="uatt-kv-value">Casual leave</span>
+                        </div>
+                        <div className="uatt-kv-row">
+                          <span className="uatt-kv-label">Leave date</span>
+                          <span className="uatt-kv-value">{formatDateDDMMYYYY(req.date)}</span>
+                        </div>
+                        <div className="uatt-kv-row">
+                          <span className="uatt-kv-label">Duration</span>
+                          <span className="uatt-kv-value">1 day</span>
+                        </div>
                       </div>
-                      <div style={{ fontSize: '13px', color: '#4A4A4C', wordBreak: 'break-word' }}>
-                        {req.reason}
+                      <div>
+                        <div style={{ fontSize: '11.5px', color: '#686869', marginBottom: '3px' }}>Reason</div>
+                        <div style={{ fontSize: '13px', fontWeight: 500, color: '#1D1D1F', wordBreak: 'break-word' }}>
+                          {req.reason}
+                        </div>
                       </div>
                       {isAdmin && req.status === 'PENDING' && (
-                        <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-                          <button
-                            type="button"
-                            disabled={actionBusy}
-                            onClick={() => handleReviewRegularization(req.id, 'APPROVED')}
-                            style={{
-                              flex: 1,
-                              padding: '8px',
-                              borderRadius: '9px',
-                              border: 'none',
-                              background: '#027A48',
-                              color: '#FFFFFF',
-                              fontSize: '12px',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              gap: '4px',
-                            }}
-                          >
-                            <Check size={13} /> Approve
-                          </button>
+                        <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
                           <button
                             type="button"
                             disabled={actionBusy}
                             onClick={() => handleReviewRegularization(req.id, 'REJECTED')}
-                            style={{
-                              flex: 1,
-                              padding: '8px',
-                              borderRadius: '9px',
-                              border: 'none',
-                              background: '#FEF3F2',
-                              color: '#B42318',
-                              fontSize: '12px',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                            }}
+                            className="uatt-btn-reject-outline"
                           >
                             Reject
+                          </button>
+                          <button
+                            type="button"
+                            disabled={actionBusy}
+                            onClick={() => handleReviewRegularization(req.id, 'APPROVED')}
+                            className="uatt-btn-approve-solid"
+                          >
+                            Approve
                           </button>
                         </div>
                       )}
@@ -4042,6 +4041,7 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
           }))}
         regularizations={effectiveRegularizationQueue.map((r) => ({
           id: r.id,
+          userId: r.userId,
           staffName: r.staffName,
           requestType: r.requestType || 'REGULARIZATION',
           status: r.status,

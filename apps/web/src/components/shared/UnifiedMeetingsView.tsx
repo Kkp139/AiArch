@@ -1962,7 +1962,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                                           : '#F4F4F6',
                                     color:
                                       h.approval === 'APPROVED'
-                                        ? '#138A4B'
+                                        ? '#027A48'
                                         : h.approval === 'PENDING'
                                           ? '#D97706'
                                           : '#4A4A4C',
@@ -1988,7 +1988,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                           style={{
                             fontSize: '12px',
                             fontWeight: 600,
-                            color: '#138A4B',
+                            color: '#027A48',
                             backgroundColor: 'rgba(40, 199, 111, 0.12)',
                             border: '1px solid rgba(40, 199, 111, 0.35)',
                             padding: '6px 10px',
@@ -2385,7 +2385,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                               border: '1px solid #EAEAED',
                               color:
                                 h.approval === 'APPROVED'
-                                  ? '#138A4B'
+                                  ? '#027A48'
                                   : h.approval === 'PENDING'
                                     ? '#D97706'
                                     : '#1D1D1F',
@@ -2513,7 +2513,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                             borderRadius: '8px',
                             backgroundColor: 'rgba(40, 199, 111, 0.14)',
                             border: '1px solid rgba(40, 199, 111, 0.35)',
-                            color: '#138A4B',
+                            color: '#027A48',
                             fontWeight: 600,
                             fontSize: '13px',
                             display: 'inline-flex',
