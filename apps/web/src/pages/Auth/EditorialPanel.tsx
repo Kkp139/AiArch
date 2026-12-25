@@ -10,9 +10,13 @@ export const EditorialPanel: React.FC = () => {
       />
       <div className="editorial-overlay">
         <div className="editorial-masthead-row" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '6px' }}>
-          <img src="/assets/auth/asf_logo.svg" alt="asf design" style={{ height: '36px', width: 'auto' }} />
-          <span style={{ fontSize: '11px', letterSpacing: '0.14em', color: 'rgba(255, 255, 255, 0.75)', fontWeight: 600 }}>
-            ARCHITECTURE & INTERIORS
+          <img
+            src="/assets/auth/asf_logo.svg"
+            alt="asf design"
+            style={{ height: '36px', width: 'auto', filter: 'brightness(0) invert(1)' }}
+          />
+          <span style={{ fontSize: '11px', letterSpacing: '0.14em', color: 'rgba(255, 255, 255, 0.8)', fontWeight: 600 }}>
+            ARCHITECTURE &amp; INTERIORS
           </span>
         </div>
 

@@ -129,7 +129,22 @@ export const LoginPage: React.FC = () => {
   const [deviceError, setDeviceError] = useState<string | null>(null);
   const [deviceApprovedSuccess, setDeviceApprovedSuccess] = useState(false);
   const [infoModal, setInfoModal] = useState<InfoModalTopic>(null);
+  const lastFocusRef = useRef<HTMLElement | null>(null);
   const loginTimerRef = useRef<number | null>(null);
+
+  const openInfoModal = useCallback((topic: Exclude<InfoModalTopic, null>) => {
+    lastFocusRef.current = document.activeElement as HTMLElement | null;
+    setInfoModal(topic);
+  }, []);
+
+  const closeInfoModal = useCallback(() => {
+    setInfoModal(null);
+    const el = lastFocusRef.current;
+    lastFocusRef.current = null;
+    if (el && typeof el.focus === 'function') {
+      window.setTimeout(() => el.focus(), 0);
+    }
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -142,11 +157,11 @@ export const LoginPage: React.FC = () => {
   useEffect(() => {
     if (!infoModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setInfoModal(null);
+      if (e.key === 'Escape') closeInfoModal();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [infoModal]);
+  }, [infoModal, closeInfoModal]);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && window.location.pathname === '/setup-password') {
@@ -282,7 +297,7 @@ export const LoginPage: React.FC = () => {
         aria-modal="true"
         aria-labelledby="auth-info-modal-title"
         className="auth-info-overlay"
-        onClick={() => setInfoModal(null)}
+        onClick={closeInfoModal}
       >
         <div className="auth-info-dialog" onClick={(e) => e.stopPropagation()}>
           <div className="auth-info-header">
@@ -296,12 +311,12 @@ export const LoginPage: React.FC = () => {
               )}
               <h3 id="auth-info-modal-title">{content.title}</h3>
             </div>
-            <button type="button" onClick={() => setInfoModal(null)} aria-label="Close dialog" className="auth-info-close">
+            <button type="button" onClick={closeInfoModal} aria-label="Close dialog" className="auth-info-close">
               <X size={18} />
             </button>
           </div>
           <p className="auth-info-body">{content.body}</p>
-          <button type="button" onClick={() => setInfoModal(null)} className="form-primary-btn is-ready">
+          <button type="button" onClick={closeInfoModal} className="form-primary-btn is-ready">
             Got it
           </button>
         </div>
@@ -559,14 +574,14 @@ export const LoginPage: React.FC = () => {
             <button
               type="button"
               className="auth-support-muted-btn"
-              onClick={() => setInfoModal('team')}
+              onClick={() => openInfoModal('team')}
             >
               Need help? Contact your project team.
             </button>
             <button
               type="button"
               className="auth-support-link-btn"
-              onClick={() => setInfoModal('privacy')}
+              onClick={() => openInfoModal('privacy')}
             >
               Privacy policy
             </button>
@@ -598,7 +613,7 @@ export const LoginPage: React.FC = () => {
               <button
                 type="button"
                 className="form-help-link"
-                onClick={() => setInfoModal('help')}
+                onClick={() => openInfoModal('help')}
               >
                 <span>Need help?</span>
                 <ArrowRight size={14} />
@@ -621,7 +636,7 @@ export const LoginPage: React.FC = () => {
             <button
               type="button"
               className="form-text-link is-active"
-              onClick={() => setInfoModal('privacy')}
+              onClick={() => openInfoModal('privacy')}
             >
               Privacy policy →
             </button>
@@ -631,7 +646,7 @@ export const LoginPage: React.FC = () => {
             <button
               type="button"
               className="form-text-link is-active"
-              onClick={() => setInfoModal('team')}
+              onClick={() => openInfoModal('team')}
             >
               Contact your project team →
             </button>
