@@ -452,9 +452,7 @@ export const UnifiedProgressReportView: React.FC<UnifiedProgressReportViewProps>
 
   const handleOpenCategoryVault = (cat: ProgressCategoryItem) => {
     if (!onOpenVault || !currentReport) return;
-    // Preserve Desktop (categoryCode) & Mobile (folderName, phaseGroup) call signatures
-    const target = onBack ? cat.folderName : cat.categoryCode;
-    onOpenVault(currentReport.projectCode, target, cat.phaseGroup, cat.folderName);
+    onOpenVault(currentReport.projectCode, cat.categoryCode, cat.phaseGroup, cat.folderName);
   };
 
   return (

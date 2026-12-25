@@ -1248,7 +1248,7 @@ function MainApp() {
             const res = await fetch(`/api/payments/${id}/discrepancy`, {
               method: 'POST',
               headers: getAuthHeaders(),
-              body: JSON.stringify({ note }),
+              body: JSON.stringify({ discrepancyNote: note }),
             });
             if (!res.ok) {
               const err = await res.json().catch(() => ({}));
@@ -1453,7 +1453,7 @@ function MainApp() {
                 const res = await fetch(`/api/payments/${id}/discrepancy`, {
                   method: 'POST',
                   headers: getAuthHeaders(),
-                  body: JSON.stringify({ note }),
+                  body: JSON.stringify({ discrepancyNote: note }),
                 });
                 if (!res.ok) {
                   const err = await res.json().catch(() => ({}));
@@ -1546,15 +1546,20 @@ function MainApp() {
               projects={projects}
               selectedProjectCode={selectedProjectCode}
               onSelectProjectCode={setSelectedProjectCode}
-              onOpenVault={(projectCode, folderName, phaseGroup) => {
+              onOpenVault={(projectCode, categoryCode, phaseGroup, folderName) => {
                 if (projectCode) setSelectedProjectCode(projectCode);
                 if (phaseGroup) {
                   setActivePhase(
                     phaseGroup === 'CONSTRUCTION' ? 'construction' : phaseGroup === 'OTHER' ? 'other' : 'concept'
                   );
                 }
-                if (folderName) setActiveFolderName(folderName);
-                setMobileProjectStep('folder');
+                const targetFolder = folderName || categoryCode;
+                if (targetFolder) {
+                  setActiveFolderName(targetFolder);
+                  setMobileProjectStep('folder');
+                } else {
+                  setMobileProjectStep('detail');
+                }
                 setMobileSubModule(null);
                 setMobileTab('projects');
               }}
