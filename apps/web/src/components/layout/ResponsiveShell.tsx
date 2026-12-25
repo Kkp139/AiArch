@@ -14,6 +14,7 @@ export interface ResponsiveShellProps {
     allowMeetings?: boolean;
     email?: string;
     username?: string;
+    avatarUrl?: string | null;
   };
   forceView?: 'responsive' | 'mobile' | 'desktop';
   activeDesktopModule?: string;

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bell,
   ArrowLeft,
@@ -14,6 +14,7 @@ export interface MobileShellUser {
   fullName: string;
   username?: string;
   role: UserRole;
+  avatarUrl?: string | null;
   showPricing?: boolean;
   allowMeetings?: boolean;
 }
@@ -73,6 +74,10 @@ export const MobileShell: React.FC<MobileShellProps> = ({
   children,
 }) => {
   const [internalSlidebarOpen, setInternalSlidebarOpen] = useState(false);
+  const [avatarImgError, setAvatarImgError] = useState(false);
+  useEffect(() => {
+    setAvatarImgError(false);
+  }, [user.avatarUrl]);
   const slidebarOpen = isProfileSlidebarOpen !== undefined ? isProfileSlidebarOpen : internalSlidebarOpen;
   const openSlidebar = () => {
     if (onOpenProfileSlidebar) onOpenProfileSlidebar();
@@ -171,15 +176,25 @@ export const MobileShell: React.FC<MobileShellProps> = ({
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
+              overflow: 'hidden',
             }}
           >
-            {(user.fullName || 'U')
-              .trim()
-              .split(/\s+/)
-              .slice(0, 2)
-              .map((p) => p[0] || '')
-              .join('')
-              .toUpperCase()}
+            {user.avatarUrl && !avatarImgError ? (
+              <img
+                src={user.avatarUrl}
+                alt=""
+                onError={() => setAvatarImgError(true)}
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              />
+            ) : (
+              (user.fullName || 'U')
+                .trim()
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((p) => p[0] || '')
+                .join('')
+                .toUpperCase()
+            )}
           </span>
           <span
             style={{

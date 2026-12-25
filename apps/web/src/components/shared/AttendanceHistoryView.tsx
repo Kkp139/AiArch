@@ -39,8 +39,11 @@ export interface StaffLeaveItem {
   userId?: string;
   staffName?: string;
   requestType?: string;
+  leaveType?: string | null;
   status: string;
   targetDate?: string;
+  endDate?: string | null;
+  durationDays?: number;
 }
 
 export type AttendanceRangeMode = '7d' | '30d' | 'custom';
@@ -148,8 +151,17 @@ export function AttendanceHistoryView({
       const matchesStaff =
         (r.userId && r.userId === staff.userId) || r.staffName === staff.fullName;
       if (matchesStaff && r.requestType === 'LEAVE' && r.status === 'APPROVED' && r.targetDate) {
-        const key = toDayKey(r.targetDate);
-        if (key) leaveDays.add(key);
+        const startKey = toDayKey(r.targetDate);
+        const endKey = r.endDate ? toDayKey(r.endDate) : startKey;
+        if (startKey) {
+          let cur = startKey;
+          let stepGuard = 0;
+          while (cur <= (endKey >= startKey ? endKey : startKey) && stepGuard < 366) {
+            leaveDays.add(cur);
+            cur = addDaysToKey(cur, 1);
+            stepGuard += 1;
+          }
+        }
       }
     }
 

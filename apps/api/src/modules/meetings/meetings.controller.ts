@@ -8,7 +8,7 @@ import { recordAuditLog } from '../../lib/audit.service';
 import { notificationQueueService } from '../../lib/queue.service';
 import { emitNotificationToUser, emitRealtimeUpdate } from '../../gateway/socket.gateway';
 import { isFutureDate, isRoleAllowedToRequestMeeting } from './meetings.service';
-import { findHolidayForDate } from '../attendance/holiday.service';
+import { findHolidayForDate, isValidCalendarYmd } from '../attendance/holiday.service';
 
 export const VALID_SLOT_STRINGS = ['12:00–12:30', '16:00–16:30', '18:00–18:30'] as const;
 
@@ -325,22 +325,31 @@ export async function meetingRoutes(app: FastifyInstance) {
     maxD.setDate(maxD.getDate() + 6);
     const maxIso = `${maxD.getFullYear()}-${String(maxD.getMonth() + 1).padStart(2, '0')}-${String(maxD.getDate()).padStart(2, '0')}`;
 
-    const activeMeetings = await prisma.meeting.findMany({
-      where: {
-        status: { in: ['REQUESTED', 'CONFIRMED', 'RESCHEDULE_PENDING'] },
-        bookingDate: date ? new Date(date) : { gte: new Date(todayIso), lte: new Date(maxIso) },
-      },
-      select: {
-        bookingDate: true,
-        slot: true,
-        hostAdminId: true,
-        notes: true,
-      },
-      orderBy: { bookingDate: 'asc' },
-    });
+    const [activeMeetings, unavailabilityBlocks] = await Promise.all([
+      prisma.meeting.findMany({
+        where: {
+          status: { in: ['REQUESTED', 'CONFIRMED', 'RESCHEDULE_PENDING'] },
+          bookingDate: date ? new Date(date) : { gte: new Date(todayIso), lte: new Date(maxIso) },
+        },
+        select: {
+          bookingDate: true,
+          slot: true,
+          hostAdminId: true,
+          notes: true,
+        },
+        orderBy: { bookingDate: 'asc' },
+      }),
+      prisma.adminUnavailability.findMany({
+        where: {
+          date: date ? new Date(date) : { gte: new Date(todayIso), lte: new Date(maxIso) },
+          ...(filterHostIds.length > 0 ? { adminId: { in: filterHostIds } } : {}),
+        },
+        select: { adminId: true, date: true, slot: true },
+      }),
+    ]);
 
     const seen = new Set<string>();
-    const busySlots: Array<{ date: string; slot: string; hostAdminId: string }> = [];
+    const busySlots: Array<{ date: string; slot: string; hostAdminId: string; unavailable?: boolean }> = [];
 
     for (const m of activeMeetings) {
       const dateStr = m.bookingDate.toISOString().split('T')[0];
@@ -355,6 +364,18 @@ export async function meetingRoutes(app: FastifyInstance) {
         if (!seen.has(key)) {
           seen.add(key);
           busySlots.push({ date: dateStr, slot: slotStr, hostAdminId: hid });
+        }
+      }
+    }
+
+    for (const blk of unavailabilityBlocks) {
+      const dateStr = blk.date.toISOString().split('T')[0];
+      const blockedSlots = blk.slot ? [REVERSE_SLOT_MAP[blk.slot] || blk.slot] : [...VALID_SLOT_STRINGS];
+      for (const slotStr of blockedSlots) {
+        const key = `${dateStr}#${slotStr}#${blk.adminId}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          busySlots.push({ date: dateStr, slot: slotStr, hostAdminId: blk.adminId, unavailable: true });
         }
       }
     }
@@ -403,6 +424,177 @@ export async function meetingRoutes(app: FastifyInstance) {
     }
 
     return { busySlots };
+  });
+
+  // Admin: List Unavailability Blocks
+  app.get('/api/meetings/unavailability', async (
+    request: FastifyRequest<{ Querystring: { date?: string; adminId?: string } }>,
+    reply: FastifyReply
+  ) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) return reply.status(401).send({ error: 'Authentication required.' });
+    if (user.role !== 'ADMIN') return reply.status(403).send({ error: 'Access denied: Only Admins can manage unavailability.' });
+
+    const { date, adminId } = request.query;
+    const where: any = {};
+    if (date) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isValidCalendarYmd(date)) {
+        return reply.status(400).send({ error: 'Invalid date calendar value.' });
+      }
+      where.date = new Date(date);
+    }
+    if (adminId && adminId.trim()) where.adminId = adminId.trim();
+
+    const blocks = await prisma.adminUnavailability.findMany({
+      where,
+      include: { admin: { select: { id: true, fullName: true } } },
+      orderBy: [{ date: 'asc' }, { createdAt: 'desc' }],
+    });
+
+    return {
+      unavailability: blocks.map((b) => ({
+        id: b.id,
+        adminId: b.adminId,
+        adminName: b.admin?.fullName || 'Admin',
+        date: b.date.toISOString().split('T')[0],
+        slot: b.slot,
+        slotTime: b.slot ? REVERSE_SLOT_MAP[b.slot] || b.slot : 'FULL_DAY',
+        reason: b.reason,
+        createdAt: b.createdAt.toISOString(),
+      })),
+    };
+  });
+
+  // Admin: Mark a Date or Specific Slot as Unavailable
+  app.post('/api/meetings/unavailability', async (request: FastifyRequest, reply: FastifyReply) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) return reply.status(401).send({ error: 'Authentication required.' });
+    if (user.role !== 'ADMIN') return reply.status(403).send({ error: 'Access denied: Only Admins can mark unavailability.' });
+
+    const schema = z.object({
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format'),
+      slot: z.string().optional().nullable(),
+      reason: z.string().max(240).optional().nullable(),
+    });
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid unavailability payload' });
+    }
+
+    const { date, slot, reason } = parsed.data;
+    if (!isValidCalendarYmd(date)) {
+      return reply.status(400).send({ error: 'Invalid date calendar value.' });
+    }
+    if (!isFutureDate(date)) {
+      return reply.status(400).send({ error: 'Cannot mark past dates as unavailable.' });
+    }
+
+    let enumSlot: TimeSlot | null = null;
+    if (slot && slot !== 'FULL_DAY' && slot !== 'ALL') {
+      enumSlot = SLOT_MAP[slot] || null;
+      if (!enumSlot) {
+        return reply.status(400).send({ error: 'Invalid slot. Must be FULL_DAY, 12:00–12:30, 16:00–16:30, or 18:00–18:30.' });
+      }
+    }
+
+    const parsedDate = new Date(date);
+    const duplicate = await prisma.adminUnavailability.findFirst({
+      where: {
+        adminId: user.id,
+        date: parsedDate,
+        ...(enumSlot ? { OR: [{ slot: null }, { slot: enumSlot }] } : { slot: null }),
+      },
+    });
+    if (duplicate) {
+      return reply.status(409).send({
+        error: duplicate.slot === null
+          ? `You are already marked unavailable for the full day on ${date}.`
+          : `You are already marked unavailable for ${REVERSE_SLOT_MAP[duplicate.slot]} on ${date}.`,
+      });
+    }
+
+    // Soft warning if confirmed meetings already exist for this admin on that date/slot
+    const existingMeetings = await prisma.meeting.findMany({
+      where: {
+        bookingDate: parsedDate,
+        ...(enumSlot ? { slot: enumSlot } : {}),
+        status: { in: ['CONFIRMED', 'REQUESTED', 'RESCHEDULE_PENDING'] },
+      },
+      select: { id: true, hostAdminId: true, notes: true },
+    });
+    const affectedCount = existingMeetings.filter((m) => extractMeetingHostIds(m).includes(user.id)).length;
+
+    const created = await prisma.adminUnavailability.create({
+      data: {
+        adminId: user.id,
+        date: parsedDate,
+        slot: enumSlot,
+        reason: reason?.trim() || null,
+      },
+      include: { admin: { select: { id: true, fullName: true } } },
+    });
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'MARK_MEETING_UNAVAILABLE',
+      entityType: 'ADMIN_UNAVAILABILITY',
+      entityId: created.id,
+      newData: { date, slot: enumSlot || 'FULL_DAY', reason: created.reason },
+    });
+
+    emitRealtimeUpdate('meetings', { action: 'UNAVAILABILITY_ADDED' });
+
+    return reply.status(201).send({
+      success: true,
+      warning: affectedCount > 0
+        ? `Note: You have ${affectedCount} existing meeting${affectedCount > 1 ? 's' : ''} on ${date}. Please reschedule or cancel them separately if needed.`
+        : undefined,
+      unavailability: {
+        id: created.id,
+        adminId: created.adminId,
+        adminName: created.admin?.fullName || user.fullName,
+        date,
+        slot: created.slot,
+        slotTime: created.slot ? REVERSE_SLOT_MAP[created.slot] : 'FULL_DAY',
+        reason: created.reason,
+        createdAt: created.createdAt.toISOString(),
+      },
+    });
+  });
+
+  // Admin: Remove an Unavailability Block
+  app.delete('/api/meetings/unavailability/:id', async (
+    request: FastifyRequest<{ Params: { id: string } }>,
+    reply: FastifyReply
+  ) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) return reply.status(401).send({ error: 'Authentication required.' });
+    if (user.role !== 'ADMIN') return reply.status(403).send({ error: 'Access denied.' });
+
+    const existing = await prisma.adminUnavailability.findUnique({ where: { id: request.params.id } });
+    if (!existing) return reply.status(404).send({ error: 'Unavailability block not found.' });
+    if (existing.adminId !== user.id) {
+      return reply.status(403).send({ error: 'You can only remove your own unavailability blocks.' });
+    }
+
+    await prisma.adminUnavailability.delete({ where: { id: existing.id } });
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'REMOVE_MEETING_UNAVAILABLE',
+      entityType: 'ADMIN_UNAVAILABILITY',
+      entityId: existing.id,
+      oldData: {
+        date: existing.date.toISOString().split('T')[0],
+        slot: existing.slot || 'FULL_DAY',
+        reason: existing.reason,
+      },
+    });
+    emitRealtimeUpdate('meetings', { action: 'UNAVAILABILITY_REMOVED' });
+    return { success: true, id: existing.id };
   });
 
   // Request or Schedule a Meeting Slot (Admin -> CONFIRMED; Client Leader -> REQUESTED; Staff & Client Viewer -> 403)
@@ -567,6 +759,21 @@ export async function meetingRoutes(app: FastifyInstance) {
         .map((a) => a.fullName);
       return reply.status(409).send({
         error: `Slot ${REVERSE_SLOT_MAP[enumSlot]} on ${bookingDate} with ${busyNames.join(', ')} is already reserved.`,
+      });
+    }
+
+    const unavailableBlocks = await prisma.adminUnavailability.findMany({
+      where: {
+        adminId: { in: requestedHostIds },
+        date: parsedDate,
+        OR: [{ slot: null }, { slot: enumSlot }],
+      },
+      include: { admin: { select: { fullName: true } } },
+    });
+    if (unavailableBlocks.length > 0) {
+      const unavailNames = Array.from(new Set(unavailableBlocks.map((b) => b.admin?.fullName || 'Admin')));
+      return reply.status(409).send({
+        error: `${unavailNames.join(', ')} marked unavailable on ${bookingDate}${unavailableBlocks.some((b) => b.slot !== null) ? ` (${REVERSE_SLOT_MAP[enumSlot]})` : ''}. Please pick another slot or date.`,
       });
     }
 
@@ -918,6 +1125,20 @@ export async function meetingRoutes(app: FastifyInstance) {
       });
     }
 
+    const unavailOnApprove = await prisma.adminUnavailability.findFirst({
+      where: {
+        adminId: { in: effectiveHostIds },
+        date: existing.bookingDate,
+        OR: [{ slot: null }, { slot: existing.slot }],
+      },
+      include: { admin: { select: { fullName: true } } },
+    });
+    if (unavailOnApprove) {
+      return reply.status(409).send({
+        error: `${unavailOnApprove.admin?.fullName || 'Admin'} is marked unavailable for this slot.`,
+      });
+    }
+
     const updated = await prisma.$transaction(async (tx) => {
       const confirmed = await tx.meeting.update({
         where: { id: existing.id },
@@ -1260,6 +1481,22 @@ export async function meetingRoutes(app: FastifyInstance) {
       return reply.status(409).send({
         error: `Slot ${REVERSE_SLOT_MAP[enumSlot]} on ${bookingDate} is already reserved by another consultation booking.`,
       });
+    }
+
+    if (originalHostIds.length > 0) {
+      const unavailOnReschedule = await prisma.adminUnavailability.findFirst({
+        where: {
+          adminId: { in: originalHostIds },
+          date: parsedDate,
+          OR: [{ slot: null }, { slot: enumSlot }],
+        },
+        include: { admin: { select: { fullName: true } } },
+      });
+      if (unavailOnReschedule) {
+        return reply.status(409).send({
+          error: `${unavailOnReschedule.admin?.fullName || 'Admin'} is marked unavailable on ${bookingDate}. Please choose another slot.`,
+        });
+      }
     }
 
     const rescheduleApprovals: Record<string, 'PENDING' | 'APPROVED'> = {};

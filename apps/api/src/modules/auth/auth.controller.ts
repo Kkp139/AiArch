@@ -28,6 +28,53 @@ import {
 import { recordAuditLog } from '../../lib/audit.service';
 import { createRateLimitHook } from '../../lib/rate-limiter';
 import { normalizeIndianMobile, INDIAN_MOBILE_ERROR } from '../../utils/phone';
+import { storageService } from '../../services/storage.service';
+
+const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_AVATAR_MIMES = new Map<string, string>([
+  ['image/png', 'png'],
+  ['image/jpeg', 'jpg'],
+  ['image/jpg', 'jpg'],
+  ['image/webp', 'webp'],
+]);
+
+function buildAvatarUrl(user: { id: string; avatarKey?: string | null }): string | null {
+  if (!user.avatarKey) return null;
+  const versionToken = user.avatarKey.split('_').pop()?.split('.')[0] || '1';
+  return `/api/auth/avatar/${encodeURIComponent(user.id)}?v=${encodeURIComponent(versionToken)}`;
+}
+
+function validateAvatarPayload(input: { contentBase64: string; mimeType?: string }) {
+  const cleaned = (input.contentBase64 || '').replace(/^data:[^;]+;base64,/, '').trim();
+  if (!cleaned) {
+    return { error: 'Avatar image cannot be empty.' };
+  }
+  const buffer = Buffer.from(cleaned, 'base64');
+  if (buffer.length === 0) {
+    return { error: 'Uploaded image file is empty.' };
+  }
+  if (buffer.length > MAX_AVATAR_SIZE_BYTES) {
+    return { error: 'Profile photo must be 5 MB or smaller.' };
+  }
+  const declaredMime = (input.mimeType || '').trim().toLowerCase();
+  let detectedMime = ALLOWED_AVATAR_MIMES.has(declaredMime) ? declaredMime : '';
+  // Magic byte verification
+  if (buffer.length >= 8 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) {
+    detectedMime = 'image/png';
+  } else if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    detectedMime = 'image/jpeg';
+  } else if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    detectedMime = 'image/webp';
+  } else {
+    return { error: 'Only PNG, JPG, or WEBP profile photos are allowed.' };
+  }
+  const ext = ALLOWED_AVATAR_MIMES.get(detectedMime) || 'png';
+  return { buffer, mimeType: detectedMime === 'image/jpg' ? 'image/jpeg' : detectedMime, ext };
+}
 
 const SELF_DELETE_GRACE_DAYS = 15;
 const PENDING_DELETION_PREFIX = 'PENDING_DELETION:';
@@ -238,6 +285,7 @@ export async function authRoutes(app: FastifyInstance) {
           fullName: user.fullName,
           mobile: user.mobile,
           role: user.role,
+          avatarUrl: buildAvatarUrl(user),
           projects: visibleProjects.map((p) => ({
             id: p.project.id,
             projectCode: p.project.projectCode,
@@ -264,6 +312,7 @@ export async function authRoutes(app: FastifyInstance) {
         isMainAdmin: isMainAdminAccount(user),
         mobile: user.mobile,
         email: user.email,
+        avatarUrl: buildAvatarUrl(user),
         approvalPending: user.approvalPending,
         showPricing: true,
         allowMeetings: true,
@@ -519,6 +568,7 @@ export async function authRoutes(app: FastifyInstance) {
         isMainAdmin: isMainAdminAccount(user),
         mobile: user.mobile,
         email: user.email,
+        avatarUrl: buildAvatarUrl(user),
         approvalPending: Boolean(user.approvalPending),
         showPricing: canSeePricing,
         allowMeetings: canAccessMeetings,
@@ -1723,6 +1773,111 @@ export async function authRoutes(app: FastifyInstance) {
     };
   });
 
+  // Pre-login: Upload Profile Photo (authorized strictly by signed device approval challenge token)
+  app.post(
+    '/api/auth/devices/upload-avatar',
+    { preHandler: deviceRequestRateLimiter, bodyLimit: 8 * 1024 * 1024 },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const schema = z.object({
+        approvalChallengeToken: z.string().min(10, 'Approval challenge token is required'),
+        mimeType: z.string().optional(),
+        contentBase64: z.string().min(1, 'Image data is required'),
+      });
+      const parsed = schema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid avatar upload payload' });
+      }
+      const challenge = verifyDeviceChallengeToken(parsed.data.approvalChallengeToken);
+      if (!challenge || consumedChallengeNonces.has(challenge.nonce)) {
+        return reply.status(401).send({ error: 'Login challenge expired. Please sign in again.' });
+      }
+      const validated = validateAvatarPayload(parsed.data);
+      if ('error' in validated) {
+        return reply.status(400).send({ error: validated.error });
+      }
+      const existing = await prisma.user.findUnique({ where: { id: challenge.userId }, select: { id: true, avatarKey: true, status: true } });
+      if (!existing || existing.status !== 'ACTIVE') {
+        return reply.status(403).send({ error: 'Account is inactive.' });
+      }
+      const avatarKey = `avatars/${existing.id}_${Date.now()}.${validated.ext}`;
+      await storageService.saveFile(avatarKey, validated.buffer);
+      await prisma.user.update({ where: { id: existing.id }, data: { avatarKey } });
+      if (existing.avatarKey && existing.avatarKey !== avatarKey) {
+        void storageService.deleteFile(existing.avatarKey).catch(() => {});
+      }
+      return {
+        success: true,
+        avatarKey,
+        avatarUrl: buildAvatarUrl({ id: existing.id, avatarKey }),
+      };
+    }
+  );
+
+  // Authenticated: Upload or replace own profile photo
+  app.post(
+    '/api/auth/avatar',
+    { bodyLimit: 8 * 1024 * 1024 },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const user = await resolveUserFromRequest(request);
+      if (!user) {
+        return reply.status(401).send({ error: 'Authentication required.' });
+      }
+      const schema = z.object({
+        mimeType: z.string().optional(),
+        contentBase64: z.string().min(1, 'Image data is required'),
+      });
+      const parsed = schema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid avatar upload payload' });
+      }
+      const validated = validateAvatarPayload(parsed.data);
+      if ('error' in validated) {
+        return reply.status(400).send({ error: validated.error });
+      }
+      const existing = await prisma.user.findUnique({ where: { id: user.id }, select: { id: true, avatarKey: true } });
+      if (!existing) {
+        return reply.status(404).send({ error: 'User not found.' });
+      }
+      const avatarKey = `avatars/${existing.id}_${Date.now()}.${validated.ext}`;
+      await storageService.saveFile(avatarKey, validated.buffer);
+      await prisma.user.update({ where: { id: existing.id }, data: { avatarKey } });
+      if (existing.avatarKey && existing.avatarKey !== avatarKey) {
+        void storageService.deleteFile(existing.avatarKey).catch(() => {});
+      }
+      return {
+        success: true,
+        avatarKey,
+        avatarUrl: buildAvatarUrl({ id: existing.id, avatarKey }),
+      };
+    }
+  );
+
+  // Serve profile photo bytes
+  app.get('/api/auth/avatar/:userId', async (
+    request: FastifyRequest<{ Params: { userId: string } }>,
+    reply: FastifyReply
+  ) => {
+    const userId = (request.params.userId || '').trim();
+    if (!userId) {
+      return reply.status(400).send({ error: 'Invalid user ID.' });
+    }
+    const target = await prisma.user.findUnique({ where: { id: userId }, select: { avatarKey: true } });
+    if (!target || !target.avatarKey) {
+      return reply.status(404).send({ error: 'Profile photo not found.' });
+    }
+    const buf = await storageService.readFile(target.avatarKey);
+    if (!buf) {
+      return reply.status(404).send({ error: 'Profile photo file missing.' });
+    }
+    const ext = target.avatarKey.split('.').pop()?.toLowerCase();
+    const contentType = ext === 'webp' ? 'image/webp' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : 'image/png';
+    return reply
+      .header('Content-Type', contentType)
+      .header('Cache-Control', 'public, max-age=3600')
+      .header('X-Content-Type-Options', 'nosniff')
+      .send(buf);
+  });
+
   // Pre-login: Poll Device Approval Status & exchange for JWT once Admin approves
   app.post('/api/auth/devices/poll-approval', { preHandler: devicePollRateLimiter }, async (request: FastifyRequest, reply: FastifyReply) => {
     const schema = z.object({
@@ -1833,6 +1988,7 @@ export async function authRoutes(app: FastifyInstance) {
         isMainAdmin: isMainAdminAccount(user),
         mobile: user.mobile,
         email: user.email,
+        avatarUrl: buildAvatarUrl(user),
         approvalPending: user.approvalPending,
         showPricing: canSeePricing,
         allowMeetings: canAccessMeetings,

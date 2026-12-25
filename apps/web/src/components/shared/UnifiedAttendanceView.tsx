@@ -91,11 +91,36 @@ export interface StaffMemberRecord {
   accountCreatedAt?: string | null;
 }
 
+export type LeaveTypeCode = 'CASUAL' | 'SICK' | 'PAID' | 'UNPAID';
+
+export function formatLeaveTypeLabel(leaveType?: string | null): string {
+  switch ((leaveType || 'CASUAL').toUpperCase()) {
+    case 'SICK':
+      return 'Sick Leave';
+    case 'PAID':
+      return 'Paid Leave';
+    case 'UNPAID':
+      return 'Unpaid Leave';
+    default:
+      return 'Casual Leave';
+  }
+}
+
+export function computeLeaveDurationDays(startYmd: string, endYmd?: string | null): number {
+  const s = new Date(`${startYmd}T12:00:00Z`);
+  const e = endYmd && /^\d{4}-\d{2}-\d{2}$/.test(endYmd) ? new Date(`${endYmd}T12:00:00Z`) : s;
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e < s) return 1;
+  return Math.round((e.getTime() - s.getTime()) / 86_400_000) + 1;
+}
+
 export interface RegularizationRequest {
   id: string;
   userId?: string;
   staffName: string;
   date: string;
+  endDate?: string | null;
+  durationDays?: number;
+  leaveType?: LeaveTypeCode | string | null;
   reason: string;
   requestedTime: string;
   requestedClockIn?: string | null;
@@ -498,8 +523,10 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
   const [isRegModalOpen, setIsRegModalOpen] = useState(false);
   const [regModalError, setRegModalError] = useState<string | null>(null);
   const [regType, setRegType] = useState<'REGULARIZATION' | 'LEAVE'>('REGULARIZATION');
+  const [regLeaveType, setRegLeaveType] = useState<LeaveTypeCode>('CASUAL');
   const [regStaffUserId, setRegStaffUserId] = useState<string>('');
   const [regDate, setRegDate] = useState(() => getTodayIstYmd());
+  const [regEndDate, setRegEndDate] = useState(() => getTodayIstYmd());
   const [regClockInTime, setRegClockInTime] = useState('09:30');
   const [regClockOutTime, setRegClockOutTime] = useState('18:30');
   const [regReason, setRegReason] = useState('');
@@ -568,23 +595,33 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
             ? regData.regularizations
             : null;
         if (rawList) {
-          const mappedRegs: RegularizationRequest[] = rawList.map((r: any) => ({
-            id: r.id,
-            userId: r.userId,
-            staffName: r.staffName || r.requesterName || 'Studio Staff',
-            date: r.targetDate || r.date || '',
-            requestedTime: r.requestedClockIn
-              ? formatTimeShort(r.requestedClockIn)
-              : r.requestType === 'LEAVE'
-                ? 'Full Day'
-                : '—',
-            requestedClockIn: r.requestedClockIn ?? null,
-            requestedClockOut: r.requestedClockOut ?? null,
-            reason: r.reason || '',
-            status: r.status,
-            requestType: r.requestType,
-            reviewNote: r.reviewNote,
-          }));
+          const mappedRegs: RegularizationRequest[] = rawList.map((r: any) => {
+            const startYmd = r.targetDate || r.date || '';
+            const endYmd = r.endDate || startYmd;
+            return {
+              id: r.id,
+              userId: r.userId,
+              staffName: r.staffName || r.requesterName || 'Studio Staff',
+              date: startYmd,
+              endDate: r.requestType === 'LEAVE' ? endYmd : null,
+              durationDays:
+                r.requestType === 'LEAVE'
+                  ? Number(r.durationDays) || computeLeaveDurationDays(startYmd, endYmd)
+                  : 1,
+              leaveType: r.requestType === 'LEAVE' ? r.leaveType || 'CASUAL' : null,
+              requestedTime: r.requestedClockIn
+                ? formatTimeShort(r.requestedClockIn)
+                : r.requestType === 'LEAVE'
+                  ? 'Full Day'
+                  : '—',
+              requestedClockIn: r.requestedClockIn ?? null,
+              requestedClockOut: r.requestedClockOut ?? null,
+              reason: r.reason || '',
+              status: r.status,
+              requestType: r.requestType,
+              reviewNote: r.reviewNote,
+            };
+          });
           setLiveRegularizations(mappedRegs);
         }
       }
@@ -958,6 +995,11 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
       setRegModalError('Leave cannot be requested for a past date.');
       return;
     }
+    const effectiveEndDate = regType === 'LEAVE' ? regEndDate || regDate : regDate;
+    if (regType === 'LEAVE' && effectiveEndDate < regDate) {
+      setRegModalError('Leave End Date cannot be earlier than Start Date.');
+      return;
+    }
     if (regType !== 'LEAVE' && regDate > todayYmd) {
       setRegModalError('Regularization cannot be submitted for a future date.');
       return;
@@ -988,7 +1030,9 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
         headers: buildHeaders(true),
         body: JSON.stringify({
           requestType: regType,
+          leaveType: regType === 'LEAVE' ? regLeaveType : undefined,
           targetDate: regDate,
+          endDate: regType === 'LEAVE' ? effectiveEndDate : undefined,
           requestedClockIn,
           requestedClockOut,
           staffUserId: !isStaff ? regStaffUserId : undefined,
@@ -1007,6 +1051,8 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
           : `${regType === 'LEAVE' ? 'Leave' : 'Regularization'} request submitted for ${regDate}.`,
       });
       setRegReason('');
+      setRegLeaveType('CASUAL');
+      setRegEndDate(todayYmd);
       setIsRegModalOpen(false);
       await fetchAllAttendanceData();
     } catch {
@@ -3214,8 +3260,18 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                             <span className="desktop-cell-primary">{req.staffName}</span>
                           </div>
                         </td>
-                        <td>Casual Leave</td>
-                        <td>{formatDateDDMMYYYY(req.date)}</td>
+                        <td>{formatLeaveTypeLabel(req.leaveType)}</td>
+                        <td>
+                          {formatDateDDMMYYYY(req.date)}
+                          {req.endDate && req.endDate > req.date
+                            ? ` – ${formatDateDDMMYYYY(req.endDate)}`
+                            : ''}
+                          {(req.durationDays ?? 1) > 1 ? (
+                            <span style={{ display: 'block', fontSize: '11px', color: '#886840', fontWeight: 600 }}>
+                              {req.durationDays} days
+                            </span>
+                          ) : null}
+                        </td>
                         <td style={{ maxWidth: '300px' }}>{req.reason}</td>
                         <td>
                           {req.status === 'APPROVED' && (
@@ -3389,15 +3445,24 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                       <div className="uatt-kv-list">
                         <div className="uatt-kv-row">
                           <span className="uatt-kv-label">Leave type</span>
-                          <span className="uatt-kv-value">Casual leave</span>
+                          <span className="uatt-kv-value">{formatLeaveTypeLabel(req.leaveType)}</span>
                         </div>
                         <div className="uatt-kv-row">
                           <span className="uatt-kv-label">Leave date</span>
-                          <span className="uatt-kv-value">{formatDateDDMMYYYY(req.date)}</span>
+                          <span className="uatt-kv-value">
+                            {formatDateDDMMYYYY(req.date)}
+                            {req.endDate && req.endDate > req.date
+                              ? ` – ${formatDateDDMMYYYY(req.endDate)}`
+                              : ''}
+                          </span>
                         </div>
                         <div className="uatt-kv-row">
                           <span className="uatt-kv-label">Duration</span>
-                          <span className="uatt-kv-value">1 day</span>
+                          <span className="uatt-kv-value">
+                            {(req.durationDays ?? computeLeaveDurationDays(req.date, req.endDate)) === 1
+                              ? '1 day'
+                              : `${req.durationDays ?? computeLeaveDurationDays(req.date, req.endDate)} days`}
+                          </span>
                         </div>
                       </div>
                       <div>
@@ -3819,8 +3884,11 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
               userId: r.userId,
               staffName: r.staffName,
               requestType: r.requestType || 'REGULARIZATION',
+              leaveType: r.leaveType || null,
               status: r.status,
               targetDate: r.date,
+              endDate: r.endDate || null,
+              durationDays: r.durationDays,
             }))}
             onSelectStaff={setSelectedStaffDetail}
           />
@@ -3853,8 +3921,12 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                 type="button"
                 onClick={() => {
                   setRegModalError(null);
+                  setRegReason('');
+                  setRegLeaveType('CASUAL');
+                  setRegEndDate(todayYmd);
                   setIsRegModalOpen(false);
                 }}
+                aria-label="Close leave or regularization modal"
                 style={{
                   background: '#F5F5F7',
                   border: 'none',
@@ -3920,21 +3992,68 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                 </>
               )}
 
+              {regType === 'LEAVE' && (
+                <div className="desktop-form-group" style={{ marginBottom: 0 }}>
+                  <label htmlFor="leave-type-select">
+                    Leave Type <RequiredMark />
+                  </label>
+                  <select
+                    id="leave-type-select"
+                    data-testid="leave-type-select"
+                    className="desktop-form-select"
+                    value={regLeaveType}
+                    onChange={(e) => setRegLeaveType(e.target.value as LeaveTypeCode)}
+                  >
+                    <option value="CASUAL">Casual Leave</option>
+                    <option value="SICK">Sick Leave</option>
+                    <option value="PAID">Paid Leave</option>
+                    <option value="UNPAID">Unpaid Leave</option>
+                  </select>
+                </div>
+              )}
+
               <div className="desktop-form-group" style={{ marginBottom: 0 }}>
                 <label>
-                  Target Date <RequiredMark />
+                  {regType === 'LEAVE' ? 'Start Date' : 'Target Date'} <RequiredMark />
                 </label>
                 <CalendarDatePicker
-                  ariaLabel="Target Date"
+                  ariaLabel={regType === 'LEAVE' ? 'Start Date' : 'Target Date'}
                   value={regDate}
                   min={regType === 'LEAVE' ? todayYmd : undefined}
                   max={regType !== 'LEAVE' ? todayYmd : undefined}
                   placeholder="DD-MM-YYYY"
                   onChange={(val) => {
-                    if (val) setRegDate(val);
+                    if (val) {
+                      setRegDate(val);
+                      if (regType === 'LEAVE' && (!regEndDate || regEndDate < val)) {
+                        setRegEndDate(val);
+                      }
+                    }
                   }}
                 />
               </div>
+
+              {regType === 'LEAVE' && (
+                <div className="desktop-form-group" style={{ marginBottom: 0 }}>
+                  <label>
+                    End Date <span style={{ color: '#686869', fontWeight: 400 }}>(Optional — multi-day)</span>
+                  </label>
+                  <CalendarDatePicker
+                    ariaLabel="Leave End Date"
+                    testId="leave-end-date-picker"
+                    value={regEndDate || regDate}
+                    min={regDate}
+                    placeholder="DD-MM-YYYY"
+                    onChange={(val) => {
+                      if (val) setRegEndDate(val);
+                    }}
+                  />
+                  <span style={{ fontSize: '12px', color: '#886840', fontWeight: 600 }}>
+                    Duration: {computeLeaveDurationDays(regDate, regEndDate || regDate)}{' '}
+                    {computeLeaveDurationDays(regDate, regEndDate || regDate) === 1 ? 'day' : 'days'}
+                  </span>
+                </div>
+              )}
 
               {regType === 'REGULARIZATION' && (
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
@@ -3980,6 +4099,9 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                   className="desktop-btn desktop-btn-secondary"
                   onClick={() => {
                     setRegModalError(null);
+                    setRegReason('');
+                    setRegLeaveType('CASUAL');
+                    setRegEndDate(todayYmd);
                     setIsRegModalOpen(false);
                   }}
                 >
@@ -4044,8 +4166,11 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
           userId: r.userId,
           staffName: r.staffName,
           requestType: r.requestType || 'REGULARIZATION',
+          leaveType: r.leaveType || null,
           status: r.status,
           targetDate: r.date,
+          endDate: r.endDate || null,
+          durationDays: r.durationDays,
         }))}
         onForceClockOut={
           isAdmin

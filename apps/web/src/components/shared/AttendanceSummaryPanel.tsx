@@ -51,8 +51,17 @@ export function AttendanceSummaryPanel({
     for (const r of regularizations) {
       if (r.requestType === 'LEAVE' && r.status === 'APPROVED' && r.targetDate) {
         const uid = r.userId || (r.staffName ? staffByName.get(r.staffName) : undefined);
-        const k = toDayKey(r.targetDate);
-        if (uid && k) leaveUserDay.add(`${uid}__${k}`);
+        const startKey = toDayKey(r.targetDate);
+        const endKey = r.endDate ? toDayKey(r.endDate) : startKey;
+        if (uid && startKey) {
+          let cur = startKey;
+          let stepGuard = 0;
+          while (cur <= (endKey >= startKey ? endKey : startKey) && stepGuard < 366) {
+            leaveUserDay.add(`${uid}__${cur}`);
+            cur = addDaysYmd(cur, 1);
+            stepGuard += 1;
+          }
+        }
       }
     }
 

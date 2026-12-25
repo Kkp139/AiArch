@@ -31,6 +31,25 @@ import {
   toUtcDayBounds,
 } from './holiday.service';
 
+export const LEAVE_TYPES = ['CASUAL', 'SICK', 'PAID', 'UNPAID'] as const;
+export type LeaveTypeCode = (typeof LEAVE_TYPES)[number];
+
+function computeDurationDays(startYmd: string, endYmd?: string | null): number {
+  const s = new Date(`${startYmd}T12:00:00Z`);
+  const e = endYmd && /^\d{4}-\d{2}-\d{2}$/.test(endYmd) ? new Date(`${endYmd}T12:00:00Z`) : s;
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e < s) return 1;
+  return Math.round((e.getTime() - s.getTime()) / 86_400_000) + 1;
+}
+
+function buildApprovedLeaveRangeWhere(dayStart: Date, dayEnd: Date) {
+  return {
+    OR: [
+      { endDate: null, targetDate: { gte: dayStart, lte: dayEnd } },
+      { endDate: { not: null, gte: dayStart }, targetDate: { lte: dayEnd } },
+    ],
+  };
+}
+
 /** Haversine distance in meters between two WGS84 coordinates. */
 function calculateDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371000;
@@ -171,12 +190,14 @@ export async function attendanceRoutes(app: FastifyInstance) {
           userId: targetStaffId,
           requestType: RegularizationType.LEAVE,
           status: ReviewStatus.APPROVED,
-          targetDate: { gte: startOfToday, lte: endOfToday },
+          ...buildApprovedLeaveRangeWhere(startOfToday, endOfToday),
         },
         select: {
           id: true,
           reason: true,
           targetDate: true,
+          endDate: true,
+          leaveType: true,
         },
       }),
       prisma.attendance.findFirst({
@@ -199,11 +220,20 @@ export async function attendanceRoutes(app: FastifyInstance) {
       : null;
 
     const leavePayload = approvedLeaveToday
-      ? {
-          id: approvedLeaveToday.id,
-          reason: approvedLeaveToday.reason,
-          targetDate: approvedLeaveToday.targetDate.toISOString().split('T')[0],
-        }
+      ? (() => {
+          const sYmd = approvedLeaveToday.targetDate.toISOString().split('T')[0];
+          const eYmd = approvedLeaveToday.endDate
+            ? approvedLeaveToday.endDate.toISOString().split('T')[0]
+            : sYmd;
+          return {
+            id: approvedLeaveToday.id,
+            reason: approvedLeaveToday.reason,
+            leaveType: approvedLeaveToday.leaveType || 'CASUAL',
+            targetDate: sYmd,
+            endDate: eYmd,
+            durationDays: computeDurationDays(sYmd, eYmd),
+          };
+        })()
       : null;
 
     const configuredSlots = await getConfiguredWorkSlots();
@@ -289,13 +319,13 @@ export async function attendanceRoutes(app: FastifyInstance) {
     const { start: startOfToday, end: endOfToday } = toUtcDayBounds(todayIstYmd);
     const { start: startOfTodayIst, end: endOfTodayIst } = toIstDayBounds(todayIstYmd);
 
-    // 1. Block Clock-In if Staff has an APPROVED Leave today
+    // 1. Block Clock-In if Staff has an APPROVED Leave covering today (including multi-day)
     const approvedLeaveToday = await prisma.attendanceRegularization.findFirst({
       where: {
         userId: staffId,
         requestType: RegularizationType.LEAVE,
         status: ReviewStatus.APPROVED,
-        targetDate: { gte: startOfToday, lte: endOfToday },
+        ...buildApprovedLeaveRangeWhere(startOfToday, endOfToday),
       },
     });
     if (approvedLeaveToday) {
@@ -761,7 +791,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
         userId: user.id,
         requestType: RegularizationType.LEAVE,
         status: ReviewStatus.APPROVED,
-        targetDate: { gte: startOfToday, lte: endOfToday },
+        ...buildApprovedLeaveRangeWhere(startOfToday, endOfToday),
       },
     });
     if (approvedLeaveToday) {
@@ -1054,7 +1084,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
         where: {
           requestType: RegularizationType.LEAVE,
           status: ReviewStatus.APPROVED,
-          targetDate: { gte: startOfTarget, lte: endOfTarget },
+          ...buildApprovedLeaveRangeWhere(startOfTarget, endOfTarget),
         },
         select: { userId: true },
       }),
@@ -1365,14 +1395,16 @@ export async function attendanceRoutes(app: FastifyInstance) {
           userId: user.id,
           requestType: RegularizationType.LEAVE,
           status: ReviewStatus.APPROVED,
-          targetDate: { gte: effectiveFrom, lte: effectiveTo },
+          ...buildApprovedLeaveRangeWhere(effectiveFrom, effectiveTo),
         },
         select: {
           id: true,
           userId: true,
           requestType: true,
+          leaveType: true,
           status: true,
           targetDate: true,
+          endDate: true,
           reason: true,
         },
         orderBy: { targetDate: 'desc' },
@@ -1406,15 +1438,22 @@ export async function attendanceRoutes(app: FastifyInstance) {
           ratedAt: u.ratedAt ? u.ratedAt.toISOString() : null,
         })),
       })),
-      regularizations: approvedLeaves.map((l) => ({
-        id: l.id,
-        userId: l.userId,
-        staffName: userRecord.fullName,
-        requestType: l.requestType,
-        status: l.status,
-        targetDate: l.targetDate.toISOString(),
-        reason: l.reason,
-      })),
+      regularizations: approvedLeaves.map((l) => {
+        const sYmd = l.targetDate.toISOString().split('T')[0];
+        const eYmd = l.endDate ? l.endDate.toISOString().split('T')[0] : sYmd;
+        return {
+          id: l.id,
+          userId: l.userId,
+          staffName: userRecord.fullName,
+          requestType: l.requestType,
+          leaveType: l.leaveType || 'CASUAL',
+          status: l.status,
+          targetDate: l.targetDate.toISOString(),
+          endDate: eYmd,
+          durationDays: computeDurationDays(sYmd, eYmd),
+          reason: l.reason,
+        };
+      }),
     };
   });
 
@@ -1463,24 +1502,31 @@ export async function attendanceRoutes(app: FastifyInstance) {
     });
 
     return {
-      regularizations: items.map((item) => ({
-        id: item.id,
-        userId: item.userId,
-        staffName: item.user.fullName,
-        username: item.user.username,
-        attendanceId: item.attendanceId,
-        requestType: item.requestType,
-        targetDate: item.targetDate.toISOString().split('T')[0],
-        requestedClockIn: item.requestedClockIn ? item.requestedClockIn.toISOString() : null,
-        requestedClockOut: item.requestedClockOut ? item.requestedClockOut.toISOString() : null,
-        reason: item.reason,
-        status: item.status,
-        reviewedById: item.reviewedById,
-        reviewedByName: item.reviewedBy?.fullName || null,
-        reviewNote: item.reviewNote,
-        reviewedAt: item.reviewedAt ? item.reviewedAt.toISOString() : null,
-        createdAt: item.createdAt.toISOString(),
-      })),
+      regularizations: items.map((item) => {
+        const sYmd = item.targetDate.toISOString().split('T')[0];
+        const eYmd = item.endDate ? item.endDate.toISOString().split('T')[0] : sYmd;
+        return {
+          id: item.id,
+          userId: item.userId,
+          staffName: item.user.fullName,
+          username: item.user.username,
+          attendanceId: item.attendanceId,
+          requestType: item.requestType,
+          leaveType: item.requestType === RegularizationType.LEAVE ? (item.leaveType || 'CASUAL') : null,
+          targetDate: sYmd,
+          endDate: item.requestType === RegularizationType.LEAVE ? eYmd : null,
+          durationDays: item.requestType === RegularizationType.LEAVE ? computeDurationDays(sYmd, eYmd) : 1,
+          requestedClockIn: item.requestedClockIn ? item.requestedClockIn.toISOString() : null,
+          requestedClockOut: item.requestedClockOut ? item.requestedClockOut.toISOString() : null,
+          reason: item.reason,
+          status: item.status,
+          reviewedById: item.reviewedById,
+          reviewedByName: item.reviewedBy?.fullName || null,
+          reviewNote: item.reviewNote,
+          reviewedAt: item.reviewedAt ? item.reviewedAt.toISOString() : null,
+          createdAt: item.createdAt.toISOString(),
+        };
+      }),
     };
   });
 
@@ -1496,7 +1542,9 @@ export async function attendanceRoutes(app: FastifyInstance) {
 
     const schema = z.object({
       requestType: z.enum(['REGULARIZATION', 'LEAVE']).optional().default('REGULARIZATION'),
+      leaveType: z.enum(['CASUAL', 'SICK', 'PAID', 'UNPAID']).optional(),
       targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Target date must be in YYYY-MM-DD format'),
+      endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'End date must be in YYYY-MM-DD format').optional().nullable(),
       requestedClockIn: z.string().optional().nullable(),
       requestedClockOut: z.string().optional().nullable(),
       attendanceId: z.string().optional().nullable(),
@@ -1535,6 +1583,9 @@ export async function attendanceRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: 'Invalid requestedClockOut timestamp' });
     }
 
+    if (!isValidCalendarYmd(parsed.data.targetDate)) {
+      return reply.status(400).send({ error: 'Invalid targetDate calendar value.' });
+    }
     const targetDateObj = new Date(parsed.data.targetDate);
     if (Number.isNaN(targetDateObj.getTime())) {
       return reply.status(400).send({ error: 'Invalid targetDate' });
@@ -1545,7 +1596,24 @@ export async function attendanceRoutes(app: FastifyInstance) {
     const dayEnd = new Date(targetDateObj);
     dayEnd.setUTCHours(23, 59, 59, 999);
 
-    if (parsed.data.requestType === 'LEAVE') {
+    const isLeave = parsed.data.requestType === 'LEAVE';
+    const effectiveLeaveType: LeaveTypeCode | null = isLeave ? (parsed.data.leaveType || 'CASUAL') : null;
+    const endDateYmd = isLeave ? (parsed.data.endDate?.trim() || parsed.data.targetDate) : parsed.data.targetDate;
+    if (isLeave && !isValidCalendarYmd(endDateYmd)) {
+      return reply.status(400).send({ error: 'Invalid endDate calendar value.' });
+    }
+    if (isLeave && endDateYmd < parsed.data.targetDate) {
+      return reply.status(400).send({ error: 'Leave End Date cannot be earlier than Start Date.' });
+    }
+    const endDateObj = new Date(endDateYmd);
+    const rangeEnd = new Date(endDateObj);
+    rangeEnd.setUTCHours(23, 59, 59, 999);
+    const durationDays = isLeave ? computeDurationDays(parsed.data.targetDate, endDateYmd) : 1;
+    if (isLeave && durationDays > 90) {
+      return reply.status(400).send({ error: 'Leave duration cannot exceed 90 consecutive days.' });
+    }
+
+    if (isLeave) {
       const { start: startOfToday } = toUtcDayBounds(toIstDateString(new Date()));
       if (dayStart < startOfToday) {
         return reply.status(400).send({
@@ -1553,10 +1621,10 @@ export async function attendanceRoutes(app: FastifyInstance) {
         });
       }
 
-      const holidayOnTarget = await findHolidayForDate(parsed.data.targetDate);
-      if (holidayOnTarget) {
+      const holidayInRange = await findOverlappingHoliday(parsed.data.targetDate, endDateYmd);
+      if (holidayInRange) {
         return reply.status(400).send({
-          error: `Cannot submit leave on ${parsed.data.targetDate} — Studio Holiday (${holidayOnTarget.title}).`,
+          error: `Cannot submit leave overlapping Studio Holiday (${holidayInRange.title}: ${formatHolidayRangeLabel(holidayInRange.startDate, holidayInRange.endDate)}).`,
         });
       }
 
@@ -1565,29 +1633,30 @@ export async function attendanceRoutes(app: FastifyInstance) {
           userId: targetSubjectId,
           requestType: RegularizationType.LEAVE,
           status: { in: [ReviewStatus.PENDING, ReviewStatus.APPROVED] },
-          targetDate: { gte: dayStart, lte: dayEnd },
+          ...buildApprovedLeaveRangeWhere(dayStart, rangeEnd),
         },
       });
       if (duplicateLeave) {
         return reply.status(400).send({
           error: isAdminActor
-            ? 'This Staff member already has a pending or approved leave for this date.'
-            : 'You already have a pending or approved leave request for this date.',
+            ? 'This Staff member already has a pending or approved leave overlapping these dates.'
+            : 'You already have a pending or approved leave request overlapping these dates.',
         });
       }
 
-      const istBounds = toIstDayBounds(parsed.data.targetDate);
-      const clockedInOnDate = await prisma.attendance.findFirst({
+      const rangeStartIst = toIstDayBounds(parsed.data.targetDate).start;
+      const rangeEndIst = toIstDayBounds(endDateYmd).end;
+      const clockedInOnRange = await prisma.attendance.findFirst({
         where: {
           userId: targetSubjectId,
-          clockInAt: { gte: istBounds.start, lte: istBounds.end },
+          clockInAt: { gte: rangeStartIst, lte: rangeEndIst },
         },
       });
-      if (clockedInOnDate) {
+      if (clockedInOnRange) {
         return reply.status(400).send({
           error: isAdminActor
-            ? 'This Staff member has already clocked in on this date.'
-            : 'You have already clocked in on this date and cannot apply for leave.',
+            ? 'This Staff member has already clocked in during the selected leave date range.'
+            : 'You have already clocked in during the selected leave date range and cannot apply for leave.',
         });
       }
     }
@@ -1598,7 +1667,9 @@ export async function attendanceRoutes(app: FastifyInstance) {
           userId: targetSubjectId,
           attendanceId: parsed.data.attendanceId || null,
           requestType: parsed.data.requestType as RegularizationType,
+          leaveType: effectiveLeaveType,
           targetDate: targetDateObj,
+          endDate: isLeave ? endDateObj : null,
           requestedClockIn: clockInDate,
           requestedClockOut: clockOutDate,
           reason: parsed.data.reason.trim(),
@@ -1625,6 +1696,11 @@ export async function attendanceRoutes(app: FastifyInstance) {
       return reg;
     });
 
+    const dateLabel =
+      isLeave && endDateYmd > parsed.data.targetDate
+        ? `${parsed.data.targetDate} to ${endDateYmd} (${durationDays} days)`
+        : parsed.data.targetDate;
+
     try {
       if (isAdminActor) {
         await prisma.notification.create({
@@ -1632,7 +1708,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
             recipientId: targetSubjectId,
             category: 'ATTENDANCE',
             title: `${created.requestType === 'LEAVE' ? 'Leave Assigned by Admin' : 'Attendance Regularized by Admin'}`,
-            message: `${user.fullName} added ${created.requestType.toLowerCase()} for ${parsed.data.targetDate}: ${created.reason}`,
+            message: `${user.fullName} added ${created.requestType.toLowerCase()} for ${dateLabel}: ${created.reason}`,
             deepLink: '/attendance',
           },
         });
@@ -1648,7 +1724,7 @@ export async function attendanceRoutes(app: FastifyInstance) {
               recipientId: a.id,
               category: 'ATTENDANCE',
               title: `${created.requestType === 'LEAVE' ? 'Leave Request' : 'Attendance Regularization'}: ${user.fullName}`,
-              message: `${user.fullName} requested ${created.requestType.toLowerCase()} for ${parsed.data.targetDate}: ${created.reason}`,
+              message: `${user.fullName} requested ${created.requestType.toLowerCase()} for ${dateLabel}: ${created.reason}`,
               deepLink: '/attendance',
             })),
           });
@@ -1684,7 +1760,10 @@ export async function attendanceRoutes(app: FastifyInstance) {
         userId: created.userId,
         staffName: created.user.fullName,
         requestType: created.requestType,
+        leaveType: created.requestType === RegularizationType.LEAVE ? (created.leaveType || 'CASUAL') : null,
         targetDate: created.targetDate.toISOString().split('T')[0],
+        endDate: created.requestType === RegularizationType.LEAVE ? endDateYmd : null,
+        durationDays,
         requestedClockIn: created.requestedClockIn ? created.requestedClockIn.toISOString() : null,
         requestedClockOut: created.requestedClockOut ? created.requestedClockOut.toISOString() : null,
         reason: created.reason,

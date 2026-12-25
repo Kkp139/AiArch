@@ -11,6 +11,7 @@ export interface UserProfile {
   mobile?: string;
   role: UserRole;
   isMainAdmin?: boolean;
+  avatarUrl?: string | null;
   projectIds?: string[];
   showPricing?: boolean;
   allowMeetings?: boolean;

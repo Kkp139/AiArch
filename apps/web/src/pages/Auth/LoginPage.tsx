@@ -30,6 +30,7 @@ interface DeviceApprovalPreview {
   fullName: string;
   mobile?: string | null;
   role: string;
+  avatarUrl?: string | null;
   projects?: Array<{ id: string; projectCode: string; name: string }>;
 }
 
@@ -128,6 +129,9 @@ export const LoginPage: React.FC = () => {
   const [deviceBusy, setDeviceBusy] = useState(false);
   const [deviceError, setDeviceError] = useState<string | null>(null);
   const [deviceApprovedSuccess, setDeviceApprovedSuccess] = useState(false);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [infoModal, setInfoModal] = useState<InfoModalTopic>(null);
   const lastFocusRef = useRef<HTMLElement | null>(null);
   const loginTimerRef = useRef<number | null>(null);
@@ -276,6 +280,51 @@ export const LoginPage: React.FC = () => {
     return () => window.clearInterval(timer);
   }, [step, deviceApprovedSuccess, deviceError, pollApprovalStatus]);
 
+  const handleAvatarFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !approvalChallengeToken) return;
+    setAvatarError(null);
+
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setAvatarError('Only PNG, JPG, or WEBP photos are allowed.');
+      return;
+    }
+    if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+      setAvatarError('Profile photo must be between 1 byte and 5 MB.');
+      return;
+    }
+
+    setAvatarUploading(true);
+    try {
+      const contentBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read image file.'));
+        reader.readAsDataURL(file);
+      });
+      const res = await fetch('/api/auth/devices/upload-avatar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          approvalChallengeToken,
+          mimeType: file.type,
+          contentBase64,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAvatarError(data.error || 'Failed to upload profile photo.');
+        return;
+      }
+      setUserPreview((prev) => (prev ? { ...prev, avatarUrl: data.avatarUrl } : prev));
+    } catch {
+      setAvatarError('Unable to upload profile photo. Please try again.');
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
+
   const resetToSignIn = () => {
     if (loginTimerRef.current !== null) {
       window.clearTimeout(loginTimerRef.current);
@@ -286,6 +335,8 @@ export const LoginPage: React.FC = () => {
     setUserPreview(null);
     setDeviceError(null);
     setDeviceApprovedSuccess(false);
+    setAvatarError(null);
+    setAvatarUploading(false);
   };
 
   const renderInfoModal = () => {
@@ -386,22 +437,58 @@ export const LoginPage: React.FC = () => {
               />
             </div>
 
-            {/* Profile Identity Preview (Figma 06.07 / 06.08) */}
+            {/* Profile Identity Preview + Real Photo Upload (Figma 06.07 / 06.08) */}
             <div className="auth-profile-preview-row">
-              <div className="auth-profile-avatar-circle">
-                {initials ? <span>{initials}</span> : <Camera size={22} color="#886840" />}
+              <div className="auth-profile-avatar-circle" style={{ overflow: 'hidden' }}>
+                {userPreview.avatarUrl ? (
+                  <img
+                    src={userPreview.avatarUrl}
+                    alt={userPreview.fullName}
+                    onError={() =>
+                      setUserPreview((prev) => (prev ? { ...prev, avatarUrl: null } : prev))
+                    }
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                ) : initials ? (
+                  <span>{initials}</span>
+                ) : (
+                  <Camera size={22} color="#886840" />
+                )}
               </div>
               <div className="auth-profile-preview-meta">
                 <span className="auth-profile-preview-name">
-                  @{userPreview.username} • {formatUserRoleLabel(userPreview.role)}
+                  Profile photo
                 </span>
-                <span className="auth-profile-preview-sub">
-                  Verified from studio profile
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  style={{ display: 'none' }}
+                  data-testid="confirm-avatar-file-input"
+                  onChange={(e) => void handleAvatarFileSelected(e)}
+                />
+                <button
+                  type="button"
+                  disabled={avatarUploading || deviceBusy}
+                  onClick={() => avatarInputRef.current?.click()}
+                  data-testid="confirm-upload-photo-btn"
+                  className="form-text-link is-active"
+                  style={{ textAlign: 'left', fontSize: '13.5px', fontWeight: 600 }}
+                >
+                  {avatarUploading ? 'Uploading photo...' : userPreview.avatarUrl ? 'Change photo' : 'Upload photo'}
+                </button>
+                <span style={{ fontSize: '11.5px', color: '#686869', lineHeight: 1.35 }}>
+                  @{userPreview.username} • {formatUserRoleLabel(userPreview.role)}
                   {(userPreview.role === 'CLIENT_LEADER' || isClientViewerLikeRole(userPreview.role)) &&
                     userPreview.projects &&
                     userPreview.projects.length > 0 &&
                     ` • ${userPreview.projects.map((p) => `${p.projectCode} — ${p.name}`).join(', ')}`}
                 </span>
+                {avatarError && (
+                  <span role="alert" style={{ fontSize: '12px', color: '#D70015', fontWeight: 500 }}>
+                    {avatarError}
+                  </span>
+                )}
               </div>
             </div>
 

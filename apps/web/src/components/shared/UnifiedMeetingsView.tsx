@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { UserRole } from '../../context/AuthContext';
 import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import type { ProjectSummary } from '../../App';
@@ -31,6 +31,9 @@ import {
   LayoutGrid,
   List,
   Loader2,
+  MoreHorizontal,
+  CalendarOff,
+  Trash2,
 } from 'lucide-react';
 import './unified-meetings.css';
 
@@ -66,6 +69,17 @@ export interface ApprovalProgressInfo {
   totalCount: number;
   pendingAdminIds: string[];
   approvedAdminIds: string[];
+}
+
+export interface AdminUnavailabilityItem {
+  id: string;
+  adminId: string;
+  adminName: string;
+  date: string;
+  slot: string | null;
+  slotTime: string;
+  reason?: string | null;
+  createdAt?: string;
 }
 
 export interface ScheduledMeeting {
@@ -278,8 +292,8 @@ function getStatusPillStyle(status: ScheduledMeeting['status']) {
 function normalizeBusySlotsResponse(
   data: any,
   fallbackDate: string
-): Array<{ date: string; slot: string; hostAdminId: string }> {
-  const result: Array<{ date: string; slot: string; hostAdminId: string }> = [];
+): Array<{ date: string; slot: string; hostAdminId: string; unavailable?: boolean }> {
+  const result: Array<{ date: string; slot: string; hostAdminId: string; unavailable?: boolean }> = [];
   const rawList = Array.isArray(data)
     ? data
     : Array.isArray(data?.busySlots)
@@ -296,13 +310,14 @@ function normalizeBusySlotsResponse(
         const slotVal = String(item.slotTime || item.slot || '');
         if (!slotVal) continue;
         const itemDate = toIstYmd(item.date || item.bookingDate || fallbackDate);
+        const isUnavail = Boolean(item.unavailable);
         const ids: string[] = Array.isArray(item.hostAdminIds)
           ? item.hostAdminIds.filter((id: unknown): id is string => typeof id === 'string' && id.trim().length > 0)
           : item.hostAdminId
             ? [String(item.hostAdminId)]
             : ['*'];
         for (const hid of ids) {
-          result.push({ date: itemDate, slot: normalizeMeetingSlot(slotVal), hostAdminId: hid });
+          result.push({ date: itemDate, slot: normalizeMeetingSlot(slotVal), hostAdminId: hid, unavailable: isUnavail });
         }
       }
     }
@@ -366,7 +381,49 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
   const [selectedHostAdminIds, setSelectedHostAdminIds] = useState<string[]>([]);
   const [formHostAdminIds, setFormHostAdminIds] = useState<string[]>([]);
   const [hasCheckedSlots, setHasCheckedSlots] = useState<boolean>(false);
-  const [busySlots, setBusySlots] = useState<Array<{ date: string; slot: string; hostAdminId: string }>>([]);
+  const [busySlots, setBusySlots] = useState<Array<{ date: string; slot: string; hostAdminId: string; unavailable?: boolean }>>([]);
+  const [unavailabilityBlocks, setUnavailabilityBlocks] = useState<AdminUnavailabilityItem[]>([]);
+  const [isUnavailableModalOpen, setIsUnavailableModalOpen] = useState(false);
+  const [unavailDate, setUnavailDate] = useState(() => (isTestEnv && !propMeetings ? '2026-11-04' : getTodayIstYmd()));
+  const [unavailSlot, setUnavailSlot] = useState<string>('FULL_DAY');
+  const [unavailReason, setUnavailReason] = useState('');
+  const [unavailBusy, setUnavailBusy] = useState(false);
+  const [unavailError, setUnavailError] = useState<string | null>(null);
+  const [unavailWarning, setUnavailWarning] = useState<string | null>(null);
+  const [isMobileMoreOpen, setIsMobileMoreOpen] = useState(false);
+  const mobileMoreRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isMobileMoreOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (mobileMoreRef.current && !mobileMoreRef.current.contains(e.target as Node)) {
+        setIsMobileMoreOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMobileMoreOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [isMobileMoreOpen]);
+
+  useEffect(() => {
+    if (!isUnavailableModalOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsUnavailableModalOpen(false);
+        setUnavailReason('');
+        setUnavailError(null);
+        setUnavailWarning(null);
+      }
+    };
+    document.addEventListener('keydown', handleEsc);
+    return () => document.removeEventListener('keydown', handleEsc);
+  }, [isUnavailableModalOpen]);
 
   const testOnlyFallbackMeetings: ScheduledMeeting[] = useMemo(
     () =>
@@ -570,11 +627,33 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
     };
   }, [buildHeaders, isRestrictedRole]);
 
+  const fetchUnavailability = useCallback(async () => {
+    if (isTestEnv || !isAdmin) return;
+    try {
+      const headers = buildHeaders(false);
+      const res = await fetch('/api/meetings/unavailability', { headers });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data?.unavailability)) {
+        setUnavailabilityBlocks(data.unavailability);
+      }
+    } catch {
+      // Handled gracefully
+    }
+  }, [buildHeaders, isAdmin]);
+
+  useEffect(() => {
+    if (!isTestEnv && isAdmin) {
+      void fetchUnavailability();
+    }
+  }, [isAdmin, fetchUnavailability]);
+
   const refreshData = useCallback(async () => {
     if (onRefresh) await onRefresh();
     if (propMeetings === undefined) await fetchMeetings();
     if (selectedDate) await fetchBusySlotsForDate(selectedDate);
-  }, [onRefresh, propMeetings, fetchMeetings, selectedDate, fetchBusySlotsForDate]);
+    if (isAdmin) await fetchUnavailability();
+  }, [onRefresh, propMeetings, fetchMeetings, selectedDate, fetchBusySlotsForDate, isAdmin, fetchUnavailability]);
 
   useRealtimeSync(
     ['meetings'],
@@ -874,19 +953,146 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
       return meetingHosts.some((hid) => hostIds.includes(hid));
     });
 
-    const isBusy =
-      (isClient && isWeekendDate(dateStr)) ||
-      busySlots.some((b) => {
-        if (b.date !== dateStr || !b.slot.includes(slotStart)) return false;
-        if (b.hostAdminId === '*' || hostIds.length === 0) return true;
-        return hostIds.includes(b.hostAdminId);
-      });
+    const matchingBusy = busySlots.filter((b) => {
+      if (b.date !== dateStr || !b.slot.includes(slotStart)) return false;
+      if (b.hostAdminId === '*' || hostIds.length === 0) return true;
+      return hostIds.includes(b.hostAdminId);
+    });
+    const isUnavailable = matchingBusy.some((b) => b.unavailable);
+    const isBusy = (isClient && isWeekendDate(dateStr)) || matchingBusy.length > 0;
 
     return {
       meetingInSlot,
       isBusy,
+      isUnavailable,
       isSlotBooked: Boolean(meetingInSlot) || isBusy,
     };
+  };
+
+  const openUnavailableModal = () => {
+    setUnavailDate(selectedDate >= defaultSelectedDate ? selectedDate : defaultSelectedDate);
+    setUnavailSlot('FULL_DAY');
+    setUnavailReason('');
+    setUnavailError(null);
+    setUnavailWarning(null);
+    setIsUnavailableModalOpen(true);
+  };
+
+  const closeUnavailableModal = () => {
+    setIsUnavailableModalOpen(false);
+    setUnavailDate(defaultSelectedDate);
+    setUnavailSlot('FULL_DAY');
+    setUnavailReason('');
+    setUnavailError(null);
+    setUnavailWarning(null);
+  };
+
+  const handleSaveUnavailability = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!unavailDate) {
+      setUnavailError('Please choose a date.');
+      return;
+    }
+    if (unavailDate < defaultSelectedDate) {
+      setUnavailError('Cannot mark past dates as unavailable.');
+      return;
+    }
+    setUnavailError(null);
+    setUnavailWarning(null);
+    setUnavailBusy(true);
+
+    try {
+      const payload = {
+        date: unavailDate,
+        slot: unavailSlot === 'FULL_DAY' ? null : unavailSlot,
+        reason: unavailReason.trim() || null,
+      };
+      if (!isTestEnv) {
+        const res = await fetch('/api/meetings/unavailability', {
+          method: 'POST',
+          headers: buildHeaders(true),
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Could not save unavailability block.');
+        }
+        if (data.unavailability) {
+          setUnavailabilityBlocks((prev) => [data.unavailability, ...prev]);
+        }
+        if (data.warning) {
+          setUnavailWarning(data.warning);
+        } else {
+          setBanner({ type: 'success', message: 'Unavailability saved and slot blocked.' });
+        }
+        await refreshData();
+      } else {
+        const newBlock: AdminUnavailabilityItem = {
+          id: `unavail-${Date.now()}`,
+          adminId: currentUserId || 'admin-1',
+          adminName: resolvedUserName,
+          date: unavailDate,
+          slot: unavailSlot === 'FULL_DAY' ? null : unavailSlot,
+          slotTime: unavailSlot,
+          reason: unavailReason.trim() || null,
+        };
+        setUnavailabilityBlocks((prev) => [newBlock, ...prev]);
+        const slotsToMark = unavailSlot === 'FULL_DAY' ? FIXED_DAILY_SLOTS.map((s) => s.time) : [unavailSlot];
+        setBusySlots((prev) => [
+          ...prev,
+          ...slotsToMark.map((slot) => ({
+            date: unavailDate,
+            slot,
+            hostAdminId: currentUserId || '*',
+            unavailable: true,
+          })),
+        ]);
+        setBanner({ type: 'success', message: 'Unavailability saved and slot blocked.' });
+      }
+      setUnavailReason('');
+    } catch (err: any) {
+      setUnavailError(err?.message || 'Failed to mark unavailable.');
+    } finally {
+      setUnavailBusy(false);
+    }
+  };
+
+  const handleDeleteUnavailability = async (blockId: string) => {
+    setUnavailError(null);
+    setUnavailBusy(true);
+    const targetBlock = unavailabilityBlocks.find((b) => b.id === blockId);
+    try {
+      if (!isTestEnv) {
+        const res = await fetch(`/api/meetings/unavailability/${encodeURIComponent(blockId)}`, {
+          method: 'DELETE',
+          headers: buildHeaders(false),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Could not remove unavailability block.');
+        }
+      }
+      setUnavailabilityBlocks((prev) => prev.filter((b) => b.id !== blockId));
+      if (targetBlock) {
+        setBusySlots((prev) =>
+          prev.filter(
+            (b) =>
+              !(
+                b.unavailable &&
+                b.date === targetBlock.date &&
+                (targetBlock.slotTime === 'FULL_DAY' || b.slot === targetBlock.slotTime) &&
+                (b.hostAdminId === '*' || b.hostAdminId === targetBlock.adminId)
+              )
+          )
+        );
+      }
+      setBanner({ type: 'success', message: 'Unavailability block removed.' });
+      if (!isTestEnv) await refreshData();
+    } catch (err: any) {
+      setUnavailError(err?.message || 'Failed to remove unavailability block.');
+    } finally {
+      setUnavailBusy(false);
+    }
   };
 
   // ==================== ACTIONS ====================
@@ -1238,19 +1444,77 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
           </div>
 
           {isAdmin && (
-            <button
-              type="button"
-              className="umtg-primary-cta"
-              onClick={() => {
-                setActionError(null);
-                setFormDate(selectedDate);
-                setIsScheduleModalOpen(true);
-              }}
-              data-testid="admin-schedule-meeting-btn"
-            >
-              <Plus size={16} />
-              <span>Schedule Consultation</span>
-            </button>
+            <>
+              <div className="umtg-desktop-actions">
+                <button
+                  type="button"
+                  className="umtg-btn-secondary"
+                  onClick={openUnavailableModal}
+                  data-testid="admin-mark-unavailable-btn"
+                >
+                  <CalendarOff size={15} />
+                  <span>Mark Unavailable</span>
+                </button>
+                <button
+                  type="button"
+                  className="umtg-primary-cta"
+                  onClick={() => {
+                    setActionError(null);
+                    setFormDate(selectedDate);
+                    setIsScheduleModalOpen(true);
+                  }}
+                  data-testid="admin-schedule-meeting-btn"
+                >
+                  <Plus size={16} />
+                  <span>Schedule Consultation</span>
+                </button>
+              </div>
+
+              <div className="umtg-mobile-more-wrap" ref={mobileMoreRef}>
+                <button
+                  type="button"
+                  className="umtg-more-icon-btn"
+                  aria-label="More meeting actions"
+                  aria-expanded={isMobileMoreOpen}
+                  data-testid="meetings-mobile-more-btn"
+                  onClick={() => setIsMobileMoreOpen((prev) => !prev)}
+                >
+                  <MoreHorizontal size={18} />
+                </button>
+                {isMobileMoreOpen && (
+                  <div className="umtg-more-popover" role="menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="umtg-more-popover-item"
+                      data-testid="mobile-menu-unavailable-btn"
+                      onClick={() => {
+                        setIsMobileMoreOpen(false);
+                        openUnavailableModal();
+                      }}
+                    >
+                      <CalendarOff size={15} />
+                      <span>Unavailable</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="umtg-more-popover-item is-primary"
+                      data-testid="mobile-menu-schedule-btn"
+                      onClick={() => {
+                        setIsMobileMoreOpen(false);
+                        setActionError(null);
+                        setFormDate(selectedDate);
+                        setIsScheduleModalOpen(true);
+                      }}
+                    >
+                      <Plus size={15} />
+                      <span>Schedule</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
           )}
 
           {isClient && (
@@ -1513,6 +1777,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                   const {
                     meetingInSlot,
                     isBusy: isBusySlot,
+                    isUnavailable,
                     isSlotBooked,
                   } = getSlotAvailability(selectedDate, slot.time, selectedHostAdminIds);
 
@@ -1580,6 +1845,13 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                           }}
                         >
                           Booked • View
+                        </span>
+                      ) : isUnavailable ? (
+                        <span
+                          className="umtg-unavail-badge"
+                          data-testid={`slot-unavailable-badge-${slot.id}`}
+                        >
+                          Unavailable
                         </span>
                       ) : isBusySlot ? (
                         <span
@@ -2114,14 +2386,14 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                   data-testid="select-meeting-slot"
                 >
                   {FIXED_DAILY_SLOTS.map((slot) => {
-                    const { isSlotBooked: taken } = getSlotAvailability(
+                    const { isSlotBooked: taken, isUnavailable } = getSlotAvailability(
                       formDate,
                       slot.time,
                       formHostAdminIds
                     );
                     return (
                       <option key={slot.id} value={slot.time}>
-                        {slot.time} ({slot.label}){taken ? ' (Taken)' : ''}
+                        {slot.time} ({slot.label}){isUnavailable ? ' (Unavailable)' : taken ? ' (Taken)' : ''}
                       </option>
                     );
                   })}
@@ -2691,6 +2963,161 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Admin Mark Unavailable Modal (Desktop Dialog / Mobile Bottom Sheet) */}
+      {isAdmin && isUnavailableModalOpen && (
+        <div className="umtg-modal-overlay" data-testid="unavailable-modal">
+          <div className="umtg-modal-dialog">
+            <div className="umtg-sheet-handle" aria-hidden="true" />
+            <div className="umtg-modal-header">
+              <h2 className="umtg-modal-title">Mark Unavailable</h2>
+              <button
+                type="button"
+                className="umtg-btn-close"
+                aria-label="Close unavailable modal"
+                onClick={closeUnavailableModal}
+                data-testid="close-unavailable-modal"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="umtg-modal-body">
+              <form onSubmit={handleSaveUnavailability} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {unavailError && (
+                  <div
+                    role="alert"
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '8px',
+                      backgroundColor: '#FEF3F2',
+                      color: '#B42318',
+                      fontSize: '13px',
+                      fontWeight: 600,
+                    }}
+                  >
+                    {unavailError}
+                  </div>
+                )}
+
+                {unavailWarning && (
+                  <div className="umtg-warn-banner" role="status" data-testid="unavailable-warning-banner">
+                    {unavailWarning}
+                  </div>
+                )}
+
+                <div className="umtg-form-group">
+                  <label htmlFor="unavail-date-picker" className="umtg-label">
+                    Date *
+                  </label>
+                  <CalendarDatePicker
+                    id="unavail-date-picker"
+                    testId="unavail-date-picker"
+                    value={unavailDate}
+                    min={defaultSelectedDate}
+                    onChange={(val) => {
+                      if (val) setUnavailDate(val);
+                    }}
+                  />
+                </div>
+
+                <div className="umtg-form-group">
+                  <label htmlFor="unavail-slot-select" className="umtg-label">
+                    Time Slot *
+                  </label>
+                  <select
+                    id="unavail-slot-select"
+                    data-testid="unavail-slot-select"
+                    className="umtg-select"
+                    value={unavailSlot}
+                    onChange={(e) => setUnavailSlot(e.target.value)}
+                  >
+                    <option value="FULL_DAY">Full Day (All 3 slots)</option>
+                    {FIXED_DAILY_SLOTS.map((s) => (
+                      <option key={s.id} value={s.time}>
+                        {s.time} ({s.label})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="umtg-form-group">
+                  <label htmlFor="unavail-reason-input" className="umtg-label">
+                    Reason (optional)
+                  </label>
+                  <textarea
+                    id="unavail-reason-input"
+                    data-testid="unavail-reason-input"
+                    className="umtg-textarea"
+                    rows={2}
+                    maxLength={240}
+                    placeholder="e.g. Site visit, out of studio, client travel..."
+                    value={unavailReason}
+                    onChange={(e) => setUnavailReason(e.target.value)}
+                  />
+                </div>
+
+                <div className="umtg-modal-footer">
+                  <button
+                    type="button"
+                    className="umtg-btn-secondary"
+                    onClick={closeUnavailableModal}
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="submit"
+                    className="umtg-primary-cta"
+                    disabled={unavailBusy}
+                    data-testid="save-unavailable-btn"
+                  >
+                    {unavailBusy ? 'Saving...' : 'Block Slot'}
+                  </button>
+                </div>
+              </form>
+
+              <div className="umtg-unavail-section">
+                <div className="umtg-label" style={{ marginBottom: '8px' }}>
+                  Active Unavailable Blocks ({unavailabilityBlocks.length})
+                </div>
+                {unavailabilityBlocks.length === 0 ? (
+                  <div className="umtg-slots-placeholder" style={{ padding: '12px' }}>
+                    No unavailable dates or slots blocked.
+                  </div>
+                ) : (
+                  <div className="umtg-unavail-list" data-testid="unavailable-blocks-list">
+                    {unavailabilityBlocks.map((blk) => (
+                      <div key={blk.id} className="umtg-unavail-item" data-testid={`unavail-item-${blk.id}`}>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#1D1D1F' }}>
+                            {formatDateDDMMYYYY(blk.date)} •{' '}
+                            <span style={{ color: '#886840' }}>
+                              {blk.slotTime === 'FULL_DAY' ? 'Full Day' : blk.slotTime}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: '12px', color: '#686869', marginTop: '2px' }}>
+                            {blk.adminName}
+                            {blk.reason ? ` — ${blk.reason}` : ''}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="umtg-unavail-delete-btn"
+                          disabled={unavailBusy}
+                          aria-label={`Remove unavailability on ${formatDateDDMMYYYY(blk.date)}`}
+                          data-testid={`delete-unavail-${blk.id}`}
+                          onClick={() => void handleDeleteUnavailability(blk.id)}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}

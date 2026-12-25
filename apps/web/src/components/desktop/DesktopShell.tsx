@@ -15,6 +15,7 @@ export interface DesktopShellProps {
     allowMeetings?: boolean;
     email?: string;
     username?: string;
+    avatarUrl?: string | null;
   };
   activeModule?: string;
   onSelectModule?: (moduleId: string, subTab?: string) => void;

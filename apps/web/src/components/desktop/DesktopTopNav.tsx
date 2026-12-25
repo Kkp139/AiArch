@@ -20,6 +20,7 @@ export interface DesktopTopNavProps {
     role: UserRole;
     email?: string;
     username?: string;
+    avatarUrl?: string | null;
   };
   notifications?: InAppNotificationItem[];
   unreadCount?: number;
@@ -52,7 +53,12 @@ export const DesktopTopNav: React.FC<DesktopTopNavProps> = ({
 }) => {
   const [internalSearch, setInternalSearch] = useState(searchValue);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [avatarImgError, setAvatarImgError] = useState(false);
   const { canShowInstallButton, triggerInstall } = usePwaInstall();
+
+  useEffect(() => {
+    setAvatarImgError(false);
+  }, [user.avatarUrl]);
 
   const notifRef = useRef<HTMLDivElement>(null);
 
@@ -174,15 +180,25 @@ export const DesktopTopNav: React.FC<DesktopTopNavProps> = ({
             alignItems: 'center',
             justifyContent: 'center',
             flexShrink: 0,
+            overflow: 'hidden',
           }}
         >
-          {(user.fullName || 'U')
-            .trim()
-            .split(/\s+/)
-            .slice(0, 2)
-            .map((p) => p[0] || '')
-            .join('')
-            .toUpperCase()}
+          {user.avatarUrl && !avatarImgError ? (
+            <img
+              src={user.avatarUrl}
+              alt=""
+              onError={() => setAvatarImgError(true)}
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
+          ) : (
+            (user.fullName || 'U')
+              .trim()
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((p) => p[0] || '')
+              .join('')
+              .toUpperCase()
+          )}
         </span>
         <span>{user.fullName}</span>
         <ChevronDown size={14} color="#686869" />
