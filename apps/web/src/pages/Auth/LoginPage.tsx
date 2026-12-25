@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import './auth.css';
 import { EditorialPanel } from './EditorialPanel';
 import { SignInForm } from './SignInForm';
@@ -6,9 +6,22 @@ import { useAuth } from '../../context/AuthContext';
 import { formatUserRoleLabel, isClientViewerLikeRole } from '../../utils/roleLabels';
 import { useResponsive } from '../../hooks/useResponsive';
 import { usePwaInstall } from '../../pwa/usePwaInstall';
-import { ArrowRight, X, ShieldCheck, Headphones, Users, Download, Smartphone, Loader2, CheckCircle2, RefreshCw } from 'lucide-react';
+import {
+  ArrowRight,
+  ChevronLeft,
+  X,
+  ShieldCheck,
+  Headphones,
+  Users,
+  Download,
+  Camera,
+  Loader2,
+  CheckCircle2,
+  RefreshCw,
+} from 'lucide-react';
 
 type AuthStep = 'SIGN_IN' | 'DEVICE_CONFIRM' | 'DEVICE_WAITING';
+type MobileEntryView = 'SPLASH' | 'WELCOME' | 'FORM';
 type InfoModalTopic = 'help' | 'privacy' | 'team' | null;
 
 interface DeviceApprovalPreview {
@@ -18,6 +31,13 @@ interface DeviceApprovalPreview {
   mobile?: string | null;
   role: string;
   projects?: Array<{ id: string; projectCode: string; name: string }>;
+}
+
+function getInitials(name?: string): string {
+  const parts = (name || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 function getOrCreateDeviceFingerprint(): string {
@@ -72,7 +92,7 @@ function detectDeviceMetadata(): { deviceName: string; deviceType: string; os: s
 const INFO_MODAL_CONTENT: Record<Exclude<InfoModalTopic, null>, { title: string; body: string }> = {
   help: {
     title: 'A&F Design Workspace Support',
-    body: 'Need assistance accessing your studio account or invitation? Reach A&F Design support at support@afdesign.studio or contact your project coordinator.',
+    body: 'Need assistance accessing your studio account or invitation? Reach A&F Design support at studio@afdesign.in or contact your project coordinator.',
   },
   privacy: {
     title: 'Studio Data & Privacy Policy',
@@ -88,19 +108,65 @@ export const LoginPage: React.FC = () => {
   const { login } = useAuth();
   const { isMobile } = useResponsive();
   const { canShowInstallButton, triggerInstall } = usePwaInstall();
+
   const [step, setStep] = useState<AuthStep>('SIGN_IN');
+  const [mobileEntry, setMobileEntry] = useState<MobileEntryView>(() => {
+    if (typeof window === 'undefined') return 'WELCOME';
+    try {
+      const prefersReduced =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const seen = window.sessionStorage.getItem('af_splash_seen_v1');
+      if (seen || prefersReduced) return 'WELCOME';
+      return 'SPLASH';
+    } catch {
+      return 'WELCOME';
+    }
+  });
   const [approvalChallengeToken, setApprovalChallengeToken] = useState('');
   const [userPreview, setUserPreview] = useState<DeviceApprovalPreview | null>(null);
   const [deviceBusy, setDeviceBusy] = useState(false);
   const [deviceError, setDeviceError] = useState<string | null>(null);
   const [deviceApprovedSuccess, setDeviceApprovedSuccess] = useState(false);
   const [infoModal, setInfoModal] = useState<InfoModalTopic>(null);
+  const loginTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (loginTimerRef.current !== null) {
+        window.clearTimeout(loginTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!infoModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setInfoModal(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [infoModal]);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && window.location.pathname === '/setup-password') {
       window.history.replaceState({}, '', '/');
     }
   }, []);
+
+  // Auto-advance Mobile Brand Splash (`06.01 / Welcome` -> `06.02 / Brand splash` -> `06.02 / Welcome`)
+  useEffect(() => {
+    if (!isMobile || mobileEntry !== 'SPLASH') return;
+    const timer = window.setTimeout(() => {
+      try {
+        window.sessionStorage.setItem('af_splash_seen_v1', '1');
+      } catch {
+        // ignore storage errors
+      }
+      setMobileEntry('WELCOME');
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [isMobile, mobileEntry]);
 
   const handleSignInSuccess = (data: {
     requireDeviceApproval?: boolean;
@@ -115,6 +181,7 @@ export const LoginPage: React.FC = () => {
       setDeviceError(null);
       setDeviceApprovedSuccess(false);
       setStep('DEVICE_CONFIRM');
+      if (isMobile) setMobileEntry('FORM');
       return;
     }
     if (data.token && data.user) {
@@ -173,14 +240,18 @@ export const LoginPage: React.FC = () => {
       }
       if (data.status === 'TRUSTED' && data.token && data.user) {
         setDeviceApprovedSuccess(true);
-        setTimeout(() => {
+        if (loginTimerRef.current !== null) {
+          window.clearTimeout(loginTimerRef.current);
+        }
+        loginTimerRef.current = window.setTimeout(() => {
+          loginTimerRef.current = null;
           login(data.user, data.token);
         }, 600);
       }
     } catch {
       // silent retry on transient poll error
     }
-  }, [approvalChallengeToken, step, login]);
+  }, [approvalChallengeToken, step, deviceApprovedSuccess, deviceError, login]);
 
   useEffect(() => {
     if (step !== 'DEVICE_WAITING' || deviceApprovedSuccess || deviceError) return;
@@ -191,6 +262,10 @@ export const LoginPage: React.FC = () => {
   }, [step, deviceApprovedSuccess, deviceError, pollApprovalStatus]);
 
   const resetToSignIn = () => {
+    if (loginTimerRef.current !== null) {
+      window.clearTimeout(loginTimerRef.current);
+      loginTimerRef.current = null;
+    }
     setStep('SIGN_IN');
     setApprovalChallengeToken('');
     setUserPreview(null);
@@ -206,70 +281,27 @@ export const LoginPage: React.FC = () => {
         role="dialog"
         aria-modal="true"
         aria-labelledby="auth-info-modal-title"
-        style={{
-          position: 'fixed',
-          inset: 0,
-          zIndex: 1200,
-          backgroundColor: 'rgba(12, 12, 13, 0.55)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '20px',
-        }}
+        className="auth-info-overlay"
         onClick={() => setInfoModal(null)}
       >
-        <div
-          style={{
-            width: '100%',
-            maxWidth: '420px',
-            backgroundColor: '#FFFFFF',
-            borderRadius: '16px',
-            padding: '24px',
-            boxShadow: '0 20px 50px rgba(0, 0, 0, 0.25)',
-            border: '1px solid #EAEAED',
-          }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#BF935A' }}>
-              {infoModal === 'privacy' ? <ShieldCheck size={18} /> : infoModal === 'team' ? <Users size={18} /> : <Headphones size={18} />}
-              <h3 id="auth-info-modal-title" style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#0C0C0D' }}>
-                {content.title}
-              </h3>
+        <div className="auth-info-dialog" onClick={(e) => e.stopPropagation()}>
+          <div className="auth-info-header">
+            <div className="auth-info-title-row">
+              {infoModal === 'privacy' ? (
+                <ShieldCheck size={18} color="#886840" />
+              ) : infoModal === 'team' ? (
+                <Users size={18} color="#886840" />
+              ) : (
+                <Headphones size={18} color="#886840" />
+              )}
+              <h3 id="auth-info-modal-title">{content.title}</h3>
             </div>
-            <button
-              type="button"
-              onClick={() => setInfoModal(null)}
-              aria-label="Close dialog"
-              style={{
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                color: '#686869',
-                padding: '4px',
-              }}
-            >
+            <button type="button" onClick={() => setInfoModal(null)} aria-label="Close dialog" className="auth-info-close">
               <X size={18} />
             </button>
           </div>
-          <p style={{ margin: '0 0 18px 0', fontSize: '13.5px', lineHeight: 1.6, color: '#4A4A4C' }}>
-            {content.body}
-          </p>
-          <button
-            type="button"
-            onClick={() => setInfoModal(null)}
-            style={{
-              width: '100%',
-              height: '40px',
-              backgroundColor: '#BF935A',
-              color: '#FFFFFF',
-              border: 'none',
-              borderRadius: '8px',
-              fontSize: '14px',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
+          <p className="auth-info-body">{content.body}</p>
+          <button type="button" onClick={() => setInfoModal(null)} className="form-primary-btn is-ready">
             Got it
           </button>
         </div>
@@ -277,251 +309,267 @@ export const LoginPage: React.FC = () => {
     );
   };
 
-  const renderAuthStepContent = () => (
-    <>
-      {step === 'SIGN_IN' && <SignInForm onSuccess={handleSignInSuccess} />}
+  const renderAuthStepContent = (mobileVariant: boolean) => {
+    const initials = getInitials(userPreview?.fullName);
 
-      {step === 'DEVICE_CONFIRM' && userPreview && (
-        <div className="form-body-wrapper" data-testid="device-approval-confirm">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
-            <div style={{ width: '36px', height: '36px', borderRadius: '10px', backgroundColor: '#FAF5ED', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Smartphone size={18} color="#BF935A" />
-            </div>
-            <h2 className="form-heading" style={{ margin: 0 }}>Device Approval Required</h2>
-          </div>
-          <p className="form-description" style={{ marginBottom: '16px' }}>
-            Verify your account details below and send a device approval request to your Studio Administrator.
-          </p>
+    return (
+      <>
+        {step === 'SIGN_IN' && (
+          <SignInForm
+            heading={mobileVariant ? 'Welcome to A&F Design' : 'Sign In to Your Workspace'}
+            description={
+              mobileVariant
+                ? 'Use the credentials provided by your project team.'
+                : 'Access your projects and collaborate with your team.'
+            }
+            onSuccess={handleSignInSuccess}
+          />
+        )}
 
-          {deviceError && (
-            <div className="form-alert-error" style={{ marginBottom: '14px' }}>
-              <span>{deviceError}</span>
-            </div>
-          )}
+        {step === 'DEVICE_CONFIRM' && userPreview && (
+          <div className="form-body-wrapper" data-testid="device-approval-confirm">
+            <h2 className="form-heading">
+              {mobileVariant ? 'Confirm your details' : 'Device Approval Required'}
+            </h2>
+            <p className="form-description">
+              {mobileVariant
+                ? 'Verify your registered information to continue to your workspace.'
+                : 'Verify your account details below and send a device approval request to your Studio Administrator.'}
+            </p>
 
-          <div className="form-group">
-            <label className="form-label">Full Name</label>
-            <input
-              type="text"
-              className="form-input"
-              value={userPreview.fullName}
-              readOnly
-              disabled
-              style={{ backgroundColor: '#F5F5F7', color: '#1D1D1F', cursor: 'not-allowed' }}
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">WhatsApp Number</label>
-            <input
-              type="text"
-              className="form-input"
-              value={userPreview.mobile || '—'}
-              readOnly
-              disabled
-              style={{ backgroundColor: '#F5F5F7', color: '#1D1D1F', cursor: 'not-allowed' }}
-            />
-          </div>
-
-          <div style={{ fontSize: '12px', color: '#686869', marginBottom: '16px', padding: '10px 12px', borderRadius: '10px', backgroundColor: '#FAF8F5', border: '1px solid #EAE4DA' }}>
-            <div><strong>Username:</strong> @{userPreview.username} • <strong>Role:</strong> {formatUserRoleLabel(userPreview.role)}</div>
-            {(userPreview.role === 'CLIENT_LEADER' || isClientViewerLikeRole(userPreview.role)) && userPreview.projects && userPreview.projects.length > 0 && (
-              <div style={{ marginTop: '4px' }}>
-                <strong>Projects:</strong> {userPreview.projects.map((p) => `${p.projectCode} — ${p.name}`).join(', ')}
+            {deviceError && (
+              <div className="form-alert-error" role="alert">
+                <span>{deviceError}</span>
               </div>
             )}
-          </div>
 
-          <button
-            type="button"
-            className="form-primary-btn"
-            disabled={deviceBusy}
-            onClick={() => void handleRequestDeviceApproval()}
-            data-testid="send-device-approval-btn"
-          >
-            {deviceBusy ? (
-              <>
-                <Loader2 size={18} className="animate-spin" />
-                <span>Sending Request...</span>
-              </>
-            ) : (
-              <span>Send Device Approval Request</span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={resetToSignIn}
-            style={{ width: '100%', marginTop: '10px', padding: '10px', border: 'none', background: 'transparent', color: '#686869', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
-          >
-            Back to Sign In
-          </button>
-        </div>
-      )}
-
-      {step === 'DEVICE_WAITING' && userPreview && (
-        <div className="form-body-wrapper" data-testid="device-approval-waiting">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
-            <div style={{ width: '36px', height: '36px', borderRadius: '10px', backgroundColor: deviceApprovedSuccess ? '#ECFDF3' : '#FAF5ED', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              {deviceApprovedSuccess ? <CheckCircle2 size={20} color="#027A48" /> : <Loader2 size={18} color="#BF935A" className="animate-spin" />}
+            <div className="form-group">
+              <label className="form-label" htmlFor="confirm-fullname">
+                Full Name *
+              </label>
+              <input
+                id="confirm-fullname"
+                type="text"
+                className="form-input is-filled"
+                value={userPreview.fullName}
+                readOnly
+                style={{ backgroundColor: '#F9F8F6', color: '#0C0C0D', cursor: 'default' }}
+              />
             </div>
-            <h2 className="form-heading" style={{ margin: 0 }}>
-              {deviceApprovedSuccess ? 'Device Approved!' : 'Waiting for Admin Approval'}
-            </h2>
-          </div>
-          <p className="form-description" style={{ marginBottom: '16px' }}>
-            {deviceApprovedSuccess
-              ? 'Your device is approved! Signing you in to the studio portal...'
-              : `Your request has been sent to the Studio Administrator for ${userPreview.fullName} (@${userPreview.username}). Once approved, you will be logged in automatically.`}
-          </p>
 
-          {deviceError && (
-            <div className="form-alert-error" style={{ marginBottom: '14px' }}>
-              <span>{deviceError}</span>
+            <div className="form-group">
+              <label className="form-label" htmlFor="confirm-mobile">
+                Mobile Number *
+              </label>
+              <input
+                id="confirm-mobile"
+                type="text"
+                className="form-input is-filled"
+                value={userPreview.mobile || '—'}
+                readOnly
+                style={{ backgroundColor: '#F9F8F6', color: '#0C0C0D', cursor: 'default' }}
+              />
             </div>
-          )}
 
-          {!deviceApprovedSuccess && (
+            {/* Profile Identity Preview (Figma 06.07 / 06.08) */}
+            <div className="auth-profile-preview-row">
+              <div className="auth-profile-avatar-circle">
+                {initials ? <span>{initials}</span> : <Camera size={22} color="#886840" />}
+              </div>
+              <div className="auth-profile-preview-meta">
+                <span className="auth-profile-preview-name">
+                  @{userPreview.username} • {formatUserRoleLabel(userPreview.role)}
+                </span>
+                <span className="auth-profile-preview-sub">
+                  Verified from studio profile
+                  {(userPreview.role === 'CLIENT_LEADER' || isClientViewerLikeRole(userPreview.role)) &&
+                    userPreview.projects &&
+                    userPreview.projects.length > 0 &&
+                    ` • ${userPreview.projects.map((p) => `${p.projectCode} — ${p.name}`).join(', ')}`}
+                </span>
+              </div>
+            </div>
+
             <button
               type="button"
-              className="form-primary-btn"
-              onClick={() => void pollApprovalStatus()}
-              data-testid="check-approval-status-btn"
+              className="form-primary-btn is-ready"
+              disabled={deviceBusy}
+              onClick={() => void handleRequestDeviceApproval()}
+              data-testid="send-device-approval-btn"
             >
-              <RefreshCw size={16} />
-              <span>Check Approval Status</span>
+              {deviceBusy ? (
+                <>
+                  <Loader2 size={18} className="animate-spin" />
+                  <span>Sending Request...</span>
+                </>
+              ) : (
+                <span>Send Device Approval Request</span>
+              )}
             </button>
-          )}
 
-          <button
-            type="button"
-            onClick={resetToSignIn}
-            style={{ width: '100%', marginTop: '10px', padding: '10px', border: 'none', background: 'transparent', color: '#686869', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
-          >
-            Back to Sign In
-          </button>
-        </div>
-      )}
-    </>
-  );
+            <button type="button" onClick={resetToSignIn} className="auth-secondary-link-btn">
+              Back to Sign In
+            </button>
+          </div>
+        )}
 
+        {step === 'DEVICE_WAITING' && userPreview && (
+          <div className="form-body-wrapper" data-testid="device-approval-waiting">
+            <div className="auth-waiting-badge-row">
+              <div className={`auth-waiting-icon ${deviceApprovedSuccess ? 'is-approved' : ''}`}>
+                {deviceApprovedSuccess ? (
+                  <CheckCircle2 size={22} color="#138A4B" />
+                ) : (
+                  <Loader2 size={20} color="#886840" className="animate-spin" />
+                )}
+              </div>
+              <h2 className="form-heading" style={{ margin: 0 }}>
+                {deviceApprovedSuccess ? 'Device Approved!' : 'Waiting for Admin Approval'}
+              </h2>
+            </div>
+
+            <p className="form-description">
+              {deviceApprovedSuccess
+                ? 'Your device is approved! Signing you in to the studio portal...'
+                : `Your request has been sent to the Studio Administrator for ${userPreview.fullName} (@${userPreview.username}). Once approved, you will be logged in automatically.`}
+            </p>
+
+            {deviceError && (
+              <div className="form-alert-error" role="alert">
+                <span>{deviceError}</span>
+              </div>
+            )}
+
+            {!deviceApprovedSuccess && (
+              <button
+                type="button"
+                className="form-primary-btn is-ready"
+                onClick={() => void pollApprovalStatus()}
+                data-testid="check-approval-status-btn"
+              >
+                <RefreshCw size={16} />
+                <span>Check Approval Status</span>
+              </button>
+            )}
+
+            <button type="button" onClick={resetToSignIn} className="auth-secondary-link-btn">
+              Back to Sign In
+            </button>
+          </div>
+        )}
+      </>
+    );
+  };
+
+  /* Mobile Experience — Exact Final Admin Screens (06.01 -> 06.02 -> 06.03–06.08) */
   if (isMobile) {
-    return (
-      <div
-        style={{
-          backgroundColor: '#0C0C0D',
-          width: '100%',
-          height: '100dvh',
-          minHeight: '100dvh',
-          maxHeight: '100dvh',
-          overflow: 'hidden',
-          display: 'flex',
-          flexDirection: 'column',
-          margin: 0,
-          padding: 0,
-        }}
-      >
-        <div
-          className="figma-mobile-viewport"
-          style={{
-            width: '100%',
-            maxWidth: '100%',
-            height: '100dvh',
-            minHeight: '100dvh',
-            maxHeight: '100dvh',
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column',
-            backgroundColor: '#0C0C0D',
+    if (mobileEntry === 'SPLASH') {
+      return (
+        <button
+          type="button"
+          className="auth-mobile-splash"
+          data-testid="mobile-auth-splash"
+          aria-label="Continue to A&F Design Workspace"
+          onClick={() => {
+            try {
+              window.sessionStorage.setItem('af_splash_seen_v1', '1');
+            } catch {
+              // ignore
+            }
+            setMobileEntry('WELCOME');
           }}
         >
-          {/* Top Architectural Photo Banner with Editorial Text (Figma: 17:102, 21:3621) */}
-          <div
-            style={{
-              flex: '1 1 auto',
-              minHeight: '220px',
-              position: 'relative',
-              backgroundImage: 'url(/assets/auth/editorial_courtyard_clean.png)',
-              backgroundSize: 'cover',
-              backgroundPosition: 'center',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              padding: 'max(16px, env(safe-area-inset-top, 16px)) 20px 42px 20px',
-              boxSizing: 'border-box',
-            }}
-          >
-            <div
-              style={{
-                position: 'absolute',
-                inset: 0,
-                background: 'linear-gradient(180deg, rgba(25, 17, 2, 0.44) 0%, rgba(46, 32, 3, 0.05) 42%, #191102 100%)',
-              }}
+          <div className="auth-mobile-splash-inner">
+            <img
+              src="/assets/auth/asf_logo.svg"
+              alt="A&F Design"
+              className="auth-mobile-splash-logo"
             />
+            <span className="auth-mobile-splash-caption">ARCHITECTURE &amp; INTERIORS</span>
+          </div>
+        </button>
+      );
+    }
 
-            <div style={{ position: 'relative', zIndex: 2, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px' }}>
-              <div>
-                <img src="/assets/auth/asf_logo.svg" alt="asf design" style={{ height: '38px', width: 'auto' }} />
-                <div style={{ fontSize: '12px', fontWeight: 500, letterSpacing: '0.08em', color: '#B9B9BA', marginTop: '6px' }}>
-                  ARCHITECTURE &amp; INTERIORS
-                </div>
-              </div>
+    if (mobileEntry === 'WELCOME' && step === 'SIGN_IN') {
+      return (
+        <div className="auth-mobile-canvas" data-testid="mobile-auth-welcome">
+          <div className="auth-mobile-welcome-shell">
+            <div className="auth-mobile-welcome-brand">
+              <img src="/assets/auth/asf_logo.svg" alt="A&F Design" className="auth-mobile-welcome-logo" />
               {canShowInstallButton && (
-                <button
-                  type="button"
-                  onClick={triggerInstall}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '7px 12px',
-                    borderRadius: '999px',
-                    border: '1px solid rgba(191, 147, 90, 0.55)',
-                    backgroundColor: 'rgba(12, 12, 13, 0.72)',
-                    backdropFilter: 'blur(8px)',
-                    color: '#FFFFFF',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  <Download size={13} color="#BF935A" />
+                <button type="button" onClick={triggerInstall} className="auth-install-pill">
+                  <Download size={13} color="#886840" />
                   <span>Install App</span>
                 </button>
               )}
             </div>
 
-            <div style={{ position: 'relative', zIndex: 2 }}>
-              <h2 style={{ fontSize: '24px', fontWeight: 800, color: '#E8E8E9', lineHeight: '36px', margin: '0 0 4px 0' }}>
-                Great spaces.<br />Built together.
-              </h2>
-              <p style={{ fontSize: '12px', color: '#F4F4F4', margin: 0, lineHeight: '18px' }}>
-                A considered place for every drawing, decision and conversation.
-              </p>
+            <div className="auth-mobile-welcome-hero">
+              <img
+                src="/assets/auth/editorial_courtyard_clean.png"
+                alt="A&F Design Architectural Courtyard"
+              />
+            </div>
+
+            <div className="auth-mobile-welcome-footer">
+              <h1>Your project workspace</h1>
+              <p>Access drawings, project progress and conversations with your team.</p>
+              <button
+                type="button"
+                className="form-primary-btn is-ready"
+                onClick={() => setMobileEntry('FORM')}
+                data-testid="mobile-welcome-signin-btn"
+              >
+                <span>Sign in</span>
+              </button>
+              <span className="auth-mobile-welcome-hint">
+                Already invited? Use your assigned credentials.
+              </span>
             </div>
           </div>
+          {renderInfoModal()}
+        </div>
+      );
+    }
 
-          {/* Curved Bottom Sheet (Figma: 21:3645, 17:123) */}
-          <div
-            className="mobile-auth-sheet"
-            style={{
-              backgroundColor: '#E8E8E8',
-              borderTop: '2px solid #FFFFFF',
-              marginTop: '-28px',
-              position: 'relative',
-              zIndex: 10,
-              flex: '0 0 auto',
-              display: 'flex',
-              flexDirection: 'column',
-              maxHeight: '80dvh',
-              overflowY: 'auto',
-              WebkitOverflowScrolling: 'touch',
-              boxSizing: 'border-box',
-              boxShadow: '0 -8px 32px rgba(0, 0, 0, 0.25)',
-            }}
-          >
-            {renderAuthStepContent()}
+    return (
+      <div className="auth-mobile-canvas" data-testid="mobile-auth-form-screen">
+        <div className="auth-mobile-form-shell">
+          <div className="auth-mobile-top-nav">
+            <button
+              type="button"
+              className="auth-mobile-back-btn"
+              aria-label="Go back"
+              onClick={() => {
+                if (step !== 'SIGN_IN') resetToSignIn();
+                else setMobileEntry('WELCOME');
+              }}
+            >
+              <ChevronLeft size={24} color="#686869" strokeWidth={1.8} />
+            </button>
+            <img src="/assets/auth/asf_logo.svg" alt="A&F Design" className="auth-mobile-nav-logo" />
+          </div>
+
+          <div className="auth-mobile-form-body">
+            {renderAuthStepContent(true)}
+          </div>
+
+          <div className="auth-mobile-support-footer">
+            <button
+              type="button"
+              className="auth-support-muted-btn"
+              onClick={() => setInfoModal('team')}
+            >
+              Need help? Contact your project team.
+            </button>
+            <button
+              type="button"
+              className="auth-support-link-btn"
+              onClick={() => setInfoModal('privacy')}
+            >
+              Privacy policy
+            </button>
           </div>
         </div>
         {renderInfoModal()}
@@ -529,6 +577,7 @@ export const LoginPage: React.FC = () => {
     );
   }
 
+  /* Desktop & Tablet Experience — Signature 60/40 Split harmonized with Final Admin Screens tokens */
   return (
     <div className="auth-viewport">
       <EditorialPanel />
@@ -537,40 +586,18 @@ export const LoginPage: React.FC = () => {
         <div>
           <div className="form-header-row">
             <div className="form-logo-badge">
-              <img
-                src="/assets/auth/asf_logo.svg"
-                alt="asf design"
-                className="form-logo-img"
-              />
+              <img src="/assets/auth/asf_logo.svg" alt="asf design" className="form-logo-img" />
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div className="auth-header-right-actions">
               {canShowInstallButton && (
-                <button
-                  type="button"
-                  onClick={triggerInstall}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '6px 12px',
-                    borderRadius: '999px',
-                    border: '1px solid #E5DFD5',
-                    backgroundColor: '#FAF8F5',
-                    color: '#352618',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  <Download size={13} color="#BF935A" />
+                <button type="button" onClick={triggerInstall} className="auth-install-pill">
+                  <Download size={13} color="#886840" />
                   <span>Install App</span>
                 </button>
               )}
               <button
                 type="button"
                 className="form-help-link"
-                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
                 onClick={() => setInfoModal('help')}
               >
                 <span>Need help?</span>
@@ -584,8 +611,8 @@ export const LoginPage: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-          {renderAuthStepContent()}
+        <div className="auth-desktop-form-center">
+          {renderAuthStepContent(false)}
         </div>
 
         <div className="form-footer-section">
@@ -593,8 +620,7 @@ export const LoginPage: React.FC = () => {
             <span>Secure access. Shared vision.</span>
             <button
               type="button"
-              className="form-text-link"
-              style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+              className="form-text-link is-active"
               onClick={() => setInfoModal('privacy')}
             >
               Privacy policy →
@@ -604,8 +630,7 @@ export const LoginPage: React.FC = () => {
             <span>Having trouble with your invitation or account? </span>
             <button
               type="button"
-              className="form-text-link"
-              style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+              className="form-text-link is-active"
               onClick={() => setInfoModal('team')}
             >
               Contact your project team →

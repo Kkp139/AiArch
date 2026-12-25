@@ -1,11 +1,10 @@
-/* Unified Meetings View — Responsive Styles (<1024px Mobile vs >=1024px Desktop)
-   Uses .umtg-* prefix to avoid any parallel CSS conflicts with desktop.css or unified.css */
+/* Unified Meetings View — Responsive Styles aligned to Final Admin Screens & Desktop Figma */
 
 .umtg-root {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 0 0 120px 0;
+  padding: 0 0 110px 0;
   width: 100%;
   box-sizing: border-box;
 }
@@ -14,17 +13,24 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  background: #ffffff;
-  padding: 14px 16px 12px;
-  border-bottom: 1px solid #efeff2;
+  background: transparent;
+  padding: 6px 16px 2px;
 }
 
 .umtg-breadcrumbs {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
+  gap: 8px;
+  font-size: 13px;
   color: #686869;
+}
+
+.umtg-breadcrumb-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #D2D2D7;
+  display: inline-block;
 }
 
 .umtg-breadcrumb-link {
@@ -34,16 +40,16 @@
 }
 
 .umtg-breadcrumb-link:hover {
-  color: #1d1d1f;
+  color: #1D1D1F;
 }
 
 .umtg-breadcrumb-sep {
-  color: #a0a0a5;
+  color: #A0A0A5;
 }
 
 .umtg-breadcrumb-active {
-  color: #1d1d1f;
-  font-weight: 700;
+  color: #1D1D1F;
+  font-weight: 600;
 }
 
 .umtg-header-row {
@@ -57,7 +63,7 @@
 .umtg-title-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .umtg-back-btn {
@@ -67,22 +73,28 @@
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  border: 1px solid #e5e7eb;
-  background: #ffffff;
-  color: #1d1d1f;
+  border: none;
+  background: transparent;
+  color: #1D1D1F;
   cursor: pointer;
   flex-shrink: 0;
+  margin-left: -6px;
+}
+
+.umtg-back-btn:hover {
+  background: rgba(80, 62, 38, 0.06);
 }
 
 .umtg-title {
   font-size: 20px;
-  font-weight: 800;
+  font-weight: 700;
   margin: 0;
-  color: #0c0c0d;
+  color: #1D1D1F;
+  letter-spacing: -0.015em;
 }
 
 .umtg-subtitle {
-  font-size: 12px;
+  font-size: 12.5px;
   color: #686869;
   margin-top: 2px;
 }
@@ -92,20 +104,29 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  background-color: #bf935a;
-  color: #ffffff;
+  background-color: #886840;
+  color: #FFFFFF;
   border: none;
   border-radius: 10px;
-  padding: 9px 16px;
-  font-size: 13px;
+  padding: 10px 16px;
+  font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: opacity 0.15s ease;
+  transition: background-color 0.15s ease, transform 0.1s ease;
 }
 
 .umtg-primary-cta:hover {
-  opacity: 0.92;
+  background-color: #6E5332;
+}
+
+.umtg-primary-cta:active {
+  transform: scale(0.99);
+}
+
+.umtg-primary-cta:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .umtg-btn-secondary {
@@ -113,26 +134,28 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 9px 14px;
+  padding: 10px 16px;
   border-radius: 10px;
-  border: 1px solid #e1e1e4;
-  background: #ffffff;
-  color: #1d1d1f;
-  font-size: 13px;
+  border: 1px solid #E1E1E4;
+  background: #FFFFFF;
+  color: #1D1D1F;
+  font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .umtg-btn-secondary:hover {
-  background: #f9f9fb;
+  background: #F9F4EF;
+  border-color: #EBDECC;
 }
 
 .umtg-error-banner {
   margin: 0 16px;
   padding: 12px 16px;
-  border-radius: 10px;
-  background-color: rgba(223, 51, 68, 0.1);
-  color: #df3344;
+  border-radius: 12px;
+  background-color: #FFF1F2;
+  border: 1px solid rgba(215, 0, 21, 0.2);
+  color: #D70015;
   font-size: 13px;
   font-weight: 500;
   display: flex;
@@ -141,6 +164,192 @@
   gap: 10px;
 }
 
+/* Month / Week Interactive Calendar Card (Figma 02.01 / 02.02) */
+.umtg-calendar-wrap {
+  padding: 0 16px;
+}
+
+.umtg-calendar-card {
+  background: #FFFFFF;
+  border: 1px solid #EAEAEA;
+  border-radius: 18px;
+  padding: 16px 14px 12px;
+  box-shadow: 0 2px 10px rgba(29, 29, 31, 0.03);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.umtg-calendar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.umtg-calendar-month {
+  font-size: 16px;
+  font-weight: 700;
+  color: #1D1D1F;
+  margin: 0;
+}
+
+.umtg-calendar-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.umtg-cal-pill-btn {
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid #E5E5E7;
+  background: #FFFFFF;
+  color: #886840;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.umtg-cal-pill-btn:hover {
+  background: #F9F4EF;
+  border-color: #EBDECC;
+}
+
+.umtg-cal-arrow-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid #EAEAEA;
+  background: #FFFFFF;
+  color: #4A4A4C;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.umtg-cal-arrow-btn:hover {
+  background: #F9F4EF;
+  color: #503E26;
+}
+
+.umtg-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px 2px;
+  text-align: center;
+}
+
+.umtg-cal-weekday {
+  font-size: 12px;
+  font-weight: 500;
+  color: #686869;
+  padding-bottom: 6px;
+}
+
+.umtg-cal-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+  padding: 4px 0;
+  min-height: 44px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: #1D1D1F;
+}
+
+.umtg-cal-day.is-outside {
+  opacity: 0.32;
+}
+
+.umtg-cal-day:hover:not(:disabled) {
+  background: #F9F4EF;
+}
+
+.umtg-cal-day:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.umtg-cal-day:focus-visible,
+.umtg-cal-pill-btn:focus-visible,
+.umtg-cal-arrow-btn:focus-visible,
+.umtg-underline-tab:focus-visible,
+.umtg-quick-action-btn:focus-visible,
+.umtg-primary-cta:focus-visible,
+.umtg-btn-secondary:focus-visible {
+  outline: 2px solid #886840;
+  outline-offset: 2px;
+}
+
+.umtg-cal-day-num {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.umtg-cal-day.is-today .umtg-cal-day-num {
+  border: 1.5px solid #886840;
+  color: #503E26;
+  font-weight: 700;
+}
+
+.umtg-cal-day.is-selected .umtg-cal-day-num {
+  background: #503E26;
+  color: #FFFFFF;
+  font-weight: 700;
+  border-color: #503E26;
+}
+
+.umtg-cal-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 5px;
+}
+
+.umtg-cal-dot {
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+}
+
+.umtg-cal-dot.confirmed { background: #138A4B; }
+.umtg-cal-dot.pending { background: #BF935A; }
+.umtg-cal-dot.rescheduled { background: #007AFF; }
+
+.umtg-cal-collapse-btn {
+  margin: 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 22px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: #686869;
+  cursor: pointer;
+}
+
+.umtg-cal-collapse-btn:hover {
+  background: #F5F4F2;
+  color: #1D1D1F;
+}
+
+/* Split Layout */
 .umtg-split-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -150,21 +359,21 @@
 }
 
 .umtg-panel {
-  background: #ffffff;
+  background: #FFFFFF;
   border-radius: 18px;
-  border: 1px solid #eae6e1;
+  border: 1px solid #EAEAEA;
   padding: 18px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+  box-shadow: 0 2px 10px rgba(29, 29, 31, 0.03);
 }
 
 .umtg-section-title {
   margin: 0 0 4px;
   font-size: 16px;
   font-weight: 700;
-  color: #1d1d1f;
+  color: #1D1D1F;
 }
 
 .umtg-section-subtitle {
@@ -188,7 +397,7 @@
 .umtg-label {
   font-size: 13px;
   font-weight: 600;
-  color: #1d1d1f;
+  color: #1D1D1F;
   display: block;
 }
 
@@ -198,10 +407,10 @@
   width: 100%;
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid #e1e1e4;
-  background: #ffffff;
-  color: #1d1d1f;
-  font-size: 13.5px;
+  border: 1px solid #E1E1E4;
+  background: #FFFFFF;
+  color: #1D1D1F;
+  font-size: 14px;
   box-sizing: border-box;
   font-family: inherit;
 }
@@ -210,29 +419,35 @@
 .umtg-textarea:focus,
 .umtg-select:focus {
   outline: none;
-  border-color: #bf935a;
+  border-color: #886840;
+  box-shadow: 0 0 0 3px rgba(136, 104, 64, 0.14);
 }
 
 .umtg-check-slots-btn {
   width: 100%;
-  border-radius: 999px;
+  border-radius: 10px;
   padding: 11px 20px;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 13.5px;
   border: none;
-  background: #bf935a;
-  color: #ffffff;
+  background: #886840;
+  color: #FFFFFF;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: background-color 0.15s ease;
+}
+
+.umtg-check-slots-btn:hover {
+  background: #6E5332;
 }
 
 .umtg-slots-placeholder {
-  background: #faf8f5;
-  border: 1px dashed #d6cfc7;
-  border-radius: 14px;
-  padding: 18px 14px;
+  background: #F9F4EF;
+  border: 1px dashed #EBDECC;
+  border-radius: 12px;
+  padding: 16px 14px;
   text-align: center;
   color: #686869;
   font-size: 13px;
@@ -263,12 +478,43 @@
   align-items: center;
 }
 
+/* Figma Underline Filter Tabs (`All`, `Pending`, `Confirmed`, `Rescheduled`, `Cancelled`) */
 .umtg-filter-tabs {
   display: flex;
-  gap: 6px;
+  gap: 18px;
   overflow-x: auto;
-  padding-bottom: 2px;
+  border-bottom: 1px solid #EAEAEA;
   scrollbar-width: none;
+}
+
+.umtg-filter-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.umtg-underline-tab {
+  position: relative;
+  padding: 9px 2px 10px;
+  border: none;
+  background: transparent;
+  color: #686869;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.umtg-underline-tab:hover {
+  color: #503E26;
+}
+
+.umtg-underline-tab.is-active {
+  color: #886840;
+  font-weight: 600;
+  border-bottom-color: #886840;
 }
 
 .umtg-cards-grid {
@@ -281,16 +527,75 @@
   grid-template-columns: 1fr;
 }
 
+/* Figma Meeting Card (02.01 / 02.02 / 02.04) */
 .umtg-card {
-  background-color: #ffffff;
-  border-radius: 14px;
-  border: 1px solid #eaeaed;
+  background-color: #FFFFFF;
+  border-radius: 16px;
+  border: 1px solid #EAEAEA;
   padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   justify-content: space-between;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+  box-shadow: 0 2px 8px rgba(29, 29, 31, 0.025);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.umtg-card:hover {
+  border-color: #EBDECC;
+  box-shadow: 0 6px 18px rgba(29, 29, 31, 0.05);
+}
+
+.umtg-card-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #F9F4EF;
+  border: 1px solid #EBDECC;
+  color: #503E26;
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.umtg-quick-action-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.1s ease, opacity 0.15s ease;
+}
+
+.umtg-quick-action-btn:active {
+  transform: scale(0.94);
+}
+
+.umtg-quick-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.umtg-quick-action-btn.approve {
+  background: #E9F7EF;
+  color: #027A48;
+}
+
+.umtg-quick-action-btn.reject {
+  background: #FFF1F2;
+  color: #D70015;
+}
+
+.umtg-quick-action-btn.reschedule {
+  background: #F9F4EF;
+  color: #886840;
 }
 
 .umtg-restricted-wrapper {
@@ -298,9 +603,9 @@
 }
 
 .umtg-restricted-card {
-  background: #ffffff;
+  background: #FFFFFF;
   border-radius: 18px;
-  border: 1px solid #eae6e1;
+  border: 1px solid #EAEAEA;
   padding: 40px 24px;
   text-align: center;
   max-width: 520px;
@@ -312,7 +617,7 @@
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: rgba(223, 51, 68, 0.08);
+  background: #FFF1F2;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -322,7 +627,7 @@
 .umtg-restricted-title {
   font-size: 18px;
   font-weight: 700;
-  color: #1d1d1f;
+  color: #1D1D1F;
   margin: 0 0 8px;
 }
 
@@ -351,12 +656,18 @@
   max-height: min(92vh, calc(100dvh - 24px));
   overflow-y: auto;
   box-sizing: border-box;
-  background: #ffffff;
+  background: #FFFFFF;
   border-top-left-radius: 24px;
   border-top-right-radius: 24px;
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
   box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.16);
+}
+
+.umtg-sheet-handle {
+  width: 42px;
+  height: 4px;
+  border-radius: 999px;
+  background: #D2D2D7;
+  margin: 10px auto 2px;
 }
 
 .umtg-modal-dialog.umtg-modal-wide {
@@ -368,15 +679,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 20px 14px;
-  border-bottom: 1px solid #efeff2;
+  padding: 14px 20px 14px;
+  border-bottom: 1px solid #EFEFF2;
 }
 
 .umtg-modal-title {
   margin: 0;
   font-size: 17px;
-  font-weight: 800;
-  color: #1d1d1f;
+  font-weight: 700;
+  color: #1D1D1F;
 }
 
 .umtg-btn-close {
@@ -384,8 +695,8 @@
   height: 32px;
   border-radius: 50%;
   border: none;
-  background: #f5f5f7;
-  color: #4a4a4c;
+  background: #F5F5F7;
+  color: #4A4A4C;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -423,14 +734,21 @@
   }
 
   .umtg-header {
-    background: transparent;
-    border-bottom: none;
     padding: 0;
   }
 
   .umtg-breadcrumbs,
-  .umtg-back-btn {
+  .umtg-back-btn,
+  .umtg-sheet-handle {
     display: none;
+  }
+
+  .umtg-calendar-wrap {
+    padding: 0;
+  }
+
+  .umtg-calendar-card {
+    padding: 20px 24px 16px;
   }
 
   .umtg-title-group {
@@ -442,8 +760,8 @@
   }
 
   .umtg-split-grid {
-    grid-template-columns: minmax(360px, 430px) 1fr;
-    gap: 24px;
+    grid-template-columns: minmax(340px, 400px) 1fr;
+    gap: 20px;
     padding: 0;
   }
 
@@ -464,7 +782,7 @@
   }
 
   .umtg-cards-grid {
-    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
     gap: 16px;
   }
 

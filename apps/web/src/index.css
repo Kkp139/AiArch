@@ -22,12 +22,17 @@
   --text-secondary: #686869;
   --text-muted: #979798;
 
-  --accent-gold: #BF935A;
-  --accent-gold-hover: #A8814D;
+  --accent-gold: #886840;
+  --accent-gold-light: #BF935A;
+  --accent-gold-hover: #6E5332;
+  --accent-espresso: #503E26;
+  --accent-tint: #F9F4EF;
+  --accent-tint-border: #EBDECC;
+  --bg-canvas: #FDFDFD;
   --accent-blue: #007AFF;
   --accent-emerald: #248A3D;
   --accent-amber: #C97A16;
-  --accent-rose: #DF3344;
+  --accent-rose: #D70015;
 
   --radius-sm: 4px;
   --radius-md: 8px;

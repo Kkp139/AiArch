@@ -1,5 +1,4 @@
-/* Unified Attendance & Daily Updates View — Responsive Styles (<1024px Mobile/Tablet vs >=1024px Desktop)
-   Uses .uatt-* prefix to avoid any CSS conflicts with desktop.css or unified.css */
+/* Unified Attendance & Daily Updates View — Responsive Styles aligned to Final Admin Screens & Desktop Figma */
 
 .uatt-container {
   flex: 1;
@@ -33,20 +32,21 @@
 .uatt-kpi-card {
   background: #FFFFFF;
   border-radius: 16px;
-  padding: 13px 15px;
-  border: 1px solid #EAE5DD;
+  padding: 14px 16px;
+  border: 1px solid #EAEAEA;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.02);
+  box-shadow: 0 2px 8px rgba(29, 29, 31, 0.025);
 }
 
 .uatt-kpi-icon-box {
   width: 42px;
   height: 42px;
   border-radius: 12px;
-  background: #F4EFEA;
+  background: #F9F4EF;
+  border: 1px solid #EBDECC;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -56,11 +56,12 @@
 .uatt-action-split {
   background: #FFFFFF;
   border-radius: 14px;
-  border: 1px solid #EAE5DD;
+  border: 1px solid #EAEAEA;
   display: grid;
   grid-template-columns: 1fr 1px 1fr;
   align-items: center;
   overflow: hidden;
+  box-shadow: 0 2px 6px rgba(29, 29, 31, 0.02);
 }
 
 .uatt-action-split-btn {
@@ -69,60 +70,74 @@
   justify-content: center;
   gap: 7px;
   background: transparent;
-  color: #352618;
+  color: #503E26;
   border: none;
   padding: 11px 10px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
-/* Responsive Tabs Bar: 4-col icon+label grid on mobile/tablet, horizontal tabs on desktop */
+.uatt-action-split-btn:hover {
+  background: #F9F4EF;
+}
+
+/* Figma Underline Tabs Bar (`In / Out`, `Regularization (0)`, `Leave (1)`, `Summary`) */
 .uatt-tabs-bar {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  background: #FFFFFF;
-  border-radius: 14px;
-  border: 1px solid #EAE5DD;
-  overflow: hidden;
+  display: flex;
+  flex-direction: row;
+  gap: 16px;
+  overflow-x: auto;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid #EAEAEA;
+  border-radius: 0;
+  padding: 0 2px;
+  scrollbar-width: none;
+}
+
+.uatt-tabs-bar::-webkit-scrollbar {
+  display: none;
 }
 
 .uatt-tab-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 10px 4px;
-  border: none;
-  border-bottom: 2.5px solid transparent;
-  background: #FFFFFF;
-  color: #686869;
-  font-size: 10.5px;
-  font-weight: 600;
-  line-height: 1.2;
-  text-align: center;
-  cursor: pointer;
-  min-width: 0;
-}
-
-.uatt-tab-btn.active {
-  border-bottom-color: #352618;
-  background: #FAF8F5;
-  color: #352618;
-  font-weight: 800;
-}
-
-.uatt-tab-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
+  padding: 10px 2px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
+  color: #686869;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: center;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.uatt-tab-btn:hover {
+  color: #503E26;
+}
+
+.uatt-tab-btn.active {
+  border-bottom-color: #886840;
+  background: transparent;
+  color: #886840;
+  font-weight: 600;
+}
+
+.uatt-tab-icon {
+  display: none;
 }
 
 .uatt-tab-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
+  white-space: nowrap;
 }
 
 /* Staff Updates 2-Column Layout */
@@ -135,10 +150,10 @@
 
 .uatt-card {
   background: #FFFFFF;
-  border-radius: 18px;
+  border-radius: 16px;
   padding: 16px;
-  border: 1px solid #EBE7E0;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+  border: 1px solid #EAEAEA;
+  box-shadow: 0 2px 10px rgba(29, 29, 31, 0.03);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -147,10 +162,10 @@
 /* Clock In / Out Card */
 .uatt-clock-card {
   background: #FFFFFF;
-  border-radius: 20px;
+  border-radius: 18px;
   padding: 20px;
-  border: 1px solid #EAE6E1;
-  box-shadow: 0 4px 18px rgba(12, 12, 13, 0.04);
+  border: 1px solid #EAEAEA;
+  box-shadow: 0 4px 16px rgba(29, 29, 31, 0.04);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -164,12 +179,12 @@
   flex-wrap: wrap;
 }
 
-/* Modal Backdrop & Box */
+/* Modal Backdrop & Box (Bottom Sheet on mobile, Centered Dialog on desktop) */
 .uatt-modal-backdrop {
   position: fixed;
   inset: 0;
   z-index: 4500;
-  background-color: rgba(0, 0, 0, 0.5);
+  background-color: rgba(12, 12, 13, 0.5);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -178,19 +193,28 @@
 .uatt-modal-box {
   width: 100%;
   max-width: 480px;
-  max-height: min(90vh, calc(100dvh - 32px));
+  max-height: min(92vh, calc(100dvh - 24px));
   overflow-y: auto;
   box-sizing: border-box;
   background: #FFFFFF;
   border-top-left-radius: 24px;
   border-top-right-radius: 24px;
-  padding: 22px 20px 30px 20px;
+  padding: 14px 20px 28px 20px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.16);
 }
 
-/* Mobile Roster / Regularization / Leave Cards */
+.uatt-sheet-handle {
+  width: 42px;
+  height: 4px;
+  border-radius: 999px;
+  background: #D2D2D7;
+  margin: 0 auto 4px;
+}
+
+/* Mobile Roster / Regularization / Leave Cards (Figma 03.01 / 03.03 / 03.04) */
 .uatt-mobile-list {
   display: flex;
   flex-direction: column;
@@ -203,22 +227,34 @@
   background: #FFFFFF;
   border-radius: 16px;
   padding: 14px 16px;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+  border: 1px solid #EAEAEA;
+  box-shadow: 0 2px 8px rgba(29, 29, 31, 0.025);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   box-sizing: border-box;
+  transition: border-color 0.15s ease;
+}
+
+.uatt-mobile-card:hover {
+  border-color: #EBDECC;
 }
 
 .uatt-roster-metrics-strip {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  background: #FAFAFB;
+  background: #FAF9F7;
   border-radius: 10px;
-  padding: 8px 10px;
+  padding: 9px 10px;
   font-size: 11.5px;
+}
+
+.uatt-tab-btn:focus-visible,
+.uatt-action-split-btn:focus-visible,
+.uatt-mobile-card:focus-visible {
+  outline: 2px solid #886840;
+  outline-offset: 2px;
 }
 
 @media (min-width: 1024px) {
@@ -240,35 +276,13 @@
   }
 
   .uatt-tabs-bar {
-    display: flex;
-    flex-direction: row;
-    gap: 6px;
-    background: transparent;
-    border: none;
-    border-bottom: 1px solid #EAE7E3;
-    border-radius: 0;
-    padding-bottom: 0;
+    gap: 22px;
+    padding: 0;
   }
 
   .uatt-tab-btn {
-    flex-direction: row;
-    padding: 10px 16px;
+    padding: 10px 4px;
     font-size: 13.5px;
-    font-weight: 600;
-    background: transparent;
-    border-radius: 8px 8px 0 0;
-    white-space: nowrap;
-  }
-
-  .uatt-tab-btn.active {
-    background: transparent;
-    border-bottom-color: #BF935A;
-    color: #1D1D1F;
-    font-weight: 700;
-  }
-
-  .uatt-tab-icon {
-    display: none;
   }
 
   .uatt-staff-updates-grid {
@@ -295,5 +309,10 @@
     max-width: 520px;
     border-radius: 18px;
     padding: 24px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.22);
+  }
+
+  .uatt-sheet-handle {
+    display: none;
   }
 }

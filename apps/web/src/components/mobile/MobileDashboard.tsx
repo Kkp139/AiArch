@@ -52,11 +52,12 @@ export interface MobileDashboardProps {
 interface ActionCardDef {
   id: string;
   label: string;
+  fullLabel: string;
   icon: LucideIcon;
   count?: number;
 }
 
-export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics, attendanceStatus, unreadByModule = {}, onNavigate, onOpenProfileSlidebar }) => {
+export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics, attendanceStatus, unreadByModule = {}, onNavigate }) => {
   const getMetricCount = (value?: number): number | undefined => {
     if (!metrics) return undefined;
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
@@ -65,58 +66,58 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
   const getActionCards = (): ActionCardDef[] => {
     if (user.role === 'ADMIN') {
       return [
-        { id: 'projects', label: 'Projects', icon: FolderKanban, count: getMetricCount(metrics?.projectsCount) },
-        { id: 'meetings', label: 'Meetings', icon: CalendarDays, count: getMetricCount(metrics?.meetingsCount) },
-        { id: 'payments', label: 'Payments', icon: CreditCard, count: getMetricCount(metrics?.paymentsCount) },
-        { id: 'announcements', label: 'Announcements', icon: Megaphone, count: getMetricCount(metrics?.announcementsCount) },
-        { id: 'progress', label: 'Progress Report', icon: TrendingUp },
-        { id: 'verification', label: 'Verification', icon: CheckSquare, count: getMetricCount(metrics?.verificationsCount) },
-        { id: 'attendance', label: 'Attendance', icon: Clock },
-        { id: 'updates', label: 'Updates', icon: CalendarCheck },
-        { id: 'targets', label: 'Targets', icon: Target, count: getMetricCount(metrics?.targetsCount) },
-        { id: 'chat', label: 'Chat', icon: MessageSquare, count: getMetricCount(metrics?.unreadChatCount) },
-        { id: 'reminders', label: 'Reminders', icon: BellRing, count: getMetricCount(metrics?.remindersCount) },
-        { id: 'policies', label: 'Policies', icon: ShieldCheck },
-        { id: 'devices', label: 'Device Approvals', icon: Smartphone },
-        { id: 'portfolio', label: 'Portfolio', icon: Briefcase },
+        { id: 'projects', label: 'Projects', fullLabel: 'Projects', icon: FolderKanban, count: getMetricCount(metrics?.projectsCount) },
+        { id: 'meetings', label: 'Meetings', fullLabel: 'Meetings', icon: CalendarDays, count: getMetricCount(metrics?.meetingsCount) },
+        { id: 'payments', label: 'Payments', fullLabel: 'Payments', icon: CreditCard, count: getMetricCount(metrics?.paymentsCount) },
+        { id: 'announcements', label: 'Announce', fullLabel: 'Announcements', icon: Megaphone, count: getMetricCount(metrics?.announcementsCount) },
+        { id: 'progress', label: 'Report', fullLabel: 'Progress Report', icon: TrendingUp },
+        { id: 'verification', label: 'Verification', fullLabel: 'Design Verification', icon: CheckSquare, count: getMetricCount(metrics?.verificationsCount) },
+        { id: 'attendance', label: 'Attendance', fullLabel: 'Attendance', icon: Clock },
+        { id: 'updates', label: 'Updates', fullLabel: 'Updates', icon: CalendarCheck },
+        { id: 'targets', label: 'Targets', fullLabel: 'Targets', icon: Target, count: getMetricCount(metrics?.targetsCount) },
+        { id: 'chat', label: 'Chats', fullLabel: 'Chats', icon: MessageSquare, count: getMetricCount(metrics?.unreadChatCount) },
+        { id: 'reminders', label: 'Reminders', fullLabel: 'Reminders', icon: BellRing, count: getMetricCount(metrics?.remindersCount) },
+        { id: 'policies', label: 'Policies', fullLabel: 'Policies', icon: ShieldCheck },
+        { id: 'devices', label: 'Approvals', fullLabel: 'Device Approvals', icon: Smartphone },
+        { id: 'portfolio', label: 'Portfolio', fullLabel: 'Portfolio', icon: Briefcase },
       ];
     }
 
     if (user.role === 'CLIENT_LEADER' || isClientViewerLikeRole(user.role)) {
       const cards: ActionCardDef[] = [
-        { id: 'projects', label: 'Projects', icon: FolderKanban, count: getMetricCount(metrics?.projectsCount) },
+        { id: 'projects', label: 'Projects', fullLabel: 'Projects', icon: FolderKanban, count: getMetricCount(metrics?.projectsCount) },
       ];
 
       if (user.role === 'CLIENT_LEADER' && user.allowMeetings !== false) {
-        cards.push({ id: 'meetings', label: 'Meetings', icon: CalendarDays, count: getMetricCount(metrics?.meetingsCount) });
+        cards.push({ id: 'meetings', label: 'Meetings', fullLabel: 'Meetings', icon: CalendarDays, count: getMetricCount(metrics?.meetingsCount) });
       }
 
       if (user.showPricing) {
-        cards.push({ id: 'payments', label: 'Payments', icon: CreditCard, count: getMetricCount(metrics?.paymentsCount) });
+        cards.push({ id: 'payments', label: 'Payments', fullLabel: 'Payments', icon: CreditCard, count: getMetricCount(metrics?.paymentsCount) });
       }
 
-      cards.push({ id: 'announcements', label: 'Announcements', icon: Megaphone, count: getMetricCount(metrics?.announcementsCount) });
+      cards.push({ id: 'announcements', label: 'Announce', fullLabel: 'Announcements', icon: Megaphone, count: getMetricCount(metrics?.announcementsCount) });
 
       if (user.role === 'CLIENT_LEADER') {
         cards.push(
-          { id: 'progress', label: 'Progress Report', icon: TrendingUp },
-          { id: 'chat', label: 'Chat', icon: MessageSquare, count: getMetricCount(metrics?.unreadChatCount) }
+          { id: 'progress', label: 'Report', fullLabel: 'Progress Report', icon: TrendingUp },
+          { id: 'chat', label: 'Chats', fullLabel: 'Chats', icon: MessageSquare, count: getMetricCount(metrics?.unreadChatCount) }
         );
       }
 
-      cards.push({ id: 'policies', label: 'Policies', icon: ShieldCheck });
+      cards.push({ id: 'policies', label: 'Policies', fullLabel: 'Policies', icon: ShieldCheck });
       return cards;
     }
 
-    // STAFF
+    // STAFF — synced ordering with Desktop
     return [
-      { id: 'projects', label: 'Projects', icon: FolderKanban, count: getMetricCount(metrics?.projectsCount) },
-      { id: 'attendance', label: 'Attendance', icon: Clock },
-      { id: 'updates', label: 'Updates', icon: CalendarCheck },
-      { id: 'targets', label: 'Targets', icon: Target, count: getMetricCount(metrics?.targetsCount) },
-      { id: 'announcements', label: 'Announcements', icon: Megaphone, count: getMetricCount(metrics?.announcementsCount) },
-      { id: 'verification', label: 'Verification', icon: CheckSquare, count: getMetricCount(metrics?.verificationsCount) },
-      { id: 'policies', label: 'Policies', icon: ShieldCheck },
+      { id: 'projects', label: 'Projects', fullLabel: 'Projects', icon: FolderKanban, count: getMetricCount(metrics?.projectsCount) },
+      { id: 'announcements', label: 'Announce', fullLabel: 'Announcements', icon: Megaphone, count: getMetricCount(metrics?.announcementsCount) },
+      { id: 'verification', label: 'Verification', fullLabel: 'Design Verification', icon: CheckSquare, count: getMetricCount(metrics?.verificationsCount) },
+      { id: 'attendance', label: 'Attendance', fullLabel: 'Attendance', icon: Clock },
+      { id: 'updates', label: 'Updates', fullLabel: 'Updates', icon: CalendarCheck },
+      { id: 'targets', label: 'Targets', fullLabel: 'Targets', icon: Target, count: getMetricCount(metrics?.targetsCount) },
+      { id: 'policies', label: 'Policies', fullLabel: 'Policies', icon: ShieldCheck },
     ];
   };
 
@@ -212,21 +213,25 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
           </span>
         </button>
       )}
-      {/* Role-Aware Action Grid */}
+      {/* Role-Aware Action Grid (Figma 01.01 / Home) */}
       <div className="figma-action-grid" style={{ boxSizing: 'border-box' }}>
         {actionCards.map((card) => {
           const IconComponent = card.icon;
-          const moduleUnread = unreadByModule[card.id] || 0;
+          const moduleUnread =
+            card.id === 'chat'
+              ? unreadByModule.chat ?? unreadByModule.chats ?? 0
+              : unreadByModule[card.id] || 0;
           return (
             <button
               key={card.id}
               type="button"
               className="figma-action-card"
+              aria-label={card.fullLabel}
               style={{ position: 'relative', boxSizing: 'border-box', minWidth: 0 }}
               onClick={() => onNavigate(card.id)}
             >
               <div className="figma-card-icon-wrap" style={{ position: 'relative' }}>
-                <IconComponent size={20} strokeWidth={2} />
+                <IconComponent size={18} strokeWidth={2} />
                 {moduleUnread > 0 && (
                   <span
                     data-testid={`mobile-unread-${card.id}`}
@@ -238,7 +243,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
                       height: '18px',
                       padding: '0 5px',
                       borderRadius: '999px',
-                      backgroundColor: '#C62828',
+                      backgroundColor: '#D70015',
                       color: '#FFFFFF',
                       fontSize: '10px',
                       fontWeight: 700,
@@ -256,6 +261,26 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
                 )}
               </div>
               <span style={{ wordBreak: 'normal', overflowWrap: 'break-word', maxWidth: '100%' }}>{card.label}</span>
+              {typeof card.count === 'number' && card.count > 0 && (
+                <span
+                  data-testid={`mobile-metric-${card.id}`}
+                  style={{
+                    position: 'absolute',
+                    top: '8px',
+                    right: '8px',
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    color: '#886840',
+                    backgroundColor: '#F9F4EF',
+                    border: '1px solid #EBDECC',
+                    borderRadius: '999px',
+                    padding: '1px 6px',
+                    lineHeight: '14px',
+                  }}
+                >
+                  {card.count > 99 ? '99+' : card.count}
+                </span>
+              )}
             </button>
           );
         })}

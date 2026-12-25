@@ -24,6 +24,10 @@ import {
   FileText,
   Info,
   ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  ChevronDown,
+  Check,
   LayoutGrid,
   List,
   Loader2,
@@ -259,7 +263,7 @@ export function mapRawMeeting(raw: any, fallbackProjectCode = ''): ScheduledMeet
 function getStatusPillStyle(status: ScheduledMeeting['status']) {
   switch (status) {
     case 'CONFIRMED':
-      return { bg: 'rgba(40, 199, 111, 0.16)', color: '#138A4B', label: 'Confirmed' };
+      return { bg: 'rgba(40, 199, 111, 0.16)', color: '#027A48', label: 'Confirmed' };
     case 'PENDING_APPROVAL':
       return { bg: 'rgba(255, 159, 67, 0.16)', color: '#D97706', label: 'Pending Approval' };
     case 'RESCHEDULED':
@@ -595,6 +599,86 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
       setFormProjectCode(bookableProjects[0].projectCode);
     }
   }, [selectedProjectCode, projectCode, bookableProjects, isClient, formProjectCode]);
+
+  // Interactive Month / Week Calendar State (UTC noon math avoids local-TZ drift vs IST)
+  const [calendarViewMode, setCalendarViewMode] = useState<'month' | 'week'>('month');
+  const [calendarCursor, setCalendarCursor] = useState<string>(defaultSelectedDate);
+
+  const calendarMeta = useMemo(() => {
+    const safeYmd = /^\d{4}-\d{2}-\d{2}$/.test(calendarCursor)
+      ? calendarCursor
+      : defaultSelectedDate;
+    const base = new Date(`${safeYmd}T12:00:00Z`);
+    const year = base.getUTCFullYear();
+    const month = base.getUTCMonth();
+    const monthLabel = base.toLocaleString('en-US', {
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+    const toYmdUtc = (d: Date) =>
+      `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(
+        d.getUTCDate()
+      ).padStart(2, '0')}`;
+
+    const firstOfMonth = new Date(Date.UTC(year, month, 1, 12, 0, 0));
+    const startOffset = firstOfMonth.getUTCDay(); // Sunday = 0
+    const daysInMonth = new Date(Date.UTC(year, month + 1, 0, 12, 0, 0)).getUTCDate();
+    const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+
+    const monthCells: Array<{ date: string; dayNum: number; inMonth: boolean }> = [];
+    for (let i = 0; i < totalCells; i++) {
+      const d = new Date(Date.UTC(year, month, 1 + (i - startOffset), 12, 0, 0));
+      monthCells.push({
+        date: toYmdUtc(d),
+        dayNum: d.getUTCDate(),
+        inMonth: d.getUTCMonth() === month,
+      });
+    }
+
+    const weekStart = new Date(base);
+    weekStart.setUTCDate(base.getUTCDate() - base.getUTCDay());
+    const weekCells = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(weekStart);
+      d.setUTCDate(weekStart.getUTCDate() + i);
+      return {
+        date: toYmdUtc(d),
+        dayNum: d.getUTCDate(),
+        inMonth: d.getUTCMonth() === month,
+      };
+    });
+
+    return { monthLabel, cells: calendarViewMode === 'week' ? weekCells : monthCells };
+  }, [calendarCursor, calendarViewMode, defaultSelectedDate]);
+
+  const meetingDotsByDate = useMemo(() => {
+    const map: Record<string, Set<'confirmed' | 'pending' | 'rescheduled'>> = {};
+    for (const m of meetings) {
+      if (!m.date || m.status === 'CANCELLED' || m.status === 'REJECTED') continue;
+      if (!map[m.date]) map[m.date] = new Set();
+      if (m.status === 'CONFIRMED') map[m.date].add('confirmed');
+      else if (m.status === 'PENDING_APPROVAL') map[m.date].add('pending');
+      else if (m.status === 'RESCHEDULED') map[m.date].add('rescheduled');
+    }
+    return map;
+  }, [meetings]);
+
+  const shiftCalendar = (dir: -1 | 1) => {
+    const safeYmd = /^\d{4}-\d{2}-\d{2}$/.test(calendarCursor)
+      ? calendarCursor
+      : defaultSelectedDate;
+    const base = new Date(`${safeYmd}T12:00:00Z`);
+    if (calendarViewMode === 'week') {
+      base.setUTCDate(base.getUTCDate() + dir * 7);
+    } else {
+      base.setUTCMonth(base.getUTCMonth() + dir);
+    }
+    const nextYmd = `${base.getUTCFullYear()}-${String(base.getUTCMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(base.getUTCDate()).padStart(2, '0')}`;
+    setCalendarCursor(nextYmd);
+  };
 
   const weekDays = useMemo(
     () => (isAdmin ? getWeekDaysForDate(selectedDate) : getNext7Days(defaultSelectedDate)),
@@ -1123,10 +1207,11 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
       <div className="umtg-header">
         {onBack && (
           <div className="umtg-breadcrumbs">
+            <span className="umtg-breadcrumb-dot" aria-hidden="true" />
             <span className="umtg-breadcrumb-link" onClick={onBack}>
               Home
             </span>
-            <span className="umtg-breadcrumb-sep">&gt;</span>
+            <span className="umtg-breadcrumb-sep">›</span>
             <span className="umtg-breadcrumb-active">Meetings</span>
           </div>
         )}
@@ -1200,6 +1285,111 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
           </button>
         </div>
       )}
+
+      {/* Interactive Month / Week Calendar Card (Figma 02.01 / 02.02) */}
+      <div className="umtg-calendar-wrap">
+        <div className="umtg-calendar-card" data-testid="meetings-calendar-card">
+          <div className="umtg-calendar-top">
+            <h3 className="umtg-calendar-month">{calendarMeta.monthLabel}</h3>
+            <button
+              type="button"
+              className="umtg-cal-pill-btn"
+              onClick={() => setCalendarViewMode((prev) => (prev === 'month' ? 'week' : 'month'))}
+              data-testid="meetings-calendar-mode-toggle"
+            >
+              {calendarViewMode === 'month' ? 'Week view' : 'Month view'}
+            </button>
+            <div className="umtg-calendar-controls">
+              <button
+                type="button"
+                className="umtg-cal-pill-btn"
+                onClick={() => {
+                  const today = getTodayIstYmd();
+                  setCalendarCursor(today);
+                  setSelectedDate(today);
+                  setFormDate(today);
+                  setHistoryDateFilter('');
+                }}
+                data-testid="meetings-calendar-today-btn"
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                className="umtg-cal-arrow-btn"
+                aria-label={calendarViewMode === 'week' ? 'Previous week' : 'Previous month'}
+                onClick={() => shiftCalendar(-1)}
+              >
+                <ChevronLeft size={15} />
+              </button>
+              <button
+                type="button"
+                className="umtg-cal-arrow-btn"
+                aria-label={calendarViewMode === 'week' ? 'Next week' : 'Next month'}
+                onClick={() => shiftCalendar(1)}
+              >
+                <ChevronRight size={15} />
+              </button>
+            </div>
+          </div>
+
+          <div className="umtg-calendar-grid">
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((wd) => (
+              <div key={wd} className="umtg-cal-weekday">
+                {wd}
+              </div>
+            ))}
+            {calendarMeta.cells.map((cell) => {
+              const isSelected = cell.date === selectedDate;
+              const isToday = cell.date === getTodayIstYmd();
+              const dots = meetingDotsByDate[cell.date];
+              const isFiltered = historyDateFilter === cell.date;
+              const isClientDisabled =
+                isClient &&
+                (cell.date < defaultSelectedDate ||
+                  cell.date > maxClientDate ||
+                  isWeekendDate(cell.date));
+              return (
+                <button
+                  key={cell.date}
+                  type="button"
+                  disabled={isClientDisabled}
+                  onClick={() => {
+                    if (isClientDisabled) return;
+                    if (isFiltered) {
+                      setHistoryDateFilter('');
+                    } else {
+                      setSelectedDate(cell.date);
+                      setFormDate(cell.date);
+                      setHistoryDateFilter(cell.date);
+                    }
+                  }}
+                  className={`umtg-cal-day ${cell.inMonth ? '' : 'is-outside'} ${isToday ? 'is-today' : ''} ${isSelected && !isClientDisabled ? 'is-selected' : ''}`}
+                  aria-label={formatDateDDMMYYYY(cell.date)}
+                  aria-pressed={isFiltered}
+                  aria-current={isToday ? 'date' : undefined}
+                >
+                  <span className="umtg-cal-day-num">{cell.dayNum}</span>
+                  <span className="umtg-cal-dots">
+                    {dots?.has('confirmed') && <span className="umtg-cal-dot confirmed" />}
+                    {dots?.has('pending') && <span className="umtg-cal-dot pending" />}
+                    {dots?.has('rescheduled') && <span className="umtg-cal-dot rescheduled" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            className="umtg-cal-collapse-btn"
+            aria-label={calendarViewMode === 'month' ? 'Collapse to week view' : 'Expand to month view'}
+            onClick={() => setCalendarViewMode((prev) => (prev === 'month' ? 'week' : 'month'))}
+          >
+            {calendarViewMode === 'month' ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </button>
+        </div>
+      </div>
 
       {/* Responsive Split Grid: 1 col on <1024px, 2 cols on >=1024px */}
       <div className="umtg-split-grid">
@@ -1339,6 +1529,8 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                           setFormHostAdminIds(selectedHostAdminIds);
                         }
                         if (meetingInSlot) {
+                          setAdminFeedback('');
+                          setActionError(null);
                           setActiveDetailMeeting(meetingInSlot);
                         } else if (!isBusySlot) {
                           setActionError(null);
@@ -1550,18 +1742,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                   type="button"
                   onClick={() => setActiveFilter(tab.key)}
                   data-testid={`filter-tab-${tab.key.toLowerCase()}`}
-                  style={{
-                    padding: '7px 13px',
-                    borderRadius: '8px',
-                    border: active ? '1px solid #BF935A' : '1px solid #E1E1E4',
-                    backgroundColor: active ? '#F9F4EF' : '#FFFFFF',
-                    color: active ? '#695132' : '#686869',
-                    fontSize: '12.5px',
-                    fontWeight: active ? 600 : 500,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                    flexShrink: 0,
-                  }}
+                  className={`umtg-underline-tab ${active ? 'is-active' : ''}`}
                 >
                   {tab.label}
                 </button>
@@ -1615,24 +1796,17 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                     data-testid={`meeting-card-${m.id}`}
                   >
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
-                        <Building2
-                          size={20}
-                          style={{ color: '#BF935A', flexShrink: 0, marginTop: '2px' }}
-                        />
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: '14px', fontWeight: 600, color: '#1D1D1F' }}>
-                            {m.projectName}
-                          </div>
-                          <div style={{ fontSize: '12px', color: '#686869' }}>
-                            Meeting • {formatDateDDMMYYYY(m.date)}
-                          </div>
+                      {/* Figma 02.01 Card Top Row: Time Range + Status Pill */}
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#886840', fontSize: '12.5px', fontWeight: 600 }}>
+                          <Clock size={14} />
+                          <span>{m.slotTime}</span>
                         </div>
                         <span
                           style={{
                             backgroundColor: pill.bg,
                             color: pill.color,
-                            fontSize: '12px',
+                            fontSize: '11.5px',
                             fontWeight: 600,
                             padding: '4px 10px',
                             borderRadius: '8px',
@@ -1643,16 +1817,96 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                         </span>
                       </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <Users size={18} style={{ color: '#686869', flexShrink: 0 }} />
-                        <div>
-                          <div style={{ fontSize: '11px', color: '#686869' }}>
-                            Client / Requester
+                      {/* Title & Project Subtitle */}
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: '15px', fontWeight: 700, color: '#1D1D1F', lineHeight: 1.3 }}>
+                            {m.projectName}
                           </div>
-                          <div style={{ fontSize: '13px', fontWeight: 600, color: '#1D1D1F' }}>
-                            {m.clientName}
+                          <div style={{ fontSize: '12.5px', color: '#686869', marginTop: '3px' }}>
+                            {formatDateDDMMYYYY(m.date)} • {m.location || 'Studio HQ Boardroom'}
                           </div>
                         </div>
+                      </div>
+
+                      {/* Divider + Attendee Row (with Admin Quick Actions on pending Request cards!) */}
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                          paddingTop: '10px',
+                          borderTop: '1px solid #F1F1F3',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '9px', minWidth: 0 }}>
+                          <span className="umtg-card-avatar" aria-hidden="true">
+                            {(m.clientName || 'CL')
+                              .trim()
+                              .split(/\s+/)
+                              .slice(0, 2)
+                              .map((p) => p[0] || '')
+                              .join('')
+                              .toUpperCase()}
+                          </span>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: '13px', fontWeight: 600, color: '#1D1D1F', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {m.clientName}
+                            </div>
+                            <div style={{ fontSize: '11.5px', color: '#686869' }}>Office Meeting</div>
+                          </div>
+                        </div>
+
+                        {isAdmin && isPendingApprovalState(m) && m.canCurrentAdminApprove !== false && (
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              className="umtg-quick-action-btn approve"
+                              aria-label={`Approve meeting for ${m.projectName}`}
+                              title="Approve"
+                              onClick={() => {
+                                setAdminFeedback('');
+                                setActionError(null);
+                                void handleApprove(m);
+                              }}
+                            >
+                              <Check size={15} strokeWidth={2.5} />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              className="umtg-quick-action-btn reject"
+                              aria-label={`Review and reject meeting for ${m.projectName}`}
+                              title="Review & Reject"
+                              onClick={() => {
+                                setAdminFeedback('');
+                                setActionError(null);
+                                setActiveDetailMeeting(m);
+                              }}
+                            >
+                              <X size={15} strokeWidth={2.5} />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              className="umtg-quick-action-btn reschedule"
+                              aria-label={`Reschedule meeting for ${m.projectName}`}
+                              title="Reschedule"
+                              onClick={() => {
+                                setActiveRescheduleMeeting(m);
+                                setRescheduleReason('');
+                                setActionError(null);
+                                setFormDate(m.date >= defaultSelectedDate ? m.date : defaultSelectedDate);
+                                setFormSlot(normalizeMeetingSlot(m.slotTime));
+                                setIsRescheduleModalOpen(true);
+                              }}
+                            >
+                              <Clock size={14} />
+                            </button>
+                          </div>
+                        )}
                       </div>
 
                       {(hostEntries.length > 0 || m.hostAdminName || showProgress) && (
@@ -1745,41 +1999,6 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                           You Approved • Awaiting Co-Host
                         </div>
                       )}
-
-                      <div
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: '1fr 1fr',
-                          gap: '12px',
-                          paddingTop: '10px',
-                          borderTop: '1px solid #F1F1F3',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
-                          <Clock
-                            size={16}
-                            style={{ color: '#BF935A', marginTop: '2px', flexShrink: 0 }}
-                          />
-                          <div>
-                            <div style={{ fontSize: '11px', color: '#686869' }}>Time</div>
-                            <div style={{ fontSize: '13px', fontWeight: 600, color: '#1D1D1F' }}>
-                              {m.slotTime}
-                            </div>
-                          </div>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
-                          <MapPin
-                            size={16}
-                            style={{ color: '#BF935A', marginTop: '2px', flexShrink: 0 }}
-                          />
-                          <div>
-                            <div style={{ fontSize: '11px', color: '#686869' }}>Location</div>
-                            <div style={{ fontSize: '13px', fontWeight: 600, color: '#1D1D1F' }}>
-                              {m.location || 'Studio HQ Boardroom'}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
                     </div>
 
                     <button
@@ -1794,10 +2013,10 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                         width: '100%',
                         height: '40px',
                         borderRadius: '10px',
-                        backgroundColor: '#BF935A',
+                        backgroundColor: '#886840',
                         color: '#FFFFFF',
                         border: 'none',
-                        fontSize: '14px',
+                        fontSize: '13.5px',
                         fontWeight: 600,
                         cursor: 'pointer',
                       }}
@@ -1818,6 +2037,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
       {isScheduleModalOpen && (
         <div className="umtg-modal-overlay" data-testid="schedule-meeting-modal">
           <div className="umtg-modal-dialog">
+            <div className="umtg-sheet-handle" aria-hidden="true" />
             <div className="umtg-modal-header">
               <h2 className="umtg-modal-title">
                 {isAdmin ? 'Schedule Architectural Consultation' : 'Request Studio Consultation'}
@@ -1825,7 +2045,12 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
               <button
                 type="button"
                 className="umtg-btn-close"
-                onClick={() => setIsScheduleModalOpen(false)}
+                onClick={() => {
+                  setIsScheduleModalOpen(false);
+                  setFormAgenda('');
+                  setFormAttendeesText('');
+                  setActionError(null);
+                }}
                 data-testid="close-schedule-modal"
               >
                 <X size={18} />
@@ -1957,7 +2182,12 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                 <button
                   type="button"
                   className="umtg-btn-secondary"
-                  onClick={() => setIsScheduleModalOpen(false)}
+                  onClick={() => {
+                    setIsScheduleModalOpen(false);
+                    setFormAgenda('');
+                    setFormAttendeesText('');
+                    setActionError(null);
+                  }}
                 >
                   Cancel
                 </button>
@@ -1979,6 +2209,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
       {activeDetailMeeting && (
         <div className="umtg-modal-overlay" data-testid="meeting-detail-modal">
           <div className="umtg-modal-dialog umtg-modal-wide">
+            <div className="umtg-sheet-handle" aria-hidden="true" />
             <div className="umtg-modal-header">
               <h2 className="umtg-modal-title">
                 {isAdmin &&
@@ -1990,7 +2221,11 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
               <button
                 type="button"
                 className="umtg-btn-close"
-                onClick={() => setActiveDetailMeeting(null)}
+                onClick={() => {
+                  setActiveDetailMeeting(null);
+                  setAdminFeedback('');
+                  setActionError(null);
+                }}
                 data-testid="close-detail-modal"
               >
                 <X size={18} />
@@ -2302,6 +2537,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                         className="umtg-btn-secondary"
                         onClick={() => {
                           setActiveRescheduleMeeting(activeDetailMeeting);
+                          setRescheduleReason('');
                           setActionError(null);
                           setFormDate(
                             activeDetailMeeting.date >= defaultSelectedDate
@@ -2340,7 +2576,11 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                 <button
                   type="button"
                   className="umtg-primary-cta"
-                  onClick={() => setActiveDetailMeeting(null)}
+                  onClick={() => {
+                    setActiveDetailMeeting(null);
+                    setAdminFeedback('');
+                    setActionError(null);
+                  }}
                 >
                   Close
                 </button>
@@ -2354,12 +2594,17 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
       {isRescheduleModalOpen && activeRescheduleMeeting && (
         <div className="umtg-modal-overlay" data-testid="reschedule-meeting-modal">
           <div className="umtg-modal-dialog">
+            <div className="umtg-sheet-handle" aria-hidden="true" />
             <div className="umtg-modal-header">
               <h2 className="umtg-modal-title">Reschedule Consultation</h2>
               <button
                 type="button"
                 className="umtg-btn-close"
-                onClick={() => setIsRescheduleModalOpen(false)}
+                onClick={() => {
+                  setIsRescheduleModalOpen(false);
+                  setRescheduleReason('');
+                  setActionError(null);
+                }}
               >
                 <X size={18} />
               </button>
@@ -2428,7 +2673,11 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                 <button
                   type="button"
                   className="umtg-btn-secondary"
-                  onClick={() => setIsRescheduleModalOpen(false)}
+                  onClick={() => {
+                    setIsRescheduleModalOpen(false);
+                    setRescheduleReason('');
+                    setActionError(null);
+                  }}
                 >
                   Cancel
                 </button>

@@ -160,16 +160,18 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
 
   const upcomingMeetings: UpcomingMeeting[] =
     propMeetings.length > 0
-      ? propMeetings.map((m: any, i) => ({
-          id: String(m.id || `m${i}`),
-          projectCode: m.projectCode || m.project?.projectCode || 'PROJECT',
-          projectName: m.projectName || m.project?.name || 'Project',
-          clientName: m.clientName || 'Client Representative',
-          date: m.bookingDate ? formatDateDDMMYYYY(m.bookingDate, 'Today') : 'Today',
-          slotTime: normalizeMeetingSlot(m.slot || m.slotTime),
-          meetUrl: m.meetUrl,
-          status: m.status === 'CONFIRMED' ? 'CONFIRMED' : 'PENDING_APPROVAL',
-        }))
+      ? propMeetings
+          .filter((m: any) => m.status !== 'CANCELLED' && m.status !== 'REJECTED')
+          .map((m: any, i) => ({
+            id: String(m.id || `m${i}`),
+            projectCode: m.projectCode || m.project?.projectCode || 'PROJECT',
+            projectName: m.projectName || m.project?.name || 'Project',
+            clientName: m.clientName || 'Client Representative',
+            date: m.bookingDate ? formatDateDDMMYYYY(m.bookingDate, 'Today') : 'Today',
+            slotTime: normalizeMeetingSlot(m.slot || m.slotTime),
+            meetUrl: m.meetUrl,
+            status: m.status === 'CONFIRMED' ? 'CONFIRMED' : 'PENDING_APPROVAL',
+          }))
       : isTestEnv
       ? defaultMeetings
       : [];
@@ -339,21 +341,21 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
       visible: !isClient,
     },
     {
-      id: 'targets',
-      title: 'Targets',
-      pill: `${isTestEnv ? targets.length || 3 : targets.length} Active`,
-      tone: 'cyan' as const,
-      cta: 'View Targets',
-      icon: Clock,
-      visible: !isClient,
-    },
-    {
       id: 'updates',
       title: 'Updates',
       pill: 'Daily Logs',
       tone: 'blue' as const,
       cta: 'View Updates',
       icon: ClipboardList,
+      visible: !isClient,
+    },
+    {
+      id: 'targets',
+      title: 'Targets',
+      pill: `${isTestEnv ? targets.length || 3 : targets.length} Active`,
+      tone: 'cyan' as const,
+      cta: 'View Targets',
+      icon: Clock,
       visible: !isClient,
     },
     {
@@ -472,7 +474,10 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
       <div className="desk-bento-grid" data-testid="dashboard-bento-grid">
         {bentoCards.map((card) => {
           const IconComp = card.icon;
-          const moduleUnread = unreadByModule[card.id] || 0;
+          const moduleUnread =
+            card.id === 'chats'
+              ? unreadByModule.chats ?? unreadByModule.chat ?? 0
+              : unreadByModule[card.id] || 0;
           return (
             <button
               key={card.id}

@@ -56,6 +56,14 @@ export function AttendanceSummaryPanel({
       }
     }
 
+    const staffCreatedKey = new Map<string, string>();
+    for (const st of staffRoster) {
+      if (st.accountCreatedAt) {
+        const k = toDayKey(st.accountCreatedAt);
+        if (k) staffCreatedKey.set(st.id, k);
+      }
+    }
+
     const todayKey = getTodayIstYmd();
     const days: Array<{
       key: string;
@@ -64,6 +72,7 @@ export function AttendanceSummaryPanel({
       presentCount: number;
       leaveCount: number;
       absentCount: number;
+      eligibleCount: number;
     }> = [];
 
     for (let i = rangeDays - 1; i >= 0; i -= 1) {
@@ -72,8 +81,12 @@ export function AttendanceSummaryPanel({
       let presentCount = 0;
       let leaveCount = 0;
       let absentCount = 0;
+      let eligibleCount = 0;
 
       for (const st of staffRoster) {
+        const createdKey = staffCreatedKey.get(st.id);
+        if (createdKey && key < createdKey) continue;
+        eligibleCount += 1;
         if (sessionUserDay.has(`${st.id}__${key}`)) {
           presentCount += 1;
         } else if (leaveUserDay.has(`${st.id}__${key}`)) {
@@ -90,17 +103,22 @@ export function AttendanceSummaryPanel({
         presentCount,
         leaveCount,
         absentCount,
+        eligibleCount,
       });
     }
 
-    // Per-staff insights in selected range
+    // Per-staff insights in selected range (respecting accountCreatedAt lower bound)
     const rangeStartKey = addDaysYmd(todayKey, -(rangeDays - 1));
 
     const perStaff = staffRoster.map((st) => {
+      const createdKey = staffCreatedKey.get(st.id);
       let presentDays = 0;
       let leaveDays = 0;
       let absentDays = 0;
+      let eligibleDays = 0;
       for (const day of days) {
+        if (createdKey && day.key < createdKey) continue;
+        eligibleDays += 1;
         if (sessionUserDay.has(`${st.id}__${day.key}`)) presentDays += 1;
         else if (leaveUserDay.has(`${st.id}__${day.key}`)) leaveDays += 1;
         else absentDays += 1;
@@ -124,15 +142,18 @@ export function AttendanceSummaryPanel({
         presentDays,
         leaveDays,
         absentDays,
+        eligibleDays,
         hoursText: `${Math.floor(mins / 60)}h ${mins % 60}m`,
-        pct: Math.round((presentDays / rangeDays) * 100),
+        pct: eligibleDays > 0 ? Math.round((presentDays / eligibleDays) * 100) : 0,
       };
     });
 
     const sortedByPresent = [...perStaff].sort((a, b) => b.presentDays - a.presentDays);
     const mostPresent = sortedByPresent[0] && sortedByPresent[0].presentDays > 0 ? sortedByPresent[0] : null;
     const totalPresentSlots = days.reduce((acc, d) => acc + d.presentCount, 0);
-    const teamAttendancePct = Math.round((totalPresentSlots / (totalMembers * rangeDays)) * 100);
+    const totalEligibleSlots = days.reduce((acc, d) => acc + d.eligibleCount, 0);
+    const teamAttendancePct =
+      totalEligibleSlots > 0 ? Math.round((totalPresentSlots / totalEligibleSlots) * 100) : 0;
 
     return {
       totalMembers,
@@ -149,10 +170,10 @@ export function AttendanceSummaryPanel({
 
   const kpiCards = [
     { label: 'Total Staff', value: staffRoster.length, color: '#1D1D1F', bg: '#FFFFFF' },
-    { label: 'Present Today', value: analytics.presentToday, color: '#027A48', bg: '#ECFDF3' },
+    { label: 'Present Today', value: analytics.presentToday, color: '#027A48', bg: '#E9F7EF' },
     { label: 'On Leave', value: analytics.leaveToday, color: '#B54708', bg: '#FFFAEB' },
-    { label: 'Absent', value: analytics.absentToday, color: '#B42318', bg: '#FEF3F2' },
-    { label: 'Attendance Sessions', value: sessions.length, color: '#352618', bg: '#F9F4EF' },
+    { label: 'Absent', value: analytics.absentToday, color: '#D70015', bg: '#FFF1F2' },
+    { label: 'Attendance Sessions', value: sessions.length, color: '#503E26', bg: '#F9F4EF' },
     { label: 'Pending Requests', value: analytics.pendingRequests, color: '#1D1D1F', bg: '#FFFFFF' },
   ];
 
@@ -195,10 +216,10 @@ export function AttendanceSummaryPanel({
                 padding: '7px 14px',
                 borderRadius: '999px',
                 border: active ? 'none' : '1px solid #E5E7EB',
-                background: active ? '#352618' : '#FFFFFF',
+                background: active ? '#503E26' : '#FFFFFF',
                 color: active ? '#FFFFFF' : '#1D1D1F',
                 fontSize: '12.5px',
-                fontWeight: 700,
+                fontWeight: 600,
                 cursor: 'pointer',
               }}
             >
@@ -221,13 +242,13 @@ export function AttendanceSummaryPanel({
 
           <div style={{ display: 'flex', gap: '14px', marginBottom: '14px', fontSize: '12px', color: '#686869', flexWrap: 'wrap' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-              <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#248A3D' }} /> Present
+              <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#138A4B' }} /> Present
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
               <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#D97706' }} /> Leave
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-              <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#DF3344' }} /> Absent
+              <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#D70015' }} /> Absent
             </span>
           </div>
 
@@ -265,13 +286,13 @@ export function AttendanceSummaryPanel({
                     }}
                   >
                     {day.absentCount > 0 && (
-                      <div style={{ height: `${Math.round(day.absentCount * unit)}px`, background: '#DF3344' }} />
+                      <div style={{ height: `${Math.round(day.absentCount * unit)}px`, background: '#D70015' }} />
                     )}
                     {day.leaveCount > 0 && (
                       <div style={{ height: `${Math.round(day.leaveCount * unit)}px`, background: '#D97706' }} />
                     )}
                     {day.presentCount > 0 && (
-                      <div style={{ height: `${Math.round(day.presentCount * unit)}px`, background: '#248A3D' }} />
+                      <div style={{ height: `${Math.round(day.presentCount * unit)}px`, background: '#138A4B' }} />
                     )}
                   </div>
                   {rangeDays === 7 && (
@@ -284,7 +305,7 @@ export function AttendanceSummaryPanel({
             })}
           </div>
           <p style={{ margin: '10px 0 0', fontSize: '11.5px', color: '#686869' }}>
-            Present + Leave + Absent = Total Staff ({staffRoster.length}).
+            Present + Leave + Absent = Eligible Staff for each date (excludes days before account creation).
           </p>
         </div>
 
@@ -370,11 +391,38 @@ export function AttendanceSummaryPanel({
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                <div>
-                  <div style={{ fontSize: '14px', fontWeight: 700, color: '#1D1D1F' }}>{st.fullName}</div>
-                  <div style={{ fontSize: '11px', color: '#686869' }}>@{st.username} • {st.hoursText}</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: '32px',
+                      height: '32px',
+                      borderRadius: '50%',
+                      background: '#F9F4EF',
+                      border: '1px solid #EBDECC',
+                      color: '#503E26',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {(st.fullName || 'S')
+                      .trim()
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map((p) => p[0] || '')
+                      .join('')
+                      .toUpperCase()}
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '14px', fontWeight: 700, color: '#1D1D1F', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{st.fullName}</div>
+                    <div style={{ fontSize: '11px', color: '#686869' }}>@{st.username} • {st.hoursText}</div>
+                  </div>
                 </div>
-                <ChevronRight size={16} color="#686869" />
+                <ChevronRight size={16} color="#686869" style={{ flexShrink: 0 }} />
               </div>
               <div style={{ display: 'flex', gap: '8px', fontSize: '11.5px', fontWeight: 700, flexWrap: 'wrap' }}>
                 <span style={{ color: '#027A48', background: '#ECFDF3', padding: '2px 8px', borderRadius: '999px' }}>

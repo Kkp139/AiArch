@@ -1130,6 +1130,7 @@ function MainApp() {
           userName={user.fullName}
           currentUserId={user.id}
           projectCode={selectedProjectCode}
+          selectedProjectCode={selectedProjectCode}
           projects={projects}
           meetings={meetings}
           allowMeetings={user.allowMeetings}
@@ -1472,6 +1473,8 @@ function MainApp() {
               userFullName={user.fullName}
               mode={mobileSubModule === 'updates' ? 'updates' : 'attendance'}
               projects={projects}
+              attendanceStatus={attendanceStatus}
+              getAuthHeaders={getAuthHeaders}
               authHeaders={getAuthHeaders()}
               onClockInSuccess={fetchAttendance}
               onClockOutSuccess={fetchAttendance}
@@ -1654,11 +1657,21 @@ function MainApp() {
             <MobileDashboard
               user={user}
               metrics={{
-                projectsCount: projects.length,
-                meetingsCount: meetings.length,
+                projectsCount: projects.filter((p) => p.status === 'ACTIVE').length,
+                meetingsCount: meetings.filter(
+                  (m: any) => m.status !== 'CANCELLED' && m.status !== 'REJECTED'
+                ).length,
                 paymentsCount: payments.length,
                 announcementsCount,
-                verificationsCount: verifications.length,
+                verificationsCount: verifications.filter((v) => {
+                  const st = v.status as string;
+                  return (
+                    st === 'PENDING' ||
+                    st === 'PENDING_REVIEW' ||
+                    st === 'REVISION_REQUIRED' ||
+                    st === 'REVISION_REQUESTED'
+                  );
+                }).length,
                 targetsCount: targets.length,
                 remindersCount,
                 unreadChatCount: unreadByModule.chat || unreadByModule.chats || 0,
@@ -1772,6 +1785,7 @@ function MainApp() {
               projects={projects}
               meetings={meetings as any}
               selectedProjectCode={selectedProjectCode}
+              getAuthHeaders={getAuthHeaders}
               authHeaders={getAuthHeaders()}
               onRefresh={fetchMeetings}
               onBack={() => setMobileTab('home')}
@@ -1785,6 +1799,8 @@ function MainApp() {
               userFullName={user.fullName}
               mode="attendance"
               projects={projects}
+              attendanceStatus={attendanceStatus}
+              getAuthHeaders={getAuthHeaders}
               authHeaders={getAuthHeaders()}
               onClockInSuccess={fetchAttendance}
               onClockOutSuccess={fetchAttendance}

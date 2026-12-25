@@ -373,7 +373,7 @@ export const CreateHolidayModal: React.FC<CreateHolidayModalProps> = ({
             type="submit"
             disabled={saving}
             style={{
-              backgroundColor: '#352618',
+              backgroundColor: '#886840',
               color: '#FFFFFF',
               border: 'none',
               borderRadius: '10px',

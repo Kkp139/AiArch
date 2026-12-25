@@ -3817,6 +3817,7 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
               }))}
             regularizations={effectiveRegularizationQueue.map((r) => ({
               id: r.id,
+              userId: r.userId,
               staffName: r.staffName,
               requestType: r.requestType || 'REGULARIZATION',
               status: r.status,
@@ -3831,6 +3832,7 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
       {isRegModalOpen && (
         <div className="uatt-modal-backdrop">
           <div className="uatt-modal-box">
+            <div className="uatt-sheet-handle" aria-hidden="true" />
             <div
               style={{
                 display: 'flex',

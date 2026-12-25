@@ -128,7 +128,11 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    if (typeof window !== 'undefined' && window.history.length > 1) {
+                    const hasAppHistory =
+                      typeof window !== 'undefined' &&
+                      window.history.length > 1 &&
+                      Boolean((window.history.state as { __pronexNav?: boolean } | null)?.__pronexNav);
+                    if (hasAppHistory) {
                       window.history.back();
                     } else {
                       onSelectModule?.('dashboard');

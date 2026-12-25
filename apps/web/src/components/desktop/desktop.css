@@ -9,14 +9,14 @@
 
 :root {
   --desk-obsidian: #1D1D1F;
-  --desk-espresso: #352618;
-  --desk-gold: #BF935A;
-  --desk-gold-hover: #A8814D;
-  --desk-gold-dark: #695132;
+  --desk-espresso: #503E26;
+  --desk-gold: #886840;
+  --desk-gold-hover: #6E5332;
+  --desk-gold-dark: #503E26;
   --desk-gold-soft: #F9F4EF;
-  --desk-gold-border: #E2CDB3;
+  --desk-gold-border: #EBDECC;
   --desk-gold-pill: #EBDECC;
-  --desk-gold-glow: rgba(191, 147, 90, 0.14);
+  --desk-gold-glow: rgba(136, 104, 64, 0.14);
   --desk-cream: #F9F4EF;
   --desk-limestone: #F5F4F2;
   --desk-canvas: radial-gradient(circle at 60% 10%, #FAF9F7 0%, #F3F1ED 65%, #ECE9E3 100%);
@@ -1207,13 +1207,19 @@
 }
 
 /* ==========================================================================
-   Dashboard Bento Grid (Figma 17:1723)
+   Dashboard Bento Grid (Figma 01.01 / Home • Desktop — 5 cols wide / 4 cols standard)
    ========================================================================== */
 .desk-bento-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+@media (min-width: 1280px) {
+  .desk-bento-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
 }
 
 .desk-bento-card {
@@ -3104,8 +3110,8 @@
 .desk-bento-icon-box {
   width: 36px;
   height: 36px;
-  border-radius: 9px;
-  background: #40301A;
+  border-radius: 10px;
+  background: #503E26;
   color: #FFFFFF;
   display: flex;
   align-items: center;

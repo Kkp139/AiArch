@@ -4,6 +4,8 @@ import { Eye, EyeOff, Loader2 } from 'lucide-react';
 interface SignInFormProps {
   initialUsername?: string;
   setupSuccessMessage?: string | null;
+  heading?: string;
+  description?: string;
   onSuccess: (data: {
     requireOtp?: boolean;
     requireDeviceApproval?: boolean;
@@ -17,6 +19,8 @@ interface SignInFormProps {
 export const SignInForm: React.FC<SignInFormProps> = ({
   initialUsername = '',
   setupSuccessMessage = null,
+  heading = 'Sign In to Your Workspace',
+  description = 'Access your projects and collaborate with your team.',
   onSuccess,
 }) => {
   const [username, setUsername] = useState(initialUsername);
@@ -26,8 +30,11 @@ export const SignInForm: React.FC<SignInFormProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const isFilled = username.trim().length > 0 && password.trim().length > 0;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     if (!username.trim() || !password.trim()) {
       setErrorMessage('Please enter both username and password.');
       return;
@@ -46,12 +53,12 @@ export const SignInForm: React.FC<SignInFormProps> = ({
       const data = await response.json();
 
       if (!response.ok) {
-        setErrorMessage(data.error || 'Authentication failed. Please check your credentials.');
+        setErrorMessage(data.error || 'Incorrect username or password.');
         return;
       }
 
       onSuccess(data);
-    } catch (err: any) {
+    } catch {
       setErrorMessage('Unable to connect to the studio server. Please check your network.');
     } finally {
       setIsLoading(false);
@@ -60,35 +67,16 @@ export const SignInForm: React.FC<SignInFormProps> = ({
 
   return (
     <div className="form-body-wrapper auth-sign-in">
-      <h2 className="form-heading">Sign In to Your Workspace</h2>
-      <p className="form-description">
-        Access your projects and collaborate with your team.
-      </p>
+      <h2 className="form-heading">{heading}</h2>
+      <p className="form-description">{description}</p>
 
       {setupSuccessMessage && (
-        <div
-          style={{
-            padding: '10px 14px',
-            borderRadius: '10px',
-            backgroundColor: 'rgba(16, 185, 129, 0.12)',
-            border: '1px solid rgba(16, 185, 129, 0.35)',
-            color: '#065f46',
-            fontSize: '13px',
-            fontWeight: 500,
-            marginBottom: '14px',
-          }}
-        >
+        <div className="form-alert-success">
           {setupSuccessMessage}
         </div>
       )}
 
-      {errorMessage && (
-        <div className="form-alert-error">
-          <span>{errorMessage}</span>
-        </div>
-      )}
-
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit} noValidate>
         <div className="form-group">
           <label className="form-label" htmlFor="auth-username">
             Username
@@ -99,10 +87,13 @@ export const SignInForm: React.FC<SignInFormProps> = ({
               type="text"
               autoComplete="username"
               maxLength={40}
-              className={`form-input ${errorMessage ? 'has-error' : ''}`}
-              placeholder="admin"
+              className={`form-input ${username.trim() ? 'is-filled' : ''} ${errorMessage ? 'has-error' : ''}`}
+              placeholder="Enter your username"
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                if (errorMessage) setErrorMessage(null);
+              }}
               disabled={isLoading}
               required
             />
@@ -119,10 +110,13 @@ export const SignInForm: React.FC<SignInFormProps> = ({
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
               maxLength={128}
-              className={`form-input ${errorMessage ? 'has-error' : ''}`}
-              placeholder="••••••••••••"
+              className={`form-input form-input-with-icon ${password.trim() ? 'is-filled' : ''} ${errorMessage ? 'has-error' : ''}`}
+              placeholder="Enter your password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (errorMessage) setErrorMessage(null);
+              }}
               disabled={isLoading}
               required
             />
@@ -137,11 +131,17 @@ export const SignInForm: React.FC<SignInFormProps> = ({
           </div>
         </div>
 
-        <div className="form-forgot-row">
+        <div className="form-meta-row">
+          <div className="form-inline-error-wrap">
+            {errorMessage && (
+              <span className="form-inline-error" role="alert">
+                {errorMessage}
+              </span>
+            )}
+          </div>
           <button
             type="button"
-            className="form-text-link"
-            style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+            className={`form-text-link ${isFilled ? 'is-active' : 'is-subtle'}`}
             onClick={() => setShowForgotHelp((prev) => !prev)}
           >
             Forgot password?
@@ -149,26 +149,14 @@ export const SignInForm: React.FC<SignInFormProps> = ({
         </div>
 
         {showForgotHelp && (
-          <div
-            role="status"
-            style={{
-              padding: '10px 12px',
-              marginBottom: '14px',
-              borderRadius: '8px',
-              backgroundColor: 'rgba(191, 147, 90, 0.12)',
-              border: '1px solid rgba(191, 147, 90, 0.35)',
-              color: '#4A4A4C',
-              fontSize: '12.5px',
-              lineHeight: 1.5,
-            }}
-          >
+          <div role="status" className="form-help-callout">
             Please contact your Studio Administrator to reset or change your password.
           </div>
         )}
 
         <button
           type="submit"
-          className="form-primary-btn"
+          className={`form-primary-btn ${isFilled ? 'is-ready' : 'is-empty'}`}
           disabled={isLoading}
         >
           {isLoading ? (

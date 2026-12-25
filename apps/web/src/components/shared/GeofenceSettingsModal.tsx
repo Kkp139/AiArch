@@ -467,7 +467,7 @@ export function GeofenceSettingsModal({ isOpen, onClose, onSaved, getAuthHeaders
                         padding: '6px 12px',
                         borderRadius: '999px',
                         border: selected ? 'none' : '1px solid #E5E7EB',
-                        background: selected ? '#352618' : '#FFFFFF',
+                        background: selected ? '#503E26' : '#FFFFFF',
                         color: selected ? '#FFFFFF' : '#1D1D1F',
                         fontSize: '12px',
                         fontWeight: 700,
@@ -504,7 +504,7 @@ export function GeofenceSettingsModal({ isOpen, onClose, onSaved, getAuthHeaders
               <button
                 type="submit"
                 disabled={saving}
-                style={{ padding: '10px 18px', borderRadius: '10px', border: 'none', background: '#352618', color: '#FFFFFF', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
+                style={{ padding: '10px 18px', borderRadius: '10px', border: 'none', background: '#886840', color: '#FFFFFF', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
               >
                 {saving ? 'Saving...' : 'Save Geofence'}
               </button>

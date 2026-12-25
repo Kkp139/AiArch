@@ -3,7 +3,6 @@ import {
   Bell,
   ArrowLeft,
   ChevronDown,
-  Menu,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import { formatUserRoleLabel } from '../../utils/roleLabels';
@@ -134,7 +133,7 @@ export const MobileShell: React.FC<MobileShellProps> = ({
           </button>
         </div>
 
-        {/* Center: Clickable User Name + Menu Indicator (opens Profile Slidebar) */}
+        {/* Center: Floating Profile Pill (Figma 01.01 / Home) */}
         <button
           type="button"
           onClick={openSlidebar}
@@ -144,20 +143,44 @@ export const MobileShell: React.FC<MobileShellProps> = ({
             justifySelf: 'center',
             display: 'inline-flex',
             alignItems: 'center',
-            gap: '6px',
-            padding: '6px 12px',
+            gap: '7px',
+            padding: '4px 10px 4px 4px',
             borderRadius: '999px',
-            border: '1px solid #DFD7CC',
-            backgroundColor: '#FAF8F5',
-            color: '#1E1E1F',
-            fontSize: '12.5px',
-            fontWeight: 700,
+            border: '1px solid #FFFFFF',
+            backgroundColor: '#FFFFFF',
+            color: '#1D1D1F',
+            fontSize: '13px',
+            fontWeight: 600,
             cursor: 'pointer',
-            maxWidth: '155px',
-            boxShadow: '0 1px 2px rgba(53, 38, 24, 0.06)',
+            maxWidth: '175px',
+            boxShadow: '0 2px 8px rgba(29, 29, 31, 0.05)',
           }}
         >
-          <Menu size={13} color="#9E743F" style={{ flexShrink: 0 }} />
+          <span
+            aria-hidden="true"
+            style={{
+              width: '28px',
+              height: '28px',
+              borderRadius: '50%',
+              backgroundColor: '#F9F4EF',
+              border: '1px solid #EBDECC',
+              color: '#503E26',
+              fontSize: '11px',
+              fontWeight: 700,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            {(user.fullName || 'U')
+              .trim()
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((p) => p[0] || '')
+              .join('')
+              .toUpperCase()}
+          </span>
           <span
             style={{
               overflow: 'hidden',

@@ -3,7 +3,6 @@ import {
   Bell,
   ArrowLeft,
   ChevronDown,
-  Menu,
   Calendar,
   Check,
   CheckCheck,
@@ -134,7 +133,7 @@ export const DesktopTopNav: React.FC<DesktopTopNavProps> = ({
         </button>
       </div>
 
-      {/* Center: Clickable User Name + Menu Indicator (opens Profile Slidebar) */}
+      {/* Center: Floating Profile Pill (Figma 01.01 / Home) */}
       <button
         type="button"
         onClick={() => {
@@ -148,21 +147,45 @@ export const DesktopTopNav: React.FC<DesktopTopNavProps> = ({
           display: 'inline-flex',
           alignItems: 'center',
           gap: '8px',
-          padding: '8px 16px',
+          padding: '4px 12px 4px 4px',
           borderRadius: '999px',
-          border: '1px solid #DFD7CC',
-          backgroundColor: '#FAF8F5',
-          color: '#1E1E1F',
-          fontSize: '14px',
-          fontWeight: 700,
+          border: '1px solid #ECECEF',
+          backgroundColor: '#FFFFFF',
+          color: '#1D1D1F',
+          fontSize: '13.5px',
+          fontWeight: 600,
           cursor: 'pointer',
           whiteSpace: 'nowrap',
-          boxShadow: '0 1px 3px rgba(53, 38, 24, 0.06)',
+          boxShadow: '0 2px 8px rgba(29, 29, 31, 0.05)',
         }}
       >
-        <Menu size={15} color="#9E743F" />
+        <span
+          aria-hidden="true"
+          style={{
+            width: '30px',
+            height: '30px',
+            borderRadius: '50%',
+            backgroundColor: '#F9F4EF',
+            border: '1px solid #EBDECC',
+            color: '#503E26',
+            fontSize: '11.5px',
+            fontWeight: 700,
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+          }}
+        >
+          {(user.fullName || 'U')
+            .trim()
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((p) => p[0] || '')
+            .join('')
+            .toUpperCase()}
+        </span>
         <span>{user.fullName}</span>
-        <ChevronDown size={15} color="#686869" />
+        <ChevronDown size={14} color="#686869" />
       </button>
 
       {/* Right Action Icons: Install App & Notifications */}
