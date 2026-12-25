@@ -284,7 +284,7 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
   ) : null;
 
   return (
-    <div ref={containerRef} className={className} style={{ position: 'relative', width: '100%' }}>
+    <div ref={containerRef} className={className} style={{ position: 'relative', width: '100%', minWidth: 0, maxWidth: '100%', boxSizing: 'border-box' }}>
       <div style={{ position: 'relative', display: 'flex', alignItems: 'center', width: '100%' }}>
         <button
           id={id}

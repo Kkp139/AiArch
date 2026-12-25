@@ -75,7 +75,7 @@ describe('Figma Final Admin Screens — Comprehensive QA Matrix', () => {
   });
 
   describe('Dashboard Desktop & Mobile Parity', () => {
-    it('renders matching unread chat badges for both chats and chat keys and displays mobile metric pills', () => {
+    it('renders ONLY unified red unread notification badges on mobile tiles (no duplicate beige count pills) matching Figma 01.01', () => {
       const onNavigate = vi.fn();
       const { unmount } = render(
         <MobileDashboard
@@ -87,9 +87,9 @@ describe('Figma Final Admin Screens — Comprehensive QA Matrix', () => {
       );
 
       expect(screen.getByTestId('mobile-unread-chat')).toHaveTextContent('7');
-      expect(screen.getByTestId('mobile-metric-projects')).toHaveTextContent('4');
-      expect(screen.getByTestId('mobile-metric-meetings')).toHaveTextContent('2');
-      expect(screen.getByTestId('mobile-metric-verification')).toHaveTextContent('3');
+      expect(screen.queryByTestId('mobile-metric-projects')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('mobile-metric-meetings')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('mobile-metric-verification')).not.toBeInTheDocument();
       unmount();
 
       render(

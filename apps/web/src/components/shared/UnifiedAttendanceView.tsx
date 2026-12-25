@@ -35,6 +35,7 @@ import {
   ClipboardCheck,
   Loader2,
   MoreHorizontal,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { GeofenceSettingsModal } from './GeofenceSettingsModal';
 import { CreateHolidayModal } from './CreateHolidayModal';
@@ -451,6 +452,8 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
     DEFAULT_REGULARIZATION_FILTERS
   );
   const [searchQuery, setSearchQuery] = useState('');
+  const [rosterStatusFilter, setRosterStatusFilter] = useState<'ALL' | 'PRESENT' | 'ABSENT' | 'LEAVE'>('ALL');
+  const [showMobileRosterFilters, setShowMobileRosterFilters] = useState(true);
   const [isGeofenceModalOpen, setIsGeofenceModalOpen] = useState(false);
   const [isHolidayModalOpen, setIsHolidayModalOpen] = useState(false);
   const [isMobileMoreOpen, setIsMobileMoreOpen] = useState(false);
@@ -1191,14 +1194,18 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
 
   // Filtered Lists
   const filteredStaff = effectiveStaffList.filter((st) => {
+    const normalizedStatus =
+      st.status === 'PRESENT' || st.status === 'ON_SITE'
+        ? 'PRESENT'
+        : st.status === 'LEAVE'
+          ? 'LEAVE'
+          : 'ABSENT';
+    if (rosterStatusFilter !== 'ALL' && normalizedStatus !== rosterStatusFilter) {
+      return false;
+    }
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
-    const statusLabel =
-      st.status === 'PRESENT' || st.status === 'ON_SITE'
-        ? 'present'
-        : st.status === 'LEAVE'
-          ? 'leave'
-          : 'absent';
+    const statusLabel = normalizedStatus.toLowerCase();
     return (
       st.name.toLowerCase().includes(q) ||
       (st.username || '').toLowerCase().includes(q) ||
@@ -2370,11 +2377,12 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
   const tabs: Array<{
     id: TabId;
     label: string;
+    mobileLabel?: string;
     icon: React.ReactNode;
     testId?: string;
   }> = isStaff
     ? [
-        { id: 'CLOCK_IN_OUT', label: 'Clock In / Out', icon: <Clock size={16} /> },
+        { id: 'CLOCK_IN_OUT', label: 'Clock In / Out', mobileLabel: 'In / Out', icon: <Clock size={16} /> },
         {
           id: 'REGULARIZATION',
           label: `Regularization (${regularizationsOnly.length})`,
@@ -2392,6 +2400,7 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
         {
           id: 'ROSTER',
           label: `Staff Roster (${filteredStaff.length})`,
+          mobileLabel: 'In / Out',
           icon: <Users size={16} />,
         },
         {
@@ -2411,7 +2420,7 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
   return (
     <div className="uatt-container desktop-view-container" data-testid="desktop-attendance-container">
       {/* Mobile Header (<1024px) — Pixel-Matched to Figma Final Admin Screens 03.01 */}
-      <div className="figma-subpage-header uatt-mobile-only" style={{ background: 'transparent', borderBottom: 'none', paddingBottom: '4px' }}>
+      <div className="figma-subpage-header uatt-mobile-only" style={{ background: 'transparent', borderBottom: 'none', paddingBottom: '2px' }}>
         {onBack && (
           <div className="figma-breadcrumbs" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
             <span aria-hidden="true" style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#D2D2D7', display: 'inline-block' }} />
@@ -2430,16 +2439,13 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
             gap: '8px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
-            {onBack && (
-              <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back" style={{ marginLeft: '-6px' }}>
-                <ChevronLeft size={22} color="#1D1D1F" />
-              </button>
-            )}
-            <h2 style={{ fontSize: '18px', fontWeight: 700, margin: 0, color: '#1D1D1F', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {pageTitle}
-            </h2>
-          </div>
+          {onBack ? (
+            <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back" style={{ marginLeft: '-6px' }}>
+              <ChevronLeft size={22} color="#1D1D1F" />
+            </button>
+          ) : (
+            <h2 style={{ fontSize: '18px', fontWeight: 700, margin: 0, color: '#1D1D1F' }}>{pageTitle}</h2>
+          )}
 
           {isAdmin && (
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
@@ -2486,12 +2492,6 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
             </div>
           )}
         </div>
-        {isAdmin && (
-          <div style={{ fontSize: '12px', color: '#686869', marginTop: '6px', paddingLeft: onBack ? '28px' : '0', display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <span>Total Staff</span>
-            <strong style={{ color: '#1D1D1F' }}>{formattedStaffCount}</strong>
-          </div>
-        )}
       </div>
 
       {/* Desktop Header Actions (>=1024px) */}
@@ -2581,7 +2581,16 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                 <span className="uatt-tab-icon" aria-hidden="true">
                   {t.icon}
                 </span>
-                <span className="uatt-tab-label">{t.label}</span>
+                <span className="uatt-tab-label">
+                  {t.mobileLabel ? (
+                    <>
+                      <span className="uatt-mobile-only">{t.mobileLabel}</span>
+                      <span className="uatt-desktop-only">{t.label}</span>
+                    </>
+                  ) : (
+                    t.label
+                  )}
+                </span>
               </button>
             );
           })}
@@ -2589,9 +2598,10 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
 
         {/* TAB: STAFF ROSTER (ADMIN) */}
         {activeTab === 'ROSTER' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {/* Desktop Filter Bar (>= 1024px) */}
             <div
-              className="desktop-table-header-tools"
+              className="desktop-table-header-tools uatt-desktop-only"
               style={{
                 background: '#FFFFFF',
                 borderRadius: '14px',
@@ -2610,6 +2620,18 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                     className="desktop-search-input"
                   />
                 </div>
+                <select
+                  aria-label="Filter staff roster by status"
+                  className="desktop-form-select"
+                  value={rosterStatusFilter}
+                  onChange={(e) => setRosterStatusFilter(e.target.value as 'ALL' | 'PRESENT' | 'ABSENT' | 'LEAVE')}
+                  style={{ width: 'auto', minWidth: '130px' }}
+                >
+                  <option value="ALL">All Status</option>
+                  <option value="PRESENT">Present</option>
+                  <option value="ABSENT">Absent</option>
+                  <option value="LEAVE">Leave</option>
+                </select>
                 <CalendarDatePicker
                   ariaLabel="Filter staff roster by date"
                   testId="roster-date-filter"
@@ -2633,6 +2655,73 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                 />
               </div>
               <span className="desktop-table-count">{filteredStaff.length} Staff Members</span>
+            </div>
+
+            {/* Mobile Filter Area (< 1024px) — Exact Figma 03.01 */}
+            <div className="uatt-mobile-only uatt-mobile-filters">
+              <div className="uatt-search-row">
+                <div className="uatt-search-pill">
+                  <Search size={16} color="#686869" style={{ flexShrink: 0 }} />
+                  <input
+                    type="text"
+                    placeholder="Search staff..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="uatt-search-pill-input"
+                    aria-label="Search staff"
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="uatt-filter-icon-btn"
+                  aria-label="Toggle filters"
+                  aria-expanded={showMobileRosterFilters}
+                  onClick={() => setShowMobileRosterFilters((prev) => !prev)}
+                >
+                  <SlidersHorizontal size={16} />
+                </button>
+              </div>
+
+              {showMobileRosterFilters && (
+                <div className="uatt-date-status-grid">
+                  <CalendarDatePicker
+                    ariaLabel="Filter staff roster by date"
+                    testId="mobile-roster-date-filter"
+                    value={selectedDate}
+                    max={todayYmd}
+                    compact
+                    placeholder="DD-MM-YYYY"
+                    onChange={(val) => {
+                      if (!val) return;
+                      if (val > todayYmd) {
+                        setSelectedDate(todayYmd);
+                        setBannerMessage({
+                          type: 'error',
+                          text: 'Future dates cannot be selected for attendance.',
+                        });
+                        return;
+                      }
+                      setSelectedDate(val);
+                    }}
+                  />
+                  <select
+                    aria-label="Filter staff status"
+                    data-testid="mobile-roster-status-filter"
+                    className="uatt-status-select"
+                    value={rosterStatusFilter}
+                    onChange={(e) => setRosterStatusFilter(e.target.value as 'ALL' | 'PRESENT' | 'ABSENT' | 'LEAVE')}
+                  >
+                    <option value="ALL">All Status</option>
+                    <option value="PRESENT">Present</option>
+                    <option value="ABSENT">Absent</option>
+                    <option value="LEAVE">Leave</option>
+                  </select>
+                </div>
+              )}
+
+              <div className="uatt-mobile-staff-count">
+                {filteredStaff.length} Staff Members
+              </div>
             </div>
 
             {/* Desktop Roster Table (>= 1024px) */}
@@ -2737,21 +2826,6 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                 </div>
               ) : (
                 <div className="uatt-mobile-list">
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: '0 2px',
-                    }}
-                  >
-                    <span style={{ fontSize: '13px', fontWeight: 700, color: '#352618' }}>
-                      Staff Roster ({filteredStaff.length})
-                    </span>
-                    <span style={{ fontSize: '11.5px', color: '#686869' }}>
-                      Tap a staff card for 7d/30d details
-                    </span>
-                  </div>
                   {filteredStaff.map((st) => {
                     const statusStyle =
                       st.status === 'PRESENT' || st.status === 'ON_SITE'
@@ -2786,40 +2860,31 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                             <span className="uatt-avatar-circle" aria-hidden="true">
                               {st.avatar}
                             </span>
-                            <div style={{ minWidth: 0 }}>
-                              <div
-                                style={{
-                                  fontSize: '14.5px',
-                                  fontWeight: 700,
-                                  color: '#1D1D1F',
-                                  wordBreak: 'break-word',
-                                }}
-                              >
-                                {st.name}
-                              </div>
-                              {st.username && (
-                                <div style={{ fontSize: '11.5px', color: '#686869' }}>
-                                  @{st.username}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                            <span
+                            <div
                               style={{
-                                fontSize: '11.5px',
-                                fontWeight: 600,
-                                padding: '4px 10px',
-                                borderRadius: '8px',
-                                background: statusStyle.bg,
-                                color: statusStyle.color,
-                                whiteSpace: 'nowrap',
+                                fontSize: '14.5px',
+                                fontWeight: 700,
+                                color: '#1D1D1F',
+                                wordBreak: 'break-word',
                               }}
                             >
-                              {statusStyle.label}
-                            </span>
-                            <ChevronRight size={15} color="#979798" />
+                              {st.name}
+                            </div>
                           </div>
+                          <span
+                            style={{
+                              fontSize: '11.5px',
+                              fontWeight: 600,
+                              padding: '4px 10px',
+                              borderRadius: '8px',
+                              background: statusStyle.bg,
+                              color: statusStyle.color,
+                              whiteSpace: 'nowrap',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {statusStyle.label}
+                          </span>
                         </div>
                         <div className="uatt-roster-metrics-strip">
                           <div>

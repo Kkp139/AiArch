@@ -261,26 +261,6 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({ user, metrics,
                 )}
               </div>
               <span style={{ wordBreak: 'normal', overflowWrap: 'break-word', maxWidth: '100%' }}>{card.label}</span>
-              {typeof card.count === 'number' && card.count > 0 && (
-                <span
-                  data-testid={`mobile-metric-${card.id}`}
-                  style={{
-                    position: 'absolute',
-                    top: '8px',
-                    right: '8px',
-                    fontSize: '10px',
-                    fontWeight: 700,
-                    color: '#886840',
-                    backgroundColor: '#F9F4EF',
-                    border: '1px solid #EBDECC',
-                    borderRadius: '999px',
-                    padding: '1px 6px',
-                    lineHeight: '14px',
-                  }}
-                >
-                  {card.count > 99 ? '99+' : card.count}
-                </span>
-              )}
             </button>
           );
         })}

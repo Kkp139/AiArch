@@ -1431,10 +1431,10 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                 onClick={onBack}
                 aria-label="Go Back"
               >
-                <ChevronLeft size={20} />
+                <ChevronLeft size={22} />
               </button>
             )}
-            <div>
+            <div className="umtg-desktop-heading">
               <h2 className="umtg-title">Meeting Schedule</h2>
               <div className="umtg-subtitle">
                 {filteredMeetings.length} consultation{filteredMeetings.length === 1 ? '' : 's'}
@@ -1555,18 +1555,10 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
         <div className="umtg-calendar-card" data-testid="meetings-calendar-card">
           <div className="umtg-calendar-top">
             <h3 className="umtg-calendar-month">{calendarMeta.monthLabel}</h3>
-            <button
-              type="button"
-              className="umtg-cal-pill-btn"
-              onClick={() => setCalendarViewMode((prev) => (prev === 'month' ? 'week' : 'month'))}
-              data-testid="meetings-calendar-mode-toggle"
-            >
-              {calendarViewMode === 'month' ? 'Week view' : 'Month view'}
-            </button>
             <div className="umtg-calendar-controls">
               <button
                 type="button"
-                className="umtg-cal-pill-btn"
+                className="umtg-cal-text-btn"
                 onClick={() => {
                   const today = getTodayIstYmd();
                   setCalendarCursor(today);
@@ -1600,7 +1592,8 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
           <div className="umtg-calendar-grid">
             {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((wd) => (
               <div key={wd} className="umtg-cal-weekday">
-                {wd}
+                <span className="umtg-weekday-short">{wd.charAt(0)}</span>
+                <span className="umtg-weekday-full">{wd}</span>
               </div>
             ))}
             {calendarMeta.cells.map((cell) => {
@@ -1644,21 +1637,55 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
             })}
           </div>
 
-          <button
-            type="button"
-            className="umtg-cal-collapse-btn"
-            aria-label={calendarViewMode === 'month' ? 'Collapse to week view' : 'Expand to month view'}
-            onClick={() => setCalendarViewMode((prev) => (prev === 'month' ? 'week' : 'month'))}
-          >
-            {calendarViewMode === 'month' ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </button>
+          <div className="umtg-cal-footer">
+            <button
+              type="button"
+              className="umtg-cal-collapse-btn"
+              data-testid="meetings-calendar-mode-toggle"
+              aria-label={calendarViewMode === 'month' ? 'Switch to week view' : 'Switch to month view'}
+              onClick={() => setCalendarViewMode((prev) => (prev === 'month' ? 'week' : 'month'))}
+            >
+              {calendarViewMode === 'month' ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+              <span className="umtg-sr-only">
+                {calendarViewMode === 'month' ? 'Week view' : 'Month view'}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Responsive Split Grid: 1 col on <1024px, 2 cols on >=1024px */}
+      {/* Mobile Date Summary Row (Exact Figma 02.01 / 02.04) */}
+      <div className="umtg-mobile-date-summary">
+        <div>
+          <div className="umtg-mobile-date-title">
+            {new Date(`${selectedDate}T12:00:00Z`).toLocaleDateString('en-US', {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'long',
+              timeZone: 'UTC',
+            })}
+          </div>
+          <div className="umtg-mobile-date-sub">
+            {historyDateFilter
+              ? `${counts.ALL} meeting${counts.ALL === 1 ? '' : 's'}`
+              : `All dates • ${counts.ALL} meeting${counts.ALL === 1 ? '' : 's'}`}
+          </div>
+        </div>
+        {counts.PENDING > 0 && (
+          <button
+            type="button"
+            className="umtg-request-count-pill"
+            onClick={() => setActiveFilter('PENDING')}
+          >
+            {counts.PENDING} Request{counts.PENDING === 1 ? '' : 's'}
+          </button>
+        )}
+      </div>
+
+      {/* Responsive Split Grid: History first on mobile (<1024px) matching Figma 02.01; 2 cols on >=1024px */}
       <div className="umtg-split-grid">
-        {/* LEFT / TOP PANEL: Booking & Progressive Slot Check */}
-        <div className="umtg-panel" data-testid="figma-meeting-panel">
+        {/* LEFT ON DESKTOP / BELOW HISTORY ON MOBILE: Booking & Progressive Slot Check */}
+        <div className="umtg-panel umtg-panel-booking" data-testid="figma-meeting-panel">
           <div>
             <h2 className="umtg-section-title">
               {isAdmin ? 'Schedule a Consultation' : 'Book a Studio Consultation'}
@@ -1890,8 +1917,8 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
           )}
         </div>
 
-        {/* RIGHT / BOTTOM PANEL: Full Meeting History & Status Filters */}
-        <div className="umtg-panel" data-testid="meetings-directory-section">
+        {/* RIGHT ON DESKTOP / TOP ON MOBILE: Full Meeting History & Status Filters */}
+        <div className="umtg-panel umtg-panel-history" data-testid="meetings-directory-section">
           <div className="umtg-history-header">
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <h2 className="umtg-section-title" style={{ margin: 0 }}>
@@ -1945,7 +1972,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
 
             <div className="umtg-history-filters">
               {projects.length > 0 && (
-                <div style={{ minWidth: '175px' }}>
+                <div className="umtg-history-filter-item">
                   <SearchableSelect
                     compact
                     ariaLabel="Filter history by project"
@@ -1965,7 +1992,7 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                   />
                 </div>
               )}
-              <div style={{ minWidth: '160px' }}>
+              <div className="umtg-history-filter-item">
                 <CalendarDatePicker
                   testId="history-date-filter"
                   value={historyDateFilter}

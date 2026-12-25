@@ -241,7 +241,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   ) : null;
 
   return (
-    <div ref={containerRef} style={{ position: 'relative', width: '100%' }}>
+    <div ref={containerRef} style={{ position: 'relative', width: '100%', minWidth: 0, maxWidth: '100%', boxSizing: 'border-box' }}>
       <button
         id={id}
         type="button"

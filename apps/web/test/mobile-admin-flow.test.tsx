@@ -92,7 +92,7 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
       />
     );
 
-    expect(screen.getByText('Total Staff')).toBeInTheDocument();
+    expect(screen.getAllByText(/Staff Members/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByTestId('attendance-roster-table')).toBeInTheDocument();
   });
 
