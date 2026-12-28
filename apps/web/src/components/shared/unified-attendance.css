@@ -552,6 +552,10 @@
     gap: 18px;
   }
 
+  .uatt-unified-header {
+    padding: 0 0 10px 0 !important;
+  }
+
   .uatt-desktop-section-bar {
     display: flex;
     align-items: center;

@@ -106,7 +106,7 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
       />
     );
 
-    expect(screen.getAllByRole('button', { name: /Staff Roster/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('button', { name: /In \/ Out/i }).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByRole('button', { name: /Attendance Log/i })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /Regularization/i }).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByRole('button', { name: /Leave/i }).length).toBeGreaterThanOrEqual(1);
@@ -134,7 +134,7 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
       />
     );
 
-    expect(screen.getByText('Meeting Schedule')).toBeInTheDocument();
+    expect(screen.getByTestId('meetings-calendar-card')).toBeInTheDocument();
     expect(screen.getByText(/Dr. Sameer Mehta/i)).toBeInTheDocument();
     expect(screen.getByText('12:00–12:30')).toBeInTheDocument();
   });
@@ -334,7 +334,7 @@ describe('Admin Mobile Flow Screen Implementation (Figma Node 5:2)', () => {
         onBack={() => {}}
       />
     );
-    expect(screen.getByText('Meeting Schedule')).toBeInTheDocument();
+    expect(screen.getByTestId('meetings-calendar-card')).toBeInTheDocument();
     expect(screen.getByText(/Request Meeting/i)).toBeInTheDocument();
   });
 });

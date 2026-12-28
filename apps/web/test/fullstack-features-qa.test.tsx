@@ -268,8 +268,9 @@ describe('Full-Stack Features QA Matrix (Avatar Upload, Leave Types/Multi-Day, A
     it('allows Admin to open Unavailable modal from Desktop button and Mobile ... menu, add a Full Day block, see Unavailable badge, and delete it', async () => {
       render(<UnifiedMeetingsView userRole="ADMIN" userName="Farhan Admin" />);
 
-      // Desktop button
-      fireEvent.click(screen.getByTestId('admin-mark-unavailable-btn'));
+      // Open Unavailable modal via unified [...] menu (matching Figma 02.01)
+      fireEvent.click(screen.getByTestId('meetings-more-btn'));
+      fireEvent.click(screen.getByTestId('menu-unavailable-btn'));
       expect(screen.getByTestId('unavailable-modal')).toBeInTheDocument();
 
       // Add full-day block on default date 2026-11-04
@@ -292,11 +293,11 @@ describe('Full-Stack Features QA Matrix (Avatar Upload, Leave Types/Multi-Day, A
         expect(screen.getByTestId('slot-unavailable-badge-slot-3')).toHaveTextContent('Unavailable');
       });
 
-      // Mobile ... menu opens same modal & allows deleting the block
-      fireEvent.click(screen.getByTestId('meetings-mobile-more-btn'));
-      expect(screen.getByTestId('mobile-menu-unavailable-btn')).toBeInTheDocument();
-      expect(screen.getByTestId('mobile-menu-schedule-btn')).toBeInTheDocument();
-      fireEvent.click(screen.getByTestId('mobile-menu-unavailable-btn'));
+      // Re-open unified [...] menu & delete the block
+      fireEvent.click(screen.getByTestId('meetings-more-btn'));
+      expect(screen.getByTestId('menu-unavailable-btn')).toBeInTheDocument();
+      expect(screen.getByTestId('menu-schedule-btn')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('menu-unavailable-btn'));
 
       const deleteBtn = screen.getByRole('button', { name: /Remove unavailability/i });
       fireEvent.click(deleteBtn);
@@ -307,10 +308,9 @@ describe('Full-Stack Features QA Matrix (Avatar Upload, Leave Types/Multi-Day, A
       });
     });
 
-    it('hides Mark Unavailable and Mobile ... menu from CLIENT_LEADER (RBAC)', () => {
+    it('hides unified [...] actions menu from CLIENT_LEADER (RBAC)', () => {
       render(<UnifiedMeetingsView userRole="CLIENT_LEADER" userName="Client User" meetings={[]} />);
-      expect(screen.queryByTestId('admin-mark-unavailable-btn')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('meetings-mobile-more-btn')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('meetings-more-btn')).not.toBeInTheDocument();
       expect(screen.getByTestId('client-request-meeting-btn')).toBeInTheDocument();
     });
   });

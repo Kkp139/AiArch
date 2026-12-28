@@ -1434,87 +1434,53 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
                 <ChevronLeft size={22} />
               </button>
             )}
-            <div className="umtg-desktop-heading">
-              <h2 className="umtg-title">Meeting Schedule</h2>
-              <div className="umtg-subtitle">
-                {filteredMeetings.length} consultation{filteredMeetings.length === 1 ? '' : 's'}
-                {weekDays.length > 0 ? ` • ${weekDays.length}-day window` : ''}
-              </div>
-            </div>
           </div>
 
           {isAdmin && (
-            <>
-              <div className="umtg-desktop-actions">
-                <button
-                  type="button"
-                  className="umtg-btn-secondary"
-                  onClick={openUnavailableModal}
-                  data-testid="admin-mark-unavailable-btn"
-                >
-                  <CalendarOff size={15} />
-                  <span>Mark Unavailable</span>
-                </button>
-                <button
-                  type="button"
-                  className="umtg-primary-cta"
-                  onClick={() => {
-                    setActionError(null);
-                    setFormDate(selectedDate);
-                    setIsScheduleModalOpen(true);
-                  }}
-                  data-testid="admin-schedule-meeting-btn"
-                >
-                  <Plus size={16} />
-                  <span>Schedule Consultation</span>
-                </button>
-              </div>
-
-              <div className="umtg-mobile-more-wrap" ref={mobileMoreRef}>
-                <button
-                  type="button"
-                  className="umtg-more-icon-btn"
-                  aria-label="More meeting actions"
-                  aria-expanded={isMobileMoreOpen}
-                  data-testid="meetings-mobile-more-btn"
-                  onClick={() => setIsMobileMoreOpen((prev) => !prev)}
-                >
-                  <MoreHorizontal size={18} />
-                </button>
-                {isMobileMoreOpen && (
-                  <div className="umtg-more-popover" role="menu">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="umtg-more-popover-item"
-                      data-testid="mobile-menu-unavailable-btn"
-                      onClick={() => {
-                        setIsMobileMoreOpen(false);
-                        openUnavailableModal();
-                      }}
-                    >
-                      <CalendarOff size={15} />
-                      <span>Unavailable</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="umtg-more-popover-item is-primary"
-                      data-testid="mobile-menu-schedule-btn"
-                      onClick={() => {
-                        setIsMobileMoreOpen(false);
-                        setActionError(null);
-                        setFormDate(selectedDate);
-                        setIsScheduleModalOpen(true);
-                      }}
-                    >
-                      <Plus size={15} />
-                      <span>Schedule</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            </>
+            <div className="umtg-more-menu-wrap" ref={mobileMoreRef}>
+              <button
+                type="button"
+                className="umtg-more-icon-btn"
+                aria-label="More meeting actions"
+                aria-expanded={isMobileMoreOpen}
+                data-testid="meetings-more-btn"
+                onClick={() => setIsMobileMoreOpen((prev) => !prev)}
+              >
+                <MoreHorizontal size={18} />
+              </button>
+              {isMobileMoreOpen && (
+                <div className="umtg-more-popover" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="umtg-more-popover-item"
+                    data-testid="menu-unavailable-btn"
+                    onClick={() => {
+                      setIsMobileMoreOpen(false);
+                      openUnavailableModal();
+                    }}
+                  >
+                    <CalendarOff size={15} />
+                    <span>Unavailable</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="umtg-more-popover-item is-primary"
+                    data-testid="menu-schedule-btn"
+                    onClick={() => {
+                      setIsMobileMoreOpen(false);
+                      setActionError(null);
+                      setFormDate(selectedDate);
+                      setIsScheduleModalOpen(true);
+                    }}
+                  >
+                    <Plus size={15} />
+                    <span>Schedule</span>
+                  </button>
+                </div>
+              )}
+            </div>
           )}
 
           {isClient && (
@@ -1555,6 +1521,13 @@ export const UnifiedMeetingsView: React.FC<UnifiedMeetingsViewProps> = ({
         <div className="umtg-calendar-card" data-testid="meetings-calendar-card">
           <div className="umtg-calendar-top">
             <h3 className="umtg-calendar-month">{calendarMeta.monthLabel}</h3>
+            <button
+              type="button"
+              className="umtg-cal-pill-btn umtg-desktop-mode-btn"
+              onClick={() => setCalendarViewMode((prev) => (prev === 'month' ? 'week' : 'month'))}
+            >
+              {calendarViewMode === 'month' ? 'Week view' : 'Month view'}
+            </button>
             <div className="umtg-calendar-controls">
               <button
                 type="button"

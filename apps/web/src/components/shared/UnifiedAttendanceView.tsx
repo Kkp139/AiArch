@@ -2399,8 +2399,7 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
     : [
         {
           id: 'ROSTER',
-          label: `Staff Roster (${filteredStaff.length})`,
-          mobileLabel: 'In / Out',
+          label: 'In / Out',
           icon: <Users size={16} />,
         },
         {
@@ -2419,8 +2418,8 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
 
   return (
     <div className="uatt-container desktop-view-container" data-testid="desktop-attendance-container">
-      {/* Mobile Header (<1024px) — Pixel-Matched to Figma Final Admin Screens 03.01 */}
-      <div className="figma-subpage-header uatt-mobile-only" style={{ background: 'transparent', borderBottom: 'none', paddingBottom: '2px' }}>
+      {/* Unified Header — Exact Figma Final Admin Screens 03.01 (Mobile & Desktop) */}
+      <div className="figma-subpage-header uatt-unified-header" style={{ background: 'transparent', borderBottom: 'none', paddingBottom: '2px' }}>
         {onBack && (
           <div className="figma-breadcrumbs" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
             <span aria-hidden="true" style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#D2D2D7', display: 'inline-block' }} />
@@ -2444,18 +2443,18 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
               <ChevronLeft size={22} color="#1D1D1F" />
             </button>
           ) : (
-            <h2 style={{ fontSize: '18px', fontWeight: 700, margin: 0, color: '#1D1D1F' }}>{pageTitle}</h2>
+            <span />
           )}
 
           {isAdmin && (
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexShrink: 0, marginLeft: 'auto' }}>
               <button
                 type="button"
                 onClick={() => {
                   setIsMobileMoreOpen(false);
                   setIsHolidayModalOpen(true);
                 }}
-                data-testid="mobile-create-holiday-btn"
+                data-testid="create-holiday-btn"
                 className="uatt-action-pill-btn"
               >
                 <CalendarOff size={14} color="#886840" />
@@ -2467,6 +2466,7 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                   type="button"
                   aria-label="More attendance actions"
                   aria-expanded={isMobileMoreOpen}
+                  data-testid="attendance-more-btn"
                   onClick={() => setIsMobileMoreOpen((prev) => !prev)}
                   className="uatt-more-icon-btn"
                 >
@@ -2493,34 +2493,6 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
           )}
         </div>
       </div>
-
-      {/* Desktop Header Actions (>=1024px) */}
-      {isAdmin && (
-        <div
-          className="desktop-view-header uatt-desktop-only"
-          style={{ justifyContent: 'flex-end' }}
-        >
-          <div className="desktop-header-action-group" style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
-            <button
-              type="button"
-              onClick={() => setIsGeofenceModalOpen(true)}
-              className="desktop-btn desktop-btn-secondary"
-            >
-              <ShieldCheck size={16} />
-              <span>Geofence Area</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsHolidayModalOpen(true)}
-              data-testid="create-holiday-btn"
-              className="desktop-btn desktop-btn-secondary"
-            >
-              <CalendarOff size={16} />
-              <span>Create Holiday</span>
-            </button>
-          </div>
-        </div>
-      )}
 
       <ToastBanner
         message={bannerMessage?.text}

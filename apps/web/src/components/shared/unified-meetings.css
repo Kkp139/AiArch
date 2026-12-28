@@ -361,17 +361,15 @@
   cursor: not-allowed;
 }
 
-.umtg-desktop-actions {
-  display: none;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.umtg-mobile-more-wrap {
+.umtg-more-menu-wrap {
   position: relative;
   display: inline-flex;
   align-items: center;
+  margin-left: auto;
+}
+
+.umtg-desktop-mode-btn {
+  display: none;
 }
 
 .umtg-more-icon-btn {
@@ -1000,14 +998,20 @@
   }
 
   .umtg-breadcrumbs,
-  .umtg-back-btn,
-  .umtg-sheet-handle,
-  .umtg-mobile-more-wrap {
+  .umtg-back-btn {
+    display: flex;
+  }
+
+  .umtg-sheet-handle {
     display: none;
   }
 
-  .umtg-desktop-actions {
+  .umtg-desktop-mode-btn {
     display: inline-flex;
+  }
+
+  .umtg-cal-footer {
+    display: none;
   }
 
   .umtg-desktop-heading {

@@ -39,9 +39,9 @@ describe('Task 5: Unified Meetings Scheduler', () => {
     const onScheduleSuccess = vi.fn();
     render(<UnifiedMeetingsView userRole="ADMIN" onScheduleSuccess={onScheduleSuccess} />);
 
-    // Open schedule modal
-    const scheduleBtn = screen.getByTestId('admin-schedule-meeting-btn');
-    fireEvent.click(scheduleBtn);
+    // Open schedule modal via unified [...] menu (matching Figma 02.01 / 02.03)
+    fireEvent.click(screen.getByTestId('meetings-more-btn'));
+    fireEvent.click(screen.getByTestId('menu-schedule-btn'));
 
     expect(screen.getByTestId('schedule-meeting-modal')).toBeInTheDocument();
 

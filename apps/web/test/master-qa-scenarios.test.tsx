@@ -386,7 +386,8 @@ describe('ProNex-ArchAI Master QA Frontend Scenarios & Cross-Device Flows', () =
       const onScheduleSuccess = vi.fn();
       render(<UnifiedMeetingsView userRole="ADMIN" onScheduleSuccess={onScheduleSuccess} />);
 
-      fireEvent.click(screen.getByTestId('admin-schedule-meeting-btn'));
+      fireEvent.click(screen.getByTestId('meetings-more-btn'));
+      fireEvent.click(screen.getByTestId('menu-schedule-btn'));
       expect(screen.getByTestId('schedule-meeting-modal')).toBeInTheDocument();
 
       const agendaInput = screen.getByTestId('textarea-meeting-agenda');
