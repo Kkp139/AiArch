@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, CheckCircle2, ChevronRight, Users } from 'lucide-react';
+import { Search } from 'lucide-react';
 import type { StaffLeaveItem, StaffSessionItem, StaffSummaryTarget } from './StaffAttendanceDetailModal';
 import { addDaysYmd, getTodayIstYmd, toIstYmd } from '../../utils/dateFormat';
 
@@ -22,23 +22,36 @@ function toDayKey(isoOrDate: string | Date): string {
   return toIstYmd(isoOrDate);
 }
 
+function getInitials(name: string): string {
+  return (name || 'S')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0] || '')
+    .join('')
+    .toUpperCase();
+}
+
 export function AttendanceSummaryPanel({
   staffRoster,
   sessions,
   regularizations,
   onSelectStaff,
 }: AttendanceSummaryPanelProps) {
-  const [rangeDays, setRangeDays] = useState<7 | 30>(7);
+  const [rangeDays, setRangeDays] = useState<7 | 14 | 30>(7);
+  const [selectedStaffId, setSelectedStaffId] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
+  const scopedStaffRoster = useMemo(
+    () =>
+      selectedStaffId === 'ALL'
+        ? staffRoster
+        : staffRoster.filter((s) => s.id === selectedStaffId),
+    [staffRoster, selectedStaffId]
+  );
 
   const analytics = useMemo(() => {
-    const totalMembers = Math.max(1, staffRoster.length);
-    const presentToday = staffRoster.filter(
-      (s) => s.todayStatus === 'CLOCKED_IN' || s.todayStatus === 'CLOCKED_OUT'
-    ).length;
-    const leaveToday = staffRoster.filter((s) => s.todayStatus === 'ON_LEAVE').length;
-    const absentToday = staffRoster.filter((s) => s.todayStatus === 'ABSENT').length;
-    const pendingRequests = regularizations.filter((r) => (r as any).status === 'PENDING').length;
-
+    const totalMembers = Math.max(1, scopedStaffRoster.length);
     const staffByName = new Map(staffRoster.map((s) => [s.fullName, s.id]));
     const sessionUserDay = new Set<string>();
     for (const s of sessions) {
@@ -92,7 +105,7 @@ export function AttendanceSummaryPanel({
       let absentCount = 0;
       let eligibleCount = 0;
 
-      for (const st of staffRoster) {
+      for (const st of scopedStaffRoster) {
         const createdKey = staffCreatedKey.get(st.id);
         if (createdKey && key < createdKey) continue;
         eligibleCount += 1;
@@ -116,10 +129,7 @@ export function AttendanceSummaryPanel({
       });
     }
 
-    // Per-staff insights in selected range (respecting accountCreatedAt lower bound)
-    const rangeStartKey = addDaysYmd(todayKey, -(rangeDays - 1));
-
-    const perStaff = staffRoster.map((st) => {
+    const perStaff = scopedStaffRoster.map((st) => {
       const createdKey = staffCreatedKey.get(st.id);
       let presentDays = 0;
       let leaveDays = 0;
@@ -132,253 +142,292 @@ export function AttendanceSummaryPanel({
         else if (leaveUserDay.has(`${st.id}__${day.key}`)) leaveDays += 1;
         else absentDays += 1;
       }
-
-      let mins = 0;
-      for (const s of sessions) {
-        const uid = s.userId || staffByName.get(s.staffName);
-        if (uid !== st.id) continue;
-        const k = toDayKey(s.clockInAt);
-        if (k < rangeStartKey) continue;
-        const start = new Date(s.clockInAt).getTime();
-        const end = s.clockOutAt ? new Date(s.clockOutAt).getTime() : Date.now();
-        if (!Number.isNaN(start) && !Number.isNaN(end)) {
-          mins += Math.max(0, Math.round((end - start) / 60000));
-        }
-      }
-
-      return {
-        ...st,
-        presentDays,
-        leaveDays,
-        absentDays,
-        eligibleDays,
-        hoursText: `${Math.floor(mins / 60)}h ${mins % 60}m`,
-        pct: eligibleDays > 0 ? Math.round((presentDays / eligibleDays) * 100) : 0,
-      };
+      return { ...st, presentDays, leaveDays, absentDays, eligibleDays };
     });
 
     const sortedByPresent = [...perStaff].sort((a, b) => b.presentDays - a.presentDays);
-    const mostPresent = sortedByPresent[0] && sortedByPresent[0].presentDays > 0 ? sortedByPresent[0] : null;
-    const totalPresentSlots = days.reduce((acc, d) => acc + d.presentCount, 0);
-    const totalEligibleSlots = days.reduce((acc, d) => acc + d.eligibleCount, 0);
-    const teamAttendancePct =
-      totalEligibleSlots > 0 ? Math.round((totalPresentSlots / totalEligibleSlots) * 100) : 0;
+    const sortedByLeave = [...perStaff].sort((a, b) => b.leaveDays - a.leaveDays);
+    const mostPresent =
+      sortedByPresent[0] && sortedByPresent[0].presentDays > 0 ? sortedByPresent[0] : null;
+    const mostOnLeave =
+      sortedByLeave[0] && sortedByLeave[0].leaveDays > 0 ? sortedByLeave[0] : null;
 
-    return {
-      totalMembers,
-      presentToday,
-      leaveToday,
-      absentToday,
-      pendingRequests,
-      days,
-      perStaff,
-      mostPresent,
-      teamAttendancePct,
-    };
-  }, [staffRoster, sessions, regularizations, rangeDays]);
+    return { totalMembers, days, perStaff, mostPresent, mostOnLeave };
+  }, [staffRoster, scopedStaffRoster, sessions, regularizations, rangeDays]);
 
-  const kpiCards = [
-    { label: 'Total Staff', value: staffRoster.length, color: '#1D1D1F', bg: '#FFFFFF' },
-    { label: 'Present Today', value: analytics.presentToday, color: '#027A48', bg: '#E9F7EF' },
-    { label: 'On Leave', value: analytics.leaveToday, color: '#B54708', bg: '#FFFAEB' },
-    { label: 'Absent', value: analytics.absentToday, color: '#D70015', bg: '#FFF1F2' },
-    { label: 'Attendance Sessions', value: sessions.length, color: '#503E26', bg: '#F9F4EF' },
-    { label: 'Pending Requests', value: analytics.pendingRequests, color: '#1D1D1F', bg: '#FFFFFF' },
-  ];
+  const visibleStaffCards = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return analytics.perStaff;
+    return analytics.perStaff.filter(
+      (s) =>
+        s.fullName.toLowerCase().includes(q) ||
+        (s.username || '').toLowerCase().includes(q)
+    );
+  }, [analytics.perStaff, searchQuery]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }} data-testid="attendance-summary-view">
-      {/* KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: '10px' }}>
-        {kpiCards.map((c) => (
-          <div
-            key={c.label}
-            style={{
-              background: c.bg,
-              borderRadius: '14px',
-              padding: '14px 16px',
-              border: '1px solid rgba(0,0,0,0.05)',
-            }}
-          >
-            <div style={{ fontSize: '12px', color: '#686869', fontWeight: 600 }}>{c.label}</div>
-            <div style={{ fontSize: '22px', fontWeight: 800, color: c.color, marginTop: '4px' }}>{c.value}</div>
-          </div>
-        ))}
+      {/* Top Row: Title + Staff Filter (Figma 03.06 Desktop & Mobile) */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+        <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#1D1D1F' }}>
+          Attendance Summary
+        </h3>
+        <select
+          aria-label="Filter summary by staff"
+          data-testid="summary-staff-filter"
+          className="uatt-status-select"
+          value={selectedStaffId}
+          onChange={(e) => setSelectedStaffId(e.target.value)}
+          style={{ width: 'auto', minWidth: '140px', height: '38px' }}
+        >
+          <option value="ALL">All staff</option>
+          {staffRoster.map((st) => (
+            <option key={st.id} value={st.id}>
+              {st.fullName}
+            </option>
+          ))}
+        </select>
       </div>
 
-      {/* Range Selector */}
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-        {([
-          { days: 7 as const, label: 'Last 7 Days' },
-          { days: 30 as const, label: 'Last 1 Month (30 Days)' },
-        ]).map((opt) => {
-          const active = rangeDays === opt.days;
-          return (
-            <button
-              key={opt.days}
-              type="button"
-              onClick={() => setRangeDays(opt.days)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '7px 14px',
-                borderRadius: '999px',
-                border: active ? 'none' : '1px solid #E5E7EB',
-                background: active ? '#503E26' : '#FFFFFF',
-                color: active ? '#FFFFFF' : '#1D1D1F',
-                fontSize: '12.5px',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              <Calendar size={13} />
-              {opt.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Chart + Team Insights (responsive grid) */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
-        <div style={{ background: '#FFFFFF', borderRadius: '16px', padding: '18px', border: '1px solid #F1F1F3' }}>
-          <h3 style={{ margin: '0 0 4px', fontSize: '16px', fontWeight: 700, color: '#1D1D1F' }}>
-            Team Attendance ({rangeDays === 7 ? '7 Days' : '30 Days'})
-          </h3>
-          <p style={{ margin: '0 0 12px', fontSize: '12.5px', color: '#686869' }}>
-            Overall team presence breakdown.
-          </p>
-
-          <div style={{ display: 'flex', gap: '14px', marginBottom: '14px', fontSize: '12px', color: '#686869', flexWrap: 'wrap' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-              <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#138A4B' }} /> Present
-            </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-              <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#D97706' }} /> Leave
-            </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-              <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#D70015' }} /> Absent
-            </span>
-          </div>
-
+      {/* Main 2-Column Analytics Grid: Stacked Bar Chart + Team Insights */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: '18px', alignItems: 'start' }}>
+        {/* Stacked Rounded Bar Chart Card */}
+        <div
+          style={{
+            background: '#FFFFFF',
+            borderRadius: '16px',
+            padding: '18px 16px 14px',
+            border: '1px solid #EAEAEA',
+          }}
+        >
           <div
             style={{
               display: 'grid',
               gridTemplateColumns: `repeat(${analytics.days.length}, minmax(0, 1fr))`,
-              gap: rangeDays === 7 ? '8px' : '3px',
+              gap: rangeDays === 7 ? '10px' : '4px',
               alignItems: 'end',
-              height: '160px',
-              paddingTop: '10px',
-              borderBottom: '1px solid #E9E9EB',
+              height: '150px',
             }}
           >
             {analytics.days.map((day) => {
-              const maxH = 125;
+              const maxH = 118;
               const unit = maxH / analytics.totalMembers;
               return (
                 <div
                   key={day.key}
                   title={`${day.label} ${day.dateNum}: ${day.presentCount} Present, ${day.leaveCount} Leave, ${day.absentCount} Absent`}
-                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '5px' }}
+                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}
                 >
                   <div
                     style={{
                       width: '100%',
-                      maxWidth: '34px',
+                      maxWidth: rangeDays === 7 ? '18px' : '10px',
                       height: `${maxH}px`,
                       display: 'flex',
                       flexDirection: 'column',
                       justifyContent: 'flex-end',
-                      borderRadius: '4px 4px 0 0',
+                      borderRadius: '6px',
                       overflow: 'hidden',
-                      background: '#F9FAFB',
+                      background: '#F4F4F6',
                     }}
                   >
                     {day.absentCount > 0 && (
                       <div style={{ height: `${Math.round(day.absentCount * unit)}px`, background: '#D70015' }} />
                     )}
                     {day.leaveCount > 0 && (
-                      <div style={{ height: `${Math.round(day.leaveCount * unit)}px`, background: '#D97706' }} />
+                      <div style={{ height: `${Math.round(day.leaveCount * unit)}px`, background: '#E69138' }} />
                     )}
                     {day.presentCount > 0 && (
                       <div style={{ height: `${Math.round(day.presentCount * unit)}px`, background: '#138A4B' }} />
                     )}
                   </div>
                   {rangeDays === 7 && (
-                    <span style={{ fontSize: '10.5px', color: '#4A4A4C', fontWeight: 500, whiteSpace: 'nowrap' }}>
-                      {day.label} {day.dateNum}
-                    </span>
+                    <div style={{ textAlign: 'center', lineHeight: 1.2 }}>
+                      <div style={{ fontSize: '11px', fontWeight: 600, color: '#4A4A4C' }}>
+                        {day.dateNum}
+                      </div>
+                      <div style={{ fontSize: '10.5px', color: '#686869' }}>{day.label}</div>
+                    </div>
                   )}
                 </div>
               );
             })}
           </div>
-          <p style={{ margin: '10px 0 0', fontSize: '11.5px', color: '#686869' }}>
-            Present + Leave + Absent = Eligible Staff for each date (excludes days before account creation).
-          </p>
+
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              gap: '16px',
+              marginTop: '14px',
+              fontSize: '12px',
+              color: '#686869',
+              flexWrap: 'wrap',
+            }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              <span style={{ width: '9px', height: '9px', borderRadius: '3px', background: '#138A4B' }} />
+              Present
+            </span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              <span style={{ width: '9px', height: '9px', borderRadius: '3px', background: '#E69138' }} />
+              Leave
+            </span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              <span style={{ width: '9px', height: '9px', borderRadius: '3px', background: '#D70015' }} />
+              Absent
+            </span>
+          </div>
         </div>
 
-        {/* Team Insights */}
-        <div style={{ background: '#FFFFFF', borderRadius: '16px', padding: '18px', border: '1px solid #F1F1F3', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div>
-            <h3 style={{ margin: '0 0 4px', fontSize: '16px', fontWeight: 700, color: '#1D1D1F' }}>
+        {/* Team Insights Section (Figma 03.06) */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#1D1D1F' }}>
               Team Insights
             </h3>
-            <p style={{ margin: 0, fontSize: '12.5px', color: '#686869' }}>
-              All-over attendance highlights ({rangeDays}d).
-            </p>
+            <select
+              aria-label="Select summary range"
+              data-testid="summary-range-select"
+              className="uatt-status-select"
+              value={rangeDays}
+              onChange={(e) => setRangeDays(Number(e.target.value) as 7 | 14 | 30)}
+              style={{ width: 'auto', minWidth: '132px', height: '38px' }}
+            >
+              <option value={7}>Last 7 days</option>
+              <option value={14}>Last 14 days</option>
+              <option value={30}>Last 1 month</option>
+            </select>
           </div>
 
-          <div style={{ background: '#F9F4EF', borderRadius: '12px', padding: '14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <div style={{ width: '42px', height: '42px', borderRadius: '50%', background: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <CheckCircle2 size={20} color="#695132" />
-            </div>
-            <div>
-              <div style={{ fontSize: '12px', fontWeight: 600, color: '#695132' }}>Most Present</div>
-              <div style={{ fontSize: '16px', fontWeight: 700, color: '#1D1D1F' }}>
-                {analytics.mostPresent ? analytics.mostPresent.fullName : 'No attendance logged'}
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '12px' }}>
+            <div
+              style={{
+                background: '#ECFDF3',
+                borderRadius: '14px',
+                padding: '14px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+              }}
+            >
+              <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#027A48' }}>
+                Most Present
               </div>
-              <div style={{ fontSize: '12px', color: '#686869' }}>
-                {analytics.mostPresent ? `${analytics.mostPresent.presentDays} days (${analytics.mostPresent.hoursText})` : '—'}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: '34px',
+                    height: '34px',
+                    borderRadius: '50%',
+                    background: '#FFFFFF',
+                    color: '#1D1D1F',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  {analytics.mostPresent ? getInitials(analytics.mostPresent.fullName) : '—'}
+                </span>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#1D1D1F', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {analytics.mostPresent ? analytics.mostPresent.fullName : 'No logs yet'}
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#4A4A4C' }}>
+                    {analytics.mostPresent ? `${analytics.mostPresent.presentDays} days` : '—'}
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div style={{ background: '#ECFDF3', borderRadius: '12px', padding: '14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <div style={{ width: '42px', height: '42px', borderRadius: '50%', background: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <Users size={20} color="#027A48" />
-            </div>
-            <div>
-              <div style={{ fontSize: '12px', fontWeight: 600, color: '#027A48' }}>Overall Team Rate</div>
-              <div style={{ fontSize: '16px', fontWeight: 700, color: '#1D1D1F' }}>
-                {analytics.teamAttendancePct}% Present
+            <div
+              style={{
+                background: '#F7F1E9',
+                borderRadius: '14px',
+                padding: '14px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+              }}
+            >
+              <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#503E26' }}>
+                Most On Leave
               </div>
-              <div style={{ fontSize: '12px', color: '#686869' }}>
-                Across {staffRoster.length} active staff members
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: '34px',
+                    height: '34px',
+                    borderRadius: '50%',
+                    background: '#FFFFFF',
+                    color: '#1D1D1F',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  {analytics.mostOnLeave ? getInitials(analytics.mostOnLeave.fullName) : '—'}
+                </span>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#1D1D1F', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {analytics.mostOnLeave ? analytics.mostOnLeave.fullName : 'None'}
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#4A4A4C' }}>
+                    {analytics.mostOnLeave ? `${analytics.mostOnLeave.leaveDays} days` : '0 days'}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Individual Staff Insights */}
-      <div style={{ background: '#FFFFFF', borderRadius: '16px', padding: '18px', border: '1px solid #F1F1F3' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#1D1D1F' }}>
-              Individual Staff Insights
-            </h3>
-            <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#686869' }}>
-              Tap any staff member to view their Red/Green daily chart and session log.
-            </p>
-          </div>
-        </div>
+      {/* Full-Width Pill Search Bar */}
+      <div className="uatt-search-pill" style={{ flex: '0 0 auto' }}>
+        <Search size={16} color="#686869" style={{ flexShrink: 0 }} />
+        <input
+          type="text"
+          placeholder="Search staff"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="uatt-search-pill-input"
+          aria-label="Search staff summary"
+        />
+      </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '10px' }}>
-          {analytics.perStaff.map((st) => (
+      {/* Staff Summary Section */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div style={{ fontSize: '13px', fontWeight: 600, color: '#686869' }}>Staff Summary</div>
+        {visibleStaffCards.length === 0 ? (
+          <div
+            data-testid="summary-staff-empty"
+            style={{
+              background: '#FFFFFF',
+              border: '1px solid #EAEAEA',
+              borderRadius: '14px',
+              padding: '28px 16px',
+              textAlign: 'center',
+              color: '#686869',
+              fontSize: '13.5px',
+            }}
+          >
+            No staff members match your search.
+          </div>
+        ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '12px' }}>
+          {visibleStaffCards.map((st) => (
             <button
               key={st.id}
               type="button"
+              className="uatt-mobile-card"
               onClick={() =>
                 onSelectStaff({
                   userId: st.id,
@@ -388,66 +437,52 @@ export function AttendanceSummaryPanel({
                 })
               }
               style={{
-                textAlign: 'left',
-                background: '#FAFAFB',
-                border: '1px solid #EFEFF2',
+                padding: '14px 16px',
                 borderRadius: '14px',
-                padding: '12px 14px',
+                gap: '12px',
                 cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '8px',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      width: '32px',
-                      height: '32px',
-                      borderRadius: '50%',
-                      background: '#F9F4EF',
-                      border: '1px solid #EBDECC',
-                      color: '#503E26',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    {(st.fullName || 'S')
-                      .trim()
-                      .split(/\s+/)
-                      .slice(0, 2)
-                      .map((p) => p[0] || '')
-                      .join('')
-                      .toUpperCase()}
-                  </span>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: '14px', fontWeight: 700, color: '#1D1D1F', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{st.fullName}</div>
-                    <div style={{ fontSize: '11px', color: '#686869' }}>@{st.username} • {st.hoursText}</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                <span className="uatt-avatar-circle" aria-hidden="true">
+                  {getInitials(st.fullName)}
+                </span>
+                <div style={{ fontSize: '14px', fontWeight: 700, color: '#1D1D1F', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {st.fullName}
+                </div>
+              </div>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                  gap: '8px',
+                  borderTop: '1px solid #F1F1F3',
+                  paddingTop: '10px',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: '11.5px', color: '#686869' }}>Present</div>
+                  <div data-testid={`summary-staff-present-${st.id}`} style={{ fontSize: '15px', fontWeight: 700, color: '#1D1D1F', marginTop: '2px' }}>
+                    {st.presentDays}
                   </div>
                 </div>
-                <ChevronRight size={16} color="#686869" style={{ flexShrink: 0 }} />
-              </div>
-              <div style={{ display: 'flex', gap: '8px', fontSize: '11.5px', fontWeight: 700, flexWrap: 'wrap' }}>
-                <span style={{ color: '#027A48', background: '#ECFDF3', padding: '2px 8px', borderRadius: '999px' }}>
-                  {st.presentDays}P
-                </span>
-                <span style={{ color: '#B42318', background: '#FEF3F2', padding: '2px 8px', borderRadius: '999px' }}>
-                  {st.absentDays}A
-                </span>
-                <span style={{ color: '#B54708', background: '#FFFAEB', padding: '2px 8px', borderRadius: '999px' }}>
-                  {st.leaveDays}L
-                </span>
-                <span style={{ color: '#352618', marginLeft: 'auto' }}>{st.pct}%</span>
+                <div>
+                  <div style={{ fontSize: '11.5px', color: '#686869' }}>Absent</div>
+                  <div data-testid={`summary-staff-absent-${st.id}`} style={{ fontSize: '15px', fontWeight: 700, color: '#1D1D1F', marginTop: '2px' }}>
+                    {st.absentDays}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '11.5px', color: '#686869' }}>Leave</div>
+                  <div data-testid={`summary-staff-leave-${st.id}`} style={{ fontSize: '15px', fontWeight: 700, color: '#1D1D1F', marginTop: '2px' }}>
+                    {st.leaveDays}
+                  </div>
+                </div>
               </div>
             </button>
           ))}
         </div>
+        )}
       </div>
     </div>
   );

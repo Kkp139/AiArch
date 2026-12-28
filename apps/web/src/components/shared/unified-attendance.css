@@ -200,6 +200,7 @@
   flex: 1;
   min-width: 0;
   height: 40px;
+  min-height: 40px;
   border-radius: 999px;
   background: #FFFFFF;
   border: 1px solid #EAEAEA;
@@ -208,6 +209,12 @@
   align-items: center;
   gap: 8px;
   box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.uatt-search-pill:focus-within {
+  border-color: #886840;
+  box-shadow: 0 0 0 3px rgba(136, 104, 64, 0.12);
 }
 
 .uatt-search-pill-input {
@@ -543,6 +550,15 @@
   .uatt-body {
     padding: 0;
     gap: 18px;
+  }
+
+  .uatt-desktop-section-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 4px 0;
   }
 
   .uatt-tabs-bar {

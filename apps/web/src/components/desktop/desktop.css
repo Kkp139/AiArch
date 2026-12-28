@@ -3160,6 +3160,38 @@
   line-height: 1.25;
 }
 
+.desk-bento-card-clean {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 12px;
+  padding: 28px 18px;
+  min-height: 128px;
+  border-radius: 16px;
+  border: 1px solid #EFEFED;
+  box-shadow: 0 2px 8px rgba(29, 29, 31, 0.03);
+}
+
+.desk-bento-card-clean .desk-bento-icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #503E26;
+  color: #FFFFFF;
+}
+
+.desk-bento-card-clean .desk-bento-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #1D1D1F;
+  margin: 0;
+}
+
+.desk-bento-card-clean:focus-visible {
+  outline: 2px solid #886840;
+  outline-offset: 2px;
+}
+
 .desk-bento-divider {
   height: 1px;
   background: var(--desk-border-subtle);

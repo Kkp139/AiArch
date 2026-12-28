@@ -188,9 +188,9 @@ describe('Figma Final Admin Screens — Comprehensive QA Matrix', () => {
       );
 
       // Should show only 1 Absent day (today), not 7 absent days across the 7-day window
-      expect(screen.getByText('1A')).toBeInTheDocument();
-      expect(screen.getByText('0P')).toBeInTheDocument();
-      expect(screen.getByText('0L')).toBeInTheDocument();
+      expect(screen.getByTestId('summary-staff-absent-s-new')).toHaveTextContent('1');
+      expect(screen.getByTestId('summary-staff-present-s-new')).toHaveTextContent('0');
+      expect(screen.getByTestId('summary-staff-leave-s-new')).toHaveTextContent('0');
     });
   });
 });

@@ -470,7 +470,7 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
         </div>
       )}
 
-      {/* Figma 17:1723 4-Column Bento Module Launcher Grid */}
+      {/* Figma Final Admin Screens 01.01 / Home • Desktop (5-column clean launcher grid) */}
       <div className="desk-bento-grid" data-testid="dashboard-bento-grid">
         {bentoCards.map((card) => {
           const IconComp = card.icon;
@@ -482,51 +482,41 @@ export const DesktopDashboardView: React.FC<DesktopDashboardViewProps> = ({
             <button
               key={card.id}
               type="button"
-              className="desk-bento-card"
+              className="desk-bento-card desk-bento-card-clean"
               onClick={() => onNavigateTab?.(card.id)}
               data-testid={`bento-card-${card.id}`}
             >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%' }}>
-                <div className="desk-bento-top">
-                  <div className="desk-bento-icon-box" style={{ position: 'relative' }}>
-                    <IconComp size={18} />
-                    {moduleUnread > 0 && (
-                      <span
-                        data-testid={`bento-unread-${card.id}`}
-                        style={{
-                          position: 'absolute',
-                          top: '-7px',
-                          right: '-7px',
-                          minWidth: '18px',
-                          height: '18px',
-                          padding: '0 5px',
-                          borderRadius: '999px',
-                          backgroundColor: '#C62828',
-                          color: '#FFFFFF',
-                          fontSize: '10px',
-                          fontWeight: 700,
-                          lineHeight: '18px',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          border: '2px solid #FFFFFF',
-                          boxShadow: '0 2px 6px rgba(0, 0, 0, 0.2)',
-                          boxSizing: 'border-box',
-                        }}
-                      >
-                        {moduleUnread > 99 ? '99+' : moduleUnread}
-                      </span>
-                    )}
-                  </div>
-                  <span className={`desk-bento-pill ${card.tone}`}>{card.pill}</span>
-                </div>
-                <h2 className="desk-bento-title">{card.title}</h2>
+              <div className="desk-bento-icon-box" style={{ position: 'relative' }}>
+                <IconComp size={20} strokeWidth={2} />
+                {moduleUnread > 0 && (
+                  <span
+                    data-testid={`bento-unread-${card.id}`}
+                    style={{
+                      position: 'absolute',
+                      top: '-7px',
+                      right: '-7px',
+                      minWidth: '18px',
+                      height: '18px',
+                      padding: '0 5px',
+                      borderRadius: '999px',
+                      backgroundColor: '#D70015',
+                      color: '#FFFFFF',
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      lineHeight: '18px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      border: '2px solid #FFFFFF',
+                      boxShadow: '0 2px 6px rgba(0, 0, 0, 0.2)',
+                      boxSizing: 'border-box',
+                    }}
+                  >
+                    {moduleUnread > 99 ? '99+' : moduleUnread}
+                  </span>
+                )}
               </div>
-              <div className="desk-bento-divider" />
-              <div className="desk-bento-footer" style={{ fontSize: '12.5px' }}>
-                <span>{card.cta}</span>
-                <ArrowUpRight size={16} />
-              </div>
+              <h2 className="desk-bento-title">{card.title}</h2>
             </button>
           );
         })}

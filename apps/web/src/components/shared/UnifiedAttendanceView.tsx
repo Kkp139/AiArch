@@ -2599,62 +2599,64 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
         {/* TAB: STAFF ROSTER (ADMIN) */}
         {activeTab === 'ROSTER' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {/* Desktop Filter Bar (>= 1024px) */}
-            <div
-              className="desktop-table-header-tools uatt-desktop-only"
-              style={{
-                background: '#FFFFFF',
-                borderRadius: '14px',
-                padding: '12px 14px',
-                border: '1px solid #EAE5DD',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', flex: 1 }}>
-                <div className="desktop-search-input-wrap" style={{ margin: 0, flex: 1, minWidth: '180px' }}>
-                  <Search size={16} className="desktop-search-icon" />
+            {/* Desktop Header Row matching Figma 03.01 / Daily attendance • Desktop */}
+            <div className="uatt-desktop-only uatt-desktop-section-bar">
+              <div>
+                <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: '#1D1D1F' }}>
+                  Daily Attendance
+                </h3>
+                <div style={{ fontSize: '12.5px', color: '#686869', marginTop: '2px' }}>
+                  {filteredStaff.length} Staff Members
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <div className="uatt-search-pill" style={{ width: '240px', flex: '0 0 auto' }}>
+                  <Search size={16} color="#686869" style={{ flexShrink: 0 }} />
                   <input
                     type="text"
-                    placeholder="Search by staff name, in time, out time, or status..."
+                    placeholder="Search staff..."
+                    aria-label="Search staff"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="desktop-search-input"
+                    className="uatt-search-pill-input"
+                  />
+                </div>
+                <div style={{ width: '160px' }}>
+                  <CalendarDatePicker
+                    ariaLabel="Filter staff roster by date"
+                    testId="roster-date-filter"
+                    value={selectedDate}
+                    max={todayYmd}
+                    compact
+                    alignRight
+                    placeholder="DD-MM-YYYY"
+                    onChange={(val) => {
+                      if (!val) return;
+                      if (val > todayYmd) {
+                        setSelectedDate(todayYmd);
+                        setBannerMessage({
+                          type: 'error',
+                          text: 'Future dates cannot be selected for attendance.',
+                        });
+                        return;
+                      }
+                      setSelectedDate(val);
+                    }}
                   />
                 </div>
                 <select
                   aria-label="Filter staff roster by status"
-                  className="desktop-form-select"
+                  className="uatt-status-select"
                   value={rosterStatusFilter}
                   onChange={(e) => setRosterStatusFilter(e.target.value as 'ALL' | 'PRESENT' | 'ABSENT' | 'LEAVE')}
-                  style={{ width: 'auto', minWidth: '130px' }}
+                  style={{ width: '132px', height: '38px' }}
                 >
                   <option value="ALL">All Status</option>
                   <option value="PRESENT">Present</option>
                   <option value="ABSENT">Absent</option>
                   <option value="LEAVE">Leave</option>
                 </select>
-                <CalendarDatePicker
-                  ariaLabel="Filter staff roster by date"
-                  testId="roster-date-filter"
-                  value={selectedDate}
-                  max={todayYmd}
-                  compact
-                  alignRight
-                  placeholder="DD-MM-YYYY"
-                  onChange={(val) => {
-                    if (!val) return;
-                    if (val > todayYmd) {
-                      setSelectedDate(todayYmd);
-                      setBannerMessage({
-                        type: 'error',
-                        text: 'Future dates cannot be selected for attendance.',
-                      });
-                      return;
-                    }
-                    setSelectedDate(val);
-                  }}
-                />
               </div>
-              <span className="desktop-table-count">{filteredStaff.length} Staff Members</span>
             </div>
 
             {/* Mobile Filter Area (< 1024px) — Exact Figma 03.01 */}
@@ -2730,9 +2732,9 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                 <thead>
                   <tr>
                     <th>Staff Name</th>
-                    <th>In Time</th>
-                    <th>Out Time</th>
-                    <th>Total Hr</th>
+                    <th>Clock In</th>
+                    <th>Clock Out</th>
+                    <th>Work Hours</th>
                     <th>Status</th>
                   </tr>
                 </thead>

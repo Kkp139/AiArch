@@ -1018,17 +1018,21 @@
     display: inline;
   }
 
-  .umtg-weekday-short,
-  .umtg-mobile-date-summary {
-    display: none;
-  }
-
-  .umtg-panel-booking {
+  .umtg-panel-history {
     order: 1;
   }
 
-  .umtg-panel-history {
+  .umtg-panel-booking {
     order: 2;
+  }
+
+  .umtg-weekday-short {
+    display: none;
+  }
+
+  .umtg-mobile-date-summary {
+    display: flex;
+    padding: 0;
   }
 
   .umtg-history-filters {
@@ -1059,7 +1063,7 @@
   }
 
   .umtg-split-grid {
-    grid-template-columns: minmax(340px, 400px) 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 20px;
     padding: 0;
   }
@@ -1081,7 +1085,7 @@
   }
 
   .umtg-cards-grid {
-    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
     gap: 16px;
   }
 
