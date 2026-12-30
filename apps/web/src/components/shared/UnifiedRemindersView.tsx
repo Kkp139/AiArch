@@ -276,7 +276,7 @@ export const UnifiedRemindersView: React.FC<UnifiedRemindersViewProps> = ({
           </div>
           <h2 className="desk-restricted-title">Admin Reminders Restricted</h2>
           <p className="desk-restricted-desc">
-            Shared studio follow-up reminders are visible exclusively to Studio Admin accounts.
+            Personal studio follow-up reminders are visible exclusively to Studio Admin accounts.
           </p>
         </div>
       </div>
@@ -504,7 +504,7 @@ export const UnifiedRemindersView: React.FC<UnifiedRemindersViewProps> = ({
             <div>
               <div className="desk-metric-tile-label">Total Reminders</div>
               <div className="desk-metric-tile-value">{stats.total}</div>
-              <div className="desk-metric-tile-sub">Shared across Admins</div>
+              <div className="desk-metric-tile-sub">Private to your account</div>
             </div>
           </div>
           <div className="desk-metric-tile">

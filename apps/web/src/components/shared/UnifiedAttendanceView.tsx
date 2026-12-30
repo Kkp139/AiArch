@@ -348,7 +348,9 @@ export const UnifiedAttendanceView: React.FC<UnifiedAttendanceViewProps> = (prop
               <button type="button" className="figma-back-btn" onClick={props.onBack} aria-label="Go Back">
                 <ChevronLeft size={24} />
               </button>
-              <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0 }}>Attendance</h2>
+              <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0 }}>
+                {props.mode === 'updates' ? 'Updates' : 'Attendance'}
+              </h2>
             </div>
           </div>
         )}
@@ -535,7 +537,7 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
   const [regReason, setRegReason] = useState('');
 
   // Updates Mode State
-  const [updatesTab, setUpdatesTab] = useState<'TODAY' | 'ALL_STAFF'>('TODAY');
+  const [updatesTab, setUpdatesTab] = useState<'TODAY' | 'PENDING' | 'REVIEWED' | 'ALL_STAFF'>('TODAY');
   const [updatesSearch, setUpdatesSearch] = useState('');
   const [updatesDateFilter, setUpdatesDateFilter] = useState('');
   const [updatesStaffFilter, setUpdatesStaffFilter] = useState('ALL');
@@ -1371,6 +1373,12 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
         if (updatesTab === 'TODAY' && row.rawDate && row.rawDate !== todayIso) {
           return false;
         }
+        if (updatesTab === 'PENDING' && row.status !== 'PENDING' && !(row.status === 'SUBMITTED' && !row.adminRating)) {
+          return false;
+        }
+        if (updatesTab === 'REVIEWED' && !(row.status === 'SUBMITTED' && typeof row.adminRating === 'number')) {
+          return false;
+        }
         if (updatesDateFilter && row.rawDate && row.rawDate !== updatesDateFilter) {
           return false;
         }
@@ -1434,21 +1442,19 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
     return (
       <div className="uatt-container desktop-view-container" data-testid="desktop-updates-container">
         {onBack && (
-          <div className="figma-subpage-header uatt-mobile-only">
-            <div className="figma-breadcrumbs">
+          <div className="figma-subpage-header uatt-unified-header" style={{ background: 'transparent', borderBottom: 'none', paddingBottom: '4px' }}>
+            <div className="figma-breadcrumbs" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+              <span aria-hidden="true" style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#D2D2D7', display: 'inline-block' }} />
               <span className="figma-breadcrumb-link" onClick={onBack}>
                 Home
               </span>
-              <span className="figma-breadcrumb-sep">&gt;</span>
-              <span className="active">Updates</span>
+              <span className="figma-breadcrumb-sep">›</span>
+              <span className="active" style={{ color: '#1D1D1F', fontWeight: 600 }}>Updates</span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-              <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back">
-                <ChevronLeft size={24} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back" style={{ marginLeft: '-6px' }}>
+                <ChevronLeft size={22} color="#1D1D1F" />
               </button>
-              <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0, color: '#0C0C0D' }}>
-                {pageTitle}
-              </h2>
             </div>
           </div>
         )}
@@ -1519,7 +1525,9 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                                 label: `${p.name} (${p.projectCode})`,
                                 subLabel: p.projectCode,
                               }))
-                            : [{ value: 'AF-VILLA', label: 'AF-VILLA' }]
+                            : isTestEnv
+                              ? [{ value: 'AF-VILLA', label: 'AF-VILLA' }]
+                              : []
                         }
                       />
                     </div>
@@ -1841,63 +1849,65 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
             /* ADMIN UPDATES */
             <div
               data-testid="desktop-admin-updates-layout"
-              style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
+              style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
             >
+              {/* Figma 07 · Updates — Clean 4 Underline Tabs */}
+              <div className="uatt-tabs-bar" aria-label="Updates filter tabs">
+                {(
+                  [
+                    { id: 'TODAY', label: 'Today' },
+                    { id: 'PENDING', label: 'Pending' },
+                    { id: 'REVIEWED', label: 'Reviewed' },
+                    { id: 'ALL_STAFF', label: 'All Dates' },
+                  ] as const
+                ).map((t) => {
+                  const active = updatesTab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setUpdatesTab(t.id);
+                        if (t.id === 'TODAY') setUpdatesDateFilter('');
+                      }}
+                      className={`uatt-tab-btn ${active ? 'active' : ''}`}
+                    >
+                      <span className="uatt-tab-label">{t.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Figma 07 · Updates — Pill Search + Staff & Date Filters */}
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   flexWrap: 'wrap',
-                  gap: '12px',
+                  gap: '10px',
                 }}
               >
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                  {(
-                    [
-                      { id: 'TODAY', label: 'Today' },
-                      { id: 'ALL_STAFF', label: 'All Dates' },
-                    ] as const
-                  ).map((t) => {
-                    const active = updatesTab === t.id;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => {
-                          setUpdatesTab(t.id);
-                          if (t.id === 'TODAY') setUpdatesDateFilter('');
-                        }}
-                        style={{
-                          padding: '8px 16px',
-                          borderRadius: '999px',
-                          border: active ? 'none' : '1px solid #E5E7EB',
-                          background: active ? '#352618' : '#FFFFFF',
-                          color: active ? '#FFFFFF' : '#4A4A4C',
-                          fontSize: '13px',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {t.label}
-                      </button>
-                    );
-                  })}
-                  <span className="desktop-pill-confirmed">
-                    {adminVisibleUpdates.filter((r) => r.status === 'SUBMITTED').length} Submitted
-                  </span>
-                  <span className="desktop-pill-pending">
-                    {adminVisibleUpdates.filter((r) => r.status === 'PENDING').length} Pending
-                  </span>
+                <div className="uatt-search-pill" style={{ flex: '1 1 240px', maxWidth: '420px' }}>
+                  <Search size={16} color="#686869" style={{ flexShrink: 0 }} />
+                  <input
+                    type="text"
+                    aria-label="Search updates"
+                    placeholder="Search staff, summary..."
+                    value={updatesSearch}
+                    onChange={(e) => setUpdatesSearch(e.target.value)}
+                    className="uatt-search-pill-input"
+                  />
                 </div>
 
                 <div className="uatt-filter-row">
                   <select
                     aria-label="Filter updates by staff"
-                    className="desktop-form-select"
+                    className="uatt-status-select"
                     value={updatesStaffFilter}
                     onChange={(e) => setUpdatesStaffFilter(e.target.value)}
-                    style={{ width: 'auto', height: '40px', minWidth: '150px' }}
+                    style={{ width: 'auto', height: '38px', minWidth: '140px' }}
                   >
                     <option value="ALL">All Staff</option>
                     {Array.from(
@@ -1913,30 +1923,22 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                       </option>
                     ))}
                   </select>
-                  <div className="desktop-search-input-wrap" style={{ minWidth: '180px', margin: 0 }}>
-                    <Search size={16} className="desktop-search-icon" />
-                    <input
-                      type="text"
-                      placeholder="Search staff, summary, project..."
-                      value={updatesSearch}
-                      onChange={(e) => setUpdatesSearch(e.target.value)}
-                      className="desktop-search-input"
+                  <div style={{ width: '155px' }}>
+                    <CalendarDatePicker
+                      value={updatesDateFilter}
+                      max={todayYmd}
+                      onChange={(nextVal) => {
+                        const next = nextVal && nextVal > todayYmd ? todayYmd : nextVal;
+                        setUpdatesDateFilter(next);
+                        if (next) setUpdatesTab('ALL_STAFF');
+                      }}
+                      placeholder="DD-MM-YYYY"
+                      allowClear
+                      compact
+                      alignRight
+                      ariaLabel="Filter updates by date"
                     />
                   </div>
-                  <CalendarDatePicker
-                    value={updatesDateFilter}
-                    max={todayYmd}
-                    onChange={(nextVal) => {
-                      const next = nextVal && nextVal > todayYmd ? todayYmd : nextVal;
-                      setUpdatesDateFilter(next);
-                      if (next) setUpdatesTab('ALL_STAFF');
-                    }}
-                    placeholder="DD-MM-YYYY"
-                    allowClear
-                    compact
-                    alignRight
-                    ariaLabel="Filter updates by date"
-                  />
                   {(updatesDateFilter || updatesStaffFilter !== 'ALL' || updatesSearch) && (
                     <button
                       type="button"
@@ -1946,7 +1948,7 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                         setUpdatesStaffFilter('ALL');
                         setUpdatesSearch('');
                       }}
-                      style={{ height: '40px', padding: '0 12px' }}
+                      style={{ height: '38px', padding: '0 12px' }}
                     >
                       Reset
                     </button>
@@ -1954,21 +1956,73 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                 </div>
               </div>
 
+              {/* Figma 07 · Summary Overview Strip */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                  flexWrap: 'wrap',
+                  paddingTop: '10px',
+                  borderTop: '1px solid #EAEAEA',
+                  fontSize: '12.5px',
+                }}
+              >
+                <span style={{ color: '#686869', fontWeight: 500 }}>
+                  {updatesTab === 'TODAY'
+                    ? "Today's overview"
+                    : updatesTab === 'PENDING'
+                      ? 'Awaiting review'
+                      : updatesTab === 'REVIEWED'
+                        ? 'Reviewed updates'
+                        : 'All updates'}
+                </span>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '12px', fontWeight: 600 }}>
+                  <span style={{ color: '#027A48' }}>
+                    {adminVisibleUpdates.filter((r) => r.status === 'SUBMITTED').length} Submitted
+                  </span>
+                  <span style={{ color: '#886840' }}>
+                    {adminVisibleUpdates.filter((r) => r.status === 'PENDING').length} Pending
+                  </span>
+                </div>
+              </div>
+
               {adminVisibleUpdates.length === 0 ? (
                 <div
                   style={{
                     background: '#FFFFFF',
-                    borderRadius: '18px',
-                    padding: '36px',
+                    borderRadius: '16px',
+                    padding: '44px 20px',
                     textAlign: 'center',
-                    border: '1px solid #EBE7E0',
-                    color: '#686869',
-                    fontSize: '14px',
+                    border: '1px solid #EAEAEA',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '10px',
                   }}
                 >
-                  {isLoading
-                    ? 'Loading daily work updates...'
-                    : 'No staff work updates found for this filter.'}
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: '48px',
+                      height: '48px',
+                      borderRadius: '50%',
+                      background: '#F7F1E9',
+                      color: '#886840',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <ClipboardCheck size={22} />
+                  </span>
+                  <div style={{ fontSize: '15px', fontWeight: 700, color: '#1D1D1F' }}>
+                    {isLoading ? 'Loading daily work updates...' : 'No work updates yet'}
+                  </div>
+                  <div style={{ fontSize: '12.5px', color: '#686869' }}>
+                    Staff updates will appear here once submitted.
+                  </div>
                 </div>
               ) : (
                 <>

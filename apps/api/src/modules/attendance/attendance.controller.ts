@@ -718,14 +718,25 @@ export async function attendanceRoutes(app: FastifyInstance) {
     if (nextRating !== null) {
       const projLabel = existing.project?.projectCode ? ` (${existing.project.projectCode})` : '';
       const notePart = nextNote ? ` — "${nextNote}"` : '';
-      await prisma.notification.create({
+      const title = `Work Update Rated ${nextRating}/5 ★`;
+      const message = `${user.fullName || 'Admin'} rated your ${existing.scheduledSlot}${projLabel} update ${nextRating}/5 stars${notePart}`;
+      const notif = await prisma.notification.create({
         data: {
           recipientId: existing.userId,
           projectId: existing.projectId,
           category: 'DAILY_UPDATE_RATED',
-          title: `Work Update Rated ${nextRating}/5 ★`,
-          message: `${user.fullName || 'Admin'} rated your ${existing.scheduledSlot}${projLabel} update ${nextRating}/5 stars${notePart}`,
+          title,
+          message,
+          deepLink: '/updates',
         },
+      });
+      emitNotificationToUser(existing.userId, notif);
+      await notificationQueueService.enqueuePushNotification({
+        recipientId: existing.userId,
+        title,
+        rawBody: message,
+        projectCode: existing.project?.projectCode || 'STUDIO',
+        inAppNotificationId: notif.id,
       });
     }
 

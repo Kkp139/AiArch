@@ -512,11 +512,11 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
           : confirmState.kind === 'withdraw-ann'
             ? `/api/announcements/${confirmState.id}/withdraw`
             : `/api/policies/${confirmState.id}/withdraw`;
-      const method = confirmState.kind === 'delete-ann' ? 'DELETE' : 'POST';
+      const method = confirmState.kind === 'delete-ann' ? 'DELETE' : 'PATCH';
       const res = await fetch(url, {
         method,
-        headers: buildHeaders(method === 'POST'),
-        body: method === 'POST' ? JSON.stringify({}) : undefined,
+        headers: buildHeaders(method === 'PATCH'),
+        body: method === 'PATCH' ? JSON.stringify({}) : undefined,
       });
       if (!res.ok) throw new Error('Action failed');
       setBanner({

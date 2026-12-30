@@ -205,6 +205,9 @@ export async function reminderRoutes(app: FastifyInstance) {
       if (Number.isNaN(dueAtDate.getTime())) {
         return reply.status(400).send({ error: 'Invalid dueAt date/time format' });
       }
+      if (dueAtDate.getTime() < Date.now() - 60_000 && !existing.isCompleted && parsed.data.isCompleted !== true) {
+        return reply.status(400).send({ error: 'Reminder due date/time cannot be in the past.' });
+      }
       updateData.dueAt = dueAtDate;
     }
 
