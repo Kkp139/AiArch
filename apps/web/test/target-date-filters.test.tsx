@@ -90,7 +90,7 @@ describe('Targets Date-Wise Separation & Filtering (Desktop + Mobile Parity)', (
     expect(staff1Desc.filtered.map((t) => t.id)).toEqual(['t-upcoming', 't-overdue', 't-completed-old']);
   });
 
-  it('renders TargetFilterBar and Date-Wise Section Headers identically on Desktop and Mobile', () => {
+  it('renders Figma 09 · Targets card grid and filter controls identically on Desktop and Mobile', () => {
     const { unmount } = render(
       <UnifiedTargetsView
         userRole="ADMIN"
@@ -99,10 +99,11 @@ describe('Targets Date-Wise Separation & Filtering (Desktop + Mobile Parity)', (
         getAuthHeaders={() => ({ Authorization: 'Bearer admin' })}
       />
     );
-    expect(screen.getByTestId('target-filter-bar')).toBeInTheDocument();
-    expect(screen.getByTestId('target-section-header-COMPLETED')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('target-date-preset-OVERDUE'));
-    expect(screen.queryByTestId('target-section-header-COMPLETED')).not.toBeInTheDocument();
+    expect(screen.getByTestId('targets-card-grid')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search targets')).toBeInTheDocument();
+    expect(screen.getByLabelText('Filter targets by date')).toBeInTheDocument();
+    expect(screen.getByLabelText('Filter targets by staff')).toBeInTheDocument();
+    expect(screen.getByLabelText('Filter targets by project')).toBeInTheDocument();
     unmount();
 
     render(
@@ -113,9 +114,9 @@ describe('Targets Date-Wise Separation & Filtering (Desktop + Mobile Parity)', (
         authHeaders={{ Authorization: 'Bearer admin' }}
       />
     );
-    expect(screen.getByTestId('target-filter-bar')).toBeInTheDocument();
-    expect(screen.getByTestId('target-section-header-COMPLETED')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('target-date-preset-OVERDUE'));
-    expect(screen.queryByTestId('target-section-header-COMPLETED')).not.toBeInTheDocument();
+    expect(screen.getByTestId('targets-card-grid')).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText('Search targets'), { target: { value: 'Electrical' } });
+    expect(screen.getByText('Today Electrical Plan')).toBeInTheDocument();
+    expect(screen.queryByText('Past Elevation')).not.toBeInTheDocument();
   });
 });

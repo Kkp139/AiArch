@@ -167,8 +167,8 @@ describe('Target Attachments & Google Drive Review Parity (Desktop + Mobile)', (
 
     // Admin direct Approve on PENDING target without attachments
     fireEvent.click(screen.getByLabelText('Close target detail modal'));
-    const tgt2Row = screen.getByText('Direct Admin Target').closest('tr')!;
-    fireEvent.click(within(tgt2Row).getByRole('button', { name: /^Approve$/i }));
+    const tgt2Card = screen.getByTestId('target-card-tgt-2');
+    fireEvent.click(within(tgt2Card).getByRole('button', { name: /^Approve$/i }));
     await waitFor(() => {
       const patchCall = fetchMock.mock.calls.find(
         ([u, init]) => String(u).includes('/api/targets/tgt-2/status') && init?.method === 'PATCH'

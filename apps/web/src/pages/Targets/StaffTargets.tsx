@@ -32,19 +32,32 @@ import {
   type WorkUpdateAttachment,
 } from '../../utils/workUpdateAttachments';
 
+export interface TargetNoteItem {
+  id: string;
+  note: string;
+  authorId: string;
+  authorName: string;
+  authorRole?: string;
+  createdAt: string;
+}
+
 export interface StaffTargetItem {
   id: string;
   title: string;
   description?: string | null;
+  category?: string | null;
+  priority?: 'LOW' | 'MEDIUM' | 'HIGH' | string;
+  startDate?: string | null;
   dueDate: string;
   status: 'PENDING' | 'IN_PROGRESS' | 'SUBMITTED' | 'COMPLETED' | 'OVERDUE';
   submissionNotes?: string | null;
   attachments?: WorkUpdateAttachment[];
+  notes?: TargetNoteItem[];
   submittedAt?: string | null;
   completedAt?: string | null;
   createdBy: string;
   approvedBy?: string | null;
-  assignedStaff: { id: string; fullName: string; username: string }[];
+  assignedStaff: { id: string; fullName: string; username: string; role?: string }[];
   assignedProjects: { id: string; projectCode: string; name: string }[];
 }
 

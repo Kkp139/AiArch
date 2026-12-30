@@ -2,17 +2,17 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { UserRole } from '../../context/AuthContext';
 import { isClientViewerLikeRole } from '../../utils/roleLabels';
 import { RequiredMark } from '../common/RequiredMark';
-import { StaffTargetItem } from '../../pages/Targets/StaffTargets';
+import { StaffTargetItem, TargetNoteItem } from '../../pages/Targets/StaffTargets';
 import type { ProjectSummary } from '../../App';
 import { MultiSelectDropdown } from './MultiSelectDropdown';
 import { CalendarDatePicker } from './CalendarDatePicker';
+import { SearchableSelect } from './SearchableSelect';
 import { WorkUpdateAttachmentPicker } from './WorkUpdateAttachmentPicker';
 import { AttachmentGalleryLightbox } from './AttachmentGalleryLightbox';
-import { TargetFilterBar, type TargetFilterOption } from './TargetFilterBar';
 import { ToastBanner } from './ToastBanner';
 import { ConfirmModal } from './ConfirmModal';
 import { AuthHeadersInput, resolveAuthHeaders } from '../mobile/mobileAuth';
-import { addDaysYmd, formatDateDDMMYYYY, getTodayIstYmd } from '../../utils/dateFormat';
+import { addDaysYmd, formatDateDDMMYYYY, formatDateTimeDDMMYYYY, getTodayIstYmd } from '../../utils/dateFormat';
 import {
   DEFAULT_TARGET_FILTERS,
   filterAndGroupTargets,
@@ -26,24 +26,25 @@ import {
   type WorkUpdateAttachment,
 } from '../../utils/workUpdateAttachments';
 import {
-  Target,
-  Plus,
-  Clock,
-  CheckCircle2,
-  Play,
-  Send,
-  Calendar,
-  X,
-  ShieldX,
-  Search,
-  Check,
-  Trash2,
-  Eye,
   AlertTriangle,
-  RefreshCw,
+  ArrowLeft,
+  Calendar,
+  Check,
+  ChevronRight,
+  Image as ImageIcon,
+  Link2,
+  MessageSquare,
   Paperclip,
-  ChevronLeft,
+  Play,
+  Plus,
+  Search,
+  Send,
+  ShieldX,
+  Target,
+  Trash2,
+  X,
 } from 'lucide-react';
+import './unified.css';
 import '../desktop/desktop.css';
 import './unified-targets.css';
 
@@ -73,11 +74,23 @@ export interface UnifiedTargetsViewProps {
   onApproveTarget?: (targetId: string) => void;
 }
 
-interface StaffOption {
+interface TeamOption {
   id: string;
   fullName: string;
   username: string;
+  role: string;
 }
+
+const TARGET_CATEGORIES = [
+  'Drawings',
+  'Site Visit',
+  'MEP Coordination',
+  'Interior',
+  'Presentation',
+  'Client Review',
+  'Approvals',
+  'Other',
+];
 
 const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
@@ -87,49 +100,41 @@ const DEFAULT_TARGETS: StaffTargetItem[] = [
     title: 'Complete Ground Floor Working Drawing Package',
     description:
       'Prepare complete dimensioned floor plans, partition details, and door/window schedules for site execution.',
+    category: 'Drawings',
+    priority: 'MEDIUM',
     dueDate: '2026-11-04',
     status: 'IN_PROGRESS',
     createdBy: 'Farhan Admani',
-    assignedStaff: [{ id: 'st-1', fullName: 'Rajesh Patel', username: 'rajesh' }],
+    assignedStaff: [{ id: 'st-1', fullName: 'Rajesh Patel', username: 'rajesh', role: 'STAFF' }],
     assignedProjects: [{ id: 'p-1', projectCode: 'AF-VILLA', name: 'Courtyard Villa' }],
   },
   {
     id: 'tgt-2',
     title: 'Structural Footing & Column Load Verification',
     description: 'Review structural engineer calculation sheets against architectural column layouts.',
+    category: 'MEP Coordination',
+    priority: 'HIGH',
     dueDate: '2026-11-02',
     status: 'SUBMITTED',
     submissionNotes: 'All 24 column loads reconciled with structural drawings v1.2.',
     createdBy: 'Farhan Admani',
-    assignedStaff: [{ id: 'st-2', fullName: 'Sonu Sharma', username: 'sonu' }],
+    assignedStaff: [{ id: 'st-2', fullName: 'Sonu Sharma', username: 'sonu', role: 'STAFF' }],
     assignedProjects: [{ id: 'p-2', projectCode: 'AF-INN', name: 'Artilla Inn' }],
   },
   {
     id: 'tgt-3',
     title: 'Client Interior Moodboard Final Presentation',
     description: 'Compile finishes palette, stone samples, and 3D perspectives into client book.',
+    category: 'Interior',
+    priority: 'MEDIUM',
     dueDate: '2026-10-28',
     status: 'COMPLETED',
     completedAt: '2026-10-28T16:00:00Z',
     createdBy: 'Farhan Admani',
-    assignedStaff: [{ id: 'st-3', fullName: 'Ananya Roy', username: 'ananya' }],
+    assignedStaff: [{ id: 'st-3', fullName: 'Ananya Roy', username: 'ananya', role: 'STAFF' }],
     assignedProjects: [{ id: 'p-1', projectCode: 'AF-VILLA', name: 'Courtyard Villa' }],
   },
-  {
-    id: 'tgt-4',
-    title: 'HVAC Chilled Water Pipe Penetration Schedule',
-    description: 'Coordinate duct risers and beam sleeves with MEP consultant for basement carpark.',
-    dueDate: '2026-11-08',
-    status: 'IN_PROGRESS',
-    createdBy: 'Farhan Admani',
-    assignedStaff: [{ id: 'st-5', fullName: 'Vikram Mehta', username: 'vikram' }],
-    assignedProjects: [{ id: 'p-3', projectCode: 'AF-CORP', name: 'Zenith HQ' }],
-  },
 ];
-
-function formatDateLabel(dateStr?: string | null): string {
-  return formatDateDDMMYYYY(dateStr);
-}
 
 function getDefaultDueDate(): string {
   return addDaysYmd(getTodayIstYmd(), 7);
@@ -139,7 +144,29 @@ function normalizeTargetItem(raw: any): StaffTargetItem {
   return {
     ...raw,
     attachments: normalizeTargetAttachments(raw?.attachments),
+    notes: Array.isArray(raw?.notes) ? raw.notes : [],
   };
+}
+
+function formatRoleShort(role?: string): string {
+  if (role === 'ADMIN') return 'Admin';
+  if (role === 'STAFF') return 'Staff';
+  return role || 'Staff';
+}
+
+function getStatusBadge(status: StaffTargetItem['status']): { cls: string; label: string } {
+  switch (status) {
+    case 'COMPLETED':
+      return { cls: 'green', label: 'Completed' };
+    case 'SUBMITTED':
+      return { cls: 'sand', label: 'Submitted' };
+    case 'OVERDUE':
+      return { cls: 'red', label: 'Overdue' };
+    case 'PENDING':
+      return { cls: 'sand', label: 'Pending' };
+    default:
+      return { cls: 'sand', label: 'In progress' };
+  }
 }
 
 export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
@@ -166,45 +193,58 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
   const isAdmin = effectiveRole === 'ADMIN';
   const isStaff = effectiveRole === 'STAFF';
   const hasAuth = Boolean(authHeaders || getAuthHeaders);
-
   const authHeadersSource: AuthHeadersInput | undefined = authHeaders ?? getAuthHeaders;
 
   const initialTargets = useMemo(() => {
-    if (propTargets && propTargets.length > 0) {
-      return propTargets.map(normalizeTargetItem);
-    }
+    if (propTargets && propTargets.length > 0) return propTargets.map(normalizeTargetItem);
     if (propTargets) return propTargets;
     return isTestEnv ? DEFAULT_TARGETS : [];
   }, [propTargets]);
 
   const [targetList, setTargetList] = useState<StaffTargetItem[]>(initialTargets);
-  const [staffDirectory, setStaffDirectory] = useState<StaffOption[]>([]);
+  const [teamDirectory, setTeamDirectory] = useState<TeamOption[]>([]);
   const [projectDirectory, setProjectDirectory] = useState<ProjectSummary[]>(propProjects);
   const [activeFilter, setActiveFilter] = useState<
     'ALL' | 'IN_PROGRESS' | 'SUBMITTED' | 'COMPLETED'
   >('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [dateFilter, setDateFilter] = useState('');
   const [filters, setFilters] = useState<TargetFilterState>(DEFAULT_TARGET_FILTERS);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [rowDeleteTarget, setRowDeleteTarget] = useState<StaffTargetItem | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
-    null,
-  );
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const dismissFeedback = useCallback(() => setFeedback(null), []);
 
-  // Create Modal state
+  // Assign Target Modal state (Figma 07.09)
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createTitle, setCreateTitle] = useState('');
   const [createDesc, setCreateDesc] = useState('');
-  const [createStartDate, setCreateStartDate] = useState('');
+  const [createCategory, setCreateCategory] = useState('');
+  const [createPriority, setCreatePriority] = useState<'LOW' | 'MEDIUM' | 'HIGH'>('MEDIUM');
+  const [createStartDate, setCreateStartDate] = useState(getTodayIstYmd);
   const [createDueDate, setCreateDueDate] = useState(getDefaultDueDate);
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
   const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
+  const [createAttachments, setCreateAttachments] = useState<WorkUpdateAttachment[]>([]);
+  const [createUploading, setCreateUploading] = useState(false);
+  const [showLinkInput, setShowLinkInput] = useState(false);
+  const [linkDraft, setLinkDraft] = useState('');
 
-  // Submit Update Modal state
+  // Quick Note Modal state
+  const [noteTarget, setNoteTarget] = useState<StaffTargetItem | null>(null);
+  const [noteText, setNoteText] = useState('');
+  const [noteError, setNoteError] = useState<string | null>(null);
+
+  // Quick Reschedule Modal state (Admin)
+  const [rescheduleTarget, setRescheduleTarget] = useState<StaffTargetItem | null>(null);
+  const [rescheduleStartDate, setRescheduleStartDate] = useState('');
+  const [rescheduleDueDate, setRescheduleDueDate] = useState('');
+  const [rescheduleError, setRescheduleError] = useState<string | null>(null);
+
+  // Submit Update Modal state (Staff)
   const [submitTargetId, setSubmitTargetId] = useState<string | null>(null);
   const [submitNotes, setSubmitNotes] = useState('');
   const [submitAttachments, setSubmitAttachments] = useState<WorkUpdateAttachment[]>([]);
@@ -213,21 +253,33 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
   const [detailTarget, setDetailTarget] = useState<StaffTargetItem | null>(null);
 
   useEffect(() => {
-    if (propTargets !== undefined) {
-      setTargetList(propTargets.map(normalizeTargetItem));
-    }
+    if (propTargets !== undefined) setTargetList(propTargets.map(normalizeTargetItem));
   }, [propTargets]);
 
   useEffect(() => {
-    if (propProjects.length > 0) {
-      setProjectDirectory(propProjects);
-    }
+    if (propProjects.length > 0) setProjectDirectory(propProjects);
   }, [propProjects]);
 
+  useEffect(() => {
+    const anyModal = Boolean(
+      isCreateOpen || noteTarget || rescheduleTarget || submitTargetId || detailTarget,
+    );
+    if (!anyModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsCreateOpen(false);
+        setNoteTarget(null);
+        setRescheduleTarget(null);
+        setSubmitTargetId(null);
+        setDetailTarget(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isCreateOpen, noteTarget, rescheduleTarget, submitTargetId, detailTarget]);
+
   const buildHeaders = useCallback(
-    (includeJson = true): Record<string, string> => {
-      return resolveAuthHeaders(authHeadersSource, includeJson);
-    },
+    (includeJson = true): Record<string, string> => resolveAuthHeaders(authHeadersSource, includeJson),
     [authHeadersSource],
   );
 
@@ -250,25 +302,25 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
     }
   }, [isClient, hasAuth, buildHeaders]);
 
-  const fetchStaffDirectory = useCallback(async () => {
+  const fetchTeamDirectory = useCallback(async () => {
     if (!isAdmin || !hasAuth) return;
     try {
-      const headers = buildHeaders(false);
-      const res = await fetch('/api/auth/users', { headers });
+      const res = await fetch('/api/auth/users', { headers: buildHeaders(false) });
       if (!res.ok) return;
       const data = await res.json();
       const list: any[] = Array.isArray(data) ? data : data.users || [];
-      setStaffDirectory(
+      setTeamDirectory(
         list
-          .filter((u) => u.role === 'STAFF' && u.status !== 'DEACTIVATED')
+          .filter((u) => (u.role === 'STAFF' || u.role === 'ADMIN') && u.status !== 'DEACTIVATED')
           .map((u) => ({
             id: String(u.id),
-            fullName: u.fullName || u.username || 'Staff Member',
+            fullName: u.fullName || u.username || 'Studio Member',
             username: u.username || '',
+            role: String(u.role || 'STAFF'),
           })),
       );
     } catch {
-      // Directory fetch is best-effort if endpoint unavailable
+      // Best effort
     }
   }, [isAdmin, hasAuth, buildHeaders]);
 
@@ -280,7 +332,7 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
       const pData = await res.json();
       setProjectDirectory(Array.isArray(pData) ? pData : pData.projects || []);
     } catch {
-      // Best-effort fallback
+      // Best effort
     }
   }, [isAdmin, hasAuth, propProjects.length, buildHeaders]);
 
@@ -290,70 +342,57 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
       void fetchTargetsFromApi();
     }
     if (isAdmin && !isTestEnv && hasAuth) {
-      void fetchStaffDirectory();
+      void fetchTeamDirectory();
       void fetchProjectsDirectory();
     }
-  }, [
-    isClient,
-    isAdmin,
-    propTargets,
-    hasAuth,
-    fetchTargetsFromApi,
-    fetchStaffDirectory,
-    fetchProjectsDirectory,
-  ]);
+  }, [isClient, isAdmin, propTargets, hasAuth, fetchTargetsFromApi, fetchTeamDirectory, fetchProjectsDirectory]);
 
   useRealtimeSync(
-    ['users'],
+    ['targets', 'users'],
     () => {
-      if (isAdmin && !isTestEnv && hasAuth) {
-        void fetchStaffDirectory();
+      if (!isClient && !isTestEnv && hasAuth) {
+        void fetchTargetsFromApi();
+        if (isAdmin) void fetchTeamDirectory();
       }
     },
-    isAdmin,
+    !isClient,
   );
 
-  const staffOptions = useMemo<TargetFilterOption[]>(() => {
+  const staffOptions = useMemo(() => {
     const map = new Map<string, string>();
-    for (const s of staffDirectory) {
-      if (s.id) map.set(s.id, s.fullName || s.username || 'Staff Member');
+    for (const s of teamDirectory) {
+      if (s.id) map.set(s.id, `${s.fullName} · ${formatRoleShort(s.role)}`);
     }
     for (const tgt of targetList) {
       for (const s of tgt.assignedStaff || []) {
         if (s.id && !map.has(s.id)) {
-          map.set(s.id, s.fullName || s.username || 'Staff Member');
+          map.set(s.id, s.fullName || s.username || 'Team Member');
         }
       }
     }
     return Array.from(map.entries())
-      .map(([id, label]) => ({ id, label }))
+      .map(([id, label]) => ({ value: id, label }))
       .sort((a, b) => a.label.localeCompare(b.label));
-  }, [staffDirectory, targetList]);
+  }, [teamDirectory, targetList]);
 
-  const projectOptions = useMemo<TargetFilterOption[]>(() => {
+  const projectOptions = useMemo(() => {
     const map = new Map<string, string>();
     for (const p of projectDirectory) {
-      if (p.id) {
-        map.set(p.id, p.projectCode ? `${p.projectCode} — ${p.name}` : p.name);
-      }
+      if (p.id) map.set(p.id, p.projectCode ? `${p.projectCode} · ${p.name}` : p.name);
     }
     for (const tgt of targetList) {
       for (const p of tgt.assignedProjects || []) {
         if (p.id && !map.has(p.id)) {
-          map.set(p.id, p.projectCode ? `${p.projectCode} — ${p.name}` : p.name);
+          map.set(p.id, p.projectCode ? `${p.projectCode} · ${p.name}` : p.name);
         }
       }
     }
     return Array.from(map.entries())
-      .map(([id, label]) => ({ id, label }))
+      .map(([id, label]) => ({ value: id, label }))
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [projectDirectory, targetList]);
 
-  const {
-    filtered: filteredTargets,
-    sections,
-    rangeError,
-  } = useMemo(() => {
+  const { filtered: filteredTargets } = useMemo(() => {
     const tabFiltered = targetList.filter((t) => {
       if (activeFilter === 'ALL') return true;
       if (activeFilter === 'IN_PROGRESS') {
@@ -361,32 +400,36 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
       }
       return t.status === activeFilter;
     });
-    return filterAndGroupTargets(tabFiltered, filters, searchQuery);
-  }, [targetList, activeFilter, filters, searchQuery]);
+    const effectiveFilters: TargetFilterState = dateFilter
+      ? { ...filters, datePreset: 'CUSTOM', customFrom: dateFilter, customTo: dateFilter }
+      : filters;
+    return filterAndGroupTargets(tabFiltered, effectiveFilters, searchQuery);
+  }, [targetList, activeFilter, filters, dateFilter, searchQuery]);
 
-  // Strict RBAC: Client Leader, Client Viewer, and Agency are restricted from internal staff target board
   if (isClient) {
     return (
-      <div className="ut-container" data-testid="targets-restricted-shell">
-        {onBack && (
-          <div className="ut-mobile-only figma-subpage-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back">
-                <ChevronLeft size={24} />
-              </button>
-              <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0 }}>Staff Targets</h2>
+      <div className="unified-page-wrap" data-testid="targets-restricted-shell">
+        <div className="unified-page-body">
+          {onBack && (
+            <div className="fig-sub-head unified-only-mobile">
+              <div className="fig-sub-head-left">
+                <button type="button" className="fig-back-arrow" onClick={onBack} aria-label="Go Back">
+                  <ArrowLeft size={20} />
+                </button>
+                <h2 className="fig-sub-title">Targets</h2>
+              </div>
             </div>
+          )}
+          <div className="desktop-access-restricted" data-testid="targets-restricted-card">
+            <div className="desktop-access-restricted-icon">
+              <ShieldX size={36} color="#D92D20" />
+            </div>
+            <h2 className="desktop-access-restricted-title">Access Restricted</h2>
+            <p className="desktop-access-restricted-desc">
+              Operational studio milestones, drawing deliverables, and staff targets are internal
+              studio management data.
+            </p>
           </div>
-        )}
-        <div className="desktop-access-restricted" data-testid="targets-restricted-card">
-          <div className="desktop-access-restricted-icon">
-            <ShieldX size={36} color="#D92D20" />
-          </div>
-          <h2 className="desktop-access-restricted-title">Access Restricted</h2>
-          <p className="desktop-access-restricted-desc">
-            Operational studio milestones, drawing deliverables, and staff targets are internal
-            studio management data.
-          </p>
         </div>
       </div>
     );
@@ -398,19 +441,53 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
   const submittedCount = targetList.filter((t) => t.status === 'SUBMITTED').length;
   const completedCount = targetList.filter((t) => t.status === 'COMPLETED').length;
 
+  const refreshAfterMutation = async () => {
+    if (onRefresh) await onRefresh();
+    else await fetchTargetsFromApi();
+  };
+
   const handleOpenCreate = () => {
     setCreateTitle('');
     setCreateDesc('');
-    setCreateStartDate('');
+    setCreateCategory('');
+    setCreatePriority('MEDIUM');
+    setCreateStartDate(getTodayIstYmd());
     setCreateDueDate(getDefaultDueDate());
-    setSelectedProjectIds(projectDirectory.length > 0 ? [projectDirectory[0].id] : []);
-    setSelectedStaffIds(staffDirectory.length > 0 ? [staffDirectory[0].id] : []);
-    setFeedback(null);
+    setSelectedProjectIds([]);
+    setSelectedStaffIds([]);
+    setCreateAttachments([]);
+    setShowLinkInput(false);
+    setLinkDraft('');
     setModalError(null);
     setIsCreateOpen(true);
-    if (isAdmin && hasAuth && staffDirectory.length === 0) {
-      void fetchStaffDirectory();
+    if (isAdmin && hasAuth && teamDirectory.length === 0) {
+      void fetchTeamDirectory();
     }
+  };
+
+  const handleCreateUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setCreateUploading(true);
+    setModalError(null);
+    try {
+      const uploaded: WorkUpdateAttachment[] = [];
+      for (const file of Array.from(files).slice(0, Math.max(0, 5 - createAttachments.length))) {
+        uploaded.push(await uploadTargetAttachment(file, authHeadersSource));
+      }
+      setCreateAttachments((prev) => [...prev, ...uploaded].slice(0, 5));
+    } catch (err: any) {
+      setModalError(err?.message || 'Failed to upload attachment.');
+    } finally {
+      setCreateUploading(false);
+    }
+  };
+
+  const handleInsertLink = () => {
+    const clean = linkDraft.trim();
+    if (!clean) return;
+    setCreateDesc((prev) => (prev ? `${prev}\n${clean}` : clean));
+    setLinkDraft('');
+    setShowLinkInput(false);
   };
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
@@ -428,11 +505,10 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
 
     if (hasAuth) {
       if (selectedStaffIds.length === 0) {
-        setModalError('Please assign at least one staff member.');
+        setModalError('Please assign at least one team member.');
         return;
       }
       setSubmitting(true);
-      setFeedback(null);
       setModalError(null);
       try {
         const res = await fetch('/api/targets', {
@@ -441,40 +517,37 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
           body: JSON.stringify({
             title: createTitle.trim(),
             description: createDesc.trim() || undefined,
+            category: createCategory || undefined,
+            priority: createPriority,
             startDate: createStartDate || undefined,
             dueDate: createDueDate || getDefaultDueDate(),
             staffIds: selectedStaffIds,
             projectIds: selectedProjectIds,
+            attachments: createAttachments,
           }),
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          throw new Error(err.error || 'Failed to create target');
+          throw new Error(err.error || 'Failed to assign target');
         }
         setIsCreateOpen(false);
-        setModalError(null);
-        setFeedback({ type: 'success', text: 'Target created and assigned.' });
-        if (onRefresh) {
-          await onRefresh();
-        } else {
-          await fetchTargetsFromApi();
-        }
+        setFeedback({ type: 'success', text: 'Target assigned successfully.' });
+        await refreshAfterMutation();
       } catch (err: any) {
-        const msg = err?.message || 'Unable to create target.';
-        setModalError(msg);
-        setFeedback({ type: 'error', text: msg });
+        setModalError(err?.message || 'Unable to assign target.');
       } finally {
         setSubmitting(false);
       }
     } else {
-      const assignedStaffObjs = staffDirectory.filter((s) => selectedStaffIds.includes(s.id));
-      const assignedProjectObjs = projectDirectory.filter((p) =>
-        selectedProjectIds.includes(p.id),
-      );
+      const assignedStaffObjs = teamDirectory.filter((s) => selectedStaffIds.includes(s.id));
+      const assignedProjectObjs = projectDirectory.filter((p) => selectedProjectIds.includes(p.id));
       const newTarget: StaffTargetItem = {
         id: `tgt-${Date.now()}`,
         title: createTitle.trim(),
         description: createDesc.trim(),
+        category: createCategory || undefined,
+        priority: createPriority,
+        startDate: createStartDate || undefined,
         dueDate: createDueDate || getDefaultDueDate(),
         status: 'PENDING',
         createdBy: effectiveUser.fullName,
@@ -486,6 +559,7 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
                   id: 'st-cur',
                   fullName: effectiveUser.fullName,
                   username: effectiveUser.fullName.toLowerCase().replace(/\s+/g, ''),
+                  role: effectiveUser.role,
                 },
               ],
         assignedProjects: assignedProjectObjs.map((p) => ({
@@ -524,7 +598,7 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
           headers: buildHeaders(true),
           body: JSON.stringify({
             status: nextStatus,
-            submissionNotes: notes,
+            ...(notes !== undefined ? { submissionNotes: notes } : {}),
             ...(attachments !== undefined ? { attachments } : {}),
           }),
         });
@@ -542,11 +616,7 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
                 : 'Target status updated.',
         });
         setDetailTarget(null);
-        if (onRefresh) {
-          await onRefresh();
-        } else {
-          await fetchTargetsFromApi();
-        }
+        await refreshAfterMutation();
       } catch (err: any) {
         setFeedback({ type: 'error', text: err?.message || 'Unable to update target.' });
       } finally {
@@ -577,6 +647,90 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
     }
   };
 
+  const handleSaveNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!noteTarget) return;
+    if (!noteText.trim()) {
+      setNoteError('Please enter a note.');
+      return;
+    }
+    setSubmitting(true);
+    setNoteError(null);
+    try {
+      const res = await fetch(`/api/targets/${encodeURIComponent(noteTarget.id)}/notes`, {
+        method: 'POST',
+        headers: buildHeaders(true),
+        body: JSON.stringify({ note: noteText.trim() }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to save note');
+      }
+      const data = await res.json();
+      const added: TargetNoteItem = data.note || {
+        id: `n-${Date.now()}`,
+        note: noteText.trim(),
+        authorId: 'me',
+        authorName: effectiveUser.fullName,
+        authorRole: effectiveUser.role,
+        createdAt: new Date().toISOString(),
+      };
+      setTargetList((prev) =>
+        prev.map((t) =>
+          t.id === noteTarget.id ? { ...t, notes: [added, ...(t.notes || [])] } : t,
+        ),
+      );
+      if (detailTarget?.id === noteTarget.id) {
+        setDetailTarget((cur) =>
+          cur ? { ...cur, notes: [added, ...(cur.notes || [])] } : cur,
+        );
+      }
+      setNoteTarget(null);
+      setNoteText('');
+      setFeedback({ type: 'success', text: 'Note added to target.' });
+    } catch (err: any) {
+      setNoteError(err?.message || 'Unable to save note.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSaveReschedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rescheduleTarget) return;
+    if (!rescheduleDueDate) {
+      setRescheduleError('Please select a new due date.');
+      return;
+    }
+    if (rescheduleStartDate && rescheduleDueDate < rescheduleStartDate) {
+      setRescheduleError('Due date cannot be earlier than start date.');
+      return;
+    }
+    setSubmitting(true);
+    setRescheduleError(null);
+    try {
+      const res = await fetch(`/api/targets/${encodeURIComponent(rescheduleTarget.id)}`, {
+        method: 'PATCH',
+        headers: buildHeaders(true),
+        body: JSON.stringify({
+          startDate: rescheduleStartDate || null,
+          dueDate: rescheduleDueDate,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to reschedule target');
+      }
+      setRescheduleTarget(null);
+      setFeedback({ type: 'success', text: 'Target rescheduled.' });
+      await refreshAfterMutation();
+    } catch (err: any) {
+      setRescheduleError(err?.message || 'Unable to reschedule target.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleDeleteTarget = async (targetId: string) => {
     if (hasAuth) {
       setSubmitting(true);
@@ -594,11 +748,7 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
         setDeleteConfirmId(null);
         setRowDeleteTarget(null);
         setFeedback({ type: 'success', text: 'Target deleted.' });
-        if (onRefresh) {
-          await onRefresh();
-        } else {
-          await fetchTargetsFromApi();
-        }
+        await refreshAfterMutation();
       } catch (err: any) {
         setFeedback({ type: 'error', text: err?.message || 'Unable to delete target.' });
       } finally {
@@ -620,13 +770,6 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
     setSubmitAttachments([]);
   };
 
-  const handleCloseSubmit = () => {
-    setSubmitTargetId(null);
-    setSubmitNotes('');
-    setSubmitAttachments([]);
-    setModalError(null);
-  };
-
   const handleConfirmSubmit = async () => {
     if (!submitTargetId) return;
     if (!submitNotes.trim()) {
@@ -637,625 +780,742 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
       setModalError('Please attach at least 1 photo or PDF before submitting.');
       return;
     }
-    const notes = submitNotes.trim();
-    const attachments = [...submitAttachments];
     const id = submitTargetId;
-    await handleStatusTransition(id, 'SUBMITTED', notes, attachments);
+    await handleStatusTransition(id, 'SUBMITTED', submitNotes.trim(), [...submitAttachments]);
     setSubmitTargetId(null);
     setSubmitNotes('');
     setSubmitAttachments([]);
     setModalError(null);
   };
 
-  const renderStatusBadge = (status: StaffTargetItem['status']) => {
-    switch (status) {
-      case 'PENDING':
-        return (
-          <span
-            className="desktop-pill-pending"
-            style={{ background: '#FBF3D5', color: '#B58116' }}
-          >
-            Pending
-          </span>
-        );
-      case 'IN_PROGRESS':
-        return (
-          <span
-            className="desktop-pill-pending"
-            style={{ background: 'rgba(0, 207, 232, 0.14)', color: '#0097A7' }}
-          >
-            In Progress
-          </span>
-        );
-      case 'OVERDUE':
-        return (
-          <span
-            className="desktop-pill-pending"
-            style={{ background: 'rgba(234, 84, 85, 0.14)', color: '#D92D20' }}
-          >
-            Overdue
-          </span>
-        );
-      case 'SUBMITTED':
-        return <span className="desktop-pill-active">Submitted</span>;
-      case 'COMPLETED':
-        return <span className="desktop-pill-confirmed">Completed</span>;
-      default:
-        return <span className="desktop-pill-pending">{status}</span>;
-    }
-  };
-
   return (
-    <div className="desktop-view-container ut-container" data-testid="desktop-targets-container">
-      {/* Unified Header */}
-      <div className="figma-subpage-header ut-header-wrap">
-        {onBack && (
-          <div className="figma-breadcrumbs ut-mobile-only">
-            <span className="figma-breadcrumb-link" onClick={onBack}>
-              Home
-            </span>
-            <span className="figma-breadcrumb-sep">&gt;</span>
-            <span className="active">Targets</span>
+    <div className="unified-page-wrap" data-testid="desktop-targets-container">
+      <div className="unified-page-body fig-page-stack">
+        {/* Mobile-only Breadcrumb + Header matching Figma 09 · Targets */}
+        <div>
+          <div className="fig-breadcrumb-row unified-only-mobile">
+            <span className="fig-breadcrumb-dot" aria-hidden="true" />
+            <span className="fig-breadcrumb-link" onClick={onBack}>Home</span>
+            <ChevronRight size={13} />
+            <span className="fig-breadcrumb-current">Targets</span>
           </div>
-        )}
 
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '12px',
-          }}
-        >
-          <div className="ut-mobile-only" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            {onBack && (
-              <button
-                type="button"
-                className="figma-back-btn"
-                onClick={onBack}
-                aria-label="Go Back"
-              >
-                <ChevronLeft size={24} />
-              </button>
-            )}
-            <div>
-              <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0, color: '#0C0C0D' }}>
-                Targets &amp; Deadlines
-              </h2>
-              <div style={{ fontSize: '12px', color: '#686869' }}>
-                {targetList.length} milestone target{targetList.length === 1 ? '' : 's'}
-              </div>
+          <div className="fig-sub-head">
+            <div className="fig-sub-head-left">
+              {onBack && (
+                <button type="button" className="fig-back-arrow" onClick={onBack} aria-label="Go Back">
+                  <ArrowLeft size={20} />
+                </button>
+              )}
+              <h2 className="fig-sub-title unified-only-mobile">Targets</h2>
             </div>
-          </div>
 
-          <div className="ut-header-actions" style={{ marginLeft: 'auto' }}>
-            {hasAuth && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (onRefresh) void onRefresh();
-                  else void fetchTargetsFromApi();
-                }}
-                className="desktop-btn desktop-btn-secondary"
-                disabled={isLoading}
-                aria-label="Refresh targets"
-              >
-                <RefreshCw size={15} />
-                <span>{isLoading ? 'Refreshing...' : 'Refresh'}</span>
-              </button>
-            )}
             {isAdmin && (
               <button
                 type="button"
                 data-testid="targets-create-btn"
                 onClick={handleOpenCreate}
-                className="desktop-btn desktop-btn-gold"
+                className="fig-primary-btn"
               >
-                <Plus size={16} />
-                <span>Create Target</span>
+                <Plus size={15} />
+                <span>Assign</span>
               </button>
             )}
           </div>
         </div>
-      </div>
 
-      <ToastBanner message={feedback?.text} type={feedback?.type} onDismiss={dismissFeedback} />
+        <ToastBanner message={feedback?.text} type={feedback?.type} onDismiss={dismissFeedback} />
 
-      {/* Metrics Row */}
-      <div className="ut-metrics-grid">
-        <div className="ut-metric-card" data-testid="targets-metric-in-progress">
-          <div className="ut-metric-top">
-            <span className="ut-metric-label">In Progress</span>
-            <div className="ut-metric-icon-wrap" style={{ background: '#FBF3D5' }}>
-              <Clock size={18} color="#B58116" />
-            </div>
-          </div>
-          <div className="ut-metric-value">{inProgressCount}</div>
-          <span className="ut-metric-sub">Active &amp; pending deliverables</span>
+        {/* 4 Underline Tabs */}
+        <div className="fig-underline-tabs" style={{ width: '100%' }}>
+          {(
+            [
+              { id: 'ALL', label: `All (${targetList.length})` },
+              { id: 'IN_PROGRESS', label: `In progress (${inProgressCount})` },
+              { id: 'SUBMITTED', label: `Submitted (${submittedCount})` },
+              { id: 'COMPLETED', label: `Completed (${completedCount})` },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={activeFilter === item.id}
+              className={`fig-underline-tab ${activeFilter === item.id ? 'active' : ''}`}
+              onClick={() => setActiveFilter(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
 
-        <div className="ut-metric-card" data-testid="targets-metric-submitted">
-          <div className="ut-metric-top">
-            <span className="ut-metric-label">Submitted for Review</span>
-            <div className="ut-metric-icon-wrap" style={{ background: '#EFF8FF' }}>
-              <Send size={18} color="#175CD3" />
-            </div>
-          </div>
-          <div className="ut-metric-value">{submittedCount}</div>
-          <span className="ut-metric-sub">Awaiting Admin sign-off</span>
-        </div>
-
-        <div className="ut-metric-card" data-testid="targets-metric-completed">
-          <div className="ut-metric-top">
-            <span className="ut-metric-label">Completed &amp; Stamped</span>
-            <div className="ut-metric-icon-wrap" style={{ background: '#E8F8EE' }}>
-              <CheckCircle2 size={18} color="#087A48" />
-            </div>
-          </div>
-          <div className="ut-metric-value">{completedCount}</div>
-          <span className="ut-metric-sub">Verified &amp; closed</span>
-        </div>
-      </div>
-
-      {/* Status Filter Tabs */}
-      <div className="ut-tabs-row">
-        <button
-          type="button"
-          className={`ut-tab-btn ${activeFilter === 'ALL' ? 'active' : ''}`}
-          onClick={() => setActiveFilter('ALL')}
-        >
-          All ({targetList.length})
-        </button>
-        <button
-          type="button"
-          className={`ut-tab-btn ${activeFilter === 'IN_PROGRESS' ? 'active' : ''}`}
-          onClick={() => setActiveFilter('IN_PROGRESS')}
-        >
-          In Progress ({inProgressCount})
-        </button>
-        <button
-          type="button"
-          className={`ut-tab-btn ${activeFilter === 'SUBMITTED' ? 'active' : ''}`}
-          onClick={() => setActiveFilter('SUBMITTED')}
-        >
-          Submitted ({submittedCount})
-        </button>
-        <button
-          type="button"
-          className={`ut-tab-btn ${activeFilter === 'COMPLETED' ? 'active' : ''}`}
-          onClick={() => setActiveFilter('COMPLETED')}
-        >
-          Completed ({completedCount})
-        </button>
-      </div>
-
-      {/* Data Table (Desktop) / Card List (Mobile) */}
-      <div className="ut-table-card" data-testid="targets-data-table">
-        <div className="ut-table-header-tools">
-          <div className="ut-search-wrap">
-            <Search size={15} color="#86868B" />
+        {/* Search Pill + 3 Dropdown Filters */}
+        <div className="fig-tgt-controls-row">
+          <div className="fig-search-pill">
+            <Search size={16} color="#8E8E93" aria-hidden="true" />
             <input
               type="text"
-              placeholder="Search targets by title, project, staff, or notes..."
+              placeholder="Search targets"
+              aria-label="Search targets"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'inline-flex', color: '#8E8E93' }}
+              >
+                <X size={14} />
+              </button>
+            )}
           </div>
-          <span className="ut-table-count">{filteredTargets.length} Deliverables</span>
+
+          <div className="fig-tgt-filters-3">
+            <div style={{ minWidth: 0 }}>
+              <CalendarDatePicker
+                compact
+                allowClear
+                ariaLabel="Filter targets by date"
+                placeholder="All dates"
+                value={dateFilter}
+                onChange={(val) => setDateFilter(val || '')}
+              />
+            </div>
+
+            {isAdmin && (
+              <div style={{ minWidth: 0 }}>
+                <SearchableSelect
+                  compact
+                  ariaLabel="Filter targets by staff"
+                  value={filters.staffId}
+                  onChange={(val) => setFilters((f) => ({ ...f, staffId: val }))}
+                  placeholder="All staff"
+                  searchPlaceholder="Search member..."
+                  options={[{ value: 'ALL', label: 'All staff' }, ...staffOptions]}
+                />
+              </div>
+            )}
+
+            <div style={{ minWidth: 0 }}>
+              <SearchableSelect
+                compact
+                ariaLabel="Filter targets by project"
+                value={filters.projectId}
+                onChange={(val) => setFilters((f) => ({ ...f, projectId: val }))}
+                placeholder="All projects"
+                searchPlaceholder="Search project..."
+                options={[{ value: 'ALL', label: 'All projects' }, ...projectOptions]}
+              />
+            </div>
+          </div>
         </div>
 
-        <div className="ut-filter-bar-wrap">
-          <TargetFilterBar
-            filters={filters}
-            onChange={setFilters}
-            staffOptions={staffOptions}
-            projectOptions={projectOptions}
-            showStaffFilter={isAdmin}
-            totalCount={filteredTargets.length}
-            rangeError={rangeError}
-          />
+        <div style={{ fontSize: 12.5, color: '#686869', fontWeight: 500 }}>
+          {filteredTargets.length} {filteredTargets.length === 1 ? 'target' : 'targets'}
         </div>
 
+        {/* 2-Column Responsive Card Grid (Desktop) / 1-Column Stack (Mobile) */}
         {isLoading && filteredTargets.length === 0 ? (
-          <div style={{ padding: '40px 24px', textAlign: 'center', color: '#686869', fontSize: '14px' }}>
-            Loading studio targets...
-          </div>
+          <div className="desk-empty-card">Loading studio targets...</div>
         ) : filteredTargets.length === 0 ? (
-          <div style={{ padding: '48px 24px', textAlign: 'center', color: '#686869' }}>
-            <Target size={28} color="#BF935A" style={{ marginBottom: '8px' }} />
-            <div style={{ fontWeight: 600, color: '#1D1D1F', marginBottom: '4px' }}>
-              No targets found
-            </div>
-            <div style={{ fontSize: '13px' }}>
-              {isAdmin
-                ? 'Click "Create Target" to assign a new studio deliverable.'
-                : 'No assigned targets match the current filter.'}
-            </div>
+          <div className="fig-clean-card" style={{ alignItems: 'center', textAlign: 'center', padding: '44px 20px' }}>
+            <span
+              aria-hidden="true"
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: '50%',
+                background: '#F7F1E9',
+                color: '#886840',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Target size={22} />
+            </span>
+            <div style={{ fontWeight: 700, fontSize: 15, color: '#1D1D1F' }}>No targets found</div>
+            <p style={{ margin: 0, fontSize: 13, color: '#686869' }}>
+              {searchQuery || dateFilter || filters.staffId !== 'ALL' || filters.projectId !== 'ALL'
+                ? 'Try clearing your filters or search query.'
+                : isAdmin
+                  ? 'Tap Assign to create a new studio target.'
+                  : 'No targets assigned to you match this view.'}
+            </p>
           </div>
         ) : (
-          <table className="desktop-data-table ut-data-table">
-            <thead>
-              <tr>
-                <th>Target Title &amp; Scope</th>
-                <th>Project</th>
-                <th>Due Date</th>
-                <th>Assigned Staff</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sections.map((section) => (
-                <React.Fragment key={section.key}>
-                  <tr
-                    className="ut-section-row"
-                    data-testid={`target-section-header-${section.key}`}
+          <div className="fig-tgt-grid" data-testid="targets-card-grid">
+            {filteredTargets.map((tgt) => {
+              const badge = getStatusBadge(tgt.status);
+              const attCount = normalizeTargetAttachments(tgt.attachments).length;
+              const projEyebrow =
+                tgt.assignedProjects && tgt.assignedProjects.length > 0
+                  ? tgt.assignedProjects
+                      .map((p) => (p.name && p.projectCode ? `${p.name} · ${p.projectCode}` : p.name || p.projectCode))
+                      .join(', ')
+                  : 'Studio';
+              const assignedLine =
+                tgt.assignedStaff && tgt.assignedStaff.length > 0
+                  ? tgt.assignedStaff
+                      .map((s) => `${s.fullName} · ${formatRoleShort(s.role)}`)
+                      .join(', ')
+                  : 'Unassigned';
+
+              return (
+                <div key={tgt.id} className="fig-tgt-card" data-testid={`target-card-${tgt.id}`}>
+                  <div className="fig-card-top" style={{ alignItems: 'center' }}>
+                    <span
+                      style={{
+                        fontSize: 12.5,
+                        color: '#686869',
+                        fontWeight: 500,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        minWidth: 0,
+                      }}
+                    >
+                      {projEyebrow}
+                    </span>
+                    <span className={`fig-status-pill ${badge.cls}`}>{badge.label}</span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteConfirmId(null);
+                      setDetailTarget(tgt);
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      background: 'transparent',
+                      border: 'none',
+                      padding: 0,
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      width: '100%',
+                    }}
                   >
-                    <td colSpan={6} className="ut-section-cell">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span
-                          style={{
-                            width: '8px',
-                            height: '8px',
-                            borderRadius: '999px',
-                            background: section.accentColor,
-                            display: 'inline-block',
-                          }}
-                        />
-                        <span
-                          style={{
-                            fontSize: '12.5px',
-                            fontWeight: 700,
-                            color: section.accentColor,
-                            letterSpacing: '0.02em',
-                          }}
+                    <span style={{ fontSize: 16, fontWeight: 700, color: '#1D1D1F', lineHeight: 1.3 }}>
+                      {tgt.title}
+                    </span>
+                    <ChevronRight size={17} color="#686869" style={{ flexShrink: 0 }} />
+                  </button>
+
+                  {tgt.description && (
+                    <div style={{ fontSize: 13, color: '#686869', lineHeight: 1.45 }}>
+                      {tgt.description}
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 12, color: '#686869' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <Calendar size={13} color="#886840" />
+                      Due {formatDateDDMMYYYY(tgt.dueDate)}
+                    </span>
+                    {tgt.category && <span className="fig-status-pill neutral" style={{ padding: '2px 8px', fontSize: 10.5 }}>{tgt.category}</span>}
+                    {attCount > 0 && (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#503E26', fontWeight: 600 }}>
+                        <Paperclip size={12} /> {attCount} {attCount === 1 ? 'file' : 'files'}
+                      </span>
+                    )}
+                    {(tgt.notes?.length || 0) > 0 && (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#503E26', fontWeight: 600 }}>
+                        <MessageSquare size={12} /> {tgt.notes!.length}
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={{ fontSize: 12, lineHeight: 1.4 }}>
+                    <div style={{ color: '#686869', marginBottom: 2 }}>Assigned to</div>
+                    <div style={{ color: '#1D1D1F', fontWeight: 600 }}>{assignedLine}</div>
+                  </div>
+
+                  <div className="fig-tgt-actions">
+                    {isAdmin && tgt.status !== 'COMPLETED' && (
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => void handleStatusTransition(tgt.id, 'COMPLETED')}
+                        className="fig-tgt-approve-btn"
+                      >
+                        Approve
+                      </button>
+                    )}
+
+                    {isStaff && tgt.status === 'PENDING' && (
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => void handleStatusTransition(tgt.id, 'IN_PROGRESS')}
+                        className="fig-outline-btn"
+                      >
+                        <Play size={13} />
+                        <span>Start</span>
+                      </button>
+                    )}
+
+                    {isStaff &&
+                      (tgt.status === 'IN_PROGRESS' || tgt.status === 'PENDING' || tgt.status === 'OVERDUE') && (
+                        <button
+                          type="button"
+                          data-testid={`target-submit-btn-${tgt.id}`}
+                          disabled={submitting}
+                          onClick={() => handleOpenSubmit(tgt.id)}
+                          className="fig-primary-btn"
+                          style={{ padding: '9px 14px', fontSize: 13 }}
                         >
-                          {section.label}
-                        </span>
-                        <span
-                          style={{
-                            fontSize: '11px',
-                            fontWeight: 700,
-                            padding: '2px 8px',
-                            borderRadius: '999px',
-                            background: section.badgeBg,
-                            color: section.badgeText,
-                          }}
-                        >
-                          {section.items.length}
-                        </span>
-                      </div>
-                    </td>
-                  </tr>
-                  {section.items.map((tgt) => {
-                    const createdAt = (tgt as { createdAt?: string | null }).createdAt;
-                    const attCount = normalizeTargetAttachments(tgt.attachments).length;
-                    return (
-                      <tr key={tgt.id} className="ut-target-row">
-                        <td style={{ maxWidth: '340px' }}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDeleteConfirmId(null);
-                              setDetailTarget(tgt);
-                            }}
-                            style={{
-                              background: 'none',
-                              border: 'none',
-                              padding: 0,
-                              textAlign: 'left',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <div className="desktop-cell-primary">{tgt.title}</div>
-                          </button>
-                          {tgt.description && (
-                            <div className="desktop-cell-sub">{tgt.description}</div>
-                          )}
-                          {tgt.submissionNotes && (
-                            <div style={{ fontSize: '11px', color: '#175CD3', marginTop: '4px' }}>
-                              <strong>Staff Note:</strong> {tgt.submissionNotes}
-                            </div>
-                          )}
-                          {attCount > 0 && (
-                            <div style={{ marginTop: '4px' }}>
-                              <span
-                                className="desktop-tag-pill"
-                                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                              >
-                                <Paperclip size={11} />
-                                {attCount} {attCount === 1 ? 'file' : 'files'}
-                              </span>
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          {tgt.assignedProjects && tgt.assignedProjects.length > 0 ? (
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-                              {tgt.assignedProjects.map((p) => (
-                                <span key={p.id || p.projectCode} className="desktop-tag-pill">
-                                  {p.projectCode || p.name}
-                                </span>
-                              ))}
-                            </div>
-                          ) : (
-                            <span className="desktop-cell-secondary">Studio</span>
-                          )}
-                        </td>
-                        <td>
-                          <div className="desktop-time-cell">
-                            <Calendar size={13} color="#86868B" />
-                            <span>Due: {formatDateLabel(tgt.dueDate)}</span>
-                          </div>
-                          {createdAt && (
-                            <div className="desktop-cell-sub" style={{ marginTop: '2px' }}>
-                              Created: {formatDateLabel(createdAt)}
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          <span className="desktop-cell-secondary">
-                            <span className="ut-mobile-field-label">Staff:</span>
-                            {tgt.assignedStaff && tgt.assignedStaff.length > 0
-                              ? tgt.assignedStaff.map((s) => s.fullName).join(', ')
-                              : 'Unassigned'}
-                          </span>
-                        </td>
-                        <td>{renderStatusBadge(tgt.status)}</td>
-                        <td>
-                          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                            {isStaff && tgt.status === 'PENDING' && (
-                              <button
-                                type="button"
-                                disabled={submitting}
-                                onClick={() => void handleStatusTransition(tgt.id, 'IN_PROGRESS')}
-                                className="desktop-btn desktop-btn-sm desktop-btn-secondary"
-                              >
-                                <Play size={13} />
-                                <span>Start</span>
-                              </button>
-                            )}
-                            {isStaff &&
-                              (tgt.status === 'IN_PROGRESS' ||
-                                tgt.status === 'PENDING' ||
-                                tgt.status === 'OVERDUE') && (
-                                <button
-                                  type="button"
-                                  data-testid={`target-submit-btn-${tgt.id}`}
-                                  disabled={submitting}
-                                  onClick={() => handleOpenSubmit(tgt.id)}
-                                  className="desktop-btn desktop-btn-sm desktop-btn-gold"
-                                >
-                                  Submit Update
-                                </button>
-                              )}
-                            {isAdmin && tgt.status !== 'COMPLETED' && (
-                              <button
-                                type="button"
-                                disabled={submitting}
-                                onClick={() => void handleStatusTransition(tgt.id, 'COMPLETED')}
-                                className="desktop-btn desktop-btn-sm desktop-btn-gold"
-                              >
-                                <Check size={13} />
-                                <span>Approve</span>
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setDeleteConfirmId(null);
-                                setDetailTarget(tgt);
-                              }}
-                              className="desktop-btn desktop-btn-sm desktop-btn-secondary"
-                              title="View Detail"
-                              aria-label="View target detail"
-                            >
-                              <Eye size={13} />
-                            </button>
-                            {isAdmin && (
-                              <button
-                                type="button"
-                                disabled={submitting}
-                                onClick={() => setRowDeleteTarget(tgt)}
-                                className="desktop-btn desktop-btn-sm desktop-btn-secondary"
-                                style={{ color: '#D92D20' }}
-                                title="Delete Target"
-                                aria-label="Delete target"
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </React.Fragment>
-              ))}
-            </tbody>
-          </table>
+                          Submit Update
+                        </button>
+                      )}
+
+                    <button
+                      type="button"
+                      className="fig-outline-btn"
+                      onClick={() => {
+                        setNoteTarget(tgt);
+                        setNoteText('');
+                        setNoteError(null);
+                      }}
+                    >
+                      Note
+                    </button>
+
+                    {isAdmin && tgt.status !== 'COMPLETED' && (
+                      <button
+                        type="button"
+                        className="fig-outline-btn"
+                        onClick={() => {
+                          setRescheduleTarget(tgt);
+                          setRescheduleStartDate(tgt.startDate || '');
+                          setRescheduleDueDate(tgt.dueDate || getDefaultDueDate());
+                          setRescheduleError(null);
+                        }}
+                      >
+                        Reschedule
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
 
-      {/* Modal: Create Target (Admin only) */}
+      {/* Modal: Assign Target (Figma 07.09) */}
       {isCreateOpen && (
-        <div className="desktop-modal-backdrop ut-modal-backdrop" data-testid="targets-create-modal">
-          <div className="desktop-modal-box ut-modal-box">
-            <div className="desktop-modal-header">
-              <h3 className="desktop-modal-title">Create Studio Target</h3>
+        <div
+          className="fig-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          data-testid="targets-create-modal"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsCreateOpen(false);
+          }}
+        >
+          <form onSubmit={handleCreateSubmit} className="fig-modal-sheet" style={{ maxWidth: 540 }}>
+            <div className="fig-sheet-handle" aria-hidden="true" />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#1D1D1F' }}>
+                Assign target
+              </h3>
               <button
                 type="button"
-                className="desktop-modal-close"
                 onClick={() => setIsCreateOpen(false)}
+                style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 4 }}
+                aria-label="Close modal"
               >
                 <X size={18} />
               </button>
             </div>
-            <form onSubmit={handleCreateSubmit} className="desktop-modal-body">
-              {modalError && (
-                <div className="desktop-alert desktop-alert-error" style={{ marginBottom: '12px' }}>
-                  {modalError}
-                </div>
-              )}
-              <div className="desktop-form-group">
-                <label>Target Title *</label>
-                <input
-                  type="text"
-                  className="desktop-form-input"
-                  placeholder="e.g. Complete Ground Floor Electrical Layouts"
-                  value={createTitle}
-                  onChange={(e) => setCreateTitle(e.target.value)}
-                  maxLength={120}
-                  required
-                />
-              </div>
 
-              <div className="desktop-form-group">
-                <label>Description</label>
-                <textarea
-                  className="desktop-form-textarea"
-                  rows={3}
-                  placeholder="Coordinate with MEP consultant and finalize conduit drops..."
-                  value={createDesc}
-                  onChange={(e) => setCreateDesc(e.target.value)}
-                  maxLength={1000}
-                />
+            {modalError && (
+              <div role="alert" style={{ background: '#FEF3F2', color: '#B42318', padding: '8px 12px', borderRadius: 10, fontSize: 12.5, fontWeight: 600 }}>
+                {modalError}
               </div>
+            )}
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                <div className="desktop-form-group">
-                  <label>Start Date (Optional)</label>
+            <div className="desk-form-group" style={{ marginBottom: 0 }}>
+              <label>Target title <RequiredMark /></label>
+              <input
+                type="text"
+                className="desk-form-input"
+                placeholder="Enter target title"
+                value={createTitle}
+                onChange={(e) => setCreateTitle(e.target.value)}
+                maxLength={120}
+              />
+            </div>
+
+            <div className="desk-form-group" style={{ marginBottom: 0 }}>
+              <label>Project (optional)</label>
+              <MultiSelectDropdown
+                placeholder="Select project"
+                emptyText="No studio projects available."
+                options={projectDirectory.map((p) => ({
+                  value: p.id,
+                  label: `${p.projectCode} — ${p.name}`,
+                }))}
+                selectedValues={selectedProjectIds}
+                onChange={setSelectedProjectIds}
+              />
+            </div>
+
+            <div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+                <div className="desk-form-group" style={{ marginBottom: 0 }}>
+                  <label>Start date <RequiredMark /></label>
                   <CalendarDatePicker
                     allowClear
                     value={createStartDate}
                     max={createDueDate || undefined}
                     onChange={setCreateStartDate}
-                    placeholder="DD-MM-YYYY"
+                    placeholder="Select date"
                     ariaLabel="Target start date"
                   />
                 </div>
-                <div className="desktop-form-group">
-                  <label>Due Date *</label>
+                <div className="desk-form-group" style={{ marginBottom: 0 }}>
+                  <label>Due date <RequiredMark /></label>
                   <CalendarDatePicker
                     value={createDueDate}
-                    min={createStartDate || undefined}
+                    min={createStartDate || getTodayIstYmd()}
                     onChange={setCreateDueDate}
-                    placeholder="DD-MM-YYYY"
+                    placeholder="Select date"
                     ariaLabel="Target due date"
                   />
                 </div>
               </div>
-
-              <div className="desktop-form-group">
-                <label>Projects</label>
-                <MultiSelectDropdown
-                  placeholder="Select projects..."
-                  emptyText="No studio projects available."
-                  options={projectDirectory.map((p) => ({
-                    value: p.id,
-                    label: `${p.projectCode} — ${p.name}`,
-                  }))}
-                  selectedValues={selectedProjectIds}
-                  onChange={setSelectedProjectIds}
-                />
+              <div style={{ fontSize: 11.5, color: '#686869', marginTop: 4 }}>
+                Choose today or a future date.
               </div>
+            </div>
 
-              <div className="desktop-form-group">
-                <label>Assign Staff *</label>
-                <MultiSelectDropdown
-                  placeholder="Select staff members..."
-                  emptyText="No active staff members loaded."
-                  options={staffDirectory.map((s) => ({
-                    value: s.id,
-                    label: s.fullName,
-                  }))}
-                  selectedValues={selectedStaffIds}
-                  onChange={setSelectedStaffIds}
-                />
-              </div>
-
-              <div className="desktop-modal-footer">
-                <button
-                  type="button"
-                  className="desktop-btn desktop-btn-secondary"
-                  onClick={() => setIsCreateOpen(false)}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+              <div className="desk-form-group" style={{ marginBottom: 0 }}>
+                <label>Category</label>
+                <select
+                  className="desk-form-select"
+                  value={createCategory}
+                  onChange={(e) => setCreateCategory(e.target.value)}
                 >
-                  Close
-                </button>
-                <button
-                  type="submit"
-                  className="desktop-btn desktop-btn-gold"
-                  disabled={submitting}
-                >
-                  {submitting ? 'Creating...' : 'Create Target'}
-                </button>
+                  <option value="">Select category</option>
+                  {TARGET_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
               </div>
-            </form>
-          </div>
+              <div className="desk-form-group" style={{ marginBottom: 0 }}>
+                <label>Priority</label>
+                <select
+                  className="desk-form-select"
+                  value={createPriority}
+                  onChange={(e) => setCreatePriority(e.target.value as 'LOW' | 'MEDIUM' | 'HIGH')}
+                >
+                  <option value="LOW">Low</option>
+                  <option value="MEDIUM">Medium</option>
+                  <option value="HIGH">High</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="desk-form-group" style={{ marginBottom: 0 }}>
+              <label>Assign staff / admins <RequiredMark /></label>
+              <MultiSelectDropdown
+                placeholder="Select team members"
+                emptyText="No active team members loaded."
+                options={teamDirectory.map((s) => ({
+                  value: s.id,
+                  label: `${s.fullName} · ${formatRoleShort(s.role)}`,
+                }))}
+                selectedValues={selectedStaffIds}
+                onChange={setSelectedStaffIds}
+              />
+            </div>
+
+            <div className="desk-form-group" style={{ marginBottom: 0 }}>
+              <label>Description (optional)</label>
+              <div
+                style={{
+                  background: '#F5F4F2',
+                  border: '1px solid #EAE6E1',
+                  borderRadius: 12,
+                  padding: '10px 12px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <textarea
+                  rows={3}
+                  placeholder="Write a description..."
+                  value={createDesc}
+                  onChange={(e) => setCreateDesc(e.target.value)}
+                  maxLength={1000}
+                  style={{
+                    border: 'none',
+                    outline: 'none',
+                    background: 'transparent',
+                    fontSize: 13.5,
+                    color: '#1D1D1F',
+                    resize: 'vertical',
+                    width: '100%',
+                    fontFamily: 'inherit',
+                  }}
+                />
+                {showLinkInput && (
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input
+                      type="url"
+                      placeholder="https://..."
+                      value={linkDraft}
+                      onChange={(e) => setLinkDraft(e.target.value)}
+                      className="desk-form-input"
+                      style={{ height: 34, padding: '0 10px', fontSize: 12.5 }}
+                    />
+                    <button type="button" className="fig-outline-btn" style={{ padding: '4px 10px', fontSize: 12 }} onClick={handleInsertLink}>
+                      Add
+                    </button>
+                  </div>
+                )}
+                {createAttachments.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {createAttachments.map((att) => (
+                      <span
+                        key={att.key}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          background: '#FFFFFF',
+                          border: '1px solid #EAEAEA',
+                          borderRadius: 999,
+                          padding: '3px 9px',
+                          fontSize: 11.5,
+                        }}
+                      >
+                        <Paperclip size={11} /> {att.name}
+                        <button
+                          type="button"
+                          onClick={() => setCreateAttachments((prev) => prev.filter((x) => x.key !== att.key))}
+                          style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 0, color: '#D92D20' }}
+                        >
+                          <X size={11} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 12.5, fontWeight: 600, color: '#886840', flexWrap: 'wrap' }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
+                    <Paperclip size={13} /> Attach file
+                    <input
+                      type="file"
+                      multiple
+                      accept=".pdf,image/png,image/jpeg"
+                      style={{ display: 'none' }}
+                      onChange={(e) => void handleCreateUpload(e.target.files)}
+                    />
+                  </label>
+                  <span>·</span>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
+                    <ImageIcon size={13} /> Add image
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/png,image/jpeg"
+                      style={{ display: 'none' }}
+                      onChange={(e) => void handleCreateUpload(e.target.files)}
+                    />
+                  </label>
+                  <span>·</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowLinkInput((p) => !p)}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      color: '#886840',
+                      fontWeight: 600,
+                      fontSize: 12.5,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: 0,
+                    }}
+                  >
+                    <Link2 size={13} /> Add link
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="fig-primary-btn"
+              style={{ width: '100%', padding: '12px 18px', fontSize: 14 }}
+              disabled={submitting || createUploading}
+            >
+              {submitting ? 'Assigning...' : createUploading ? 'Uploading...' : 'Assign target'}
+            </button>
+          </form>
         </div>
       )}
 
-      {/* Modal: Submit Update (Staff) */}
-      {submitTargetId && (
-        <div className="desktop-modal-backdrop ut-modal-backdrop" data-testid="target-submit-modal">
-          <div className="desktop-modal-box ut-modal-box" style={{ maxWidth: '540px' }}>
-            <div className="desktop-modal-header">
-              <h3 className="desktop-modal-title">Submit Deliverable Update</h3>
-              <button
-                type="button"
-                className="desktop-modal-close"
-                onClick={handleCloseSubmit}
-              >
+      {/* Quick Note Modal */}
+      {noteTarget && (
+        <div
+          className="fig-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setNoteTarget(null);
+          }}
+        >
+          <form onSubmit={handleSaveNote} className="fig-modal-sheet">
+            <div className="fig-sheet-handle" aria-hidden="true" />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>Add Note</h3>
+              <button type="button" onClick={() => setNoteTarget(null)} style={{ border: 'none', background: 'transparent', cursor: 'pointer' }} aria-label="Close modal">
                 <X size={18} />
               </button>
             </div>
-            <div className="desktop-modal-body">
-              {modalError && (
-                <div className="desktop-alert desktop-alert-error" style={{ marginBottom: 12 }}>
-                  {modalError}
-                </div>
-              )}
-              <div className="desktop-form-group">
-                <label>
-                  Completion Notes &amp; Verification Details <RequiredMark />
-                </label>
-                <textarea
-                  required
-                  className="desktop-form-textarea"
-                  data-testid="target-submit-notes"
-                  rows={4}
-                  placeholder="e.g. All DWG layouts finalized. Layer standards checked against studio guidelines..."
-                  value={submitNotes}
-                  onChange={(e) => setSubmitNotes(e.target.value)}
-                  maxLength={1000}
+            <div style={{ fontSize: 13, color: '#686869' }}>{noteTarget.title}</div>
+            {noteError && (
+              <div role="alert" style={{ background: '#FEF3F2', color: '#B42318', padding: '8px 12px', borderRadius: 10, fontSize: 12.5, fontWeight: 600 }}>
+                {noteError}
+              </div>
+            )}
+            <textarea
+              className="desk-form-textarea"
+              rows={4}
+              placeholder="Write a review comment or update note..."
+              value={noteText}
+              onChange={(e) => setNoteText(e.target.value)}
+              maxLength={2000}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="fig-outline-btn" onClick={() => setNoteTarget(null)}>Cancel</button>
+              <button type="submit" className="fig-primary-btn" disabled={submitting}>
+                {submitting ? 'Saving...' : 'Save Note'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Quick Reschedule Modal (Admin) */}
+      {rescheduleTarget && (
+        <div
+          className="fig-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setRescheduleTarget(null);
+          }}
+        >
+          <form onSubmit={handleSaveReschedule} className="fig-modal-sheet">
+            <div className="fig-sheet-handle" aria-hidden="true" />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>Reschedule Target</h3>
+              <button type="button" onClick={() => setRescheduleTarget(null)} style={{ border: 'none', background: 'transparent', cursor: 'pointer' }} aria-label="Close modal">
+                <X size={18} />
+              </button>
+            </div>
+            <div style={{ fontSize: 13, color: '#686869' }}>{rescheduleTarget.title}</div>
+            {rescheduleError && (
+              <div role="alert" style={{ background: '#FEF3F2', color: '#B42318', padding: '8px 12px', borderRadius: 10, fontSize: 12.5, fontWeight: 600 }}>
+                {rescheduleError}
+              </div>
+            )}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+              <div className="desk-form-group" style={{ marginBottom: 0 }}>
+                <label>Start Date</label>
+                <CalendarDatePicker
+                  allowClear
+                  value={rescheduleStartDate}
+                  max={rescheduleDueDate || undefined}
+                  onChange={setRescheduleStartDate}
                 />
               </div>
-              <div className="desktop-form-group" style={{ marginBottom: 0 }}>
-                <WorkUpdateAttachmentPicker
-                  attachments={submitAttachments}
-                  onChange={setSubmitAttachments}
-                  headers={authHeadersSource}
-                  disabled={submitting}
-                  uploadFile={uploadTargetAttachment}
-                  onError={setModalError}
-                  requiredHint="At least 1 photo or PDF is required to submit this target."
+              <div className="desk-form-group" style={{ marginBottom: 0 }}>
+                <label>New Due Date <RequiredMark /></label>
+                <CalendarDatePicker
+                  value={rescheduleDueDate}
+                  min={rescheduleStartDate || getTodayIstYmd()}
+                  onChange={setRescheduleDueDate}
                 />
               </div>
             </div>
-            <div className="desktop-modal-footer">
-              <button
-                type="button"
-                className="desktop-btn desktop-btn-secondary"
-                onClick={handleCloseSubmit}
-              >
-                Cancel
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="fig-outline-btn" onClick={() => setRescheduleTarget(null)}>Cancel</button>
+              <button type="submit" className="fig-primary-btn" disabled={submitting}>
+                {submitting ? 'Saving...' : 'Save Schedule'}
               </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Submit Update Modal (Staff) */}
+      {submitTargetId && (
+        <div
+          className="fig-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          data-testid="target-submit-modal"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSubmitTargetId(null);
+          }}
+        >
+          <div className="fig-modal-sheet" style={{ maxWidth: 540 }}>
+            <div className="fig-sheet-handle" aria-hidden="true" />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>Submit Deliverable Update</h3>
+              <button type="button" onClick={() => setSubmitTargetId(null)} style={{ border: 'none', background: 'transparent', cursor: 'pointer' }} aria-label="Close modal">
+                <X size={18} />
+              </button>
+            </div>
+            {modalError && (
+              <div role="alert" style={{ background: '#FEF3F2', color: '#B42318', padding: '8px 12px', borderRadius: 10, fontSize: 12.5, fontWeight: 600 }}>
+                {modalError}
+              </div>
+            )}
+            <div className="desk-form-group" style={{ marginBottom: 0 }}>
+              <label>Completion Notes <RequiredMark /></label>
+              <textarea
+                required
+                className="desk-form-textarea"
+                data-testid="target-submit-notes"
+                rows={4}
+                placeholder="e.g. All DWG layouts finalized..."
+                value={submitNotes}
+                onChange={(e) => setSubmitNotes(e.target.value)}
+                maxLength={1000}
+              />
+            </div>
+            <WorkUpdateAttachmentPicker
+              attachments={submitAttachments}
+              onChange={setSubmitAttachments}
+              headers={authHeadersSource}
+              disabled={submitting}
+              uploadFile={uploadTargetAttachment}
+              onError={setModalError}
+              requiredHint="At least 1 photo or PDF is required to submit this target."
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="fig-outline-btn" onClick={() => setSubmitTargetId(null)}>Cancel</button>
               <button
                 type="button"
                 data-testid="target-submit-confirm"
                 disabled={!submitNotes.trim() || submitAttachments.length < 1 || submitting}
                 onClick={() => void handleConfirmSubmit()}
-                className="desktop-btn desktop-btn-gold"
+                className="fig-primary-btn"
               >
                 {submitting ? 'Submitting...' : 'Confirm Submission'}
               </button>
@@ -1264,187 +1524,124 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
         </div>
       )}
 
-      {/* Modal: Target Detail (Admin & Staff) */}
+      {/* Target Detail Modal */}
       {detailTarget && (
-        <div className="desktop-modal-backdrop ut-modal-backdrop" data-testid="target-detail-modal">
-          <div className="desktop-modal-box ut-modal-box" style={{ maxWidth: '560px' }}>
-            <div className="desktop-modal-header">
-              <h3 className="desktop-modal-title">Target Detail</h3>
+        <div
+          className="fig-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          data-testid="target-detail-modal"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setDetailTarget(null);
+              setDeleteConfirmId(null);
+            }
+          }}
+        >
+          <div className="fig-modal-sheet" style={{ maxWidth: 560 }}>
+            <div className="fig-sheet-handle" aria-hidden="true" />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>Target Detail</h3>
               <button
                 type="button"
                 aria-label="Close target detail modal"
-                className="desktop-modal-close"
                 onClick={() => {
                   setDetailTarget(null);
                   setDeleteConfirmId(null);
                 }}
+                style={{ border: 'none', background: 'transparent', cursor: 'pointer' }}
               >
                 <X size={18} />
               </button>
             </div>
-            <div className="desktop-modal-body">
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'flex-start',
-                  gap: '12px',
-                  paddingBottom: '14px',
-                  borderBottom: '1px solid #E1E1E4',
-                  marginBottom: '14px',
-                }}
-              >
-                <div>
-                  <div style={{ fontSize: '17px', fontWeight: 600, color: '#1D1D1F' }}>
-                    {detailTarget.title}
-                  </div>
-                  <div style={{ fontSize: '12px', color: '#4A4A4C', marginTop: '4px' }}>
-                    {detailTarget.assignedProjects?.map((p) => p.name || p.projectCode).join(', ') ||
-                      'Studio Deliverable'}
-                  </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+              <div>
+                <div style={{ fontSize: 16.5, fontWeight: 700, color: '#1D1D1F' }}>{detailTarget.title}</div>
+                <div style={{ fontSize: 12.5, color: '#686869', marginTop: 2 }}>
+                  {detailTarget.assignedProjects?.map((p) => p.name || p.projectCode).join(', ') || 'Studio Deliverable'}
                 </div>
-                {renderStatusBadge(detailTarget.status)}
               </div>
-
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '10px',
-                  fontSize: '13px',
-                  marginBottom: '16px',
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    borderBottom: '1px solid #F1F1F3',
-                    paddingBottom: '8px',
-                  }}
-                >
-                  <span style={{ color: '#686869' }}>Assigned To</span>
-                  <span style={{ fontWeight: 500, color: '#151516' }}>
-                    {detailTarget.assignedStaff?.map((s) => s.fullName).join(', ') || 'Unassigned'}
-                  </span>
-                </div>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    borderBottom: '1px solid #F1F1F3',
-                    paddingBottom: '8px',
-                  }}
-                >
-                  <span style={{ color: '#686869' }}>Created By</span>
-                  <span style={{ fontWeight: 500, color: '#151516' }}>
-                    {detailTarget.createdBy}
-                  </span>
-                </div>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    borderBottom: '1px solid #F1F1F3',
-                    paddingBottom: '8px',
-                  }}
-                >
-                  <span style={{ color: '#686869' }}>Due Date</span>
-                  <span style={{ fontWeight: 500, color: '#151516' }}>
-                    {formatDateLabel(detailTarget.dueDate)}
-                  </span>
-                </div>
-                {detailTarget.approvedBy && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      borderBottom: '1px solid #F1F1F3',
-                      paddingBottom: '8px',
-                    }}
-                  >
-                    <span style={{ color: '#686869' }}>Approved By</span>
-                    <span style={{ fontWeight: 500, color: '#087A48' }}>
-                      {detailTarget.approvedBy}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {detailTarget.description && (
-                <div className="desktop-form-group">
-                  <label>Description</label>
-                  <div
-                    style={{
-                      padding: '12px',
-                      borderRadius: '10px',
-                      border: '1px solid #E1E1E4',
-                      fontSize: '13px',
-                      color: '#1D1D1F',
-                      background: '#FAFAFA',
-                    }}
-                  >
-                    {detailTarget.description}
-                  </div>
-                </div>
-              )}
-
-              {detailTarget.submissionNotes && (
-                <div className="desktop-form-group">
-                  <label>Submission Notes</label>
-                  <div
-                    style={{
-                      padding: '12px',
-                      borderRadius: '10px',
-                      border: '1px solid #D1E9FF',
-                      fontSize: '13px',
-                      color: '#175CD3',
-                      background: '#EFF8FF',
-                    }}
-                  >
-                    {detailTarget.submissionNotes}
-                  </div>
-                </div>
-              )}
-
-              <div className="desktop-form-group" style={{ marginBottom: 0 }}>
-                <AttachmentGalleryLightbox
-                  attachments={normalizeTargetAttachments(detailTarget.attachments)}
-                  headers={authHeadersSource}
-                  buildFileUrl={buildTargetFileUrl}
-                  title="Attached Deliverables"
-                  emptyText="No attachments submitted yet."
-                />
-              </div>
+              <span className={`fig-status-pill ${getStatusBadge(detailTarget.status).cls}`}>
+                {getStatusBadge(detailTarget.status).label}
+              </span>
             </div>
 
-            <div className="desktop-modal-footer" style={{ justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F1F1F3', paddingBottom: 6 }}>
+                <span style={{ color: '#686869' }}>Assigned To</span>
+                <span style={{ fontWeight: 600 }}>
+                  {detailTarget.assignedStaff?.map((s) => `${s.fullName} · ${formatRoleShort(s.role)}`).join(', ') || 'Unassigned'}
+                </span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F1F1F3', paddingBottom: 6 }}>
+                <span style={{ color: '#686869' }}>Due Date</span>
+                <span style={{ fontWeight: 600 }}>{formatDateDDMMYYYY(detailTarget.dueDate)}</span>
+              </div>
+              {detailTarget.category && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F1F1F3', paddingBottom: 6 }}>
+                  <span style={{ color: '#686869' }}>Category</span>
+                  <span style={{ fontWeight: 600 }}>{detailTarget.category}</span>
+                </div>
+              )}
+              {detailTarget.priority && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F1F1F3', paddingBottom: 6 }}>
+                  <span style={{ color: '#686869' }}>Priority</span>
+                  <span style={{ fontWeight: 600 }}>{detailTarget.priority}</span>
+                </div>
+              )}
+            </div>
+
+            {detailTarget.description && (
+              <div style={{ padding: 12, borderRadius: 10, border: '1px solid #EAEAEA', fontSize: 13, background: '#FAF9F7' }}>
+                {detailTarget.description}
+              </div>
+            )}
+
+            {detailTarget.submissionNotes && (
+              <div style={{ padding: 12, borderRadius: 10, border: '1px solid #D1E9FF', fontSize: 13, color: '#175CD3', background: '#EFF8FF' }}>
+                <strong>Submission Notes:</strong> {detailTarget.submissionNotes}
+              </div>
+            )}
+
+            <AttachmentGalleryLightbox
+              attachments={normalizeTargetAttachments(detailTarget.attachments)}
+              headers={authHeadersSource}
+              buildFileUrl={buildTargetFileUrl}
+              title="Attached Deliverables"
+              emptyText="No attachments submitted yet."
+            />
+
+            {(detailTarget.notes?.length || 0) > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#1D1D1F' }}>Notes</div>
+                {detailTarget.notes!.map((n) => (
+                  <div key={n.id} style={{ padding: '8px 10px', borderRadius: 10, background: '#FAF8F5', border: '1px solid #EAE6E1', fontSize: 12.5 }}>
+                    <div style={{ fontWeight: 600, color: '#503E26', marginBottom: 2 }}>
+                      {n.authorName} · {formatDateTimeDDMMYYYY(n.createdAt, '')}
+                    </div>
+                    <div style={{ color: '#1D1D1F' }}>{n.note}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingTop: 6, borderTop: '1px solid #EAEAEA' }}>
               <div>
                 {isAdmin &&
                   (deleteConfirmId === detailTarget.id ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ display: 'flex', gap: 6 }}>
                       <button
                         type="button"
                         data-testid="target-delete-confirm-btn"
                         disabled={submitting}
                         onClick={() => void handleDeleteTarget(detailTarget.id)}
-                        className="desktop-btn desktop-btn-sm"
-                        style={{
-                          background: '#D92D20',
-                          color: '#FFFFFF',
-                          border: '1px solid #D92D20',
-                        }}
+                        className="fig-danger-outline-btn"
+                        style={{ background: '#D92D20', color: '#FFFFFF' }}
                       >
-                        <Trash2 size={13} />
-                        <span>{submitting ? 'Deleting...' : 'Confirm Delete'}</span>
+                        Confirm Delete
                       </button>
-                      <button
-                        type="button"
-                        data-testid="target-delete-cancel-btn"
-                        disabled={submitting}
-                        onClick={() => setDeleteConfirmId(null)}
-                        className="desktop-btn desktop-btn-sm desktop-btn-secondary"
-                      >
+                      <button type="button" className="fig-outline-btn" onClick={() => setDeleteConfirmId(null)}>
                         Cancel
                       </button>
                     </div>
@@ -1452,26 +1649,22 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
                     <button
                       type="button"
                       data-testid="target-delete-btn"
-                      disabled={submitting}
                       onClick={() => setDeleteConfirmId(detailTarget.id)}
-                      className="desktop-btn desktop-btn-secondary"
-                      style={{ color: '#D92D20' }}
+                      className="fig-danger-outline-btn"
                     >
-                      <Trash2 size={14} />
-                      <span>Delete Target</span>
+                      <Trash2 size={14} /> Delete
                     </button>
                   ))}
               </div>
-              <div style={{ display: 'flex', gap: '8px' }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {isAdmin && detailTarget.status === 'SUBMITTED' && (
                   <button
                     type="button"
                     disabled={submitting}
                     onClick={() => void handleStatusTransition(detailTarget.id, 'IN_PROGRESS')}
-                    className="desktop-btn desktop-btn-secondary"
+                    className="fig-outline-btn"
                   >
-                    <AlertTriangle size={14} />
-                    <span>Request Update</span>
+                    <AlertTriangle size={14} /> Request Update
                   </button>
                 )}
                 {isAdmin && detailTarget.status !== 'COMPLETED' && (
@@ -1479,36 +1672,31 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
                     type="button"
                     disabled={submitting}
                     onClick={() => void handleStatusTransition(detailTarget.id, 'COMPLETED')}
-                    className="desktop-btn desktop-btn-gold"
+                    className="fig-tgt-approve-btn"
                   >
-                    <Check size={14} />
-                    <span>Approve &amp; Complete</span>
+                    <Check size={14} /> Approve &amp; Complete
                   </button>
                 )}
-                {isStaff &&
-                  detailTarget.status !== 'COMPLETED' &&
-                  detailTarget.status !== 'SUBMITTED' && (
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => {
-                        const id = detailTarget.id;
-                        setDetailTarget(null);
-                        handleOpenSubmit(id);
-                      }}
-                      className="desktop-btn desktop-btn-gold"
-                    >
-                      <Send size={14} />
-                      <span>Update Work</span>
-                    </button>
-                  )}
+                {isStaff && detailTarget.status !== 'COMPLETED' && detailTarget.status !== 'SUBMITTED' && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => {
+                      const id = detailTarget.id;
+                      setDetailTarget(null);
+                      handleOpenSubmit(id);
+                    }}
+                    className="fig-primary-btn"
+                  >
+                    <Send size={14} /> Update Work
+                  </button>
+                )}
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Row-level Delete Confirmation Modal */}
       <ConfirmModal
         isOpen={Boolean(rowDeleteTarget)}
         title="Delete Target"
@@ -1518,9 +1706,7 @@ export const UnifiedTargetsView: React.FC<UnifiedTargetsViewProps> = ({
         variant="danger"
         busy={submitting}
         onConfirm={() => {
-          if (rowDeleteTarget) {
-            void handleDeleteTarget(rowDeleteTarget.id);
-          }
+          if (rowDeleteTarget) void handleDeleteTarget(rowDeleteTarget.id);
         }}
         onCancel={() => setRowDeleteTarget(null)}
       />

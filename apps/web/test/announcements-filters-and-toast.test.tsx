@@ -106,17 +106,23 @@ describe('ToastBanner & Announcements Date/Layout Parity (Desktop + Mobile)', ()
     });
 
     // Right status tabs sequence: Published -> Withdrawn -> All notices
-    const publishedBtn = screen.getByRole('button', { name: /^Published$/i });
-    const withdrawnBtn = screen.getByRole('button', { name: /^Withdrawn/i });
     const allNoticesBtn = screen.getByRole('button', { name: /^All notices$/i });
+    const publishedBtn = screen.getByRole('button', { name: /^Published$/i });
+    const draftBtn = screen.getByRole('button', { name: /^Draft$/i });
+    const withdrawnBtn = screen.getByRole('button', { name: /^Withdrawn/i });
     expect(
       Boolean(
-        publishedBtn.compareDocumentPosition(withdrawnBtn) & Node.DOCUMENT_POSITION_FOLLOWING
+        allNoticesBtn.compareDocumentPosition(publishedBtn) & Node.DOCUMENT_POSITION_FOLLOWING
       )
     ).toBe(true);
     expect(
       Boolean(
-        withdrawnBtn.compareDocumentPosition(allNoticesBtn) & Node.DOCUMENT_POSITION_FOLLOWING
+        publishedBtn.compareDocumentPosition(draftBtn) & Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    ).toBe(true);
+    expect(
+      Boolean(
+        draftBtn.compareDocumentPosition(withdrawnBtn) & Node.DOCUMENT_POSITION_FOLLOWING
       )
     ).toBe(true);
 
@@ -192,17 +198,23 @@ describe('ToastBanner & Announcements Date/Layout Parity (Desktop + Mobile)', ()
       expect(screen.getByText('Mobile Old Notice')).toBeInTheDocument();
     });
 
-    const publishedBtn = screen.getByRole('button', { name: /^Published$/i });
-    const withdrawnBtn = screen.getByRole('button', { name: /^Withdrawn/i });
     const allNoticesBtn = screen.getByRole('button', { name: /^All notices$/i });
+    const publishedBtn = screen.getByRole('button', { name: /^Published$/i });
+    const draftBtn = screen.getByRole('button', { name: /^Draft$/i });
+    const withdrawnBtn = screen.getByRole('button', { name: /^Withdrawn/i });
     expect(
       Boolean(
-        publishedBtn.compareDocumentPosition(withdrawnBtn) & Node.DOCUMENT_POSITION_FOLLOWING
+        allNoticesBtn.compareDocumentPosition(publishedBtn) & Node.DOCUMENT_POSITION_FOLLOWING
       )
     ).toBe(true);
     expect(
       Boolean(
-        withdrawnBtn.compareDocumentPosition(allNoticesBtn) & Node.DOCUMENT_POSITION_FOLLOWING
+        publishedBtn.compareDocumentPosition(draftBtn) & Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    ).toBe(true);
+    expect(
+      Boolean(
+        draftBtn.compareDocumentPosition(withdrawnBtn) & Node.DOCUMENT_POSITION_FOLLOWING
       )
     ).toBe(true);
 

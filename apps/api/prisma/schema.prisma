@@ -104,6 +104,7 @@ model User {
   createdTargets         StaffTarget[]          @relation("TargetCreator")
   approvedTargets        StaffTarget[]          @relation("TargetApprover")
   assignedTargets        TargetStaffAssignment[]
+  targetNotes            TargetNote[]
   adminReminders         AdminReminder[]
   regularizations        AttendanceRegularization[] @relation("RegularizationRequester")
   reviewedRegularizations AttendanceRegularization[] @relation("RegularizationReviewer")
@@ -381,6 +382,7 @@ model Announcement {
   publisherId   String
   publisherName String
   publisherRole UserRole
+  isDraft       Boolean              @default(false)
   isWithdrawn   Boolean              @default(false)
   createdAt     DateTime             @default(now())
   updatedAt     DateTime             @updatedAt
@@ -421,6 +423,9 @@ model StaffTarget {
   id              String                    @id @default(uuid())
   title           String
   description     String?
+  category        String?
+  priority        String                    @default("MEDIUM")
+  startDate       DateTime?                 @db.Date
   dueDate         DateTime                  @db.Date
   status          TargetStatus              @default(PENDING)
   createdById     String
@@ -436,6 +441,18 @@ model StaffTarget {
   approver        User?                     @relation("TargetApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   assignedStaff   TargetStaffAssignment[]
   assignedProjects TargetProjectAssignment[]
+  notes           TargetNote[]
+}
+
+model TargetNote {
+  id        String      @id @default(uuid())
+  targetId  String
+  authorId  String
+  note      String
+  createdAt DateTime    @default(now())
+
+  target    StaffTarget @relation(fields: [targetId], references: [id], onDelete: Cascade)
+  author    User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
 }
 
 model TargetStaffAssignment {

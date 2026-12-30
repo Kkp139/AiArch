@@ -4,22 +4,24 @@ import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY, getTodayIstYmd } from '../.
 import {
   ArrowLeft,
   Bell,
+  Camera,
   CheckCircle,
   Edit3,
-  RefreshCw,
+  Megaphone,
+  MoreVertical,
   Search,
   Paperclip,
   ChevronLeft,
   ChevronRight,
   X,
   Upload,
-  Download,
   Trash2,
   Loader2,
   Ban,
   Plus,
   RotateCcw,
   ShieldAlert,
+  Send,
 } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
 import { MultiSelectDropdown } from './MultiSelectDropdown';
@@ -56,6 +58,7 @@ export interface AnnouncementItem {
   projects?: Array<{ id: string; projectCode?: string; name?: string }>;
   assignedProjects?: Array<{ id: string; projectCode?: string; name?: string }>;
   attachments?: any;
+  isDraft?: boolean;
   isWithdrawn: boolean;
   publisherName: string;
   publisherRole: string;
@@ -71,6 +74,7 @@ export interface StudioPolicyItem {
   projects?: Array<{ id: string; projectCode?: string; name?: string }>;
   assignedProjects?: Array<{ id: string; projectCode?: string; name?: string }>;
   attachments?: any;
+  isDraft?: boolean;
   isWithdrawn: boolean;
   publisherName: string;
   createdAt: string;
@@ -138,12 +142,16 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
 
   // Shared filters
   const [searchQuery, setSearchQuery] = useState('');
-  const [announcementStatusTab, setAnnouncementStatusTab] = useState<'ALL' | 'PUBLISHED' | 'WITHDRAWN'>('ALL');
+  const [announcementStatusTab, setAnnouncementStatusTab] = useState<'ALL' | 'PUBLISHED' | 'DRAFT' | 'WITHDRAWN'>('ALL');
   const [audienceFilter, setAudienceFilter] = useState<string>('ALL_AUDIENCES');
   const [projectFilter, setProjectFilter] = useState<string>('ALL_PROJECTS');
   const [todayOnly, setTodayOnly] = useState(false);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [composerText, setComposerText] = useState('');
+  const [composerAttachments, setComposerAttachments] = useState<StoredAnnouncementAttachment[]>([]);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [annModalError, setAnnModalError] = useState<string | null>(null);
   const [policyStatusTab, setPolicyStatusTab] = useState<'LIVE' | 'WITHDRAWN'>('LIVE');
   const [policyAudienceFilter, setPolicyAudienceFilter] = useState<string>('ALL_AUDIENCES');
   const [policyProjectFilter, setPolicyProjectFilter] = useState<string>('ALL_PROJECTS');
@@ -178,7 +186,7 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
   const [uploadingAttachments, setUploadingAttachments] = useState(false);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [confirmState, setConfirmState] = useState<{
-    kind: 'delete-ann' | 'withdraw-ann' | 'withdraw-pol' | 'republish-pol' | 'delete-pol';
+    kind: 'delete-ann' | 'withdraw-ann' | 'republish-ann' | 'withdraw-pol' | 'republish-pol' | 'delete-pol';
     id: string;
     title: string;
   } | null>(null);
@@ -205,6 +213,25 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [viewingAnnouncement, viewingPolicy, announcementModalMode, policyModalMode]);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuId(null);
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest('[data-ann-menu-root="true"]')) {
+        setOpenMenuId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onMouseDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onMouseDown);
+    };
+  }, [openMenuId]);
 
   const buildHeaders = useCallback(
     (includeJson = true) => resolveAuthHeaders(authHeaders ?? getAuthHeaders, includeJson),
@@ -295,8 +322,9 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
     const q = searchQuery.trim().toLowerCase();
     const todayKey = todayOnly ? getTodayIstYmd() : '';
     return announcements.filter((a) => {
-      if (!isAdmin && a.isWithdrawn) return false;
-      if (announcementStatusTab === 'PUBLISHED' && a.isWithdrawn) return false;
+      if (!isAdmin && (a.isWithdrawn || a.isDraft)) return false;
+      if (announcementStatusTab === 'PUBLISHED' && (a.isWithdrawn || a.isDraft)) return false;
+      if (announcementStatusTab === 'DRAFT' && !a.isDraft) return false;
       if (announcementStatusTab === 'WITHDRAWN' && !a.isWithdrawn) return false;
       const itemDate = toIstDateKey(a.createdAt);
       if (todayOnly) {
@@ -466,13 +494,14 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
     }
   };
 
-  const handleSaveAnnouncement = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveAnnouncement = async (e?: React.FormEvent, saveAsDraft = false) => {
+    if (e) e.preventDefault();
     if (!annTitle.trim()) {
-      setBanner({ type: 'error', text: 'Title is required.' });
+      setAnnModalError('Title is required.');
       return;
     }
     setSubmitting(true);
+    setAnnModalError(null);
     try {
       const isEdit = announcementModalMode === 'edit' && editingAnnouncementId;
       const res = await fetch(
@@ -486,6 +515,7 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
             audiences: annAudiences,
             projectIds: annProjectIds,
             attachments: annAttachments,
+            isDraft: saveAsDraft,
           }),
         },
       );
@@ -494,10 +524,59 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
         throw new Error(err.error || 'Failed to save announcement');
       }
       setAnnouncementModalMode(null);
-      setBanner({ type: 'success', text: isEdit ? 'Announcement updated.' : 'Announcement published.' });
+      setAnnModalError(null);
+      if (!isEdit) {
+        setComposerText('');
+        setComposerAttachments([]);
+      }
+      setBanner({
+        type: 'success',
+        text: saveAsDraft
+          ? 'Draft saved.'
+          : isEdit
+            ? 'Announcement updated.'
+            : 'Announcement published.',
+      });
       await fetchAll();
     } catch (err: any) {
-      setBanner({ type: 'error', text: err?.message || 'Unable to save announcement.' });
+      setAnnModalError(err?.message || 'Unable to save announcement.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleOpenComposerNext = () => {
+    const trimmed = composerText.trim();
+    if (!trimmed && composerAttachments.length === 0) return;
+    setAnnouncementModalMode('create');
+    setAnnModalError(null);
+    setEditingAnnouncementId(null);
+    const firstLine = trimmed.split('\n')[0] || 'Studio Announcement';
+    setAnnTitle(firstLine.slice(0, 60));
+    setAnnBody(trimmed);
+    setAnnAudiences(['ALL']);
+    setAnnProjectIds([]);
+    setAnnAttachments([...composerAttachments]);
+    setAttachmentError(null);
+  };
+
+  const handlePublishDraft = async (ann: AnnouncementItem) => {
+    setSubmitting(true);
+    setOpenMenuId(null);
+    try {
+      const res = await fetch(`/api/announcements/${ann.id}`, {
+        method: 'PATCH',
+        headers: buildHeaders(true),
+        body: JSON.stringify({ isDraft: false }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to publish draft');
+      }
+      setBanner({ type: 'success', text: 'Draft published.' });
+      await fetchAll();
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Unable to publish draft.' });
     } finally {
       setSubmitting(false);
     }
@@ -571,6 +650,9 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
         body = undefined;
       } else if (confirmState.kind === 'withdraw-ann') {
         url = `/api/announcements/${confirmState.id}/withdraw`;
+      } else if (confirmState.kind === 'republish-ann') {
+        url = `/api/announcements/${confirmState.id}`;
+        body = JSON.stringify({ isWithdrawn: false });
       } else if (confirmState.kind === 'withdraw-pol') {
         url = `/api/policies/${confirmState.id}/withdraw`;
       } else if (confirmState.kind === 'republish-pol') {
@@ -594,6 +676,7 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
       const messages: Record<typeof confirmState.kind, string> = {
         'delete-ann': 'Announcement deleted.',
         'withdraw-ann': 'Announcement withdrawn.',
+        'republish-ann': 'Announcement republished.',
         'withdraw-pol': 'Policy withdrawn.',
         'republish-pol': 'Policy republished.',
         'delete-pol': 'Policy deleted.',
@@ -1268,431 +1351,560 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
 
   return (
     <div className="unified-page-wrap">
-      {/* Mobile Header (<1024px) */}
-      <div className="unified-only-mobile">
-        <div className="figma-subpage-header">
-          <div className="figma-breadcrumbs">
-            <span className="figma-breadcrumb-link" onClick={onBack}>
-              Home
-            </span>
-            <span className="figma-breadcrumb-sep">&gt;</span>
-            <span className="active">
-              {activeSubTab === 'announcements' ? 'Announcements' : 'Studio Policies'}
-            </span>
+      <div className="unified-page-body fig-page-stack">
+        {/* Mobile-only Breadcrumb + Header matching Figma 08 · Announcements */}
+        <div>
+          <div className="fig-breadcrumb-row unified-only-mobile">
+            <span className="fig-breadcrumb-dot" aria-hidden="true" />
+            <span className="fig-breadcrumb-link" onClick={onBack}>Home</span>
+            <ChevronRight size={13} />
+            <span className="fig-breadcrumb-current">Announcements</span>
           </div>
 
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '8px',
-              marginBottom: '12px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+          <div className="fig-sub-head">
+            <div className="fig-sub-head-left">
               {onBack && (
-                <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back">
-                  <ChevronLeft size={24} />
+                <button type="button" className="fig-back-arrow" onClick={onBack} aria-label="Go Back">
+                  <ArrowLeft size={20} />
                 </button>
               )}
-              <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0, color: '#0C0C0D' }}>
-                {activeSubTab === 'announcements' ? 'Announcements' : 'Studio Policies'}
-              </h2>
+              <h2 className="fig-sub-title unified-only-mobile">Announcements</h2>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-              <button
-                type="button"
-                onClick={() => void fetchAll()}
-                disabled={isLoading}
-                aria-label="Refresh"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  backgroundColor: '#FFFFFF',
-                  color: '#352618',
-                  border: '1px solid #E5E7EB',
-                  borderRadius: '6px',
-                  padding: '7px 10px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  cursor: isLoading ? 'not-allowed' : 'pointer',
-                }}
-              >
-                <RefreshCw size={13} />
-                <span>{isLoading ? 'Refreshing...' : 'Refresh'}</span>
-              </button>
-              {isAdmin && (
-                <button
-                  type="button"
-                  onClick={activeSubTab === 'announcements' ? openCreateAnnouncement : openCreatePolicy}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    backgroundColor: '#BF935A',
-                    color: '#FFFFFF',
-                    border: 'none',
-                    borderRadius: '6px',
-                    padding: '7px 12px',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  <Plus size={14} /> Publish
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Desktop Action Header (>=1024px) */}
-      <div className="unified-only-desktop">
-        <div className="desk-page-header" style={{ justifyContent: 'flex-end' }}>
-          <div className="desk-header-actions">
-            <button
-              type="button"
-              className="desk-btn desk-btn-secondary"
-              onClick={() => void fetchAll()}
-              disabled={isLoading}
-            >
-              <RefreshCw size={15} />
-              <span>{isLoading ? 'Refreshing...' : 'Refresh'}</span>
-            </button>
             {isAdmin && (
-              <button type="button" className="desk-btn desk-btn-primary" onClick={openCreateAnnouncement}>
-                <Plus size={16} />
-                <span>Create announcement</span>
+              <button type="button" className="fig-primary-btn" onClick={openCreateAnnouncement}>
+                <Plus size={15} />
+                <span>New notice</span>
               </button>
             )}
           </div>
         </div>
-      </div>
 
-      <ToastBanner message={banner?.text} type={banner?.type} onDismiss={dismissBanner} />
+        <ToastBanner message={banner?.text} type={banner?.type} onDismiss={dismissBanner} />
 
-      <div className="unified-page-body">
-        {/* Shared Search + Filters */}
-        <div className="unified-filters-row">
-          <div className="figma-search-input-wrap" style={{ minWidth: 220, maxWidth: 360 }}>
-            <Search size={18} />
+        {/* Underline Tabs + Audience/Project Dropdowns */}
+        <div className="fig-tabs-search-row" style={{ flexDirection: undefined }}>
+          <div className="fig-underline-tabs">
+            {(isAdmin
+              ? [
+                  { id: 'ALL' as const, label: 'All notices' },
+                  { id: 'PUBLISHED' as const, label: 'Published' },
+                  { id: 'DRAFT' as const, label: 'Draft' },
+                  { id: 'WITHDRAWN' as const, label: 'Withdrawn' },
+                ]
+              : [
+                  { id: 'ALL' as const, label: 'All notices' },
+                  { id: 'PUBLISHED' as const, label: 'Published' },
+                ]
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                aria-pressed={announcementStatusTab === tab.id}
+                className={`fig-underline-tab ${announcementStatusTab === tab.id ? 'active' : ''}`}
+                onClick={() => setAnnouncementStatusTab(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="fig-filters-grid-2" style={{ width: 'auto', minWidth: 0 }}>
+            <select
+              aria-label="Filter by audience"
+              className="fig-filter-select"
+              value={audienceFilter}
+              onChange={(e) => setAudienceFilter(e.target.value)}
+            >
+              <option value="ALL_AUDIENCES">All Audiences</option>
+              <option value="ALL">All</option>
+              <option value="STAFF">Staff</option>
+              <option value="CLIENT_LEADERS">Client Leaders</option>
+              <option value="CLIENT_VIEWERS">Client Viewers</option>
+              <option value="AGENCIES">Agencies</option>
+            </select>
+
+            <div style={{ minWidth: 0 }}>
+              <SearchableSelect
+                compact
+                ariaLabel="Filter by project"
+                testId="ann-project-filter"
+                value={projectFilter}
+                onChange={(nextVal) => setProjectFilter(nextVal)}
+                placeholder="All Projects"
+                searchPlaceholder="Search project..."
+                options={[
+                  { value: 'ALL_PROJECTS', label: 'All Projects' },
+                  ...projects.map((p) => ({
+                    value: p.id,
+                    label: `${p.projectCode} · ${p.name}`,
+                    subLabel: p.projectCode,
+                  })),
+                ]}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Compact Date + Search Row */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+          <div className="fig-search-pill" style={{ maxWidth: 300 }}>
+            <Search size={15} color="#8E8E93" aria-hidden="true" />
             <input
               type="text"
-              className="figma-search-input"
-              placeholder={activeSubTab === 'announcements' ? 'Search announcements...' : 'Search Policies...'}
+              placeholder="Search announcements"
+              aria-label="Search announcements"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'inline-flex', color: '#8E8E93' }}
+              >
+                <X size={14} />
+              </button>
+            )}
           </div>
 
           {dateFilterControls}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-          {activeSubTab === 'announcements' ? (
-            <>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {[
-                  { id: 'PUBLISHED', label: 'Published' },
-                  ...(isAdmin ? [{ id: 'WITHDRAWN', label: `Withdrawn (${metrics.withdrawnAnnouncements})` }] : []),
-                  { id: 'ALL', label: 'All notices' },
-                ].map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    className={`desk-pill-tab ${announcementStatusTab === tab.id ? 'active' : ''}`}
-                    onClick={() => setAnnouncementStatusTab(tab.id as any)}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+        {/* Figma 08 · Announcements Chat-Timeline Board */}
+        <div className="fig-ann-board">
+          <div className="fig-ann-feed">
+            {isLoading && announcements.length === 0 ? (
+              <div style={{ margin: 'auto', textAlign: 'center', color: '#686869', padding: 32 }}>
+                <Loader2 size={24} className="animate-spin" style={{ margin: '0 auto 8px' }} />
+                <div>Loading announcements...</div>
               </div>
-
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                <select
-                  aria-label="Filter by audience"
-                  className="desk-form-select"
-                  style={{ width: 170 }}
-                  value={audienceFilter}
-                  onChange={(e) => setAudienceFilter(e.target.value)}
+            ) : filteredAnnouncements.length === 0 ? (
+              <div style={{ margin: 'auto', textAlign: 'center', padding: '44px 20px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: '50%',
+                    background: '#F7F1E9',
+                    color: '#886840',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
                 >
-                  <option value="ALL_AUDIENCES">All Audiences</option>
-                  <option value="ALL">All Studio &amp; Clients</option>
-                  <option value="STAFF">Staff Only</option>
-                  <option value="CLIENT_LEADERS">Client Leaders</option>
-                  <option value="CLIENT_VIEWERS">Client Viewers</option>
-                  <option value="AGENCIES">Agencies</option>
-                </select>
-                {projects.length > 0 && (
-                  <div style={{ width: 195 }}>
-                    <SearchableSelect
-                      compact
-                      ariaLabel="Filter by project"
-                      testId="ann-project-filter"
-                      value={projectFilter}
-                      onChange={(nextVal) => setProjectFilter(nextVal)}
-                      placeholder="All Projects"
-                      searchPlaceholder="Search project..."
-                      options={[
-                        { value: 'ALL_PROJECTS', label: 'All Projects' },
-                        ...projects.map((p) => ({
-                          value: p.id,
-                          label: `${p.projectCode} · ${p.name}`,
-                          subLabel: p.projectCode,
-                        })),
-                      ]}
-                    />
-                  </div>
-                )}
+                  <Bell size={22} />
+                </span>
+                <div style={{ fontWeight: 700, fontSize: 15, color: '#1D1D1F' }}>
+                  {announcementStatusTab === 'DRAFT' ? 'No drafts yet' : 'No announcements found'}
+                </div>
+                <p style={{ margin: 0, fontSize: 12.5, color: '#686869' }}>
+                  {searchQuery || audienceFilter !== 'ALL_AUDIENCES' || projectFilter !== 'ALL_PROJECTS' || todayOnly || dateFrom || dateTo
+                    ? 'Try clearing your filters or search keywords.'
+                    : 'Use the message bar below to draft and publish an announcement.'}
+                </p>
               </div>
-            </>
-          ) : (
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {[
-                { id: 'ALL', label: 'All Policies' },
-                { id: 'PENDING', label: `Pending (${metrics.pendingAck})` },
-                { id: 'ACKNOWLEDGED', label: `Acknowledged (${metrics.acknowledged})` },
-                ...(isAdmin ? [{ id: 'WITHDRAWN', label: `Withdrawn (${metrics.withdrawnPolicies})` }] : []),
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  className={`desk-pill-tab ${policyStatusTab === tab.id ? 'active' : ''}`}
-                  onClick={() => setPolicyStatusTab(tab.id as any)}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Content Grid */}
-        {isLoading && announcements.length === 0 && policies.length === 0 ? (
-          <div className="desk-empty-card">
-            <Loader2 size={24} className="animate-spin" style={{ margin: '0 auto 8px' }} />
-            <div>Loading official notices...</div>
-          </div>
-        ) : activeSubTab === 'announcements' ? (
-          filteredAnnouncements.length === 0 ? (
-            <div className="desk-empty-card">
-              <Bell size={28} style={{ color: 'var(--desk-gold)', marginBottom: 8 }} />
-              <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>No announcements found</div>
-              <p style={{ margin: 0, fontSize: 12.5, color: '#686869' }}>
-                Try clearing filters or search keywords.
-              </p>
-            </div>
-          ) : (
-            <div className="unified-cards-grid">
-              {filteredAnnouncements.map((ann) => {
+            ) : (
+              filteredAnnouncements.map((ann) => {
                 const pills = getAnnouncementProjectPills(ann);
                 const attachments = normalizeStoredAttachments(ann.attachments);
+                const audLabel = formatAudiencesLabel(ann.audience, ann.audiences);
+                const createdDateObj = new Date(ann.createdAt);
+                const timeStr = !Number.isNaN(createdDateObj.getTime())
+                  ? createdDateObj.toLocaleTimeString('en-US', {
+                      timeZone: 'Asia/Kolkata',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })
+                  : '';
+
                 return (
                   <div
                     key={ann.id}
-                    style={{
-                      background: '#FFFFFF',
-                      borderRadius: '16px',
-                      padding: '16px',
-                      border: '1px solid #EAE6E1',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '10px',
-                      opacity: ann.isWithdrawn ? 0.68 : 1,
-                    }}
+                    className="fig-ann-card"
+                    style={{ opacity: ann.isWithdrawn ? 0.72 : 1 }}
                   >
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-                      <span className="desk-pill neutral">
-                        {formatAudiencesLabel(ann.audience, ann.audiences)}
-                      </span>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            width: 34,
+                            height: 34,
+                            borderRadius: '50%',
+                            background: '#F1EDE7',
+                            color: '#886840',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Megaphone size={16} />
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 700, color: '#886840', lineHeight: 1.2 }}>
+                            {ann.publisherName}
+                          </div>
+                          <div style={{ fontSize: 11.5, color: '#686869' }}>
+                            {ann.publisherRole === 'ADMIN' ? 'Admin' : ann.publisherRole}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div data-ann-menu-root="true" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                        {ann.isDraft && <span className="fig-status-pill sand">Draft</span>}
+                        {ann.isWithdrawn && <span className="fig-status-pill red">Withdrawn</span>}
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            aria-label={`Actions for ${ann.title}`}
+                            onClick={() => setOpenMenuId((cur) => (cur === ann.id ? null : ann.id))}
+                            style={{
+                              width: 28,
+                              height: 28,
+                              borderRadius: 8,
+                              border: 'none',
+                              background: openMenuId === ann.id ? '#F1EDE7' : 'transparent',
+                              color: '#1D1D1F',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <MoreVertical size={16} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {isAdmin && openMenuId === ann.id && (
+                      <div className="fig-ann-menu-pop" role="menu" data-ann-menu-root="true">
+                        <button
+                          type="button"
+                          className="fig-ann-menu-item"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            openEditAnnouncement(ann);
+                          }}
+                        >
+                          <Edit3 size={14} /> Edit
+                        </button>
+                        {ann.isDraft && (
+                          <button
+                            type="button"
+                            className="fig-ann-menu-item"
+                            onClick={() => void handlePublishDraft(ann)}
+                          >
+                            <Send size={14} /> Publish Draft
+                          </button>
+                        )}
+                        {!ann.isDraft && !ann.isWithdrawn && (
+                          <button
+                            type="button"
+                            className="fig-ann-menu-item"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              setConfirmState({ kind: 'withdraw-ann', id: ann.id, title: ann.title });
+                            }}
+                          >
+                            <Ban size={14} /> Withdraw
+                          </button>
+                        )}
+                        {ann.isWithdrawn && (
+                          <button
+                            type="button"
+                            className="fig-ann-menu-item"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              setConfirmState({ kind: 'republish-ann', id: ann.id, title: ann.title });
+                            }}
+                          >
+                            <RotateCcw size={14} /> Republish
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="fig-ann-menu-item danger"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            setConfirmState({ kind: 'delete-ann', id: ann.id, title: ann.title });
+                          }}
+                        >
+                          <Trash2 size={14} /> Delete
+                        </button>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      className="fig-card-title-btn"
+                      onClick={() => setViewingAnnouncement(ann)}
+                      style={{ fontSize: 15 }}
+                    >
+                      {ann.title}
+                    </button>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', fontSize: 11.5, color: '#686869' }}>
+                      <span>{audLabel}</span>
+                      <span>•</span>
                       {pills.length === 0 ? (
-                        <span className="desk-pill gold">Studio-Wide</span>
+                        <span className="fig-status-pill sand" style={{ padding: '2px 8px', fontSize: 10.5 }}>
+                          Studio-Wide
+                        </span>
                       ) : (
                         pills.map((p) => (
-                          <span key={p.id} className="desk-pill gold">
+                          <span key={p.id} className="fig-status-pill sand" style={{ padding: '2px 8px', fontSize: 10.5 }}>
                             {p.code}
                           </span>
                         ))
                       )}
-                      {ann.isWithdrawn && <span className="desk-pill red">Withdrawn</span>}
                     </div>
 
-                    <div
-                      onClick={() => setViewingAnnouncement(ann)}
-                      style={{ cursor: 'pointer' }}
-                    >
-                      <h3 style={{ margin: '0 0 4px', fontSize: 15.5, fontWeight: 700, color: '#0C0C0D' }}>
-                        {ann.title}
-                      </h3>
-                      {ann.body && (
-                        <div style={{ fontSize: 13, color: '#4A4A4C', lineHeight: 1.45 }}>
-                          <RichLinkText text={ann.body} onOpenDeepLink={onOpenDeepLink} />
-                        </div>
-                      )}
-                    </div>
+                    {ann.body && (
+                      <div style={{ fontSize: 13.5, color: '#1D1D1F', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
+                        <RichLinkText text={ann.body} onOpenDeepLink={onOpenDeepLink} />
+                      </div>
+                    )}
 
                     {attachments.length > 0 && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                         {attachments.map((att) => (
                           <button
                             key={att.key}
                             type="button"
+                            className="fig-attachment-row"
                             onClick={() => void openOrDownloadAnnouncementAttachment(att, buildHeaders(false))}
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 5,
-                              padding: '4px 9px',
-                              borderRadius: 8,
-                              border: '1px solid #E5E7EB',
-                              background: '#FAF8F5',
-                              fontSize: 11.5,
-                              fontWeight: 600,
-                              cursor: 'pointer',
-                            }}
                           >
-                            <Paperclip size={12} />
-                            <span>{att.name}</span>
-                            <Download size={11} />
+                            <span style={{ fontWeight: 600, color: '#1D1D1F', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                              {att.name}
+                            </span>
+                            <span className="fig-att-label-desktop">Download</span>
+                            <span className="fig-att-label-mobile">View</span>
                           </button>
                         ))}
                       </div>
                     )}
 
-                    <div style={{ fontSize: 11.5, color: '#686869', marginTop: 'auto' }}>
-                      {ann.publisherName} • {formatDateDDMMYYYY(ann.createdAt, '')}
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', fontSize: 11, color: '#686869' }}>
+                      {formatDateDDMMYYYY(ann.createdAt, '')}{timeStr ? ` · ${timeStr}` : ''}
                     </div>
-
-                    {isAdmin && (
-                      <div style={{ display: 'flex', gap: 8, paddingTop: 4 }}>
-                        <button
-                          type="button"
-                          className="desk-btn desk-btn-sm desk-btn-secondary"
-                          onClick={() => openEditAnnouncement(ann)}
-                        >
-                          <Edit3 size={13} /> Edit
-                        </button>
-                        {!ann.isWithdrawn && (
-                          <button
-                            type="button"
-                            className="desk-btn desk-btn-sm desk-btn-secondary"
-                            onClick={() => setConfirmState({ kind: 'withdraw-ann', id: ann.id, title: ann.title })}
-                          >
-                            <Ban size={13} /> Withdraw
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="desk-btn desk-btn-sm desk-btn-danger-outline"
-                          onClick={() => setConfirmState({ kind: 'delete-ann', id: ann.id, title: ann.title })}
-                          aria-label="Delete announcement"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    )}
                   </div>
                 );
-              })}
+              })
+            )}
+          </div>
+
+          {/* Admin Bottom Composer (Message..., attach, camera, Next) */}
+          {isAdmin && (
+            <div className="fig-ann-composer-wrap">
+              {composerAttachments.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
+                  {composerAttachments.map((att) => (
+                    <span
+                      key={att.key}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        background: '#F7F1E9',
+                        color: '#503E26',
+                        borderRadius: 999,
+                        padding: '4px 10px',
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                      }}
+                    >
+                      <Paperclip size={11} />
+                      {att.name}
+                      <button
+                        type="button"
+                        onClick={() => setComposerAttachments((prev) => prev.filter((x) => x.key !== att.key))}
+                        style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#503E26', padding: 0, display: 'inline-flex' }}
+                        aria-label={`Remove ${att.name}`}
+                      >
+                        <X size={12} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              {attachmentError && !announcementModalMode && (
+                <div style={{ color: '#B42318', fontSize: 12 }}>{attachmentError}</div>
+              )}
+              <div className="fig-ann-composer-row">
+                <div className="fig-ann-composer-pill">
+                  <input
+                    type="text"
+                    placeholder="Message..."
+                    aria-label="Announcement message"
+                    value={composerText}
+                    onChange={(e) => setComposerText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleOpenComposerNext();
+                      }
+                    }}
+                  />
+                  <label className="fig-ann-icon-btn" aria-label="Attach file">
+                    <Paperclip size={16} />
+                    <input
+                      type="file"
+                      multiple
+                      accept={ALLOWED_ATTACHMENT_ACCEPT}
+                      style={{ display: 'none' }}
+                      onChange={(e) => void handleUploadFiles(e.target.files, composerAttachments, setComposerAttachments)}
+                    />
+                  </label>
+                  <label className="fig-ann-icon-btn" aria-label="Add image">
+                    <Camera size={16} />
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/png,image/jpeg"
+                      style={{ display: 'none' }}
+                      onChange={(e) => void handleUploadFiles(e.target.files, composerAttachments, setComposerAttachments)}
+                    />
+                  </label>
+                </div>
+
+                <button
+                  type="button"
+                  className="fig-primary-btn"
+                  disabled={(!composerText.trim() && composerAttachments.length === 0) || uploadingAttachments}
+                  onClick={handleOpenComposerNext}
+                >
+                  Next
+                </button>
+              </div>
+              <div style={{ textAlign: 'center', fontSize: 11.5, color: '#686869' }}>
+                Choose recipients in the next step
+              </div>
             </div>
-          )
-        ) : null}
+          )}
+        </div>
       </div>
 
-      {/* Detail Reader Modal */}
-      {(viewingAnnouncement || viewingPolicy) && (
+      {/* Announcement Detail Reader Modal */}
+      {viewingAnnouncement && (
         <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(15, 23, 42, 0.45)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1200,
-            padding: 16,
+          className="fig-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={viewingAnnouncement.title}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setViewingAnnouncement(null);
           }}
         >
-          <div style={{ width: '100%', maxWidth: 520, maxHeight: '90vh', overflowY: 'auto', background: '#FFFFFF', borderRadius: 18, padding: 20 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>
-                {viewingAnnouncement?.title || viewingPolicy?.title}
+          <div className="fig-modal-sheet">
+            <div className="fig-sheet-handle" aria-hidden="true" />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#1D1D1F' }}>
+                {viewingAnnouncement.title}
               </h3>
               <button
                 type="button"
-                onClick={() => {
-                  setViewingAnnouncement(null);
-                  setViewingPolicy(null);
-                }}
-                style={{ border: 'none', background: 'transparent', cursor: 'pointer' }}
+                onClick={() => setViewingAnnouncement(null)}
+                style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 4 }}
                 aria-label="Close"
               >
                 <X size={18} />
               </button>
             </div>
-            <div style={{ fontSize: 12, color: '#686869', marginBottom: 12 }}>
-              {(viewingAnnouncement?.publisherName || viewingPolicy?.publisherName) ?? 'Admin'} •{' '}
-              {formatDateTimeDDMMYYYY((viewingAnnouncement?.createdAt || viewingPolicy?.createdAt) ?? '', '')}
+            <div style={{ fontSize: 12, color: '#686869' }}>
+              {viewingAnnouncement.publisherName} • {formatDateTimeDDMMYYYY(viewingAnnouncement.createdAt, '')}
             </div>
             <div style={{ fontSize: 13.5, color: '#1D1D1F', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
               <RichLinkText
-                text={(viewingAnnouncement?.body || viewingPolicy?.content || 'No additional details.')}
+                text={viewingAnnouncement.body || 'No additional details.'}
                 onOpenDeepLink={onOpenDeepLink}
               />
             </div>
+            {normalizeStoredAttachments(viewingAnnouncement.attachments).length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {normalizeStoredAttachments(viewingAnnouncement.attachments).map((att) => (
+                  <button
+                    key={att.key}
+                    type="button"
+                    className="fig-attachment-row"
+                    onClick={() => void openOrDownloadAnnouncementAttachment(att, buildHeaders(false))}
+                  >
+                    <span style={{ fontWeight: 600, color: '#1D1D1F', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {att.name}
+                    </span>
+                    <span style={{ color: '#886840', fontWeight: 600, flexShrink: 0 }}>Download</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* Create / Edit Announcement Modal */}
+      {/* Share Recipients / Edit Announcement Modal (Figma 05.06) */}
       {announcementModalMode && (
         <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(15, 23, 42, 0.45)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1200,
-            padding: 16,
+          className="fig-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={announcementModalMode === 'edit' ? 'Edit Announcement' : 'Choose recipients'}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAnnouncementModalMode(null);
           }}
         >
-          <form
-            onSubmit={handleSaveAnnouncement}
-            style={{
-              width: '100%',
-              maxWidth: 500,
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              background: '#FFFFFF',
-              borderRadius: 18,
-              padding: 20,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-            }}
-          >
+          <form onSubmit={(e) => void handleSaveAnnouncement(e, false)} className="fig-modal-sheet">
+            <div className="fig-sheet-handle" aria-hidden="true" />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>
-                {announcementModalMode === 'edit' ? 'Edit Announcement' : 'Publish Announcement'}
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#1D1D1F' }}>
+                {announcementModalMode === 'edit' ? 'Edit Announcement' : 'Share Announcement'}
               </h3>
-              <button type="button" onClick={() => setAnnouncementModalMode(null)} style={{ border: 'none', background: 'transparent', cursor: 'pointer' }}>
+              <button
+                type="button"
+                onClick={() => setAnnouncementModalMode(null)}
+                style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 4 }}
+                aria-label="Close modal"
+              >
                 <X size={18} />
               </button>
             </div>
+            {annModalError && (
+              <div
+                role="alert"
+                style={{
+                  background: '#FEF3F2',
+                  color: '#B42318',
+                  padding: '8px 12px',
+                  borderRadius: 10,
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                }}
+              >
+                {annModalError}
+              </div>
+            )}
             <div className="desk-form-group" style={{ marginBottom: 0 }}>
               <label>Title *</label>
-              <input type="text" className="desk-form-input" value={annTitle} onChange={(e) => setAnnTitle(e.target.value)} />
+              <input
+                type="text"
+                className="desk-form-input"
+                placeholder="e.g., Diwali Studio Schedule"
+                value={annTitle}
+                onChange={(e) => setAnnTitle(e.target.value)}
+              />
             </div>
             <div className="desk-form-group" style={{ marginBottom: 0 }}>
               <label>Message</label>
-              <textarea className="desk-form-input" rows={4} value={annBody} onChange={(e) => setAnnBody(e.target.value)} />
+              <textarea
+                className="desk-form-input"
+                rows={4}
+                placeholder="Write announcement details..."
+                value={annBody}
+                onChange={(e) => setAnnBody(e.target.value)}
+              />
             </div>
             <AudienceMultiSelect selected={annAudiences} onChange={setAnnAudiences} />
             {projects.length > 0 && (
@@ -1707,8 +1919,22 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
               </div>
             )}
             <div>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
-                <Upload size={14} /> Attach Files
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: '#886840',
+                  cursor: 'pointer',
+                  padding: '6px 12px',
+                  borderRadius: 8,
+                  border: '1px dashed #C7B299',
+                  background: '#FAF8F5',
+                }}
+              >
+                <Upload size={14} /> {uploadingAttachments ? 'Uploading...' : 'Attach PDF / Image'}
                 <input
                   type="file"
                   multiple
@@ -1717,92 +1943,47 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
                   onChange={(e) => void handleUploadFiles(e.target.files, annAttachments, setAnnAttachments)}
                 />
               </label>
-              {attachmentError && <div style={{ color: '#B42318', fontSize: 12, marginTop: 4 }}>{attachmentError}</div>}
+              {attachmentError && (
+                <div style={{ color: '#B42318', fontSize: 12, marginTop: 6 }}>{attachmentError}</div>
+              )}
               {annAttachments.map((att) => (
-                <div key={att.key} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginTop: 4 }}>
-                  <span>{att.name} ({formatAttachmentSize(att.sizeBytes)})</span>
-                  <button type="button" onClick={() => setAnnAttachments((p) => p.filter((x) => x.key !== att.key))}>Remove</button>
+                <div
+                  key={att.key}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    fontSize: 12.5,
+                    marginTop: 6,
+                    padding: '6px 10px',
+                    borderRadius: 8,
+                    border: '1px solid #EAEAEA',
+                  }}
+                >
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                    {att.name} ({formatAttachmentSize(att.sizeBytes)})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAnnAttachments((p) => p.filter((x) => x.key !== att.key))}
+                    style={{ border: 'none', background: 'transparent', color: '#D92D20', fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}
+                  >
+                    Remove
+                  </button>
                 </div>
               ))}
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button type="button" className="desk-btn desk-btn-secondary" onClick={() => setAnnouncementModalMode(null)}>Cancel</button>
-              <button type="submit" className="desk-btn desk-btn-primary" disabled={submitting || uploadingAttachments}>
-                {submitting ? 'Saving...' : announcementModalMode === 'edit' ? 'Save Changes' : 'Publish'}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+              <button
+                type="button"
+                className="fig-outline-btn"
+                disabled={submitting || uploadingAttachments}
+                onClick={() => void handleSaveAnnouncement(undefined, true)}
+              >
+                Save draft
               </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Create / Edit Policy Modal */}
-      {policyModalMode && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(15, 23, 42, 0.45)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1200,
-            padding: 16,
-          }}
-        >
-          <form
-            onSubmit={handleSavePolicy}
-            style={{
-              width: '100%',
-              maxWidth: 500,
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              background: '#FFFFFF',
-              borderRadius: 18,
-              padding: 20,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>
-                {policyModalMode === 'edit' ? 'Edit Policy' : 'Add Studio Policy'}
-              </h3>
-              <button type="button" onClick={() => setPolicyModalMode(null)} style={{ border: 'none', background: 'transparent', cursor: 'pointer' }}>
-                <X size={18} />
-              </button>
-            </div>
-            <div className="desk-form-group" style={{ marginBottom: 0 }}>
-              <label>Policy Title *</label>
-              <input type="text" className="desk-form-input" value={polTitle} onChange={(e) => setPolTitle(e.target.value)} />
-            </div>
-            <div className="desk-form-group" style={{ marginBottom: 0 }}>
-              <label>Content</label>
-              <textarea className="desk-form-input" rows={4} value={polContent} onChange={(e) => setPolContent(e.target.value)} />
-            </div>
-            <div>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
-                <Upload size={14} /> Attach Files
-                <input
-                  type="file"
-                  multiple
-                  accept={ALLOWED_ATTACHMENT_ACCEPT}
-                  style={{ display: 'none' }}
-                  onChange={(e) => void handleUploadFiles(e.target.files, polAttachments, setPolAttachments)}
-                />
-              </label>
-              {attachmentError && <div style={{ color: '#B42318', fontSize: 12, marginTop: 4 }}>{attachmentError}</div>}
-              {polAttachments.map((att) => (
-                <div key={att.key} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginTop: 4 }}>
-                  <span>{att.name} ({formatAttachmentSize(att.sizeBytes)})</span>
-                  <button type="button" onClick={() => setPolAttachments((p) => p.filter((x) => x.key !== att.key))}>Remove</button>
-                </div>
-              ))}
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button type="button" className="desk-btn desk-btn-secondary" onClick={() => setPolicyModalMode(null)}>Cancel</button>
-              <button type="submit" className="desk-btn desk-btn-primary" disabled={submitting || uploadingAttachments}>
-                {submitting ? 'Saving...' : policyModalMode === 'edit' ? 'Save Policy' : 'Publish Policy'}
+              <button type="submit" className="fig-primary-btn" disabled={submitting || uploadingAttachments}>
+                {submitting ? 'Saving...' : announcementModalMode === 'edit' ? 'Save & Publish' : 'Publish'}
               </button>
             </div>
           </form>
@@ -1811,10 +1992,28 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
 
       <ConfirmModal
         isOpen={Boolean(confirmState)}
-        title={confirmState?.kind === 'delete-ann' ? 'Delete Announcement?' : 'Confirm Withdraw'}
-        message={`Are you sure you want to proceed for "${confirmState?.title || ''}"?`}
-        confirmLabel={confirmState?.kind === 'delete-ann' ? 'Delete' : 'Withdraw'}
-        variant="danger"
+        title={
+          confirmState?.kind === 'delete-ann'
+            ? 'Delete Announcement?'
+            : confirmState?.kind === 'republish-ann'
+              ? 'Republish Announcement?'
+              : 'Withdraw Announcement?'
+        }
+        message={
+          confirmState?.kind === 'delete-ann'
+            ? `Are you sure you want to permanently delete "${confirmState?.title || ''}"?`
+            : confirmState?.kind === 'republish-ann'
+              ? `Republish "${confirmState?.title || ''}" so recipients can view it again?`
+              : `Are you sure you want to withdraw "${confirmState?.title || ''}"?`
+        }
+        confirmLabel={
+          confirmState?.kind === 'delete-ann'
+            ? 'Delete'
+            : confirmState?.kind === 'republish-ann'
+              ? 'Republish'
+              : 'Withdraw'
+        }
+        variant={confirmState?.kind === 'republish-ann' ? 'primary' : 'danger'}
         busy={submitting}
         onCancel={() => setConfirmState(null)}
         onConfirm={() => void handleConfirmAction()}

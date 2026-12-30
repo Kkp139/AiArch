@@ -123,7 +123,7 @@ export async function announcementRoutes(app: FastifyInstance) {
         const userProjectIds = getUserProjectIds(user);
         const [announcements, policies] = await Promise.all([
           prisma.announcement.findMany({
-            select: { audience: true, audiences: true, projectIds: true, attachments: true },
+            select: { audience: true, audiences: true, projectIds: true, attachments: true, isDraft: true, isWithdrawn: true },
           }),
           prisma.studioPolicy.findMany({
             select: { isWithdrawn: true, audiences: true, projectIds: true, attachments: true },
@@ -131,6 +131,8 @@ export async function announcementRoutes(app: FastifyInstance) {
         ]);
         const visibleInAnnouncement = announcements.some(
           (a) =>
+            !a.isDraft &&
+            !a.isWithdrawn &&
             canUserReadAnnouncement(user.role, a.audience, a.audiences, a.projectIds, userProjectIds) &&
             sanitizeStoredAttachments(a.attachments).some((att) => att.key === key),
         );
@@ -179,9 +181,10 @@ export async function announcementRoutes(app: FastifyInstance) {
     });
 
     const userProjectIds = getUserProjectIds(user);
-    const visibleAnnouncements = announcements.filter((a) =>
-      canUserReadAnnouncement(user.role, a.audience, a.audiences, a.projectIds, userProjectIds),
-    );
+    const visibleAnnouncements = announcements.filter((a) => {
+      if (user.role !== UserRole.ADMIN && (a.isDraft || a.isWithdrawn)) return false;
+      return canUserReadAnnouncement(user.role, a.audience, a.audiences, a.projectIds, userProjectIds);
+    });
 
     const allProjectIds = Array.from(
       new Set(visibleAnnouncements.flatMap((a) => normalizeAnnouncementProjectIds(a.projectIds))),
@@ -214,6 +217,7 @@ export async function announcementRoutes(app: FastifyInstance) {
           .map((pid) => projectMap.get(pid))
           .filter((p): p is { id: string; projectCode: string; name: string } => Boolean(p)),
         attachments: sanitizeStoredAttachments(a.attachments),
+        isDraft: Boolean(a.isDraft),
         isWithdrawn: a.isWithdrawn,
         publisherName: a.publisherName,
         publisherRole: a.publisherRole,
@@ -240,6 +244,7 @@ export async function announcementRoutes(app: FastifyInstance) {
       audiences: z.array(z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS', 'AGENCIES'])).min(1).optional(),
       projectIds: z.array(z.string().min(1)).optional(),
       attachments: attachmentsArraySchema.optional().default([]),
+      isDraft: z.boolean().optional().default(false),
     });
 
     const parsed = schema.safeParse(request.body);
@@ -247,26 +252,27 @@ export async function announcementRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid announcement parameters' });
     }
 
-    const { title, body, audience, audiences, attachments } = parsed.data;
+    const { title, body, audience, audiences, attachments, isDraft } = parsed.data;
     const normalized = normalizeAnnouncementAudiences(audience, audiences);
     const scopedProjectIds = normalizeAnnouncementProjectIds(parsed.data.projectIds);
 
     const announcement = await prisma.announcement.create({
       data: {
-        title,
-        body: body || null,
+        title: title.trim(),
+        body: body?.trim() || null,
         audience: normalized.primary as AnnouncementAudience,
         audiences: normalized.list,
         projectIds: scopedProjectIds.length > 0 ? scopedProjectIds : Prisma.DbNull,
         attachments: attachments && attachments.length > 0 ? attachments : undefined,
+        isDraft: Boolean(isDraft),
         publisherId: user.id,
         publisherName: user.fullName,
         publisherRole: user.role,
       },
     });
 
-    // Notify targeted users
-    try {
+    // Notify targeted users only when published (not when saved as draft)
+    if (!isDraft) try {
       const roleSet = new Set<UserRole>([UserRole.ADMIN]);
       if (normalized.list.includes('ALL')) {
         roleSet.add(UserRole.STAFF);
@@ -339,10 +345,10 @@ export async function announcementRoutes(app: FastifyInstance) {
       actorId: user.id,
       actorName: user.fullName,
       actorRole: user.role,
-      action: 'PUBLISH_ANNOUNCEMENT',
+      action: isDraft ? 'SAVE_ANNOUNCEMENT_DRAFT' : 'PUBLISH_ANNOUNCEMENT',
       entityType: 'ANNOUNCEMENT',
       entityId: announcement.id,
-      newData: { title: announcement.title, audience: announcement.audience },
+      newData: { title: announcement.title, audience: announcement.audience, isDraft: Boolean(isDraft) },
     });
 
     return {
@@ -410,6 +416,7 @@ export async function announcementRoutes(app: FastifyInstance) {
       audiences: z.array(z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS', 'AGENCIES'])).min(1).optional(),
       projectIds: z.array(z.string().min(1)).optional(),
       attachments: attachmentsArraySchema.optional(),
+      isDraft: z.boolean().optional(),
       isWithdrawn: z.boolean().optional(),
     });
 
@@ -442,19 +449,76 @@ export async function announcementRoutes(app: FastifyInstance) {
             }
           : {}),
         ...(parsed.data.attachments !== undefined ? { attachments: parsed.data.attachments } : {}),
+        ...(parsed.data.isDraft !== undefined ? { isDraft: parsed.data.isDraft } : {}),
         ...(parsed.data.isWithdrawn !== undefined ? { isWithdrawn: parsed.data.isWithdrawn } : {}),
       },
     });
+
+    // If publishing a previously saved draft, notify targeted users now
+    if (existing.isDraft && parsed.data.isDraft === false && !updated.isWithdrawn) {
+      try {
+        const effAud = normalizeAnnouncementAudiences(updated.audience, updated.audiences);
+        const effProjects = normalizeAnnouncementProjectIds(updated.projectIds);
+        const roleSet = new Set<UserRole>([UserRole.ADMIN]);
+        if (effAud.list.includes('ALL')) {
+          roleSet.add(UserRole.STAFF);
+          roleSet.add(UserRole.CLIENT_LEADER);
+          roleSet.add(UserRole.CLIENT_VIEWER);
+          roleSet.add(UserRole.AGENCY);
+        } else {
+          if (effAud.list.includes('STAFF')) roleSet.add(UserRole.STAFF);
+          if (effAud.list.includes('CLIENT_LEADERS')) roleSet.add(UserRole.CLIENT_LEADER);
+          if (effAud.list.includes('CLIENT_VIEWERS')) roleSet.add(UserRole.CLIENT_VIEWER);
+          if (effAud.list.includes('AGENCIES')) roleSet.add(UserRole.AGENCY);
+        }
+        const activeUsers = await prisma.user.findMany({
+          where: { status: 'ACTIVE', role: { in: Array.from(roleSet) } },
+          select: { id: true, role: true, assignedProjects: { select: { projectId: true } } },
+        });
+        const recipients = activeUsers.filter((u) => {
+          if (u.role === UserRole.ADMIN) return true;
+          const projIds = (u.assignedProjects || []).map((ap) => ap.projectId);
+          return canUserReadAnnouncement(u.role, updated.audience, effAud.list, effProjects, projIds);
+        });
+        if (recipients.length > 0) {
+          await prisma.notification.createMany({
+            data: recipients.map((r) => ({
+              recipientId: r.id,
+              category: 'ANNOUNCEMENT',
+              title: `Announcement: ${updated.title}`,
+              message: updated.body || 'New announcement published.',
+              deepLink: '/announcements',
+            })),
+          });
+          await notificationQueueService.enqueueBatchPushNotifications(
+            recipients.map((r) => ({
+              recipientId: r.id,
+              title: `Announcement: ${updated.title}`,
+              rawBody: updated.body || 'New announcement published.',
+              projectCode: 'GENERAL',
+              attempt: 0,
+            })),
+          );
+        }
+      } catch (notifErr) {
+        console.error('[Announcements] Failed to notify on draft publish:', notifErr);
+      }
+    }
 
     await recordAuditLog({
       actorId: user.id,
       actorName: user.fullName,
       actorRole: user.role,
-      action: 'UPDATE_ANNOUNCEMENT',
+      action:
+        existing.isDraft && parsed.data.isDraft === false
+          ? 'PUBLISH_ANNOUNCEMENT_DRAFT'
+          : existing.isWithdrawn && parsed.data.isWithdrawn === false
+            ? 'REPUBLISH_ANNOUNCEMENT'
+            : 'UPDATE_ANNOUNCEMENT',
       entityType: 'ANNOUNCEMENT',
       entityId: updated.id,
-      oldData: { title: existing.title, audience: existing.audience, isWithdrawn: existing.isWithdrawn },
-      newData: { title: updated.title, audience: updated.audience, isWithdrawn: updated.isWithdrawn },
+      oldData: { title: existing.title, audience: existing.audience, isDraft: existing.isDraft, isWithdrawn: existing.isWithdrawn },
+      newData: { title: updated.title, audience: updated.audience, isDraft: updated.isDraft, isWithdrawn: updated.isWithdrawn },
     });
 
     return {

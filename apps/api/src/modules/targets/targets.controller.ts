@@ -2,7 +2,7 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import path from 'path';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
-import { TargetStatus, UserRole } from '@prisma/client';
+import { Prisma, TargetStatus, UserRole } from '@prisma/client';
 import { resolveUserFromRequest } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
 import { setFileStreamingHeaders } from '../../lib/file-headers';
@@ -19,6 +19,21 @@ import {
 
 const START_DATE_TAG_REGEX = /\[\[START_DATE:(\d{4}-\d{2}-\d{2})\]\]\n?/;
 
+function isValidCalendarYmd(ymd: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!m) return false;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+}
+
+function getTodayIstYmd(): string {
+  const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+  return ist.toISOString().split('T')[0];
+}
+
 function parseTargetDescription(raw: string | null): { startDate: string | null; description: string | null } {
   if (!raw) return { startDate: null, description: null };
   const match = START_DATE_TAG_REGEX.exec(raw);
@@ -28,13 +43,6 @@ function parseTargetDescription(raw: string | null): { startDate: string | null;
     startDate: match[1],
     description: cleaned || null,
   };
-}
-
-function formatTargetDescription(description?: string, startDate?: string | null): string | null {
-  const cleanDesc = description?.trim() || '';
-  const cleanStart = startDate?.trim() || '';
-  if (!cleanStart) return cleanDesc || null;
-  return cleanDesc ? `[[START_DATE:${cleanStart}]]\n${cleanDesc}` : `[[START_DATE:${cleanStart}]]`;
 }
 
 export async function targetRoutes(app: FastifyInstance) {
@@ -63,10 +71,14 @@ export async function targetRoutes(app: FastifyInstance) {
         creator: { select: { id: true, fullName: true } },
         approver: { select: { id: true, fullName: true } },
         assignedStaff: {
-          include: { staff: { select: { id: true, fullName: true, username: true } } },
+          include: { staff: { select: { id: true, fullName: true, username: true, role: true } } },
         },
         assignedProjects: {
           include: { project: { select: { id: true, projectCode: true, name: true } } },
+        },
+        notes: {
+          include: { author: { select: { id: true, fullName: true, role: true } } },
+          orderBy: { createdAt: 'desc' },
         },
       },
       orderBy: { dueDate: 'asc' },
@@ -75,16 +87,30 @@ export async function targetRoutes(app: FastifyInstance) {
     return targets.map(t => {
       const effectiveStatus = computeEffectiveTargetStatus(t.status, t.dueDate);
       const parsedDesc = parseTargetDescription(t.description);
+      const columnStartDate = t.startDate instanceof Date ? t.startDate.toISOString().split('T')[0] : null;
+      const targetNotes = Array.isArray((t as any).notes)
+        ? (t as any).notes.map((n: any) => ({
+            id: n.id,
+            note: n.note,
+            authorId: n.authorId,
+            authorName: n.author?.fullName || 'Studio Member',
+            authorRole: n.author?.role || 'STAFF',
+            createdAt: n.createdAt instanceof Date ? n.createdAt.toISOString() : n.createdAt,
+          }))
+        : [];
       return {
         id: t.id,
         title: t.title,
         description: parsedDesc.description,
-        startDate: parsedDesc.startDate,
+        category: t.category || null,
+        priority: t.priority || 'MEDIUM',
+        startDate: columnStartDate || parsedDesc.startDate,
         dueDate: t.dueDate.toISOString().split('T')[0],
         status: effectiveStatus,
         rawStatus: t.status,
         submissionNotes: t.submissionNotes,
         attachments: sanitizeTargetAttachments(t.attachments),
+        notes: targetNotes,
         submittedAt: t.submittedAt,
         completedAt: t.completedAt,
         createdBy: t.creator.fullName,
@@ -93,6 +119,7 @@ export async function targetRoutes(app: FastifyInstance) {
           id: as.staff.id,
           fullName: as.staff.fullName,
           username: as.staff.username,
+          role: as.staff.role,
         })),
         assignedProjects: t.assignedProjects.map(ap => ({
           id: ap.project.id,
@@ -232,11 +259,14 @@ export async function targetRoutes(app: FastifyInstance) {
 
     const schema = z.object({
       title: z.string().min(2, 'Title is required'),
-      description: z.string().optional(),
+      description: z.string().optional().nullable(),
+      category: z.string().max(80).optional().nullable(),
+      priority: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional().default('MEDIUM'),
       startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Start date must be in YYYY-MM-DD format').optional().or(z.literal('')).nullable(),
       dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Due date must be in YYYY-MM-DD format'),
-      staffIds: z.array(z.string()).min(1, 'At least one staff member must be assigned'),
+      staffIds: z.array(z.string()).min(1, 'At least one team member must be assigned'),
       projectIds: z.array(z.string()).optional().default([]),
+      attachments: z.array(z.any()).optional().default([]),
     });
 
     const parsed = schema.safeParse(request.body);
@@ -244,21 +274,54 @@ export async function targetRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid target parameters' });
     }
 
-    const { title, description, startDate, dueDate, staffIds, projectIds } = parsed.data;
+    const { title, description, category, priority, startDate, dueDate, staffIds, projectIds, attachments } = parsed.data;
     const trimmedTitle = title.trim();
     if (trimmedTitle.length < 2) {
       return reply.status(400).send({ error: 'Target title cannot be empty or whitespace only.' });
     }
 
+    if (!isValidCalendarYmd(dueDate)) {
+      return reply.status(400).send({ error: 'Due date is not a valid calendar date.' });
+    }
     const cleanStartDate = startDate?.trim() || null;
-    if (cleanStartDate && cleanStartDate > dueDate) {
-      return reply.status(400).send({ error: 'Start date cannot be after due date.' });
+    if (cleanStartDate) {
+      if (!isValidCalendarYmd(cleanStartDate)) {
+        return reply.status(400).send({ error: 'Start date is not a valid calendar date.' });
+      }
+      if (cleanStartDate > dueDate) {
+        return reply.status(400).send({ error: 'Start date cannot be after due date.' });
+      }
     }
 
-    const now = new Date();
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const todayStr = getTodayIstYmd();
     if (dueDate < todayStr) {
       return reply.status(400).send({ error: 'Target deadline cannot be in the past.' });
+    }
+
+    const uniqueStaffIds = Array.from(new Set(staffIds.map((id) => id.trim()).filter(Boolean)));
+    if (uniqueStaffIds.length === 0) {
+      return reply.status(400).send({ error: 'At least one team member must be assigned.' });
+    }
+
+    // Validate assigned users exist, are active, and are internal studio roles (STAFF or ADMIN)
+    if (typeof prisma.user?.findMany === 'function') {
+      const validUsers = await prisma.user.findMany({
+        where: {
+          id: { in: uniqueStaffIds },
+          status: 'ACTIVE',
+          role: { in: [UserRole.STAFF, UserRole.ADMIN] },
+        },
+        select: { id: true },
+      });
+      if (validUsers.length !== uniqueStaffIds.length) {
+        return reply.status(400).send({ error: 'One or more assigned team members are invalid or inactive.' });
+      }
+    }
+
+    const sanitizedAttachments =
+      attachments && attachments.length > 0 ? sanitizeTargetAttachments(attachments) : [];
+    if (attachments && attachments.length > 0 && sanitizedAttachments.length !== attachments.length) {
+      return reply.status(400).send({ error: 'One or more attachments are invalid or exceed 10 MB.' });
     }
 
     const duplicateTarget = await prisma.staffTarget.findFirst({
@@ -274,15 +337,19 @@ export async function targetRoutes(app: FastifyInstance) {
     const target = await prisma.staffTarget.create({
       data: {
         title: trimmedTitle,
-        description: formatTargetDescription(description, cleanStartDate),
+        description: description?.trim() || null,
+        category: category?.trim() || null,
+        priority: priority || 'MEDIUM',
+        startDate: cleanStartDate ? new Date(cleanStartDate) : null,
         dueDate: new Date(dueDate),
         status: TargetStatus.PENDING,
+        attachments: sanitizedAttachments.length > 0 ? (sanitizedAttachments as unknown as Prisma.InputJsonValue) : undefined,
         createdById: user.id,
         assignedStaff: {
-          create: staffIds.map(staffId => ({ staffId })),
+          create: uniqueStaffIds.map(staffId => ({ staffId })),
         },
         assignedProjects: {
-          create: projectIds.map(projectId => ({ projectId })),
+          create: Array.from(new Set(projectIds)).map(projectId => ({ projectId })),
         },
       },
       include: {
@@ -291,10 +358,10 @@ export async function targetRoutes(app: FastifyInstance) {
       },
     });
 
-    // Notify assigned staff
+    // Notify assigned team members
     try {
       await prisma.notification.createMany({
-        data: staffIds.map(staffId => ({
+        data: uniqueStaffIds.map(staffId => ({
           recipientId: staffId,
           category: 'TARGET',
           title: `New Target Assigned: ${target.title}`,
@@ -313,12 +380,237 @@ export async function targetRoutes(app: FastifyInstance) {
       action: 'CREATE_TARGET',
       entityType: 'STAFF_TARGET',
       entityId: target.id,
-      newData: { title: target.title, startDate: cleanStartDate, dueDate, assignedStaffCount: staffIds.length },
+      newData: {
+        title: target.title,
+        category: target.category,
+        priority: target.priority,
+        startDate: cleanStartDate,
+        dueDate,
+        assignedStaffCount: uniqueStaffIds.length,
+      },
     });
 
     return {
       success: true,
       target,
+    };
+  });
+
+  // 2b. Edit / Reschedule Target (Admin Only)
+  app.patch('/api/targets/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== UserRole.ADMIN) {
+      return reply.status(403).send({ error: 'Access denied: Only studio Admins can edit or reschedule targets.' });
+    }
+
+    const existing = await prisma.staffTarget.findUnique({
+      where: { id: request.params.id },
+      include: { assignedStaff: true, assignedProjects: true },
+    });
+    if (!existing) {
+      return reply.status(404).send({ error: 'Target not found.' });
+    }
+
+    const schema = z.object({
+      title: z.string().min(2).optional(),
+      description: z.string().nullable().optional(),
+      category: z.string().max(80).nullable().optional(),
+      priority: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional(),
+      startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().or(z.literal('')).optional(),
+      dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      staffIds: z.array(z.string()).min(1).optional(),
+      projectIds: z.array(z.string()).optional(),
+    });
+
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid target update payload.' });
+    }
+
+    const existingDueStr = existing.dueDate.toISOString().split('T')[0];
+    const existingStartStr = existing.startDate instanceof Date ? existing.startDate.toISOString().split('T')[0] : null;
+    const nextDueStr = parsed.data.dueDate ?? existingDueStr;
+    if (parsed.data.title !== undefined && parsed.data.title.trim().length < 2) {
+      return reply.status(400).send({ error: 'Target title cannot be empty or whitespace only.' });
+    }
+    if (!isValidCalendarYmd(nextDueStr)) {
+      return reply.status(400).send({ error: 'Due date is not a valid calendar date.' });
+    }
+    if (parsed.data.dueDate !== undefined && nextDueStr < getTodayIstYmd()) {
+      return reply.status(400).send({ error: 'Rescheduled due date cannot be in the past.' });
+    }
+
+    let nextStartDate: Date | null | undefined = undefined;
+    if (parsed.data.startDate !== undefined) {
+      const cleanStart = parsed.data.startDate?.trim() || null;
+      if (cleanStart) {
+        if (!isValidCalendarYmd(cleanStart)) {
+          return reply.status(400).send({ error: 'Start date is not a valid calendar date.' });
+        }
+        if (cleanStart > nextDueStr) {
+          return reply.status(400).send({ error: 'Start date cannot be after due date.' });
+        }
+        nextStartDate = new Date(cleanStart);
+      } else {
+        nextStartDate = null;
+      }
+    } else if (existingStartStr && existingStartStr > nextDueStr) {
+      return reply.status(400).send({ error: 'Due date cannot be earlier than the existing start date.' });
+    }
+
+    if (parsed.data.staffIds !== undefined) {
+      const uniqueIds = Array.from(new Set(parsed.data.staffIds.map((id) => id.trim()).filter(Boolean)));
+      if (uniqueIds.length === 0) {
+        return reply.status(400).send({ error: 'At least one team member must be assigned.' });
+      }
+      if (typeof prisma.user?.findMany === 'function') {
+        const validUsers = await prisma.user.findMany({
+          where: {
+            id: { in: uniqueIds },
+            status: 'ACTIVE',
+            role: { in: [UserRole.STAFF, UserRole.ADMIN] },
+          },
+          select: { id: true },
+        });
+        if (validUsers.length !== uniqueIds.length) {
+          return reply.status(400).send({ error: 'One or more assigned team members are invalid or inactive.' });
+        }
+      }
+    }
+
+    const updateData: any = {};
+    if (parsed.data.title !== undefined) updateData.title = parsed.data.title.trim();
+    if (parsed.data.description !== undefined) updateData.description = parsed.data.description?.trim() || null;
+    if (parsed.data.category !== undefined) updateData.category = parsed.data.category?.trim() || null;
+    if (parsed.data.priority !== undefined) updateData.priority = parsed.data.priority;
+    if (nextStartDate !== undefined) updateData.startDate = nextStartDate;
+    if (parsed.data.dueDate !== undefined) updateData.dueDate = new Date(parsed.data.dueDate);
+
+    if (parsed.data.staffIds !== undefined) {
+      const uniqueIds = Array.from(new Set(parsed.data.staffIds.map((id) => id.trim()).filter(Boolean)));
+      updateData.assignedStaff = {
+        deleteMany: {},
+        create: uniqueIds.map((staffId) => ({ staffId })),
+      };
+    }
+
+    if (parsed.data.projectIds !== undefined) {
+      const uniqueProjectIds = Array.from(new Set(parsed.data.projectIds.filter(Boolean)));
+      updateData.assignedProjects = {
+        deleteMany: {},
+        create: uniqueProjectIds.map((projectId) => ({ projectId })),
+      };
+    }
+
+    const updated = await prisma.staffTarget.update({
+      where: { id: existing.id },
+      data: updateData,
+      include: {
+        assignedStaff: { include: { staff: { select: { id: true, fullName: true, username: true, role: true } } } },
+        assignedProjects: { include: { project: { select: { id: true, projectCode: true, name: true } } } },
+      },
+    });
+
+    const isReschedule = parsed.data.dueDate !== undefined && parsed.data.dueDate !== existingDueStr;
+    if (isReschedule) {
+      try {
+        const recipients = updated.assignedStaff.map((as) => as.staffId);
+        if (recipients.length > 0) {
+          await prisma.notification.createMany({
+            data: recipients.map((rid) => ({
+              recipientId: rid,
+              category: 'TARGET',
+              title: `Target Rescheduled: ${updated.title}`,
+              message: `New due date: ${nextDueStr}. Updated by ${user.fullName}.`,
+              deepLink: '/targets',
+            })),
+          });
+        }
+      } catch (notifErr) {
+        console.error('[Targets] Failed to notify reschedule:', notifErr);
+      }
+    }
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: isReschedule ? 'RESCHEDULE_TARGET' : 'UPDATE_TARGET',
+      entityType: 'STAFF_TARGET',
+      entityId: updated.id,
+      oldData: { title: existing.title, dueDate: existingDueStr },
+      newData: { title: updated.title, dueDate: nextDueStr },
+    });
+
+    return {
+      success: true,
+      target: updated,
+    };
+  });
+
+  // 2c. Add Note to Target (Admin or assigned Staff)
+  app.post('/api/targets/:id/notes', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== UserRole.ADMIN && user.role !== UserRole.STAFF) {
+      return reply.status(403).send({ error: 'Access denied: Client accounts cannot add target notes.' });
+    }
+
+    const target = await prisma.staffTarget.findUnique({
+      where: { id: request.params.id },
+      include: { assignedStaff: true },
+    });
+    if (!target) {
+      return reply.status(404).send({ error: 'Target not found.' });
+    }
+    if (user.role === UserRole.STAFF && !target.assignedStaff.some((as) => as.staffId === user.id)) {
+      return reply.status(403).send({ error: 'Access denied: You are not assigned to this target.' });
+    }
+
+    const schema = z.object({
+      note: z.string().trim().min(1, 'Note cannot be empty').max(2000),
+    });
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid note.' });
+    }
+
+    const createdNote = await prisma.targetNote.create({
+      data: {
+        targetId: target.id,
+        authorId: user.id,
+        note: parsed.data.note,
+      },
+      include: {
+        author: { select: { id: true, fullName: true, role: true } },
+      },
+    });
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'ADD_TARGET_NOTE',
+      entityType: 'STAFF_TARGET',
+      entityId: target.id,
+      newData: { noteId: createdNote.id },
+    });
+
+    return {
+      success: true,
+      note: {
+        id: createdNote.id,
+        note: createdNote.note,
+        authorId: createdNote.authorId,
+        authorName: createdNote.author?.fullName || user.fullName,
+        authorRole: createdNote.author?.role || user.role,
+        createdAt: createdNote.createdAt.toISOString(),
+      },
     };
   });
 

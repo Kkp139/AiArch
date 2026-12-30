@@ -1339,3 +1339,278 @@
     display: none;
   }
 }
+
+/* ==========================================================================
+   Figma 08 · Announcements (Chat-timeline feed + bottom composer)
+   ========================================================================== */
+.fig-ann-board {
+  background: #FAF9F7;
+  border: 1px solid #EAEAEA;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  min-height: 440px;
+  overflow: hidden;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.fig-ann-feed {
+  flex: 1;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.fig-ann-card {
+  background: #FFFFFF;
+  border: 1px solid #EAEAEA;
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  position: relative;
+}
+
+.fig-ann-composer-wrap {
+  background: #FFFFFF;
+  border-top: 1px solid #EAEAEA;
+  padding: 12px 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fig-ann-composer-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fig-ann-composer-pill {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #FAF9F7;
+  border: 1px solid #E5E2DC;
+  border-radius: 999px;
+  min-height: 44px;
+  padding: 0 14px;
+  box-sizing: border-box;
+}
+
+.fig-ann-composer-pill:focus-within {
+  border-color: #886840;
+  background: #FFFFFF;
+  box-shadow: 0 0 0 2px rgba(136, 104, 64, 0.12);
+}
+
+.fig-ann-composer-pill input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 13.5px;
+  color: #1D1D1F;
+}
+
+.fig-ann-icon-btn {
+  width: 30px;
+  height: 30px;
+  border: none;
+  background: transparent;
+  color: #6E5332;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.fig-ann-icon-btn:hover {
+  background: #F1E9DD;
+}
+
+.fig-ann-menu-pop {
+  position: absolute;
+  top: 44px;
+  right: 12px;
+  background: #FFFFFF;
+  border: 1px solid #EAEAEA;
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 150px;
+  z-index: 40;
+}
+
+.fig-ann-menu-item {
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #1D1D1F;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.fig-ann-menu-item:hover {
+  background: #FAF8F5;
+}
+
+.fig-ann-menu-item.danger {
+  color: #D92D20;
+}
+
+.fig-ann-menu-item.danger:hover {
+  background: #FEF3F2;
+}
+
+@media (min-width: 1024px) {
+  .fig-ann-board {
+    min-height: 520px;
+  }
+
+  .fig-ann-feed {
+    padding: 20px;
+    gap: 14px;
+  }
+
+  .fig-ann-card {
+    max-width: 560px;
+  }
+}
+
+/* ==========================================================================
+   Figma 09 · Targets (2-col card grid, inline Approve/Note/Reschedule)
+   ========================================================================== */
+.fig-tgt-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  min-width: 0;
+}
+
+.fig-tgt-card {
+  background: #FFFFFF;
+  border: 1px solid #EAEAEA;
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.fig-tgt-approve-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #15803D;
+  color: #FFFFFF;
+  border: none;
+  border-radius: 10px;
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.fig-tgt-approve-btn:hover:not(:disabled) {
+  background: #166534;
+}
+
+.fig-tgt-approve-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.fig-tgt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 2px;
+}
+
+.fig-tgt-actions > button {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fig-tgt-controls-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fig-tgt-filters-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+
+@media (max-width: 420px) {
+  .fig-tgt-filters-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .fig-tgt-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .fig-tgt-card {
+    padding: 18px 20px;
+  }
+
+  .fig-tgt-actions > button {
+    flex: 0 0 auto;
+    min-width: 96px;
+  }
+
+  .fig-tgt-controls-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .fig-tgt-filters-3 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .fig-tgt-filters-3 > * {
+    width: 165px;
+    flex: 0 0 auto;
+  }
+}
