@@ -3,7 +3,6 @@ import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { RequiredMark } from '../common/RequiredMark';
 import {
   addDaysYmd,
-  formatDateDDMMYYYY,
   formatTimeHHMM,
   getTodayIstYmd,
   toIstYmd,
@@ -14,29 +13,27 @@ import { ToastBanner } from './ToastBanner';
 import { ConfirmModal } from './ConfirmModal';
 import { AuthHeadersInput, resolveAuthHeaders } from '../mobile/mobileAuth';
 import {
+  ArrowLeft,
+  ArrowUpDown,
   BellRing,
-  CheckCircle2,
-  Clock,
-  Calendar,
-  FolderClosed,
-  Plus,
-  Search,
-  Trash2,
-  Edit3,
-  Lock,
-  RefreshCw,
   Check,
   ChevronLeft,
   ChevronRight,
-  ArrowUpDown,
-  X,
+  Clock,
   Loader2,
+  Lock,
+  Plus,
+  RotateCcw,
+  Search,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { UserRole } from '../../context/AuthContext';
 import type { ProjectSummary } from '../../App';
 import './unified.css';
 
 export type ReminderPriority = 'HIGH' | 'MEDIUM' | 'NORMAL';
+export type ReminderTab = 'UPCOMING' | 'COMPLETED' | 'TRASH' | 'ALL';
 
 export interface StudioReminderItem {
   id: string;
@@ -49,6 +46,8 @@ export interface StudioReminderItem {
   dueAt?: string;
   priority: ReminderPriority;
   isCompleted: boolean;
+  isTrashed: boolean;
+  trashedAt?: string | null;
   notes?: string;
   createdAt?: string;
 }
@@ -65,7 +64,7 @@ export interface UnifiedRemindersViewProps {
 }
 
 const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 10;
 
 const DEFAULT_TEST_REMINDERS: StudioReminderItem[] = [
   {
@@ -77,9 +76,42 @@ const DEFAULT_TEST_REMINDERS: StudioReminderItem[] = [
     priority: 'HIGH',
     projectCode: 'AF-VILLA',
     isCompleted: false,
+    isTrashed: false,
     createdAt: '2026-10-24T10:00:00Z',
   },
 ];
+
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function getDefaultReminderDateTime(): { date: string; time: string } {
+  const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+  const hour = istNow.getUTCHours();
+  const today = getTodayIstYmd();
+  if (hour >= 23) {
+    return { date: addDaysYmd(today, 1), time: '10:00' };
+  }
+  const nextHour = String(hour + 1).padStart(2, '0');
+  return { date: today, time: `${nextHour}:00` };
+}
+
+function formatDueDateFigma(ymd: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!m) return ymd;
+  const day = m[3];
+  const monthIdx = Math.max(0, Math.min(11, Number(m[2]) - 1));
+  return `${day} ${MONTHS_SHORT[monthIdx]} ${m[1]}`;
+}
+
+function formatDueTime12h(timeStr?: string): string {
+  if (!timeStr) return '';
+  const m = /^(\d{1,2}):(\d{2})/.exec(timeStr.trim());
+  if (!m) return timeStr;
+  let hour = Number(m[1]);
+  const mins = m[2];
+  const suffix = hour >= 12 ? 'PM' : 'AM';
+  hour = hour % 12 || 12;
+  return `${hour}:${mins} ${suffix}`;
+}
 
 function normalizeReminder(raw: any): StudioReminderItem {
   const rawDueAt = raw?.dueAt;
@@ -109,19 +141,21 @@ function normalizeReminder(raw: any): StudioReminderItem {
     dueAt: rawDueAt || undefined,
     priority: (raw?.priority || 'NORMAL') as ReminderPriority,
     isCompleted: Boolean(raw?.isCompleted),
+    isTrashed: Boolean(raw?.isTrashed),
+    trashedAt: raw?.trashedAt || null,
     notes: raw?.notes || '',
     createdAt: raw?.createdAt,
   };
 }
 
-function getPriorityStyle(priority: ReminderPriority): { pill: string; bg: string; color: string; label: string } {
+function getPriorityBadge(priority: ReminderPriority): { cls: string; label: string } {
   switch (priority) {
     case 'HIGH':
-      return { pill: 'red', bg: '#FEF3F2', color: '#B42318', label: 'High Priority' };
+      return { cls: 'red', label: 'High' };
     case 'MEDIUM':
-      return { pill: 'amber', bg: '#FEF0C7', color: '#B54708', label: 'Medium' };
+      return { cls: 'sand', label: 'Medium' };
     default:
-      return { pill: 'neutral', bg: '#F2F4F7', color: '#344054', label: 'Normal' };
+      return { cls: 'neutral', label: 'Normal' };
   }
 }
 
@@ -143,8 +177,9 @@ export const UnifiedRemindersView: React.FC<UnifiedRemindersViewProps> = ({
   const [banner, setBanner] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
   const dismissBanner = useCallback(() => setBanner(null), []);
 
-  // Filters & sorting
-  const [tab, setTab] = useState<'ALL' | 'PENDING' | 'COMPLETED'>('ALL');
+  // Filters & sorting (exact Figma 11 · Reminders layout)
+  const [tab, setTab] = useState<ReminderTab>('UPCOMING');
+  const [dateFilter, setDateFilter] = useState<string>('');
   const [priorityFilter, setPriorityFilter] = useState<'ALL' | ReminderPriority>('ALL');
   const [projectFilter, setProjectFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -162,7 +197,7 @@ export const UnifiedRemindersView: React.FC<UnifiedRemindersViewProps> = ({
   const [formPriority, setFormPriority] = useState<ReminderPriority>('MEDIUM');
   const [formNotes, setFormNotes] = useState<string>('');
 
-  // Delete Confirmation Modal
+  // Permanent Delete Confirmation Modal
   const [deleteTarget, setDeleteTarget] = useState<StudioReminderItem | null>(null);
 
   const buildHeaders = useCallback(
@@ -204,33 +239,32 @@ export const UnifiedRemindersView: React.FC<UnifiedRemindersViewProps> = ({
 
   useEffect(() => {
     setPage(1);
-  }, [tab, priorityFilter, projectFilter, searchQuery]);
+  }, [tab, dateFilter, priorityFilter, projectFilter, searchQuery, sortAsc]);
+
+  useEffect(() => {
+    if (!modalMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModalMode(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [modalMode]);
 
   const todayIso = getTodayIstYmd();
-  const nextWeekIso = addDaysYmd(todayIso, 7);
-
-  const stats = useMemo(() => {
-    const pending = reminders.filter((r) => !r.isCompleted);
-    const completed = reminders.filter((r) => r.isCompleted);
-    const dueThisWeek = pending.filter((r) => r.dueDate <= nextWeekIso);
-    const highPriority = pending.filter((r) => r.priority === 'HIGH');
-    return {
-      total: reminders.length,
-      pending: pending.length,
-      completed: completed.length,
-      dueThisWeek: dueThisWeek.length,
-      highPriority: highPriority.length,
-    };
-  }, [reminders, nextWeekIso]);
 
   const filteredReminders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return reminders
       .filter((r) => {
-        if (tab === 'PENDING' && r.isCompleted) return false;
-        if (tab === 'COMPLETED' && !r.isCompleted) return false;
+        if (tab === 'UPCOMING' && (r.isTrashed || r.isCompleted)) return false;
+        if (tab === 'COMPLETED' && (r.isTrashed || !r.isCompleted)) return false;
+        if (tab === 'TRASH' && !r.isTrashed) return false;
+        if (tab === 'ALL' && r.isTrashed) return false;
+        if (dateFilter && r.dueDate !== dateFilter) return false;
         if (priorityFilter !== 'ALL' && r.priority !== priorityFilter) return false;
-        if (projectFilter !== 'ALL' && r.projectCode !== projectFilter) return false;
+        if (projectFilter !== 'ALL' && r.projectCode !== projectFilter && r.projectId !== projectFilter) {
+          return false;
+        }
         if (q) {
           const hay = [r.title, r.notes || '', r.projectCode || '', r.projectName || '']
             .join(' ')
@@ -240,13 +274,15 @@ export const UnifiedRemindersView: React.FC<UnifiedRemindersViewProps> = ({
         return true;
       })
       .sort((a, b) => {
-        if (a.isCompleted !== b.isCompleted) return a.isCompleted ? 1 : -1;
+        if (tab === 'ALL' && a.isCompleted !== b.isCompleted) {
+          return a.isCompleted ? 1 : -1;
+        }
         const cmp = `${a.dueDate}T${a.dueTime || '00:00'}`.localeCompare(
           `${b.dueDate}T${b.dueTime || '00:00'}`,
         );
         return sortAsc ? cmp : -cmp;
       });
-  }, [reminders, tab, priorityFilter, projectFilter, searchQuery, sortAsc]);
+  }, [reminders, tab, dateFilter, priorityFilter, projectFilter, searchQuery, sortAsc]);
 
   const totalPages = Math.max(1, Math.ceil(filteredReminders.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -255,47 +291,59 @@ export const UnifiedRemindersView: React.FC<UnifiedRemindersViewProps> = ({
     return filteredReminders.slice(start, start + PAGE_SIZE);
   }, [filteredReminders, safePage]);
 
+  const hasActiveFilters = Boolean(
+    dateFilter || priorityFilter !== 'ALL' || projectFilter !== 'ALL' || searchQuery.trim(),
+  );
+
   if (!isAdmin) {
     return (
       <div className="unified-page-wrap">
-        <div className="unified-only-mobile">
-          <div className="figma-subpage-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div className="unified-page-body">
+          <div className="fig-breadcrumb-row unified-only-mobile">
+            <span className="fig-breadcrumb-dot" aria-hidden="true" />
+            <span className="fig-breadcrumb-link" onClick={onBack}>Home</span>
+            <ChevronRight size={13} />
+            <span className="fig-breadcrumb-current">Reminders</span>
+          </div>
+          <div className="fig-sub-head">
+            <div className="fig-sub-head-left">
               {onBack && (
-                <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back">
-                  <ChevronLeft size={24} />
+                <button type="button" className="fig-back-arrow" onClick={onBack} aria-label="Go Back">
+                  <ArrowLeft size={20} />
                 </button>
               )}
-              <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0 }}>Admin Reminders</h2>
+              <h2 className="fig-sub-title">Reminders</h2>
             </div>
           </div>
-        </div>
-        <div className="desk-restricted-card" style={{ margin: '20px auto', maxWidth: 460 }}>
-          <div className="desk-restricted-icon-box">
-            <Lock size={28} />
+          <div className="desk-restricted-card" style={{ margin: '20px auto', maxWidth: 460 }}>
+            <div className="desk-restricted-icon-box">
+              <Lock size={28} />
+            </div>
+            <h2 className="desk-restricted-title">Admin Reminders Restricted</h2>
+            <p className="desk-restricted-desc">
+              Personal studio follow-up reminders are visible exclusively to Studio Admin accounts.
+            </p>
           </div>
-          <h2 className="desk-restricted-title">Admin Reminders Restricted</h2>
-          <p className="desk-restricted-desc">
-            Personal studio follow-up reminders are visible exclusively to Studio Admin accounts.
-          </p>
         </div>
       </div>
     );
   }
 
   const openCreateModal = () => {
+    const defaults = getDefaultReminderDateTime();
     setModalMode('create');
     setEditingId(null);
     setFormTitle('');
     setFormProjectId('');
-    setFormDueDate(todayIso);
-    setFormDueTime('10:30');
+    setFormDueDate(defaults.date);
+    setFormDueTime(defaults.time);
     setFormPriority('MEDIUM');
     setFormNotes('');
     setModalError(null);
   };
 
   const openEditModal = (r: StudioReminderItem) => {
+    if (r.isTrashed) return;
     setModalMode('edit');
     setEditingId(r.id);
     setFormTitle(r.title);
@@ -344,7 +392,7 @@ export const UnifiedRemindersView: React.FC<UnifiedRemindersViewProps> = ({
       setModalMode(null);
       setBanner({
         type: 'success',
-        text: modalMode === 'edit' ? 'Reminder updated.' : 'Admin reminder created.',
+        text: modalMode === 'edit' ? 'Reminder updated.' : 'Reminder created.',
       });
       await fetchReminders();
       onRefreshCounts?.();
@@ -368,6 +416,36 @@ export const UnifiedRemindersView: React.FC<UnifiedRemindersViewProps> = ({
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || 'Failed to update reminder');
       }
+      setBanner({
+        type: 'success',
+        text: !r.isCompleted ? 'Reminder marked as done.' : 'Reminder moved back to upcoming.',
+      });
+      await fetchReminders();
+      onRefreshCounts?.();
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Unable to update reminder.' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleToggleTrash = async (r: StudioReminderItem, nextTrashed: boolean) => {
+    setSubmitting(true);
+    setBanner(null);
+    try {
+      const res = await fetch(`/api/reminders/${r.id}`, {
+        method: 'PATCH',
+        headers: buildHeaders(true),
+        body: JSON.stringify({ isTrashed: nextTrashed }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to update reminder');
+      }
+      setBanner({
+        type: 'info',
+        text: nextTrashed ? 'Reminder moved to Trash.' : 'Reminder restored.',
+      });
       await fetchReminders();
       onRefreshCounts?.();
     } catch (err: any) {
@@ -391,7 +469,7 @@ export const UnifiedRemindersView: React.FC<UnifiedRemindersViewProps> = ({
         throw new Error(err.error || 'Failed to delete reminder');
       }
       setDeleteTarget(null);
-      setBanner({ type: 'info', text: 'Reminder deleted.' });
+      setBanner({ type: 'info', text: 'Reminder deleted permanently.' });
       await fetchReminders();
       onRefreshCounts?.();
     } catch (err: any) {
@@ -403,156 +481,52 @@ export const UnifiedRemindersView: React.FC<UnifiedRemindersViewProps> = ({
 
   return (
     <div className="unified-page-wrap">
-      {/* Mobile Header (<1024px) */}
-      <div className="unified-only-mobile">
-        <div className="figma-subpage-header">
-          <div className="figma-breadcrumbs">
-            <span className="figma-breadcrumb-link" onClick={onBack}>
-              More
-            </span>
-            <span className="figma-breadcrumb-sep">&gt;</span>
-            <span className="active">Reminders</span>
+      <div className="unified-page-body fig-page-stack">
+        {/* Breadcrumb */}
+        <div>
+          <div className="fig-breadcrumb-row unified-only-mobile">
+            <span className="fig-breadcrumb-dot" aria-hidden="true" />
+            <span className="fig-breadcrumb-link" onClick={onBack}>Home</span>
+            <ChevronRight size={13} />
+            <span className="fig-breadcrumb-current">Reminders</span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+          {/* Subpage Header matching Figma 11 · Reminders */}
+          <div className="fig-sub-head">
+            <div className="fig-sub-head-left">
               {onBack && (
-                <button type="button" className="figma-back-btn" onClick={onBack} aria-label="Go Back">
-                  <ChevronLeft size={24} />
+                <button type="button" className="fig-back-arrow" onClick={onBack} aria-label="Go Back">
+                  <ArrowLeft size={20} />
                 </button>
               )}
-              <div>
-                <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0, color: '#0C0C0D' }}>
-                  Reminders
-                </h2>
-                <div style={{ fontSize: '12px', color: '#686869' }}>
-                  {stats.pending} pending
-                </div>
-              </div>
+              <h2 className="fig-sub-title unified-only-mobile">Reminders</h2>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-              <button
-                type="button"
-                onClick={() => void fetchReminders()}
-                disabled={loading}
-                aria-label="Refresh"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  backgroundColor: '#FFFFFF',
-                  color: '#352618',
-                  border: '1px solid #E5E7EB',
-                  borderRadius: '6px',
-                  padding: '7px 10px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  cursor: loading ? 'not-allowed' : 'pointer',
-                }}
-              >
-                <RefreshCw size={13} />
-                <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={openCreateModal}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  backgroundColor: '#BF935A',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  borderRadius: '6px',
-                  padding: '7px 12px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                <Plus size={14} /> Add
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Desktop Action Header (>=1024px) */}
-      <div className="unified-only-desktop">
-        <div className="desk-page-header" style={{ justifyContent: 'flex-end' }}>
-          <div className="desk-header-actions">
-            <button
-              type="button"
-              className="desk-btn desk-btn-secondary"
-              onClick={() => void fetchReminders()}
-              disabled={loading}
-            >
-              <RefreshCw size={15} />
-              <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
-            </button>
-            <button type="button" className="desk-btn desk-btn-primary" onClick={openCreateModal}>
-              <Plus size={16} />
-              <span>Create Reminder</span>
+            <button type="button" className="fig-primary-btn" onClick={openCreateModal}>
+              <Plus size={15} />
+              <span>Create reminder</span>
             </button>
           </div>
         </div>
 
-        <div className="desk-metrics-row">
-          <div className="desk-metric-tile">
-            <div className="desk-metric-tile-icon gold"><BellRing size={18} /></div>
-            <div>
-              <div className="desk-metric-tile-label">Total Reminders</div>
-              <div className="desk-metric-tile-value">{stats.total}</div>
-              <div className="desk-metric-tile-sub">Private to your account</div>
-            </div>
-          </div>
-          <div className="desk-metric-tile">
-            <div className="desk-metric-tile-icon amber"><Clock size={18} /></div>
-            <div>
-              <div className="desk-metric-tile-label">Pending</div>
-              <div className="desk-metric-tile-value">{stats.pending}</div>
-              <div className="desk-metric-tile-sub">
-                {stats.highPriority > 0 ? `${stats.highPriority} high priority` : 'Open action items'}
-              </div>
-            </div>
-          </div>
-          <div className="desk-metric-tile">
-            <div className="desk-metric-tile-icon green"><CheckCircle2 size={18} /></div>
-            <div>
-              <div className="desk-metric-tile-label">Completed</div>
-              <div className="desk-metric-tile-value">{stats.completed}</div>
-              <div className="desk-metric-tile-sub">Checked off items</div>
-            </div>
-          </div>
-          <div className="desk-metric-tile">
-            <div className="desk-metric-tile-icon blue"><Calendar size={18} /></div>
-            <div>
-              <div className="desk-metric-tile-label">Due This Week</div>
-              <div className="desk-metric-tile-value">{stats.dueThisWeek}</div>
-              <div className="desk-metric-tile-sub">Upcoming &amp; overdue</div>
-            </div>
-          </div>
-        </div>
-      </div>
+        <ToastBanner message={banner?.text} type={banner?.type} onDismiss={dismissBanner} />
 
-      <ToastBanner message={banner?.text} type={banner?.type} onDismiss={dismissBanner} />
-
-      <div className="unified-page-body">
-        {/* Shared Filters Toolbar */}
-        <div className="unified-filters-row">
-          <div className="desk-tabs-group">
+        {/* Underline Tabs + Pill Search */}
+        <div className="fig-tabs-search-row">
+          <div className="fig-underline-tabs">
             {(
               [
-                { id: 'ALL', label: `All (${stats.total})` },
-                { id: 'PENDING', label: `Pending (${stats.pending})` },
-                { id: 'COMPLETED', label: `Completed (${stats.completed})` },
+                { id: 'UPCOMING', label: 'Upcoming' },
+                { id: 'COMPLETED', label: 'Completed' },
+                { id: 'TRASH', label: 'Trash' },
+                { id: 'ALL', label: 'All' },
               ] as const
             ).map((item) => (
               <button
                 key={item.id}
                 type="button"
-                className={`desk-tab-btn ${tab === item.id ? 'active' : ''}`}
+                aria-pressed={tab === item.id}
+                className={`fig-underline-tab ${tab === item.id ? 'active' : ''}`}
                 onClick={() => setTab(item.id)}
               >
                 {item.label}
@@ -560,362 +534,306 @@ export const UnifiedRemindersView: React.FC<UnifiedRemindersViewProps> = ({
             ))}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <select
-              aria-label="Filter by priority"
-              className="desk-form-select"
-              style={{ width: 145 }}
-              value={priorityFilter}
-              onChange={(e) => setPriorityFilter(e.target.value as 'ALL' | ReminderPriority)}
-            >
-              <option value="ALL">All Priorities</option>
-              <option value="HIGH">High Priority</option>
-              <option value="MEDIUM">Medium Priority</option>
-              <option value="NORMAL">Normal Priority</option>
-            </select>
-            <div style={{ width: 185 }}>
-              <SearchableSelect
-                compact
-                ariaLabel="Filter by project"
-                value={projectFilter}
-                onChange={(nextVal) => setProjectFilter(nextVal)}
-                placeholder="All Projects"
-                searchPlaceholder="Search project..."
-                options={[
-                  { value: 'ALL', label: 'All Projects' },
-                  ...projects.map((p) => ({
-                    value: p.projectCode,
-                    label: `${p.projectCode} · ${p.name}`,
-                    subLabel: p.projectCode,
-                  })),
-                ]}
-              />
-            </div>
-            <div className="figma-search-input-wrap" style={{ minWidth: 190 }}>
-              <Search size={16} />
-              <input
-                type="text"
-                className="figma-search-input"
-                placeholder="Search reminders..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
+          <div className="fig-search-pill">
+            <Search size={16} color="#8E8E93" aria-hidden="true" />
+            <input
+              type="text"
+              placeholder="Search reminders"
+              aria-label="Search reminders"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'inline-flex', color: '#8E8E93' }}
+              >
+                <X size={14} />
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Loading / Empty / Responsive Data Views */}
+        {/* 4 Filter Controls */}
+        <div className="fig-filters-grid-4">
+          <div style={{ minWidth: 0 }}>
+            <CalendarDatePicker
+              compact
+              allowClear
+              ariaLabel="Filter by date"
+              placeholder="All dates"
+              value={dateFilter}
+              onChange={(val) => setDateFilter(val || '')}
+            />
+          </div>
+
+          <select
+            aria-label="Filter by priority"
+            className="fig-filter-select"
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value as 'ALL' | ReminderPriority)}
+          >
+            <option value="ALL">All priorities</option>
+            <option value="HIGH">High</option>
+            <option value="MEDIUM">Medium</option>
+            <option value="NORMAL">Normal</option>
+          </select>
+
+          <div style={{ minWidth: 0 }}>
+            <SearchableSelect
+              compact
+              ariaLabel="Filter by project"
+              value={projectFilter}
+              onChange={(nextVal) => setProjectFilter(nextVal)}
+              placeholder="All projects"
+              searchPlaceholder="Search project..."
+              options={[
+                { value: 'ALL', label: 'All projects' },
+                ...projects.map((p) => ({
+                  value: p.projectCode,
+                  label: `${p.projectCode} · ${p.name}`,
+                  subLabel: p.projectCode,
+                })),
+              ]}
+            />
+          </div>
+
+          <button
+            type="button"
+            className="fig-sort-btn"
+            aria-label={sortAsc ? 'Sort due soonest' : 'Sort due latest'}
+            onClick={() => setSortAsc((prev) => !prev)}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+              <ArrowUpDown size={14} color="#1D1D1F" />
+              <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {sortAsc ? 'Sort' : 'Latest'}
+              </span>
+            </span>
+          </button>
+        </div>
+
+        {/* Reminders List */}
         {loading && filteredReminders.length === 0 ? (
           <div className="desk-empty-card">
             <Loader2 size={24} className="animate-spin" style={{ margin: '0 auto 8px' }} />
             <div>Loading reminders...</div>
           </div>
         ) : filteredReminders.length === 0 ? (
-          <div className="desk-empty-card">
-            <BellRing size={28} style={{ color: 'var(--desk-gold)', marginBottom: 8 }} />
-            <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>No reminders found</div>
-            <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--desk-text-secondary)' }}>
-              Create an Admin reminder for upcoming site follow-ups, billing dates, or regulatory filings.
+          <div className="fig-clean-card" style={{ alignItems: 'center', textAlign: 'center', padding: '44px 20px' }}>
+            <span
+              aria-hidden="true"
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: '50%',
+                background: '#F7F1E9',
+                color: '#886840',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <BellRing size={22} />
+            </span>
+            <div style={{ fontWeight: 700, fontSize: 15, color: '#1D1D1F' }}>
+              {tab === 'TRASH'
+                ? 'Trash is empty'
+                : tab === 'COMPLETED'
+                  ? 'No completed reminders'
+                  : 'No reminders found'}
+            </div>
+            <p style={{ margin: 0, fontSize: 13, color: '#686869' }}>
+              {hasActiveFilters
+                ? 'Try clearing your filters or search query.'
+                : tab === 'TRASH'
+                  ? 'Trashed reminders will appear here before permanent deletion.'
+                  : 'Create a reminder to stay on top of site visits and client follow-ups.'}
             </p>
-            <button type="button" className="desk-btn desk-btn-primary" onClick={openCreateModal}>
-              <Plus size={15} />
-              <span>Create Reminder</span>
-            </button>
+            {tab !== 'TRASH' && !hasActiveFilters && (
+              <button type="button" className="fig-primary-btn" style={{ marginTop: 4 }} onClick={openCreateModal}>
+                <Plus size={15} />
+                <span>Create reminder</span>
+              </button>
+            )}
           </div>
         ) : (
-          <>
-            {/* Desktop Table (>=1024px) */}
-            <div className="unified-only-desktop">
-              <div className="desk-table-card">
-                <div className="desk-table-scroll">
-                  <table className="desk-data-table">
-                    <thead>
-                      <tr>
-                        <th style={{ width: 44 }}>Done</th>
-                        <th>Reminder</th>
-                        <th>Category</th>
-                        <th>
-                          <button
-                            type="button"
-                            onClick={() => setSortAsc((prev) => !prev)}
-                            style={{
-                              background: 'none',
-                              border: 'none',
-                              padding: 0,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              font: 'inherit',
-                              color: 'inherit',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <span>Due Date &amp; Time</span>
-                            <ArrowUpDown size={13} />
-                          </button>
-                        </th>
-                        <th>Status</th>
-                        <th style={{ textAlign: 'right' }}>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {paginatedReminders.map((r) => {
-                        const isOverdue = !r.isCompleted && r.dueDate < todayIso;
-                        const categoryLabel = r.projectName || r.projectCode || 'General';
-                        const pStyle = getPriorityStyle(r.priority);
-                        return (
-                          <tr key={r.id}>
-                            <td>
-                              <button
-                                type="button"
-                                className={`desk-btn desk-btn-sm ${r.isCompleted ? 'desk-btn-primary' : 'desk-btn-secondary'}`}
-                                style={{ width: 26, height: 26, padding: 0, justifyContent: 'center', borderRadius: 6 }}
-                                disabled={submitting}
-                                onClick={() => void handleToggleComplete(r)}
-                                aria-label={r.isCompleted ? 'Mark pending' : 'Mark completed'}
-                              >
-                                {r.isCompleted && <Check size={14} />}
-                              </button>
-                            </td>
-                            <td>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                                <div className="desk-soft-icon-box" style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0 }}>
-                                  {r.projectId || r.projectCode ? <FolderClosed size={18} /> : <BellRing size={18} />}
-                                </div>
-                                <div style={{ minWidth: 0 }}>
-                                  <div
-                                    style={{
-                                      fontSize: 14.5,
-                                      fontWeight: 600,
-                                      textDecoration: r.isCompleted ? 'line-through' : 'none',
-                                      color: r.isCompleted ? 'var(--desk-text-muted)' : 'var(--desk-text-primary)',
-                                    }}
-                                  >
-                                    {r.title}
-                                  </div>
-                                  {r.notes && (
-                                    <div style={{ fontSize: 12, color: 'var(--desk-text-secondary)', marginTop: 2 }}>
-                                      {r.notes}
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            </td>
-                            <td>
-                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-                                <span className="desk-pill gold">{categoryLabel}</span>
-                                <span className={`desk-pill ${pStyle.pill}`}>{r.priority}</span>
-                              </div>
-                            </td>
-                            <td>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <Calendar size={16} style={{ color: isOverdue ? 'var(--desk-danger)' : 'var(--desk-text-muted)', flexShrink: 0 }} />
-                                <div>
-                                  <div style={{ fontSize: 13.5, fontWeight: 500, color: isOverdue ? 'var(--desk-danger)' : 'var(--desk-text-primary)' }}>
-                                    {formatDateDDMMYYYY(r.dueDate, r.dueDate)}
-                                  </div>
-                                  {r.dueTime && (
-                                    <div style={{ fontSize: 11.5, color: 'var(--desk-text-secondary)' }}>
-                                      {formatTimeHHMM(r.dueTime, r.dueTime)}
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            </td>
-                            <td>
-                              <span className={`desk-pill ${r.isCompleted ? 'green' : isOverdue ? 'red' : 'amber'}`}>
-                                {r.isCompleted ? 'Completed' : isOverdue ? 'Overdue' : 'Pending'}
-                              </span>
-                            </td>
-                            <td style={{ textAlign: 'right' }}>
-                              <div style={{ display: 'inline-flex', gap: 6 }}>
-                                <button type="button" className="desk-btn desk-btn-sm desk-btn-secondary" onClick={() => openEditModal(r)} aria-label="Edit reminder">
-                                  <Edit3 size={13} />
-                                </button>
-                                <button type="button" className="desk-btn desk-btn-sm desk-btn-danger-outline" onClick={() => setDeleteTarget(r)} aria-label="Delete reminder">
-                                  <Trash2 size={13} />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-
-            {/* Mobile Cards (<1024px) */}
-            <div className="unified-only-mobile">
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {paginatedReminders.map((r) => {
-                  const pStyle = getPriorityStyle(r.priority);
-                  const isOverdue = !r.isCompleted && r.dueDate < todayIso;
-                  return (
-                    <div
-                      key={r.id}
-                      style={{
-                        background: '#FFFFFF',
-                        borderRadius: '16px',
-                        padding: '14px 16px',
-                        border: '1px solid rgba(0,0,0,0.05)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '8px',
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
-                        <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', minWidth: 0 }}>
-                          <button
-                            type="button"
-                            disabled={submitting}
-                            onClick={() => void handleToggleComplete(r)}
-                            aria-label={r.isCompleted ? 'Mark pending' : 'Mark completed'}
-                            style={{
-                              width: 24,
-                              height: 24,
-                              borderRadius: 7,
-                              border: r.isCompleted ? 'none' : '1.5px solid #D5CEC4',
-                              background: r.isCompleted ? '#027A48' : '#FFFFFF',
-                              color: '#FFFFFF',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              flexShrink: 0,
-                              marginTop: 2,
-                              cursor: 'pointer',
-                            }}
-                          >
-                            {r.isCompleted && <Check size={14} />}
-                          </button>
-                          <div style={{ minWidth: 0 }}>
-                            <div
-                              style={{
-                                fontSize: '14.5px',
-                                fontWeight: 700,
-                                textDecoration: r.isCompleted ? 'line-through' : 'none',
-                                color: r.isCompleted ? '#686869' : '#0C0C0D',
-                              }}
-                            >
-                              {r.title}
-                            </div>
-                            {r.notes && (
-                              <div style={{ fontSize: '12px', color: '#686869', marginTop: 2 }}>{r.notes}</div>
-                            )}
-                          </div>
-                        </div>
-                        <span
-                          style={{
-                            padding: '3px 8px',
-                            borderRadius: '999px',
-                            background: pStyle.bg,
-                            color: pStyle.color,
-                            fontSize: '10.5px',
-                            fontWeight: 700,
-                            flexShrink: 0,
-                          }}
-                        >
-                          {pStyle.label}
+          <div className="fig-cards-list">
+            {paginatedReminders.map((r) => {
+              const badge = getPriorityBadge(r.priority);
+              const isOverdue = !r.isCompleted && !r.isTrashed && r.dueDate < todayIso;
+              const timeLabel = formatDueTime12h(r.dueTime);
+              return (
+                <div key={r.id} className="fig-clean-card">
+                  <div className="fig-card-top">
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+                      <button
+                        type="button"
+                        className="fig-card-title-btn"
+                        onClick={() => openEditModal(r)}
+                        aria-label={r.isTrashed ? r.title : `Edit ${r.title}`}
+                        style={{
+                          textDecoration: r.isCompleted ? 'line-through' : 'none',
+                          color: r.isCompleted ? '#686869' : '#1D1D1F',
+                          cursor: r.isTrashed ? 'default' : 'pointer',
+                        }}
+                      >
+                        {r.title}
+                      </button>
+                      {r.projectCode && (
+                        <span style={{ fontSize: 11.5, color: '#886840', fontWeight: 600 }}>
+                          {r.projectCode}{r.projectName ? ` · ${r.projectName}` : ''}
                         </span>
-                      </div>
-
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11.5px', color: isOverdue ? '#B42318' : '#686869' }}>
-                        <span>
-                          {r.projectCode ? `${r.projectCode} • ` : ''}
-                          Due: {formatDateDDMMYYYY(r.dueDate, r.dueDate)}
-                          {r.dueTime ? ` ${formatTimeHHMM(r.dueTime, r.dueTime)}` : ''}
-                        </span>
-                        <div style={{ display: 'flex', gap: '8px' }}>
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(r)}
-                            aria-label="Edit reminder"
-                            style={{ border: '1px solid #E5E7EB', background: '#FFFFFF', borderRadius: '8px', padding: '5px 8px', cursor: 'pointer' }}
-                          >
-                            <Edit3 size={13} color="#352618" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(r)}
-                            aria-label="Delete reminder"
-                            style={{ border: '1px solid #FEE4E2', background: '#FEF3F2', borderRadius: '8px', padding: '5px 8px', cursor: 'pointer' }}
-                          >
-                            <Trash2 size={13} color="#B42318" />
-                          </button>
-                        </div>
-                      </div>
+                      )}
                     </div>
-                  );
-                })}
-              </div>
-            </div>
+                    <span className={`fig-status-pill ${badge.cls}`}>{badge.label}</span>
+                  </div>
 
-            {totalPages > 1 && (
-              <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10, paddingTop: 6 }}>
-                <button
-                  type="button"
-                  className="desk-btn desk-btn-sm desk-btn-secondary"
-                  disabled={safePage <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronLeft size={14} /> Prev
-                </button>
-                <span style={{ fontSize: 12.5, fontWeight: 600, color: '#686869' }}>
-                  Page {safePage} of {totalPages}
-                </span>
-                <button
-                  type="button"
-                  className="desk-btn desk-btn-sm desk-btn-secondary"
-                  disabled={safePage >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                >
-                  Next <ChevronRight size={14} />
-                </button>
-              </div>
-            )}
-          </>
+                  {r.notes && (
+                    <div style={{ fontSize: 13.5, color: '#686869', lineHeight: 1.45 }}>
+                      {r.notes}
+                    </div>
+                  )}
+
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 7,
+                      fontSize: 12.5,
+                      color: isOverdue ? '#B42318' : '#1D1D1F',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <Clock size={14} color={isOverdue ? '#B42318' : '#886840'} aria-hidden="true" />
+                    <span style={{ fontWeight: 600 }}>
+                      Due {formatDueDateFigma(r.dueDate)}
+                    </span>
+                    {timeLabel && (
+                      <span style={{ color: isOverdue ? '#B42318' : '#686869' }}>
+                        {timeLabel}
+                      </span>
+                    )}
+                    {isOverdue && (
+                      <span className="fig-status-pill red" style={{ padding: '2px 8px', fontSize: 10.5 }}>
+                        Overdue
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="fig-card-divider" />
+
+                  <div className="fig-card-actions">
+                    {r.isTrashed ? (
+                      <>
+                        <button
+                          type="button"
+                          className="fig-primary-btn"
+                          style={{ padding: '8px 16px', fontSize: 13 }}
+                          disabled={submitting}
+                          onClick={() => void handleToggleTrash(r, false)}
+                        >
+                          <RotateCcw size={14} />
+                          <span>Restore</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="fig-danger-outline-btn"
+                          disabled={submitting}
+                          onClick={() => setDeleteTarget(r)}
+                        >
+                          <Trash2 size={14} />
+                          <span>Delete</span>
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className={r.isCompleted ? 'fig-outline-btn' : 'fig-primary-btn'}
+                          style={{ padding: '8px 16px', fontSize: 13 }}
+                          disabled={submitting}
+                          aria-label={r.isCompleted ? 'Mark pending' : 'Mark completed'}
+                          onClick={() => void handleToggleComplete(r)}
+                        >
+                          {r.isCompleted ? <RotateCcw size={14} /> : <Check size={14} />}
+                          <span>{r.isCompleted ? 'Reopen' : 'Done'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="fig-outline-btn"
+                          disabled={submitting}
+                          onClick={() => void handleToggleTrash(r, true)}
+                        >
+                          <X size={14} />
+                          <span>Trash</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="fig-danger-outline-btn"
+                          disabled={submitting}
+                          onClick={() => setDeleteTarget(r)}
+                        >
+                          <Trash2 size={14} />
+                          <span>Delete</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {totalPages > 1 && (
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10, paddingTop: 6 }}>
+            <button
+              type="button"
+              className="fig-outline-btn"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              <ChevronLeft size={14} /> Prev
+            </button>
+            <span style={{ fontSize: 12.5, fontWeight: 600, color: '#686869' }}>
+              Page {safePage} of {totalPages}
+            </span>
+            <button
+              type="button"
+              className="fig-outline-btn"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            >
+              Next <ChevronRight size={14} />
+            </button>
+          </div>
         )}
       </div>
 
-      {/* Create / Edit Modal */}
+      {/* Create / Edit Modal (Centered Dialog >=1024px, Bottom Sheet <1024px) */}
       {modalMode && (
         <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(15, 23, 42, 0.45)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1200,
-            padding: 16,
+          className="fig-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={modalMode === 'edit' ? 'Edit Reminder' : 'Create Reminder'}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setModalMode(null);
           }}
         >
-          <form
-            onSubmit={handleSaveReminder}
-            style={{
-              width: '100%',
-              maxWidth: 480,
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              background: '#FFFFFF',
-              borderRadius: 18,
-              padding: 20,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-              boxShadow: '0 20px 50px rgba(0,0,0,0.2)',
-            }}
-          >
+          <form onSubmit={handleSaveReminder} className="fig-modal-sheet">
+            <div className="fig-sheet-handle" aria-hidden="true" />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#1D1D1F' }}>
                 {modalMode === 'edit' ? 'Edit Reminder' : 'Create Reminder'}
               </h3>
               <button
                 type="button"
                 onClick={() => setModalMode(null)}
-                style={{ border: 'none', background: 'transparent', cursor: 'pointer' }}
+                style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 4 }}
                 aria-label="Close modal"
               >
                 <X size={18} />
@@ -923,7 +841,7 @@ export const UnifiedRemindersView: React.FC<UnifiedRemindersViewProps> = ({
             </div>
 
             {modalError && (
-              <div style={{ background: '#FEF3F2', color: '#B42318', padding: '8px 10px', borderRadius: 8, fontSize: 12.5, fontWeight: 600 }}>
+              <div style={{ background: '#FEF3F2', color: '#B42318', padding: '8px 12px', borderRadius: 10, fontSize: 12.5, fontWeight: 600 }}>
                 {modalError}
               </div>
             )}
@@ -975,18 +893,21 @@ export const UnifiedRemindersView: React.FC<UnifiedRemindersViewProps> = ({
               </div>
               <div className="desk-form-group" style={{ marginBottom: 0 }}>
                 <label>Project (Optional)</label>
-                <select
-                  className="desk-form-select"
+                <SearchableSelect
+                  ariaLabel="Select project"
                   value={formProjectId}
-                  onChange={(e) => setFormProjectId(e.target.value)}
-                >
-                  <option value="">General</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.projectCode} — {p.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setFormProjectId(val)}
+                  placeholder="General"
+                  searchPlaceholder="Search project..."
+                  options={[
+                    { value: '', label: 'General' },
+                    ...projects.map((p) => ({
+                      value: p.id,
+                      label: `${p.projectCode} — ${p.name}`,
+                      subLabel: p.projectCode,
+                    })),
+                  ]}
+                />
               </div>
             </div>
 
@@ -1002,11 +923,11 @@ export const UnifiedRemindersView: React.FC<UnifiedRemindersViewProps> = ({
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
-              <button type="button" className="desk-btn desk-btn-secondary" onClick={() => setModalMode(null)}>
+              <button type="button" className="fig-outline-btn" onClick={() => setModalMode(null)}>
                 Cancel
               </button>
-              <button type="submit" className="desk-btn desk-btn-primary" disabled={submitting}>
-                {submitting ? 'Saving...' : modalMode === 'edit' ? 'Save Changes' : 'Create Reminder'}
+              <button type="submit" className="fig-primary-btn" disabled={submitting}>
+                {submitting ? 'Saving...' : modalMode === 'edit' ? 'Save Changes' : 'Create reminder'}
               </button>
             </div>
           </form>
@@ -1016,7 +937,7 @@ export const UnifiedRemindersView: React.FC<UnifiedRemindersViewProps> = ({
       <ConfirmModal
         isOpen={Boolean(deleteTarget)}
         title="Delete Reminder?"
-        message={`Are you sure you want to delete "${deleteTarget?.title || ''}"?`}
+        message={`Are you sure you want to permanently delete "${deleteTarget?.title || ''}"? This cannot be undone.`}
         confirmLabel="Delete"
         variant="danger"
         busy={submitting}

@@ -731,13 +731,17 @@ export async function attendanceRoutes(app: FastifyInstance) {
         },
       });
       emitNotificationToUser(existing.userId, notif);
-      await notificationQueueService.enqueuePushNotification({
-        recipientId: existing.userId,
-        title,
-        rawBody: message,
-        projectCode: existing.project?.projectCode || 'STUDIO',
-        inAppNotificationId: notif.id,
-      });
+      try {
+        await notificationQueueService.enqueuePushNotification({
+          recipientId: existing.userId,
+          title,
+          rawBody: message,
+          projectCode: existing.project?.projectCode || 'STUDIO',
+          inAppNotificationId: notif.id,
+        });
+      } catch (pushErr) {
+        console.error('[Updates] Failed to enqueue rating push notification:', pushErr);
+      }
     }
 
     await recordAuditLog({

@@ -5,10 +5,31 @@ import { prisma } from '../../lib/prisma';
 import { resolveUserFromRequest } from '../../lib/auth-guard';
 import { recordAuditLog } from '../../lib/audit.service';
 
+function formatReminder(r: any) {
+  return {
+    id: r.id,
+    title: r.title,
+    notes: r.notes,
+    projectId: r.projectId,
+    projectCode: r.project?.projectCode || null,
+    projectName: r.project?.name || null,
+    dueAt: r.dueAt.toISOString(),
+    priority: r.priority,
+    isCompleted: Boolean(r.isCompleted),
+    completedAt: r.completedAt ? r.completedAt.toISOString() : null,
+    isTrashed: Boolean(r.isTrashed),
+    trashedAt: r.trashedAt ? r.trashedAt.toISOString() : null,
+    createdById: r.createdById,
+    createdByName: r.createdBy?.fullName || '',
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+  };
+}
+
 export async function reminderRoutes(app: FastifyInstance) {
-  // List Admin Reminders (Strictly Admin-only)
+  // List Admin Reminders (Strictly Admin-only, isolated per Admin)
   app.get('/api/reminders', async (
-    request: FastifyRequest<{ Querystring: { completed?: string; priority?: string } }>,
+    request: FastifyRequest<{ Querystring: { completed?: string; trashed?: string; priority?: string; tab?: string } }>,
     reply: FastifyReply
   ) => {
     const user = await resolveUserFromRequest(request);
@@ -20,8 +41,6 @@ export async function reminderRoutes(app: FastifyInstance) {
     }
 
     const where: any = { createdById: user.id };
-    if (request.query.completed === 'true') where.isCompleted = true;
-    if (request.query.completed === 'false') where.isCompleted = false;
     if (request.query.priority && ['HIGH', 'MEDIUM', 'NORMAL'].includes(request.query.priority.toUpperCase())) {
       where.priority = request.query.priority.toUpperCase() as ReminderPriority;
     }
@@ -35,30 +54,40 @@ export async function reminderRoutes(app: FastifyInstance) {
       orderBy: [{ isCompleted: 'asc' }, { dueAt: 'asc' }],
     });
 
-    const formatted = reminders.map((r) => ({
-      id: r.id,
-      title: r.title,
-      notes: r.notes,
-      projectId: r.projectId,
-      projectCode: r.project?.projectCode || null,
-      projectName: r.project?.name || null,
-      dueAt: r.dueAt.toISOString(),
-      priority: r.priority,
-      isCompleted: r.isCompleted,
-      completedAt: r.completedAt ? r.completedAt.toISOString() : null,
-      createdById: r.createdById,
-      createdByName: r.createdBy.fullName,
-      createdAt: r.createdAt.toISOString(),
-      updatedAt: r.updatedAt.toISOString(),
-    }));
+    const allFormatted = reminders.map(formatReminder);
+    const activeItems = allFormatted.filter((r) => !r.isTrashed);
+    const trashedItems = allFormatted.filter((r) => r.isTrashed);
+
+    let filtered = allFormatted;
+    const tabParam = request.query.tab?.toLowerCase();
+    if (tabParam === 'upcoming') {
+      filtered = allFormatted.filter((r) => !r.isTrashed && !r.isCompleted);
+    } else if (tabParam === 'completed') {
+      filtered = allFormatted.filter((r) => !r.isTrashed && r.isCompleted);
+    } else if (tabParam === 'trash') {
+      filtered = trashedItems;
+    } else {
+      if (request.query.trashed === 'true') {
+        filtered = filtered.filter((r) => r.isTrashed);
+      } else if (request.query.trashed === 'false') {
+        filtered = filtered.filter((r) => !r.isTrashed);
+      }
+      if (request.query.completed === 'true') {
+        filtered = filtered.filter((r) => r.isCompleted);
+      } else if (request.query.completed === 'false') {
+        filtered = filtered.filter((r) => !r.isCompleted);
+      }
+    }
 
     return {
-      reminders: formatted,
+      reminders: filtered,
       summary: {
-        total: formatted.length,
-        pending: formatted.filter((r) => !r.isCompleted).length,
-        completed: formatted.filter((r) => r.isCompleted).length,
-        highPriority: formatted.filter((r) => !r.isCompleted && r.priority === 'HIGH').length,
+        total: activeItems.length,
+        pending: activeItems.filter((r) => !r.isCompleted).length,
+        upcoming: activeItems.filter((r) => !r.isCompleted).length,
+        completed: activeItems.filter((r) => r.isCompleted).length,
+        trashed: trashedItems.length,
+        highPriority: activeItems.filter((r) => !r.isCompleted && r.priority === 'HIGH').length,
       },
     };
   });
@@ -140,26 +169,11 @@ export async function reminderRoutes(app: FastifyInstance) {
 
     return {
       success: true,
-      reminder: {
-        id: reminder.id,
-        title: reminder.title,
-        notes: reminder.notes,
-        projectId: reminder.projectId,
-        projectCode: reminder.project?.projectCode || null,
-        projectName: reminder.project?.name || null,
-        dueAt: reminder.dueAt.toISOString(),
-        priority: reminder.priority,
-        isCompleted: reminder.isCompleted,
-        completedAt: reminder.completedAt ? reminder.completedAt.toISOString() : null,
-        createdById: reminder.createdById,
-        createdByName: reminder.createdBy.fullName,
-        createdAt: reminder.createdAt.toISOString(),
-        updatedAt: reminder.updatedAt.toISOString(),
-      },
+      reminder: formatReminder(reminder),
     };
   });
 
-  // Update / Complete Reminder (Strictly Admin-only)
+  // Update / Complete / Trash / Restore Reminder (Strictly Admin-only)
   app.patch('/api/reminders/:id', async (
     request: FastifyRequest<{ Params: { id: string } }>,
     reply: FastifyReply
@@ -188,6 +202,7 @@ export async function reminderRoutes(app: FastifyInstance) {
       dueAt: z.string().optional(),
       priority: z.enum(['HIGH', 'MEDIUM', 'NORMAL']).optional(),
       isCompleted: z.boolean().optional(),
+      isTrashed: z.boolean().optional(),
     });
 
     const parsed = schema.safeParse(request.body);
@@ -205,7 +220,12 @@ export async function reminderRoutes(app: FastifyInstance) {
       if (Number.isNaN(dueAtDate.getTime())) {
         return reply.status(400).send({ error: 'Invalid dueAt date/time format' });
       }
-      if (dueAtDate.getTime() < Date.now() - 60_000 && !existing.isCompleted && parsed.data.isCompleted !== true) {
+      if (
+        dueAtDate.getTime() < Date.now() - 60_000 &&
+        !existing.isCompleted &&
+        parsed.data.isCompleted !== true &&
+        parsed.data.isTrashed !== true
+      ) {
         return reply.status(400).send({ error: 'Reminder due date/time cannot be in the past.' });
       }
       updateData.dueAt = dueAtDate;
@@ -232,6 +252,11 @@ export async function reminderRoutes(app: FastifyInstance) {
       updateData.completedAt = parsed.data.isCompleted ? new Date() : null;
     }
 
+    if (parsed.data.isTrashed !== undefined) {
+      updateData.isTrashed = parsed.data.isTrashed;
+      updateData.trashedAt = parsed.data.isTrashed ? new Date() : null;
+    }
+
     const updated = await prisma.adminReminder.update({
       where: { id: existing.id },
       data: updateData,
@@ -241,43 +266,37 @@ export async function reminderRoutes(app: FastifyInstance) {
       },
     });
 
+    const auditAction =
+      parsed.data.isTrashed === true && !existing.isTrashed
+        ? 'TRASH_REMINDER'
+        : parsed.data.isTrashed === false && existing.isTrashed
+          ? 'RESTORE_REMINDER'
+          : 'UPDATE_REMINDER';
+
     await recordAuditLog({
       actorId: user.id,
       actorName: user.fullName,
       actorRole: user.role,
-      action: 'UPDATE_REMINDER',
+      action: auditAction,
       entityType: 'ADMIN_REMINDER',
       entityId: updated.id,
       oldData: {
         title: existing.title,
         priority: existing.priority,
         isCompleted: existing.isCompleted,
+        isTrashed: Boolean((existing as any).isTrashed),
       },
       newData: {
         title: updated.title,
         priority: updated.priority,
         isCompleted: updated.isCompleted,
+        isTrashed: Boolean((updated as any).isTrashed),
       },
     });
 
     return {
       success: true,
-      reminder: {
-        id: updated.id,
-        title: updated.title,
-        notes: updated.notes,
-        projectId: updated.projectId,
-        projectCode: updated.project?.projectCode || null,
-        projectName: updated.project?.name || null,
-        dueAt: updated.dueAt.toISOString(),
-        priority: updated.priority,
-        isCompleted: updated.isCompleted,
-        completedAt: updated.completedAt ? updated.completedAt.toISOString() : null,
-        createdById: updated.createdById,
-        createdByName: updated.createdBy.fullName,
-        createdAt: updated.createdAt.toISOString(),
-        updatedAt: updated.updatedAt.toISOString(),
-      },
+      reminder: formatReminder(updated),
     };
   });
 

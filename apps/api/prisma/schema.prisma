@@ -392,6 +392,8 @@ model StudioPolicy {
   id              String                 @id @default(uuid())
   title           String
   content         String?
+  audiences       Json?
+  projectIds      Json?
   attachments     Json?
   publisherId     String
   publisherName   String
@@ -492,6 +494,8 @@ model AdminReminder {
   priority    ReminderPriority @default(NORMAL)
   isCompleted Boolean          @default(false)
   completedAt DateTime?
+  isTrashed   Boolean          @default(false)
+  trashedAt   DateTime?
   createdById String
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt

@@ -1980,10 +1980,12 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                 </span>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '12px', fontWeight: 600 }}>
                   <span style={{ color: '#027A48' }}>
-                    {adminVisibleUpdates.filter((r) => r.status === 'SUBMITTED').length} Submitted
+                    {adminVisibleUpdates.filter((r) => r.status === 'SUBMITTED').length}{' '}
+                    {updatesTab === 'PENDING' ? 'Awaiting Review' : 'Submitted'}
                   </span>
                   <span style={{ color: '#886840' }}>
-                    {adminVisibleUpdates.filter((r) => r.status === 'PENDING').length} Pending
+                    {adminVisibleUpdates.filter((r) => r.status === 'PENDING').length}{' '}
+                    {updatesTab === 'PENDING' ? 'Not Submitted' : 'Pending'}
                   </span>
                 </div>
               </div>
@@ -2021,7 +2023,9 @@ const UnifiedAttendanceViewContent: React.FC<UnifiedAttendanceViewProps> = ({
                     {isLoading ? 'Loading daily work updates...' : 'No work updates yet'}
                   </div>
                   <div style={{ fontSize: '12.5px', color: '#686869' }}>
-                    Staff updates will appear here once submitted.
+                    {updatesDateFilter || updatesStaffFilter !== 'ALL' || updatesSearch.trim()
+                      ? 'No updates match your current filters. Try clearing your filters.'
+                      : 'Staff updates will appear here once submitted.'}
                   </div>
                 </div>
               ) : (

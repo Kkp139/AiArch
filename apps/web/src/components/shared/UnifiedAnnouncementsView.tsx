@@ -2,13 +2,9 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY, getTodayIstYmd } from '../../utils/dateFormat';
 import {
+  ArrowLeft,
   Bell,
-  FileText,
-  Plus,
   CheckCircle,
-  AlertCircle,
-  ShieldAlert,
-  EyeOff,
   Edit3,
   RefreshCw,
   Search,
@@ -21,6 +17,9 @@ import {
   Trash2,
   Loader2,
   Ban,
+  Plus,
+  RotateCcw,
+  ShieldAlert,
 } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
 import { MultiSelectDropdown } from './MultiSelectDropdown';
@@ -67,6 +66,10 @@ export interface StudioPolicyItem {
   id: string;
   title: string;
   content?: string | null;
+  audiences?: string[];
+  projectIds?: string[];
+  projects?: Array<{ id: string; projectCode?: string; name?: string }>;
+  assignedProjects?: Array<{ id: string; projectCode?: string; name?: string }>;
   attachments?: any;
   isWithdrawn: boolean;
   publisherName: string;
@@ -141,7 +144,9 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
   const [todayOnly, setTodayOnly] = useState(false);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [policyStatusTab, setPolicyStatusTab] = useState<'ALL' | 'PENDING' | 'ACKNOWLEDGED' | 'WITHDRAWN'>('ALL');
+  const [policyStatusTab, setPolicyStatusTab] = useState<'LIVE' | 'WITHDRAWN'>('LIVE');
+  const [policyAudienceFilter, setPolicyAudienceFilter] = useState<string>('ALL_AUDIENCES');
+  const [policyProjectFilter, setPolicyProjectFilter] = useState<string>('ALL_PROJECTS');
   const [policyPage, setPolicyPage] = useState(1);
 
   const [banner, setBanner] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
@@ -162,15 +167,18 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
 
   // Create / Edit Policy modal
   const [policyModalMode, setPolicyModalMode] = useState<'create' | 'edit' | null>(null);
+  const [policyModalError, setPolicyModalError] = useState<string | null>(null);
   const [editingPolicyId, setEditingPolicyId] = useState<string | null>(null);
   const [polTitle, setPolTitle] = useState('');
   const [polContent, setPolContent] = useState('');
+  const [polAudiences, setPolAudiences] = useState<AnnouncementAudienceCode[]>(['ALL']);
+  const [polProjectIds, setPolProjectIds] = useState<string[]>([]);
   const [polAttachments, setPolAttachments] = useState<StoredAnnouncementAttachment[]>([]);
 
   const [uploadingAttachments, setUploadingAttachments] = useState(false);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [confirmState, setConfirmState] = useState<{
-    kind: 'delete-ann' | 'withdraw-ann' | 'withdraw-pol';
+    kind: 'delete-ann' | 'withdraw-ann' | 'withdraw-pol' | 'republish-pol' | 'delete-pol';
     id: string;
     title: string;
   } | null>(null);
@@ -181,7 +189,22 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
 
   useEffect(() => {
     setPolicyPage(1);
-  }, [searchQuery, policyStatusTab, todayOnly, dateFrom, dateTo]);
+  }, [searchQuery, policyStatusTab, policyAudienceFilter, policyProjectFilter]);
+
+  useEffect(() => {
+    const anyModal = Boolean(viewingAnnouncement || viewingPolicy || announcementModalMode || policyModalMode);
+    if (!anyModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setViewingAnnouncement(null);
+        setViewingPolicy(null);
+        setAnnouncementModalMode(null);
+        setPolicyModalMode(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [viewingAnnouncement, viewingPolicy, announcementModalMode, policyModalMode]);
 
   const buildHeaders = useCallback(
     (includeJson = true) => resolveAuthHeaders(authHeaders ?? getAuthHeaders, includeJson),
@@ -309,26 +332,38 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
 
   const filteredPolicies = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const todayKey = todayOnly ? getTodayIstYmd() : '';
     return policies.filter((p) => {
       if (!isAdmin && p.isWithdrawn) return false;
-      if (policyStatusTab === 'PENDING' && (p.isWithdrawn || p.isAcknowledged)) return false;
-      if (policyStatusTab === 'ACKNOWLEDGED' && (p.isWithdrawn || !p.isAcknowledged)) return false;
+      if (policyStatusTab === 'LIVE' && p.isWithdrawn) return false;
       if (policyStatusTab === 'WITHDRAWN' && !p.isWithdrawn) return false;
-      const itemDate = toIstDateKey(p.createdAt);
-      if (todayOnly) {
-        if (itemDate !== todayKey) return false;
-      } else {
-        if (dateFrom && itemDate < dateFrom) return false;
-        if (dateTo && itemDate > dateTo) return false;
+      const audList = Array.isArray(p.audiences) && p.audiences.length > 0 ? p.audiences : ['ALL'];
+      if (policyAudienceFilter !== 'ALL_AUDIENCES') {
+        if (!audList.includes(policyAudienceFilter)) return false;
+      }
+      const itemProjects = getAnnouncementProjectPills(p as any);
+      if (policyProjectFilter !== 'ALL_PROJECTS') {
+        const matchesProject = itemProjects.some(
+          (proj) => proj.id === policyProjectFilter || proj.code === policyProjectFilter,
+        );
+        if (!matchesProject) return false;
       }
       if (q) {
-        const hay = [p.title, p.content || '', p.publisherName].join(' ').toLowerCase();
+        const hay = [
+          p.title,
+          p.content || '',
+          p.publisherName,
+          formatAudiencesLabel(audList[0] || 'ALL', audList),
+          itemProjects.length === 0
+            ? 'all projects'
+            : itemProjects.map((proj) => `${proj.code} ${proj.name || ''}`).join(' '),
+        ]
+          .join(' ')
+          .toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [policies, searchQuery, policyStatusTab, todayOnly, dateFrom, dateTo, isAdmin]);
+  }, [policies, searchQuery, policyStatusTab, policyAudienceFilter, policyProjectFilter, isAdmin, getAnnouncementProjectPills]);
 
   const policyTotalPages = Math.max(1, Math.ceil(filteredPolicies.length / PAGE_SIZE));
   const safePolicyPage = Math.min(policyPage, policyTotalPages);
@@ -371,18 +406,34 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
 
   const openCreatePolicy = () => {
     setPolicyModalMode('create');
+    setPolicyModalError(null);
     setEditingPolicyId(null);
     setPolTitle('');
     setPolContent('');
+    setPolAudiences(['ALL']);
+    setPolProjectIds([]);
     setPolAttachments([]);
     setAttachmentError(null);
   };
 
   const openEditPolicy = (p: StudioPolicyItem) => {
     setPolicyModalMode('edit');
+    setPolicyModalError(null);
     setEditingPolicyId(p.id);
     setPolTitle(p.title);
     setPolContent(p.content || '');
+    const rawList = Array.isArray(p.audiences) && p.audiences.length > 0 ? p.audiences : ['ALL'];
+    const validList = rawList.filter((v): v is AnnouncementAudienceCode =>
+      ['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS', 'AGENCIES'].includes(v),
+    );
+    setPolAudiences(validList.length > 0 ? validList : ['ALL']);
+    setPolProjectIds(
+      Array.isArray(p.projectIds)
+        ? p.projectIds
+        : Array.isArray(p.projects)
+          ? p.projects.map((proj) => proj.id)
+          : [],
+    );
     setPolAttachments(normalizeStoredAttachments(p.attachments));
     setAttachmentError(null);
   };
@@ -455,10 +506,11 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
   const handleSavePolicy = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!polTitle.trim()) {
-      setBanner({ type: 'error', text: 'Policy title is required.' });
+      setPolicyModalError('Policy title is required.');
       return;
     }
     setSubmitting(true);
+    setPolicyModalError(null);
     try {
       const isEdit = policyModalMode === 'edit' && editingPolicyId;
       const res = await fetch(isEdit ? `/api/policies/${editingPolicyId}` : '/api/policies', {
@@ -467,6 +519,8 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
         body: JSON.stringify({
           title: polTitle.trim(),
           content: polContent.trim() || null,
+          audiences: polAudiences,
+          projectIds: polProjectIds,
           attachments: polAttachments,
         }),
       });
@@ -475,10 +529,11 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
         throw new Error(err.error || 'Failed to save policy');
       }
       setPolicyModalMode(null);
+      setPolicyModalError(null);
       setBanner({ type: 'success', text: isEdit ? 'Policy updated.' : 'Policy published.' });
       await fetchAll();
     } catch (err: any) {
-      setBanner({ type: 'error', text: err?.message || 'Unable to save policy.' });
+      setPolicyModalError(err?.message || 'Unable to save policy.');
     } finally {
       setSubmitting(false);
     }
@@ -506,28 +561,44 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
     if (!confirmState) return;
     setSubmitting(true);
     try {
-      const url =
-        confirmState.kind === 'delete-ann'
-          ? `/api/announcements/${confirmState.id}`
-          : confirmState.kind === 'withdraw-ann'
-            ? `/api/announcements/${confirmState.id}/withdraw`
-            : `/api/policies/${confirmState.id}/withdraw`;
-      const method = confirmState.kind === 'delete-ann' ? 'DELETE' : 'PATCH';
+      let url = '';
+      let method: 'DELETE' | 'PATCH' = 'PATCH';
+      let body: string | undefined = JSON.stringify({});
+
+      if (confirmState.kind === 'delete-ann') {
+        url = `/api/announcements/${confirmState.id}`;
+        method = 'DELETE';
+        body = undefined;
+      } else if (confirmState.kind === 'withdraw-ann') {
+        url = `/api/announcements/${confirmState.id}/withdraw`;
+      } else if (confirmState.kind === 'withdraw-pol') {
+        url = `/api/policies/${confirmState.id}/withdraw`;
+      } else if (confirmState.kind === 'republish-pol') {
+        url = `/api/policies/${confirmState.id}`;
+        body = JSON.stringify({ isWithdrawn: false });
+      } else if (confirmState.kind === 'delete-pol') {
+        url = `/api/policies/${confirmState.id}`;
+        method = 'DELETE';
+        body = undefined;
+      }
+
       const res = await fetch(url, {
         method,
         headers: buildHeaders(method === 'PATCH'),
-        body: method === 'PATCH' ? JSON.stringify({}) : undefined,
+        body,
       });
-      if (!res.ok) throw new Error('Action failed');
-      setBanner({
-        type: 'info',
-        text:
-          confirmState.kind === 'delete-ann'
-            ? 'Announcement deleted.'
-            : confirmState.kind === 'withdraw-ann'
-              ? 'Announcement withdrawn.'
-              : 'Policy withdrawn.',
-      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Action failed');
+      }
+      const messages: Record<typeof confirmState.kind, string> = {
+        'delete-ann': 'Announcement deleted.',
+        'withdraw-ann': 'Announcement withdrawn.',
+        'withdraw-pol': 'Policy withdrawn.',
+        'republish-pol': 'Policy republished.',
+        'delete-pol': 'Policy deleted.',
+      };
+      setBanner({ type: 'info', text: messages[confirmState.kind] });
       setConfirmState(null);
       await fetchAll();
     } catch (err: any) {
@@ -606,6 +677,594 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
       </div>
     </div>
   );
+
+  if (activeSubTab === 'policies') {
+    const hasPolicyFilters = Boolean(
+      searchQuery.trim() ||
+        policyAudienceFilter !== 'ALL_AUDIENCES' ||
+        policyProjectFilter !== 'ALL_PROJECTS',
+    );
+
+    return (
+      <div className="unified-page-wrap">
+        <div className="unified-page-body fig-page-stack">
+          {/* Breadcrumb + Subheader matching Figma 12 · Policies */}
+          <div>
+            <div className="fig-breadcrumb-row unified-only-mobile">
+              <span className="fig-breadcrumb-dot" aria-hidden="true" />
+              <span className="fig-breadcrumb-link" onClick={onBack}>Home</span>
+              <ChevronRight size={13} />
+              <span className="fig-breadcrumb-current">Policies</span>
+            </div>
+
+            <div className="fig-sub-head">
+              <div className="fig-sub-head-left">
+                {onBack && (
+                  <button type="button" className="fig-back-arrow" onClick={onBack} aria-label="Go Back">
+                    <ArrowLeft size={20} />
+                  </button>
+                )}
+                <h2 className="fig-sub-title unified-only-mobile">Policies</h2>
+              </div>
+
+              {isAdmin && (
+                <button type="button" className="fig-primary-btn" onClick={openCreatePolicy}>
+                  <Plus size={15} />
+                  <span>Add Policy</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <ToastBanner message={banner?.text} type={banner?.type} onDismiss={dismissBanner} />
+
+          {/* Underline Tabs + Pill Search */}
+          <div className="fig-tabs-search-row">
+            <div className="fig-underline-tabs">
+              {((isAdmin
+                ? [
+                    { id: 'LIVE' as const, label: 'Live' },
+                    { id: 'WITHDRAWN' as const, label: 'Withdrawn' },
+                  ]
+                : [{ id: 'LIVE' as const, label: 'Live' }])
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={policyStatusTab === item.id}
+                  className={`fig-underline-tab ${policyStatusTab === item.id ? 'active' : ''}`}
+                  onClick={() => setPolicyStatusTab(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="fig-search-pill">
+              <Search size={16} color="#8E8E93" aria-hidden="true" />
+              <input
+                type="text"
+                placeholder="Search policies"
+                aria-label="Search policies"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'inline-flex', color: '#8E8E93' }}
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 2 Filter Dropdowns: All audiences | All projects */}
+          <div className="fig-filters-grid-2">
+            <select
+              aria-label="Filter policies by audience"
+              className="fig-filter-select"
+              value={policyAudienceFilter}
+              onChange={(e) => setPolicyAudienceFilter(e.target.value)}
+            >
+              <option value="ALL_AUDIENCES">All audiences</option>
+              <option value="ALL">All</option>
+              <option value="STAFF">Staff</option>
+              <option value="CLIENT_LEADERS">Client Leaders</option>
+              <option value="CLIENT_VIEWERS">Client Viewers</option>
+              <option value="AGENCIES">Agencies</option>
+            </select>
+
+            <div style={{ minWidth: 0 }}>
+              <SearchableSelect
+                compact
+                ariaLabel="Filter policies by project"
+                testId="pol-project-filter"
+                value={policyProjectFilter}
+                onChange={(nextVal) => setPolicyProjectFilter(nextVal)}
+                placeholder="All projects"
+                searchPlaceholder="Search project..."
+                options={[
+                  { value: 'ALL_PROJECTS', label: 'All projects' },
+                  ...projects.map((p) => ({
+                    value: p.id,
+                    label: `${p.projectCode} · ${p.name}`,
+                    subLabel: p.projectCode,
+                  })),
+                ]}
+              />
+            </div>
+          </div>
+
+          {/* Policies List */}
+          {isLoading && policies.length === 0 ? (
+            <div className="desk-empty-card">
+              <Loader2 size={24} className="animate-spin" style={{ margin: '0 auto 8px' }} />
+              <div>Loading studio policies...</div>
+            </div>
+          ) : filteredPolicies.length === 0 ? (
+            <div className="fig-clean-card" style={{ alignItems: 'center', textAlign: 'center', padding: '44px 20px' }}>
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: '50%',
+                  background: '#F7F1E9',
+                  color: '#886840',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <ShieldAlert size={22} />
+              </span>
+              <div style={{ fontWeight: 700, fontSize: 15, color: '#1D1D1F' }}>
+                {policyStatusTab === 'WITHDRAWN' ? 'No withdrawn policies' : 'No policies found'}
+              </div>
+              <p style={{ margin: 0, fontSize: 13, color: '#686869' }}>
+                {hasPolicyFilters
+                  ? 'Try clearing your filters or search query.'
+                  : 'Studio policies will appear here once published.'}
+              </p>
+              {isAdmin && policyStatusTab === 'LIVE' && !hasPolicyFilters && (
+                <button type="button" className="fig-primary-btn" style={{ marginTop: 4 }} onClick={openCreatePolicy}>
+                  <Plus size={15} />
+                  <span>Add Policy</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="fig-cards-list">
+              {paginatedPolicies.map((pol) => {
+                const attachments = normalizeStoredAttachments(pol.attachments);
+                const audList = Array.isArray(pol.audiences) && pol.audiences.length > 0 ? pol.audiences : ['ALL'];
+                const audLabel = audList.includes('ALL') ? 'All' : formatAudiencesLabel(audList[0] || 'ALL', audList);
+                const projPills = getAnnouncementProjectPills(pol as any);
+                const projLabel =
+                  projPills.length === 0
+                    ? 'All projects'
+                    : projPills.map((p) => p.code).join(', ');
+                const showAckBtn = !pol.isWithdrawn && !pol.isAcknowledged && !isAdmin;
+                const showFooter = isAdmin || showAckBtn;
+
+                return (
+                  <div key={pol.id} className="fig-clean-card">
+                    <div className="fig-card-top" style={{ alignItems: 'center' }}>
+                      <span style={{ fontSize: 12.5, color: '#686869', fontWeight: 500 }}>
+                        A&amp;F Policy
+                      </span>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                        {!isAdmin && !pol.isWithdrawn && pol.isAcknowledged && (
+                          <span className="fig-status-pill green">Acknowledged</span>
+                        )}
+                        <span className={`fig-status-pill ${pol.isWithdrawn ? 'red' : 'sand'}`}>
+                          {pol.isWithdrawn ? 'Withdrawn' : 'Live'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="fig-card-title-btn"
+                      onClick={() => setViewingPolicy(pol)}
+                      style={{ fontSize: 17 }}
+                    >
+                      {pol.title}
+                    </button>
+
+                    {pol.content && (
+                      <div style={{ fontSize: 13.5, color: '#686869', lineHeight: 1.48 }}>
+                        <RichLinkText text={pol.content} onOpenDeepLink={onOpenDeepLink} />
+                      </div>
+                    )}
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', fontSize: 12.5, color: '#1D1D1F' }}>
+                      <span>
+                        <strong>Audience:</strong> {audLabel}
+                      </span>
+                      <span style={{ color: '#686869' }}>
+                        <strong style={{ color: '#686869' }}>Project:</strong> {projLabel}
+                      </span>
+                    </div>
+
+                    {attachments.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 2 }}>
+                        {attachments.map((att) => (
+                          <button
+                            key={att.key}
+                            type="button"
+                            className="fig-attachment-row"
+                            onClick={() => void openOrDownloadAnnouncementAttachment(att, buildHeaders(false))}
+                          >
+                            <span
+                              style={{
+                                fontWeight: 600,
+                                color: '#1D1D1F',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                                minWidth: 0,
+                              }}
+                            >
+                              {att.name}
+                            </span>
+                            <span className="fig-att-label-desktop">Download</span>
+                            <span className="fig-att-label-mobile">View</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {showFooter && (
+                      <>
+                        <div className="fig-card-divider" />
+                        <div className="fig-card-actions">
+                          {showAckBtn && (
+                            <button
+                              type="button"
+                              className="fig-primary-btn"
+                              style={{ padding: '8px 18px', fontSize: 13 }}
+                              disabled={submitting}
+                              onClick={() => void handleAcknowledgePolicy(pol.id)}
+                            >
+                              <CheckCircle size={14} />
+                              <span>Acknowledge</span>
+                            </button>
+                          )}
+                          {isAdmin && (
+                            <>
+                              <button
+                                type="button"
+                                className="fig-outline-btn"
+                                onClick={() => openEditPolicy(pol)}
+                              >
+                                <Edit3 size={14} />
+                                <span>Edit</span>
+                              </button>
+                              {pol.isWithdrawn ? (
+                                <button
+                                  type="button"
+                                  className="fig-primary-btn"
+                                  style={{ padding: '8px 16px', fontSize: 13 }}
+                                  disabled={submitting}
+                                  onClick={() =>
+                                    setConfirmState({ kind: 'republish-pol', id: pol.id, title: pol.title })
+                                  }
+                                >
+                                  <RotateCcw size={14} />
+                                  <span>Republish</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="fig-danger-outline-btn"
+                                  disabled={submitting}
+                                  onClick={() =>
+                                    setConfirmState({ kind: 'withdraw-pol', id: pol.id, title: pol.title })
+                                  }
+                                >
+                                  <span>Withdraw</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="fig-danger-outline-btn"
+                                disabled={submitting}
+                                onClick={() =>
+                                  setConfirmState({ kind: 'delete-pol', id: pol.id, title: pol.title })
+                                }
+                              >
+                                <Trash2 size={14} />
+                                <span>Delete</span>
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {policyTotalPages > 1 && (
+            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10 }}>
+              <button
+                type="button"
+                className="fig-outline-btn"
+                disabled={safePolicyPage <= 1}
+                onClick={() => setPolicyPage((p) => Math.max(1, p - 1))}
+              >
+                <ChevronLeft size={14} /> Prev
+              </button>
+              <span style={{ fontSize: 12.5, fontWeight: 600, color: '#686869' }}>
+                Page {safePolicyPage} of {policyTotalPages}
+              </span>
+              <button
+                type="button"
+                className="fig-outline-btn"
+                disabled={safePolicyPage >= policyTotalPages}
+                onClick={() => setPolicyPage((p) => Math.min(policyTotalPages, p + 1))}
+              >
+                Next <ChevronRight size={14} />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Policy Detail Reader Modal */}
+        {viewingPolicy && (
+          <div
+            className="fig-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={viewingPolicy.title}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setViewingPolicy(null);
+            }}
+          >
+            <div className="fig-modal-sheet">
+              <div className="fig-sheet-handle" aria-hidden="true" />
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                <div>
+                  <div style={{ fontSize: 12, color: '#686869', marginBottom: 4 }}>A&amp;F Policy</div>
+                  <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#1D1D1F' }}>
+                    {viewingPolicy.title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewingPolicy(null)}
+                  style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 4 }}
+                  aria-label="Close"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div style={{ fontSize: 12, color: '#686869' }}>
+                {viewingPolicy.publisherName} • {formatDateTimeDDMMYYYY(viewingPolicy.createdAt, '')}
+              </div>
+              <div style={{ fontSize: 13.5, color: '#1D1D1F', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                <RichLinkText
+                  text={viewingPolicy.content || 'No additional details.'}
+                  onOpenDeepLink={onOpenDeepLink}
+                />
+              </div>
+              {normalizeStoredAttachments(viewingPolicy.attachments).length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {normalizeStoredAttachments(viewingPolicy.attachments).map((att) => (
+                    <button
+                      key={att.key}
+                      type="button"
+                      className="fig-attachment-row"
+                      onClick={() => void openOrDownloadAnnouncementAttachment(att, buildHeaders(false))}
+                    >
+                      <span style={{ fontWeight: 600, color: '#1D1D1F', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {att.name}
+                      </span>
+                      <span style={{ color: '#886840', fontWeight: 600, flexShrink: 0 }}>Download</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {!isAdmin && !viewingPolicy.isWithdrawn && !viewingPolicy.isAcknowledged && (
+                <button
+                  type="button"
+                  className="fig-primary-btn"
+                  disabled={submitting}
+                  onClick={() => {
+                    void handleAcknowledgePolicy(viewingPolicy.id);
+                    setViewingPolicy(null);
+                  }}
+                >
+                  <CheckCircle size={15} />
+                  <span>Acknowledge Policy</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Create / Edit Policy Modal */}
+        {policyModalMode && (
+          <div
+            className="fig-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={policyModalMode === 'edit' ? 'Edit Policy' : 'Add Studio Policy'}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setPolicyModalMode(null);
+            }}
+          >
+            <form onSubmit={handleSavePolicy} className="fig-modal-sheet">
+              <div className="fig-sheet-handle" aria-hidden="true" />
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#1D1D1F' }}>
+                  {policyModalMode === 'edit' ? 'Edit Policy' : 'Add Policy'}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setPolicyModalMode(null)}
+                  style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 4 }}
+                  aria-label="Close modal"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              {policyModalError && (
+                <div
+                  role="alert"
+                  style={{
+                    background: '#FEF3F2',
+                    color: '#B42318',
+                    padding: '8px 12px',
+                    borderRadius: 10,
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                  }}
+                >
+                  {policyModalError}
+                </div>
+              )}
+              <div className="desk-form-group" style={{ marginBottom: 0 }}>
+                <label>Policy Title *</label>
+                <input
+                  type="text"
+                  className="desk-form-input"
+                  placeholder="e.g., Site visit & safety policy"
+                  value={polTitle}
+                  onChange={(e) => setPolTitle(e.target.value)}
+                />
+              </div>
+              <div className="desk-form-group" style={{ marginBottom: 0 }}>
+                <label>Description</label>
+                <textarea
+                  className="desk-form-input"
+                  rows={4}
+                  placeholder="Write policy guidelines..."
+                  value={polContent}
+                  onChange={(e) => setPolContent(e.target.value)}
+                />
+              </div>
+              <AudienceMultiSelect selected={polAudiences} onChange={setPolAudiences} />
+              {projects.length > 0 && (
+                <div className="desk-form-group" style={{ marginBottom: 0 }}>
+                  <label>Projects (Optional)</label>
+                  <MultiSelectDropdown
+                    placeholder="All projects"
+                    selectedValues={polProjectIds}
+                    onChange={setPolProjectIds}
+                    options={projects.map((p) => ({ value: p.id, label: `${p.projectCode} — ${p.name}` }))}
+                  />
+                </div>
+              )}
+              <div>
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: '#886840',
+                    cursor: 'pointer',
+                    padding: '6px 12px',
+                    borderRadius: 8,
+                    border: '1px dashed #C7B299',
+                    background: '#FAF8F5',
+                  }}
+                >
+                  <Upload size={14} /> {uploadingAttachments ? 'Uploading...' : 'Attach PDF / Image'}
+                  <input
+                    type="file"
+                    multiple
+                    accept={ALLOWED_ATTACHMENT_ACCEPT}
+                    style={{ display: 'none' }}
+                    onChange={(e) => void handleUploadFiles(e.target.files, polAttachments, setPolAttachments)}
+                  />
+                </label>
+                {attachmentError && (
+                  <div style={{ color: '#B42318', fontSize: 12, marginTop: 6 }}>{attachmentError}</div>
+                )}
+                {polAttachments.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+                    {polAttachments.map((att) => (
+                      <div
+                        key={att.key}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          padding: '8px 10px',
+                          borderRadius: 8,
+                          border: '1px solid #EAEAEA',
+                          fontSize: 12.5,
+                        }}
+                      >
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                          {att.name} ({formatAttachmentSize(att.sizeBytes)})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setPolAttachments((prev) => prev.filter((x) => x.key !== att.key))}
+                          style={{ border: 'none', background: 'transparent', color: '#D92D20', fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+                <button type="button" className="fig-outline-btn" onClick={() => setPolicyModalMode(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="fig-primary-btn" disabled={submitting || uploadingAttachments}>
+                  {submitting ? 'Saving...' : policyModalMode === 'edit' ? 'Save Policy' : 'Publish Policy'}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        <ConfirmModal
+          isOpen={Boolean(confirmState)}
+          title={
+            confirmState?.kind === 'delete-pol'
+              ? 'Delete Policy?'
+              : confirmState?.kind === 'republish-pol'
+                ? 'Republish Policy?'
+                : 'Withdraw Policy?'
+          }
+          message={
+            confirmState?.kind === 'delete-pol'
+              ? `Are you sure you want to permanently delete "${confirmState?.title || ''}"? This cannot be undone.`
+              : confirmState?.kind === 'republish-pol'
+                ? `Are you sure you want to republish "${confirmState?.title || ''}" so it becomes Live again?`
+                : `Are you sure you want to withdraw "${confirmState?.title || ''}"? Staff and clients will no longer see it.`
+          }
+          confirmLabel={
+            confirmState?.kind === 'delete-pol'
+              ? 'Delete'
+              : confirmState?.kind === 'republish-pol'
+                ? 'Republish'
+                : 'Withdraw'
+          }
+          variant={confirmState?.kind === 'republish-pol' ? 'primary' : 'danger'}
+          busy={submitting}
+          onCancel={() => setConfirmState(null)}
+          onConfirm={() => void handleConfirmAction()}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="unified-page-wrap">
@@ -705,53 +1364,14 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
               <RefreshCw size={15} />
               <span>{isLoading ? 'Refreshing...' : 'Refresh'}</span>
             </button>
-            {isAdmin && activeSubTab === 'announcements' && (
+            {isAdmin && (
               <button type="button" className="desk-btn desk-btn-primary" onClick={openCreateAnnouncement}>
                 <Plus size={16} />
                 <span>Create announcement</span>
               </button>
             )}
-            {isAdmin && activeSubTab === 'policies' && (
-              <button type="button" className="desk-btn desk-btn-primary" onClick={openCreatePolicy}>
-                <Plus size={16} />
-                <span>Add Policy</span>
-              </button>
-            )}
           </div>
         </div>
-
-        {activeSubTab === 'policies' && (
-          <div className="desk-metrics-row" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
-            <div className="desk-metric-tile">
-              <div className="desk-metric-tile-icon gold"><FileText size={18} /></div>
-              <div>
-                <div className="desk-metric-tile-label">Total Policies</div>
-                <div className="desk-metric-tile-value">{metrics.totalPolicies}</div>
-                <div className="desk-metric-tile-sub">Studio governance documents</div>
-              </div>
-            </div>
-            <div className="desk-metric-tile">
-              <div className="desk-metric-tile-icon green"><CheckCircle size={18} /></div>
-              <div>
-                <div className="desk-metric-tile-label">Published</div>
-                <div className="desk-metric-tile-value">{metrics.activePolicies}</div>
-                <div className="desk-metric-tile-sub">{metrics.acknowledged} acknowledged by you</div>
-              </div>
-            </div>
-            <div className="desk-metric-tile">
-              <div className="desk-metric-tile-icon amber"><AlertCircle size={18} /></div>
-              <div>
-                <div className="desk-metric-tile-label">{isAdmin ? 'Withdrawn' : 'Pending'}</div>
-                <div className="desk-metric-tile-value">
-                  {isAdmin ? metrics.withdrawnPolicies : metrics.pendingAck}
-                </div>
-                <div className="desk-metric-tile-sub">
-                  {isAdmin ? 'Archived studio policies' : 'Awaiting read confirmation'}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
 
       <ToastBanner message={banner?.text} type={banner?.type} onDismiss={dismissBanner} />
@@ -981,148 +1601,7 @@ export const UnifiedAnnouncementsView: React.FC<UnifiedAnnouncementsViewProps> =
               })}
             </div>
           )
-        ) : filteredPolicies.length === 0 ? (
-          <div className="desk-empty-card">
-            <ShieldAlert size={28} style={{ color: 'var(--desk-gold)', marginBottom: 8 }} />
-            <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>No policies found</div>
-            <p style={{ margin: 0, fontSize: 12.5, color: '#686869' }}>
-              Studio policies matching your filters will appear here.
-            </p>
-          </div>
-        ) : (
-          <>
-            <div className="unified-cards-grid">
-              {paginatedPolicies.map((pol) => {
-                const attachments = normalizeStoredAttachments(pol.attachments);
-                return (
-                  <div
-                    key={pol.id}
-                    style={{
-                      background: '#FFFFFF',
-                      borderRadius: '16px',
-                      padding: '16px',
-                      border: '1px solid #EAE6E1',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '10px',
-                      opacity: pol.isWithdrawn ? 0.68 : 1,
-                    }}
-                  >
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      {pol.isWithdrawn ? (
-                        <span className="desk-pill red">Withdrawn</span>
-                      ) : pol.isAcknowledged ? (
-                        <span className="desk-pill green">Acknowledged</span>
-                      ) : (
-                        <span className="desk-pill amber">Pending Read</span>
-                      )}
-                    </div>
-
-                    <div onClick={() => setViewingPolicy(pol)} style={{ cursor: 'pointer' }}>
-                      <h3 style={{ margin: '0 0 4px', fontSize: 15.5, fontWeight: 700, color: '#0C0C0D' }}>
-                        {pol.title}
-                      </h3>
-                      {pol.content && (
-                        <div style={{ fontSize: 13, color: '#4A4A4C', lineHeight: 1.45 }}>
-                          <RichLinkText text={pol.content} onOpenDeepLink={onOpenDeepLink} />
-                        </div>
-                      )}
-                    </div>
-
-                    {attachments.length > 0 && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                        {attachments.map((att) => (
-                          <button
-                            key={att.key}
-                            type="button"
-                            onClick={() => void openOrDownloadAnnouncementAttachment(att, buildHeaders(false))}
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 5,
-                              padding: '4px 9px',
-                              borderRadius: 8,
-                              border: '1px solid #E5E7EB',
-                              background: '#FAF8F5',
-                              fontSize: 11.5,
-                              fontWeight: 600,
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <Paperclip size={12} />
-                            <span>{att.name}</span>
-                            <Download size={11} />
-                          </button>
-                        ))}
-                      </div>
-                    )}
-
-                    <div style={{ fontSize: 11.5, color: '#686869', marginTop: 'auto' }}>
-                      {pol.publisherName} • {formatDateDDMMYYYY(pol.createdAt, '')}
-                    </div>
-
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      {!pol.isWithdrawn && !pol.isAcknowledged && (
-                        <button
-                          type="button"
-                          className="desk-btn desk-btn-sm desk-btn-primary"
-                          disabled={submitting}
-                          onClick={() => void handleAcknowledgePolicy(pol.id)}
-                        >
-                          <CheckCircle size={13} /> Acknowledge
-                        </button>
-                      )}
-                      {isAdmin && (
-                        <>
-                          <button
-                            type="button"
-                            className="desk-btn desk-btn-sm desk-btn-secondary"
-                            onClick={() => openEditPolicy(pol)}
-                          >
-                            <Edit3 size={13} /> Edit
-                          </button>
-                          {!pol.isWithdrawn && (
-                            <button
-                              type="button"
-                              className="desk-btn desk-btn-sm desk-btn-danger-outline"
-                              onClick={() => setConfirmState({ kind: 'withdraw-pol', id: pol.id, title: pol.title })}
-                            >
-                              <EyeOff size={13} /> Withdraw
-                            </button>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {policyTotalPages > 1 && (
-              <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10 }}>
-                <button
-                  type="button"
-                  className="desk-btn desk-btn-sm desk-btn-secondary"
-                  disabled={safePolicyPage <= 1}
-                  onClick={() => setPolicyPage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronLeft size={14} /> Prev
-                </button>
-                <span style={{ fontSize: 12.5, fontWeight: 600, color: '#686869' }}>
-                  Page {safePolicyPage} of {policyTotalPages}
-                </span>
-                <button
-                  type="button"
-                  className="desk-btn desk-btn-sm desk-btn-secondary"
-                  disabled={safePolicyPage >= policyTotalPages}
-                  onClick={() => setPolicyPage((p) => Math.min(policyTotalPages, p + 1))}
-                >
-                  Next <ChevronRight size={14} />
-                </button>
-              </div>
-            )}
-          </>
-        )}
+        ) : null}
       </div>
 
       {/* Detail Reader Modal */}

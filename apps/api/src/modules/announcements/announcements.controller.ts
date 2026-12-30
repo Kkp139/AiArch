@@ -126,7 +126,7 @@ export async function announcementRoutes(app: FastifyInstance) {
             select: { audience: true, audiences: true, projectIds: true, attachments: true },
           }),
           prisma.studioPolicy.findMany({
-            select: { attachments: true },
+            select: { isWithdrawn: true, audiences: true, projectIds: true, attachments: true },
           }),
         ]);
         const visibleInAnnouncement = announcements.some(
@@ -134,8 +134,11 @@ export async function announcementRoutes(app: FastifyInstance) {
             canUserReadAnnouncement(user.role, a.audience, a.audiences, a.projectIds, userProjectIds) &&
             sanitizeStoredAttachments(a.attachments).some((att) => att.key === key),
         );
-        const visibleInPolicy = policies.some((p) =>
-          sanitizeStoredAttachments(p.attachments).some((att) => att.key === key),
+        const visibleInPolicy = policies.some(
+          (p) =>
+            !p.isWithdrawn &&
+            canUserReadAnnouncement(user.role, 'ALL', p.audiences, p.projectIds, userProjectIds) &&
+            sanitizeStoredAttachments(p.attachments).some((att) => att.key === key),
         );
         if (!visibleInAnnouncement && !visibleInPolicy) {
           return reply.status(403).send({ error: 'Access denied: You do not have permission to access this attachment.' });
@@ -493,7 +496,7 @@ export async function announcementRoutes(app: FastifyInstance) {
     };
   });
 
-  // 5. List Policies for authenticated users (Staff & Clients)
+  // 5. List Policies for authenticated users (Admin, Staff, Clients & Agencies)
   app.get('/api/policies', async (request: FastifyRequest, reply: FastifyReply) => {
     const user = await resolveUserFromRequest(request);
     if (!user) {
@@ -509,18 +512,50 @@ export async function announcementRoutes(app: FastifyInstance) {
       orderBy: { createdAt: 'desc' },
     });
 
-    return policies.map(p => ({
-      id: p.id,
-      title: p.title,
-      content: p.content,
-      attachments: sanitizeStoredAttachments(p.attachments),
-      isWithdrawn: p.isWithdrawn,
-      publisherName: p.publisherName,
-      createdAt: p.createdAt,
-      updatedAt: p.updatedAt,
-      isAcknowledged: p.acknowledgments.length > 0,
-      acknowledgedAt: p.acknowledgments[0]?.acknowledgedAt || null,
-    }));
+    const userProjectIds = getUserProjectIds(user);
+    const visiblePolicies = policies.filter((p) => {
+      if (user.role === UserRole.ADMIN) return true;
+      if (p.isWithdrawn) return false;
+      return canUserReadAnnouncement(user.role, 'ALL', p.audiences, p.projectIds, userProjectIds);
+    });
+
+    const allProjectIds = Array.from(
+      new Set(visiblePolicies.flatMap((p) => normalizeAnnouncementProjectIds(p.projectIds))),
+    );
+    const projectMap = new Map<string, { id: string; projectCode: string; name: string }>();
+    if (allProjectIds.length > 0 && typeof prisma.project?.findMany === 'function') {
+      const projects = await prisma.project.findMany({
+        where: { id: { in: allProjectIds } },
+        select: { id: true, projectCode: true, name: true },
+      });
+      for (const proj of projects) {
+        projectMap.set(proj.id, proj);
+      }
+    }
+
+    return visiblePolicies.map((p) => {
+      const normalizedAud = normalizeAnnouncementAudiences('ALL', p.audiences);
+      const scopedProjectIds = normalizeAnnouncementProjectIds(p.projectIds);
+      const assignedProjects = scopedProjectIds
+        .map((pid) => projectMap.get(pid))
+        .filter((proj): proj is { id: string; projectCode: string; name: string } => Boolean(proj));
+      return {
+        id: p.id,
+        title: p.title,
+        content: p.content,
+        audiences: normalizedAud.list,
+        projectIds: scopedProjectIds,
+        projects: assignedProjects,
+        assignedProjects,
+        attachments: sanitizeStoredAttachments(p.attachments),
+        isWithdrawn: p.isWithdrawn,
+        publisherName: p.publisherName,
+        createdAt: p.createdAt,
+        updatedAt: p.updatedAt,
+        isAcknowledged: p.acknowledgments.length > 0,
+        acknowledgedAt: p.acknowledgments[0]?.acknowledgedAt || null,
+      };
+    });
   });
 
   // 6. Publish Studio Policy (Admin only)
@@ -535,7 +570,9 @@ export async function announcementRoutes(app: FastifyInstance) {
 
     const schema = z.object({
       title: z.string().min(2, 'Policy title is required'),
-      content: z.string().optional(),
+      content: z.string().optional().nullable(),
+      audiences: z.array(z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS', 'AGENCIES'])).min(1).optional(),
+      projectIds: z.array(z.string().min(1)).optional(),
       attachments: attachmentsArraySchema.optional().default([]),
     });
 
@@ -544,22 +581,39 @@ export async function announcementRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid policy parameters' });
     }
 
+    const normalizedAud = normalizeAnnouncementAudiences('ALL', parsed.data.audiences);
+    const scopedProjectIds = normalizeAnnouncementProjectIds(parsed.data.projectIds);
+
     const policy = await prisma.studioPolicy.create({
       data: {
-        title: parsed.data.title,
-        content: parsed.data.content || null,
+        title: parsed.data.title.trim(),
+        content: parsed.data.content?.trim() || null,
+        audiences: normalizedAud.list,
+        projectIds: scopedProjectIds.length > 0 ? scopedProjectIds : Prisma.DbNull,
         attachments: parsed.data.attachments.length > 0 ? parsed.data.attachments : undefined,
         publisherId: user.id,
         publisherName: user.fullName,
       },
     });
 
-    // Notify all active users
+    // Notify eligible active users matching audience & project scope
     try {
-      const activeUsers = await prisma.user.findMany({ where: { status: 'ACTIVE' }, select: { id: true } });
-      if (activeUsers.length > 0) {
+      const activeUsers = await prisma.user.findMany({
+        where: { status: 'ACTIVE' },
+        select: {
+          id: true,
+          role: true,
+          assignedProjects: { select: { projectId: true } },
+        },
+      });
+      const eligibleUsers = activeUsers.filter((u) => {
+        if (u.role === UserRole.ADMIN) return true;
+        const projIds = (u.assignedProjects || []).map((ap) => ap.projectId);
+        return canUserReadAnnouncement(u.role, 'ALL', normalizedAud.list, scopedProjectIds, projIds);
+      });
+      if (eligibleUsers.length > 0) {
         await prisma.notification.createMany({
-          data: activeUsers.map(u => ({
+          data: eligibleUsers.map((u) => ({
             recipientId: u.id,
             category: 'POLICY',
             title: `Studio Policy: ${policy.title}`,
@@ -568,9 +622,8 @@ export async function announcementRoutes(app: FastifyInstance) {
           })),
         });
 
-        // Enqueue Web Push notification jobs into BullMQ push-retry-queue
         await notificationQueueService.enqueueBatchPushNotifications(
-          activeUsers.map(u => ({
+          eligibleUsers.map((u) => ({
             recipientId: u.id,
             title: `Studio Policy: ${policy.title}`,
             rawBody: `A new policy document has been published. Please review and acknowledge.`,
@@ -590,12 +643,17 @@ export async function announcementRoutes(app: FastifyInstance) {
       action: 'PUBLISH_POLICY',
       entityType: 'STUDIO_POLICY',
       entityId: policy.id,
-      newData: { title: policy.title },
+      newData: { title: policy.title, audiences: normalizedAud.list, projectIds: scopedProjectIds },
     });
 
     return {
       success: true,
-      policy,
+      policy: {
+        ...policy,
+        audiences: normalizedAud.list,
+        projectIds: scopedProjectIds,
+        attachments: sanitizeStoredAttachments(policy.attachments),
+      },
     };
   });
 
@@ -636,7 +694,7 @@ export async function announcementRoutes(app: FastifyInstance) {
     };
   });
 
-  // 7b. Update Studio Policy (Admin only)
+  // 7b. Update / Republish Studio Policy (Admin only)
   app.patch('/api/policies/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
     const user = await resolveUserFromRequest(request);
     if (!user) {
@@ -654,6 +712,8 @@ export async function announcementRoutes(app: FastifyInstance) {
     const schema = z.object({
       title: z.string().min(2).optional(),
       content: z.string().nullable().optional(),
+      audiences: z.array(z.enum(['ALL', 'STAFF', 'CLIENT_LEADERS', 'CLIENT_VIEWERS', 'AGENCIES'])).min(1).optional(),
+      projectIds: z.array(z.string().min(1)).optional(),
       attachments: attachmentsArraySchema.optional(),
       isWithdrawn: z.boolean().optional(),
     });
@@ -663,11 +723,22 @@ export async function announcementRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: parsed.error.errors[0]?.message || 'Invalid policy update' });
     }
 
+    const nextAudiences = parsed.data.audiences
+      ? normalizeAnnouncementAudiences('ALL', parsed.data.audiences).list
+      : undefined;
+    const nextProjectIds = parsed.data.projectIds !== undefined
+      ? normalizeAnnouncementProjectIds(parsed.data.projectIds)
+      : undefined;
+
     const updated = await prisma.studioPolicy.update({
       where: { id: existing.id },
       data: {
         ...(parsed.data.title !== undefined ? { title: parsed.data.title.trim() } : {}),
         ...(parsed.data.content !== undefined ? { content: parsed.data.content } : {}),
+        ...(nextAudiences !== undefined ? { audiences: nextAudiences } : {}),
+        ...(nextProjectIds !== undefined
+          ? { projectIds: nextProjectIds.length > 0 ? nextProjectIds : Prisma.DbNull }
+          : {}),
         ...(parsed.data.attachments !== undefined ? { attachments: parsed.data.attachments } : {}),
         ...(parsed.data.isWithdrawn !== undefined ? { isWithdrawn: parsed.data.isWithdrawn } : {}),
       },
@@ -677,16 +748,67 @@ export async function announcementRoutes(app: FastifyInstance) {
       actorId: user.id,
       actorName: user.fullName,
       actorRole: user.role,
-      action: 'UPDATE_POLICY',
+      action:
+        parsed.data.isWithdrawn === false && existing.isWithdrawn
+          ? 'REPUBLISH_POLICY'
+          : 'UPDATE_POLICY',
       entityType: 'STUDIO_POLICY',
       entityId: updated.id,
-      oldData: { title: existing.title, isWithdrawn: existing.isWithdrawn },
-      newData: { title: updated.title, isWithdrawn: updated.isWithdrawn },
+      oldData: {
+        title: existing.title,
+        isWithdrawn: existing.isWithdrawn,
+        audiences: existing.audiences,
+        projectIds: existing.projectIds,
+      },
+      newData: {
+        title: updated.title,
+        isWithdrawn: updated.isWithdrawn,
+        audiences: updated.audiences,
+        projectIds: updated.projectIds,
+      },
     });
 
     return {
       success: true,
-      policy: updated,
+      policy: {
+        ...updated,
+        audiences: normalizeAnnouncementAudiences('ALL', updated.audiences).list,
+        projectIds: normalizeAnnouncementProjectIds(updated.projectIds),
+        attachments: sanitizeStoredAttachments(updated.attachments),
+      },
+    };
+  });
+
+  // 7c. Delete Studio Policy (Admin only)
+  app.delete('/api/policies/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== UserRole.ADMIN) {
+      return reply.status(403).send({ error: 'Access denied: Only studio Admins can delete policies.' });
+    }
+
+    const existing = await prisma.studioPolicy.findUnique({ where: { id: request.params.id } });
+    if (!existing) {
+      return reply.status(404).send({ error: 'Policy not found.' });
+    }
+
+    await prisma.studioPolicy.delete({ where: { id: existing.id } });
+
+    await recordAuditLog({
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'DELETE_POLICY',
+      entityType: 'STUDIO_POLICY',
+      entityId: existing.id,
+      oldData: { title: existing.title, isWithdrawn: existing.isWithdrawn },
+    });
+
+    return {
+      success: true,
+      message: 'Policy deleted successfully.',
     };
   });
 
@@ -700,6 +822,15 @@ export async function announcementRoutes(app: FastifyInstance) {
     const policy = await prisma.studioPolicy.findUnique({ where: { id: request.params.id } });
     if (!policy) {
       return reply.status(404).send({ error: 'Policy not found.' });
+    }
+    if (policy.isWithdrawn) {
+      return reply.status(400).send({ error: 'Cannot acknowledge a withdrawn policy.' });
+    }
+    if (
+      user.role !== UserRole.ADMIN &&
+      !canUserReadAnnouncement(user.role, 'ALL', policy.audiences, policy.projectIds, getUserProjectIds(user))
+    ) {
+      return reply.status(403).send({ error: 'Access denied: You do not have access to this policy.' });
     }
 
     const ack = await prisma.policyAcknowledgment.upsert({

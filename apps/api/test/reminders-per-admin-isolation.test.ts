@@ -10,6 +10,8 @@ const store: Array<{
   priority: 'HIGH' | 'MEDIUM' | 'NORMAL';
   isCompleted: boolean;
   completedAt: Date | null;
+  isTrashed: boolean;
+  trashedAt: Date | null;
   createdById: string;
   createdAt: Date;
   updatedAt: Date;
@@ -49,6 +51,8 @@ vi.mock('../src/lib/prisma', () => ({
           priority: data.priority || 'NORMAL',
           isCompleted: false,
           completedAt: null,
+          isTrashed: false,
+          trashedAt: null,
           createdById: data.createdById,
           createdAt: now,
           updatedAt: now,
@@ -212,6 +216,74 @@ describe('Per-Admin Reminder Isolation (/api/reminders)', () => {
       payload: { title: 'Past Reminder', dueAt: pastIso },
     });
     expect(res.statusCode).toBe(400);
+
+    await app.close();
+  });
+
+  it('supports soft-delete Trash, tab filtering, summary counts, and Restore (blocking cross-admin trash/restore)', async () => {
+    const app = await createTestApp();
+    const futureIso = new Date(Date.now() + 7200_000).toISOString();
+
+    currentUser = { id: 'admin-a', fullName: 'Admin A', role: 'ADMIN' };
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/reminders',
+      payload: { title: 'Site Inspection', dueAt: futureIso, priority: 'MEDIUM' },
+    });
+    expect(created.statusCode).toBe(200);
+    const id = created.json().reminder.id;
+
+    // Cross-admin cannot trash
+    currentUser = { id: 'admin-b', fullName: 'Admin B', role: 'ADMIN' };
+    const badTrash = await app.inject({
+      method: 'PATCH',
+      url: `/api/reminders/${id}`,
+      payload: { isTrashed: true },
+    });
+    expect(badTrash.statusCode).toBe(403);
+
+    // Owner moves to Trash
+    currentUser = { id: 'admin-a', fullName: 'Admin A', role: 'ADMIN' };
+    const trashRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/reminders/${id}`,
+      payload: { isTrashed: true },
+    });
+    expect(trashRes.statusCode).toBe(200);
+    expect(trashRes.json().reminder.isTrashed).toBe(true);
+    expect(trashRes.json().reminder.trashedAt).toBeTruthy();
+
+    // Verify tab filters and summary
+    const upcomingRes = await app.inject({ method: 'GET', url: '/api/reminders?tab=upcoming' });
+    expect(upcomingRes.json().reminders).toHaveLength(0);
+    expect(upcomingRes.json().summary.upcoming).toBe(0);
+    expect(upcomingRes.json().summary.trashed).toBe(1);
+
+    const trashListRes = await app.inject({ method: 'GET', url: '/api/reminders?tab=trash' });
+    expect(trashListRes.json().reminders.map((r: any) => r.id)).toEqual([id]);
+
+    // Negative: restoring while setting dueAt to a past date is rejected with 400
+    const pastDate = new Date(Date.now() - 86_400_000).toISOString();
+    const badRestore = await app.inject({
+      method: 'PATCH',
+      url: `/api/reminders/${id}`,
+      payload: { isTrashed: false, dueAt: pastDate },
+    });
+    expect(badRestore.statusCode).toBe(400);
+
+    // Positive: restore from trash without overriding dueAt succeeds
+    const restoreRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/reminders/${id}`,
+      payload: { isTrashed: false },
+    });
+    expect(restoreRes.statusCode).toBe(200);
+    expect(restoreRes.json().reminder.isTrashed).toBe(false);
+    expect(restoreRes.json().reminder.trashedAt).toBeNull();
+
+    const afterRestore = await app.inject({ method: 'GET', url: '/api/reminders?tab=upcoming' });
+    expect(afterRestore.json().reminders.map((r: any) => r.id)).toEqual([id]);
+    expect(afterRestore.json().summary.trashed).toBe(0);
 
     await app.close();
   });
