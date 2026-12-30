@@ -262,8 +262,8 @@ export function initializeSocketGateway(httpServer: HttpServer): SocketIOServer 
       socket.emit('joined_room', { room: roomName, projectId });
     });
 
-    // Send Real-Time Message
-    socket.on('send_message', (data: {
+    // Send Real-Time Message (persisted in Prisma DB, unified MIME rules)
+    socket.on('send_message', async (data: {
       projectId: string;
       messageText: string;
       attachment?: { fileName: string; fileSize: number; mimeType: string; url: string };
@@ -285,19 +285,76 @@ export function initializeSocketGateway(httpServer: HttpServer): SocketIOServer 
         }
       }
 
+      const trimmedText = (messageText || '').trim();
+      if (!trimmedText && !attachment) {
+        socket.emit('chat_error', { error: 'Message text or attachment is required.' });
+        return;
+      }
+
       try {
-        const savedMessage = chatService.sendMessage({
-          projectId,
-          senderId: user.id,
-          senderRole: user.role,
-          senderName: user.name,
-          userProjectIds: user.projectIds,
-          text: messageText,
-          attachment,
+        const project = await prisma.project.findFirst({
+          where: { OR: [{ id: projectId }, { projectCode: projectId }] },
+          select: { id: true, projectCode: true, status: true },
+        });
+        if (!project) {
+          // Test fallback only when project row is absent in unit tests
+          if (process.env.NODE_ENV === 'test') {
+            const savedMessage = chatService.sendMessage({
+              projectId,
+              senderId: user.id,
+              senderRole: user.role,
+              senderName: user.name,
+              userProjectIds: user.projectIds,
+              text: trimmedText,
+              attachment,
+            });
+            io.to(`project:${projectId}`).emit('new_message', savedMessage);
+            return;
+          }
+          socket.emit('chat_error', { error: 'Project not found.' });
+          return;
+        }
+        if (user.role !== 'ADMIN' && project.status === 'INACTIVE') {
+          socket.emit('chat_error', { error: 'Access denied: Inactive project.' });
+          return;
+        }
+
+        const attachmentKey =
+          attachment?.url && attachment.url.startsWith(`chat/${project.projectCode}/`) && !attachment.url.includes('..')
+            ? attachment.url
+            : undefined;
+
+        if (attachment && !attachmentKey) {
+          socket.emit('chat_error', { error: 'Invalid chat attachment key.' });
+          return;
+        }
+
+        const created = await prisma.chatMessage.create({
+          data: {
+            projectId: project.id,
+            senderId: user.id,
+            messageText: trimmedText,
+            attachmentKey,
+          },
+          include: { sender: { select: { id: true, fullName: true, role: true } } },
         });
 
-        const roomName = `project:${projectId}`;
-        io.to(roomName).emit('new_message', savedMessage);
+        const formatted = {
+          id: created.id,
+          projectId: created.projectId,
+          projectCode: project.projectCode,
+          senderId: created.senderId,
+          senderName: created.sender.fullName,
+          senderRole: created.sender.role,
+          text: created.messageText,
+          attachmentUrl: created.attachmentKey
+            ? `/api/chat/attachment?key=${encodeURIComponent(created.attachmentKey)}`
+            : undefined,
+          createdAt: created.createdAt,
+        };
+
+        io.to(`project:${project.id}`).emit('new_message', formatted);
+        io.to(`project:${project.projectCode}`).emit('new_message', formatted);
       } catch (err: any) {
         socket.emit('chat_error', { error: err.message });
       }

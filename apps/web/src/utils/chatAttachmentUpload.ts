@@ -1,11 +1,23 @@
 export const CHAT_MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024; // 10 MB
 
-const CHAT_ALLOWED_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'pdf']);
+const CHAT_ALLOWED_EXTS = new Set([
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'gif',
+  'pdf',
+  'webm',
+  'ogg',
+  'm4a',
+  'mp3',
+  'wav',
+]);
 
 export function validateChatAttachmentFile(file: File): string | null {
   const ext = (file.name.split('.').pop() || '').toLowerCase();
   if (!CHAT_ALLOWED_EXTS.has(ext)) {
-    return `Unsupported file "${file.name}". Allowed: PNG, JPG, JPEG, WEBP, GIF, PDF.`;
+    return `Unsupported file "${file.name}". Allowed: PNG, JPG, JPEG, WEBP, GIF, PDF, or audio voice notes.`;
   }
   if (file.size <= 0) {
     return `Attachment "${file.name}" is empty (0 bytes).`;

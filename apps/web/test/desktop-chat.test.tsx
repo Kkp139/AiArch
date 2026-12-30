@@ -42,14 +42,14 @@ describe('Task 8: DesktopChatView (2-Pane Real-Time Chat)', () => {
     expect(screen.getByTestId('chat-threads-pane')).toBeInTheDocument();
     expect(screen.getByTestId('chat-thread-AF-VILLA')).toBeInTheDocument();
     expect(screen.getByTestId('chat-thread-AF-INN')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Search conversations')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search name')).toBeInTheDocument();
 
     // Right Pane: Active conversation
     expect(screen.getByTestId('chat-conversation-pane')).toBeInTheDocument();
     expect(within(screen.getByTestId('chat-conversation-pane')).getByText('Courtyard Villa')).toBeInTheDocument();
     expect(screen.getByTestId('chat-messages-container')).toBeInTheDocument();
     expect(screen.getByTestId('chat-input-textarea')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-send-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('chat-voice-note-btn')).toBeInTheDocument();
   });
 
   it('allows sending a text message and clears input after success', async () => {

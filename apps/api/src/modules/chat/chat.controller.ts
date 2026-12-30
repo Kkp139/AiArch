@@ -17,6 +17,11 @@ const CHAT_ATTACHMENT_MIME_BY_EXT: Record<string, string> = {
   '.webp': 'image/webp',
   '.gif': 'image/gif',
   '.pdf': 'application/pdf',
+  '.webm': 'audio/webm',
+  '.ogg': 'audio/ogg',
+  '.m4a': 'audio/mp4',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
 };
 
 function getChatAttachmentMime(fileNameOrKey: string): string | null {
@@ -41,6 +46,181 @@ function formatAttachmentUrl(attachmentKey: string | null | undefined): string |
 }
 
 export async function chatRoutes(app: FastifyInstance) {
+  // List Chat Threads with metadata (last message, unread count, pin/favourite prefs)
+  app.get('/api/chat/threads', async (request: FastifyRequest, reply: FastifyReply) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== 'ADMIN' && user.role !== 'CLIENT_LEADER') {
+      return reply.status(403).send({
+        error: 'Forbidden: Project chat is strictly restricted to Studio Admins and assigned Client Leaders.',
+      });
+    }
+
+    const projectWhere: any =
+      user.role === 'ADMIN'
+        ? {}
+        : {
+            status: 'ACTIVE',
+            assignments: { some: { userId: user.id } },
+          };
+
+    const [projects, prefs, unreadNotifs] = await Promise.all([
+      prisma.project.findMany({
+        where: projectWhere,
+        select: {
+          id: true,
+          projectCode: true,
+          name: true,
+          status: true,
+          assignments: {
+            where: { user: { role: UserRole.CLIENT_LEADER, status: 'ACTIVE' } },
+            select: { user: { select: { fullName: true } } },
+            take: 1,
+          },
+          chatMessages: {
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: {
+              messageText: true,
+              attachmentKey: true,
+              createdAt: true,
+              sender: { select: { fullName: true, role: true } },
+            },
+          },
+        },
+        orderBy: { updatedAt: 'desc' },
+      }),
+      typeof prisma.chatThreadPreference?.findMany === 'function'
+        ? prisma.chatThreadPreference.findMany({ where: { userId: user.id } })
+        : Promise.resolve([]),
+      typeof prisma.notification?.findMany === 'function'
+        ? prisma.notification.findMany({
+            where: { recipientId: user.id, category: 'CHAT', isRead: false },
+            select: { projectId: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const prefMap = new Map<string, { isPinned: boolean; isFavourite: boolean; lastReadAt: Date | null }>();
+    for (const p of prefs) {
+      prefMap.set(p.projectId, {
+        isPinned: Boolean(p.isPinned),
+        isFavourite: Boolean(p.isFavourite),
+        lastReadAt: p.lastReadAt || null,
+      });
+    }
+
+    const unreadByProject = new Map<string, number>();
+    for (const n of unreadNotifs) {
+      if (!n.projectId) continue;
+      unreadByProject.set(n.projectId, (unreadByProject.get(n.projectId) || 0) + 1);
+    }
+
+    const threads = projects.map((proj) => {
+      const latest = proj.chatMessages[0];
+      const pref = prefMap.get(proj.id);
+      const clientLeaderName = proj.assignments?.[0]?.user?.fullName || undefined;
+      const lastText = latest
+        ? latest.messageText?.trim() || (latest.attachmentKey ? 'Attachment shared' : '')
+        : '';
+      return {
+        id: proj.id,
+        projectCode: proj.projectCode,
+        projectName: proj.name,
+        clientName: clientLeaderName,
+        projectStatus: proj.status,
+        lastMessage: lastText || undefined,
+        lastMessageTime: latest ? latest.createdAt.toISOString() : undefined,
+        lastSenderRole: latest?.sender?.role || undefined,
+        unreadCount: unreadByProject.get(proj.id) || 0,
+        isPinned: pref?.isPinned || false,
+        isFavourite: pref?.isFavourite || false,
+      };
+    });
+
+    threads.sort((a, b) => {
+      if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+      const tA = a.lastMessageTime ? new Date(a.lastMessageTime).getTime() : 0;
+      const tB = b.lastMessageTime ? new Date(b.lastMessageTime).getTime() : 0;
+      return tB - tA;
+    });
+
+    return { threads };
+  });
+
+  // Update per-user Chat Thread Preference (Pin, Favourite, Mark Read)
+  app.patch('/api/chat/threads/:projectCode/preferences', async (
+    request: FastifyRequest<{ Params: { projectCode: string } }>,
+    reply: FastifyReply
+  ) => {
+    const user = await resolveUserFromRequest(request);
+    if (!user) {
+      return reply.status(401).send({ error: 'Authentication required.' });
+    }
+    if (user.role !== 'ADMIN' && user.role !== 'CLIENT_LEADER') {
+      return reply.status(403).send({ error: 'Forbidden: Chat access restricted.' });
+    }
+
+    const { projectCode } = request.params;
+    if (!userHasProjectAccess(user, projectCode)) {
+      return reply.status(403).send({ error: 'Access denied: You are not assigned to this project.' });
+    }
+
+    const project = await prisma.project.findFirst({
+      where: { OR: [{ id: projectCode }, { projectCode }] },
+      select: { id: true, projectCode: true },
+    });
+    if (!project) {
+      return reply.status(404).send({ error: 'Project not found.' });
+    }
+
+    const schema = z.object({
+      isPinned: z.boolean().optional(),
+      isFavourite: z.boolean().optional(),
+      markRead: z.boolean().optional(),
+    });
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid preference payload.' });
+    }
+
+    const updateData: any = {};
+    if (parsed.data.isPinned !== undefined) updateData.isPinned = parsed.data.isPinned;
+    if (parsed.data.isFavourite !== undefined) updateData.isFavourite = parsed.data.isFavourite;
+    if (parsed.data.markRead) updateData.lastReadAt = new Date();
+
+    const pref = await prisma.chatThreadPreference.upsert({
+      where: { userId_projectId: { userId: user.id, projectId: project.id } },
+      create: {
+        userId: user.id,
+        projectId: project.id,
+        isPinned: parsed.data.isPinned ?? false,
+        isFavourite: parsed.data.isFavourite ?? false,
+        lastReadAt: parsed.data.markRead ? new Date() : null,
+      },
+      update: updateData,
+    });
+
+    if (parsed.data.markRead && typeof prisma.notification?.updateMany === 'function') {
+      await prisma.notification.updateMany({
+        where: { recipientId: user.id, projectId: project.id, category: 'CHAT', isRead: false },
+        data: { isRead: true },
+      });
+    }
+
+    return {
+      success: true,
+      preference: {
+        projectCode: project.projectCode,
+        isPinned: pref.isPinned,
+        isFavourite: pref.isFavourite,
+        lastReadAt: pref.lastReadAt ? pref.lastReadAt.toISOString() : null,
+      },
+    };
+  });
+
   // Get Chat History for a Project (Admin, assigned Client Leader, assigned Client Viewer; Staff strictly 403)
   app.get('/api/chat/projects/:projectCode/messages', async (
     request: FastifyRequest<{ Params: { projectCode: string } }>,
@@ -176,6 +356,7 @@ export async function chatRoutes(app: FastifyInstance) {
     const formattedMessage = {
       id: message.id,
       projectId: message.projectId,
+      projectCode: project.projectCode,
       senderId: message.senderId,
       senderName: message.sender.fullName,
       senderRole: message.sender.role,
@@ -301,7 +482,7 @@ export async function chatRoutes(app: FastifyInstance) {
     const { fileName, contentBase64 } = parsed.data;
     if (!getChatAttachmentMime(fileName)) {
       return reply.status(400).send({
-        error: 'Unsupported file type. Allowed extensions: .png, .jpg, .jpeg, .webp, .gif, .pdf.',
+        error: 'Unsupported file type. Allowed extensions: .png, .jpg, .jpeg, .webp, .gif, .pdf, .webm, .ogg, .m4a, .mp3, .wav.',
       });
     }
 

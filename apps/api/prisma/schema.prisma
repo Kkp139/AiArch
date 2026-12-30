@@ -105,6 +105,7 @@ model User {
   approvedTargets        StaffTarget[]          @relation("TargetApprover")
   assignedTargets        TargetStaffAssignment[]
   targetNotes            TargetNote[]
+  chatThreadPrefs        ChatThreadPreference[]
   adminReminders         AdminReminder[]
   regularizations        AttendanceRegularization[] @relation("RegularizationRequester")
   reviewedRegularizations AttendanceRegularization[] @relation("RegularizationReviewer")
@@ -138,6 +139,7 @@ model Project {
   meetings                 Meeting[]
   payments                 Payment[]
   chatMessages             ChatMessage[]
+  chatThreadPrefs          ChatThreadPreference[]
   dailyUpdates             DailyWorkUpdate[]
   assignments              ProjectAssignment[]
   folderPermissions        ProjectFolderPermission[]
@@ -323,6 +325,22 @@ model ChatMessage {
 
   project       Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
   sender        User        @relation(fields: [senderId], references: [id], onDelete: Cascade)
+}
+
+model ChatThreadPreference {
+  id          String    @id @default(uuid())
+  userId      String
+  projectId   String
+  isPinned    Boolean   @default(false)
+  isFavourite Boolean   @default(false)
+  lastReadAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, projectId])
 }
 
 model Notification {

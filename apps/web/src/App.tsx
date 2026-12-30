@@ -469,7 +469,16 @@ function MainApp() {
     };
   }, [chatIsOpen, fetchChat, selectedProjectCode, user?.role, user?.id]);
 
-  // Reset notification tracking when user switches and unlock Web Audio on first gesture
+  const selectedProjectCodeRef = useRef<string>(selectedProjectCode);
+  selectedProjectCodeRef.current = selectedProjectCode;
+
+  // Keep active project chat room joined on thread switch
+  useEffect(() => {
+    if (socketRef.current && socketConnectedRef.current && selectedProjectCode) {
+      socketRef.current.emit('join_project_room', { projectId: selectedProjectCode });
+    }
+  }, [selectedProjectCode]);
+
   useEffect(() => {
     knownNotificationIdsRef.current = new Set();
     isInitialNotifLoadRef.current = true;
@@ -610,11 +619,35 @@ function MainApp() {
 
       socket.on('connect', () => {
         socketConnectedRef.current = true;
+        if (selectedProjectCodeRef.current) {
+          socket?.emit('join_project_room', { projectId: selectedProjectCodeRef.current });
+        }
         if (hasConnectedOnce) {
           void syncRef.current.refreshAllData();
           dispatchRealtimeSync({ domain: '*' });
         }
         hasConnectedOnce = true;
+      });
+
+      socket.on('new_message', (incoming: any) => {
+        if (!incoming?.id) return;
+        const code = incoming.projectCode || selectedProjectCodeRef.current;
+        if (!code) return;
+        const key = JSON.stringify([user.id, code]);
+        const normalized: ChatMessageItem = {
+          id: String(incoming.id),
+          senderName: incoming.senderName || 'Studio Member',
+          senderRole: incoming.senderRole || 'ADMIN',
+          text: incoming.text ?? incoming.messageText ?? '',
+          attachmentUrl: incoming.attachmentUrl ?? undefined,
+          attachmentName: incoming.attachmentName ?? undefined,
+          createdAt: incoming.createdAt || new Date().toISOString(),
+        };
+        setChatMessagesByProject((previous) => {
+          const existing = previous[key] ?? [];
+          if (existing.some((m) => m.id === normalized.id)) return previous;
+          return { ...previous, [key]: [...existing, normalized] };
+        });
       });
 
       socket.on('disconnect', () => {

@@ -19,14 +19,20 @@ export interface ChatMessage {
   createdAt: Date;
 }
 
-const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
-const ALLOWED_IMAGE_MIMES = new Set([
+const MAX_ATTACHMENT_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
+// Unified allowlist matching chat.controller.ts (SVG strictly rejected to prevent XSS)
+const ALLOWED_CHAT_MIMES = new Set([
   'image/png',
   'image/jpeg',
   'image/jpg',
   'image/webp',
   'image/gif',
-  'image/svg+xml',
+  'application/pdf',
+  'audio/webm',
+  'audio/ogg',
+  'audio/mp4',
+  'audio/mpeg',
+  'audio/wav',
 ]);
 
 /**
@@ -50,21 +56,21 @@ export function canUserAccessProjectChat(
 }
 
 /**
- * Validates chat image attachment size and MIME type.
- * Limit: <= 10MB, must be an image.
+ * Validates chat attachment size and MIME type.
+ * Limit: <= 10MB, allowed image, PDF, or audio voice note MIME type (no SVG).
  */
 export function validateChatAttachment(attachment: ChatAttachment): { isValid: boolean; error?: string } {
-  if (attachment.fileSize > MAX_IMAGE_SIZE_BYTES) {
+  if (attachment.fileSize > MAX_ATTACHMENT_SIZE_BYTES) {
     return {
       isValid: false,
       error: `Attachment size exceeds maximum limit of 10MB (file size: ${(attachment.fileSize / (1024 * 1024)).toFixed(2)}MB)`,
     };
   }
 
-  if (!ALLOWED_IMAGE_MIMES.has(attachment.mimeType.toLowerCase())) {
+  if (!ALLOWED_CHAT_MIMES.has(attachment.mimeType.toLowerCase())) {
     return {
       isValid: false,
-      error: `Invalid file type '${attachment.mimeType}'. Only image files (PNG, JPEG, WebP, GIF, SVG) are permitted.`,
+      error: `Invalid file type '${attachment.mimeType}'. Only image (PNG, JPEG, WebP, GIF), PDF, and voice-note audio files are permitted.`,
     };
   }
 
